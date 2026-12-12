@@ -9182,3 +9182,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** a test helper, `shellSettled()`, waits for the Notifications region, and the org switcher test calls it before its whole-page axe check. The axe rules stay as they were.
 - **Why:** the region is the last body child the shell adds, so after it the paths axe records stay put. It is a real rendered state, not a delay. Loaded runs (the console component tests at 8 workers beside 4 busy CPU loops) failed 4 of 4 before the change and passed 3 of 3 after.
 - **Trade-off:** other whole-page axe checks taken right after a page heading can hit the same race. They haven't failed yet, and each can call the helper when it does.
+
+## D-3003 The VPS demo-org overlay covers the Mailpit sink (REQ-719)
+- **Date:** 2026-12-12
+- **Context:** the demo-org stack on the shared VPS runs Mailpit (`--profile email`) as its mail sink until a real sender is set. `compose.vps-org-stack.yaml` resets every other service's host ports, but not Mailpit's, so it published 127.0.0.1:1025 and :8025 from `compose.yaml`. The redeploy worked around it with an overlay kept on the VPS.
+- **Decision:** the overlay gives `mailpit` the same `x-vps` block as the stack's other services and `ports: !reset []`.
+- **Why:** the worker reaches it as `mailpit:1025` on the stack's network, so no host port is needed. The web inbox holds sign-up and invite links, so it should not sit on a host other services share; read it with `docker compose exec` or a tunnel when needed.
+- **Trade-off:** none for the stack. The VPS's local overlay can go once this lands.

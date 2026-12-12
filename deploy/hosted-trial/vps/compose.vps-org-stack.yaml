@@ -29,6 +29,12 @@ services:
     <<: *vps
     ports: !reset []
 
+  # The stack's sign-up and invite mail sink until a real sender is set (`--profile email`, with
+  # RELAY_SMTP_URL=smtp://mailpit:1025 and RELAY_SMTP_REQUIRE_TLS=false); its inbox stays private.
+  mailpit:
+    <<: *vps
+    ports: !reset []
+
   migrate:
     image: ${RELAY_TRIAL_IMAGES:?source deploy.sh's deployed-images file}-worker:${RELAY_TRIAL_TAG:?source deploy.sh's deployed-images file}
     build: !reset null
