@@ -305,3 +305,6 @@ if (measured !== null) mountCounters(measured);
 mountHero(document);
 const hero = document.querySelector('.hero');
 if (hero !== null) mountCounters(hero);
+// And the measured band under the feature grid (D-3045).
+const band = document.querySelector('.band');
+if (band !== null) mountCounters(band);

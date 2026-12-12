@@ -252,6 +252,112 @@
         </div>
       </section>
 
+      <section class="features" id="features" aria-labelledby="features-title">
+        <p class="label">What you get</p>
+        <h2 id="features-title">Everything it takes to hand real work to a workflow</h2>
+        <p class="features-lead">
+          Build it, test it, let people approve it, and see what happened. Self-hosted, on Postgres
+          alone.
+        </p>
+        <ul class="feature-grid">
+          <li class="feature">
+            <span class="glyph" aria-hidden="true">Aa</span>
+            <h3>Build without code</h3>
+            <p>
+              Drag steps onto a canvas and fill in plain forms. The Simple view reads in words, the
+              Developer view shows the JSON, and a sentence in English can give you a first draft.
+            </p>
+          </li>
+          <li class="feature">
+            <span class="glyph" aria-hidden="true">sim</span>
+            <h3>Test before it goes live</h3>
+            <p>
+              Run it on sample data first. The simulator answers for the AI and the approvers and
+              sends nothing, so you see the path before anything real happens.
+            </p>
+          </li>
+          <li class="feature">
+            <span class="glyph" aria-hidden="true">1:1</span>
+            <h3>Approvals where people are</h3>
+            <p>
+              Decide from the inbox, a phone, Slack or Microsoft Teams. Policies, forms and expiry
+              are built in, and each decision binds to one run and one step.
+            </p>
+          </li>
+          <li class="feature">
+            <span class="glyph" aria-hidden="true">∈</span>
+            <h3>AI that stays in bounds</h3>
+            <p>
+              Answers are checked against your schema and can only pick the options you declared. A
+              bad answer gets one repair try, then the step fails. Agent steps stop at a set limit.
+            </p>
+          </li>
+          <li class="feature">
+            <span class="glyph" aria-hidden="true">$</span>
+            <h3>Your keys, your spend</h3>
+            <p>
+              Bring your own model keys. The AI gateway routes each call, holds budgets per
+              workspace and workflow, and shows what every run cost.
+            </p>
+          </li>
+          <li class="feature">
+            <span class="glyph" aria-hidden="true">↻</span>
+            <h3>Recovers on its own</h3>
+            <p>
+              Workers hold leases with a heartbeat. A stopped run is picked up at the step it
+              reached, a send can look before it acts, and a recovery preview shows what will run
+              again.
+            </p>
+          </li>
+          <li class="feature">
+            <span class="glyph" aria-hidden="true">{ }</span>
+            <h3>Connects to your stack</h3>
+            <p>
+              Signed webhooks from Stripe, GitHub, Zendesk and Intercom, OAuth2 connections, signed
+              HTTP calls, any REST API from its OpenAPI file, and MCP tools.
+            </p>
+          </li>
+          <li class="feature">
+            <span class="glyph" aria-hidden="true">org</span>
+            <h3>Built for teams</h3>
+            <p>
+              Organizations, workspaces and roles, single sign-on, secrets sealed per workspace, and
+              an audit log you can verify.
+            </p>
+          </li>
+          <li class="feature">
+            <span class="glyph" aria-hidden="true">log</span>
+            <h3>See every step</h3>
+            <p>
+              Every run keeps a step trace you can replay on the graph, with OpenTelemetry traces
+              and Prometheus metrics for your own dashboards.
+            </p>
+          </li>
+        </ul>
+      </section>
+
+      <section class="band" aria-label="Measured results">
+        <ul class="band-list">
+          <li data-measured="gate-duplicates">
+            <b>0</b><span>Duplicates in 32 sends through a live kill -9 and two workers</span
+            ><a href="#measured-gate-duplicates">How it was measured</a>
+          </li>
+          <li data-measured="throughput-ten-workers">
+            <b><span class="count" data-count="85">85</span></b
+            ><span>Runs a second at peak on 10 workers</span
+            ><a href="#measured-throughput-ten-workers">How it was measured</a>
+          </li>
+          <li data-measured="throughput-slow-upstream">
+            <b><span class="count" data-count="50">50</span></b
+            ><span>Runs a second sustained, each with a 200 ms outside call</span
+            ><a href="#measured-throughput-slow-upstream">How it was measured</a>
+          </li>
+          <li>
+            <b>1</b><span>Command to start it: <code>docker compose up</code></span>
+          </li>
+        </ul>
+      </section>
+
       <section class="demo" id="demo" aria-labelledby="demo-title">
         <h2 id="demo-title">Watch three runs Relay was built for</h2>
         <p>

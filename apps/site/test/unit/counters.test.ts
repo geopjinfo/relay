@@ -70,8 +70,10 @@ describe('measured numbers count up (REQ-399)', () => {
         expect(Number(n.replace(/,/g, '')), figure).toBeLessThan(10);
       }
     }
-    // Outside the measured cards, only the hero's figures count (D-3041).
-    const heroFigures = /<ul class="hero-figures">[\s\S]*?<\/ul>/.exec(html)?.[0] ?? '';
+    // Outside the measured cards, only the hero's figures and the band count (D-3041, D-3045).
+    const heroFigures =
+      (/<ul class="hero-figures">[\s\S]*?<\/ul>/.exec(html)?.[0] ?? '') +
+      (/<ul class="band-list">[\s\S]*?<\/ul>/.exec(html)?.[0] ?? '');
     for (const m of heroFigures.matchAll(
       /<span class="count" data-count="(\d+)">([\d,]+)<\/span>/g,
     )) {
