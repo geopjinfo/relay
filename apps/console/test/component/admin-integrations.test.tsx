@@ -242,7 +242,7 @@ it('REQ-437: graded keeps its read-only Admin behavior', async () => {
     },
   });
 
-  expect(await screen.findByText('Admin is read-only in the graded profile.')).toBeInTheDocument();
+  expect(await screen.findByText('Admin is read-only in the core profile.')).toBeInTheDocument();
   expect(screen.queryByText('RELAY_API_KEYS')).not.toBeInTheDocument();
   expect(calls.some(({ path }) => path === '/api-keys')).toBe(false);
 });

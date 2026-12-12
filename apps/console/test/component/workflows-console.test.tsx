@@ -260,7 +260,7 @@ describe('v2 workflows list (signed in)', () => {
       'href',
       '/docs',
     );
-    const learn = within(empty).getByRole('link', { name: /See the demo workflows/ });
+    const learn = within(empty).getByRole('link', { name: /See the example workflows/ });
     expect(learn).toHaveAccessibleName(/opens in a new tab/);
     expect(learn).toHaveAttribute('target', '_blank');
     expect(learn).toHaveAttribute('rel', 'noreferrer');

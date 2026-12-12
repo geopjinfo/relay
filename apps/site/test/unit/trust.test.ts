@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 const repoDir = fileURLToPath(new URL('../../../../', import.meta.url));
 const html = readFileSync(join(repoDir, 'apps/site/index.html'), 'utf8');
-const REPO = 'https://github.com/geopjinfo/relay-capstone';
+const REPO = 'https://github.com/geopjinfo/relay';
 const section = /<section class="trust"[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
 
 function items(): { id: string; body: string }[] {
@@ -26,8 +26,7 @@ function slug(heading: string): string {
 
 /** The repo file and anchor a link points at, checked against the file as it is now. */
 function target(href: string): { file: string; anchor: string } {
-  const m =
-    /^https:\/\/github\.com\/geopjinfo\/relay-capstone(?:\/blob\/main\/([^#]+))?#?(.*)$/.exec(href);
+  const m = /^https:\/\/github\.com\/geopjinfo\/relay(?:\/blob\/main\/([^#]+))?#?(.*)$/.exec(href);
   if (m === null) throw new Error(`not a repo link: ${href}`);
   return { file: m[1] ?? 'README.md', anchor: m[2] ?? '' };
 }

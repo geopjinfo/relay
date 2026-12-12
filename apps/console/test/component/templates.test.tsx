@@ -475,10 +475,10 @@ describe('REQ-507: showcases lead the gallery', () => {
       'GET /templates': () => json(200, { templates: [summaryOf(TRIAGE), ...SHOWCASES] }),
     });
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-      'Showcases',
+      'Featured',
       'Start from a webhook',
     ]);
-    const showcases = screen.getByRole('region', { name: 'Showcases' });
+    const showcases = screen.getByRole('region', { name: 'Featured' });
     expect(
       within(showcases)
         .getAllByRole('heading', { level: 3 })

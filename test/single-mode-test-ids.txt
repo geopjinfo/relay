@@ -2579,7 +2579,7 @@ apps/console/test/component/ai-evals.test.tsx > REQ-283: AI evals page > REQ-500
 apps/console/test/component/ai-evals.test.tsx > REQ-501: comparing runs > REQ-501: a suite with one run offers nothing to compare
 apps/console/test/component/ai-evals.test.tsx > REQ-501: comparing runs > REQ-501: only earlier runs are offered, and the compare reads again until both runs finish
 apps/console/test/component/ai-evals.test.tsx > REQ-501: comparing runs > REQ-501: picking an earlier run shows the pass-rate change and each changed case
-apps/console/test/component/ai-evals.test.tsx > REQ-501: comparing runs > REQ-501: the change reads in signed points, rounded toward zero
+apps/console/test/component/ai-evals.test.tsx > REQ-501: comparing runs > REQ-501: the change reads in signed points, the difference of the two rates as shown
 apps/console/test/component/ai-evals.test.tsx > percent > REQ-283: whole numbers at the ends, one place between, a dash before any case
 apps/console/test/component/ai-forecast.test.tsx > REQ-429: spend forecast panels > REQ-429: a failed forecast read says so with a retry, and leaves the rest of the page
 apps/console/test/component/ai-forecast.test.tsx > REQ-429: spend forecast panels > REQ-429: a failed overview read says so with a retry and leaves the overview in place

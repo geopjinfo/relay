@@ -256,8 +256,8 @@ function Category(props: {
       </h2>
       {props.showcase && (
         <p className="m-0 max-w-prose text-sm text-fg-muted">
-          Start here: each one shows a thing Relay is built to get right, on sample data you can
-          try.
+          Start here: each one does a job where a mistake costs money or trust, on sample data you
+          can try.
         </p>
       )}
       <ul

@@ -60,7 +60,7 @@ describe('template gallery model (REQ-342)', () => {
       t({ id: 'copy', source: 'workspace', showcase: { rank: 2, story: 'y' } }),
     ]);
     expect(groups.map((g) => [g.title, g.templates.map((x) => x.id), g.showcase])).toEqual([
-      ['Showcases', ['s'], true],
+      ['Featured', ['s'], true],
       ['Saved in this workspace', ['mine', 'copy'], false],
       ['Start by hand', ['a'], false],
     ]);
@@ -102,7 +102,7 @@ describe('template gallery model (REQ-342)', () => {
       t({ id: 'first', trigger_type: 'manual', showcase: { rank: 1, story } }),
     ]);
     expect(groups.map((g) => [g.title, g.showcase, g.templates.map((x) => x.id)])).toEqual([
-      ['Showcases', true, ['first', 'third']],
+      ['Featured', true, ['first', 'third']],
       ['Start from a webhook', false, ['plain']],
     ]);
   });
