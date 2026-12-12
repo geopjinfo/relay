@@ -262,6 +262,13 @@ ensure_gateway_login() {
     die "couldn't set Prism-lite's database login; see: deploy.sh logs"
 }
 
+# Prism-lite's pending index builds on its request log, done CONCURRENTLY before prism-migrate:
+# under production it refuses migration 0027 until they exist (D-2678, D-3000). A no-op after.
+prebuild_prism_indexes() {
+  compose exec -T postgres psql -q -X -U relay -d relay <deploy/hosted-trial/vps/prism-prebuild.sql ||
+    die "couldn't prebuild Prism-lite's indexes; see RUNBOOK, Indexes on a large table"
+}
+
 # The demo account itself: an editor with a password, made by the api's own tool when absent.
 # The password goes in on stdin; the tool's one line of output (an enrolment link the demo
 # account never needs) is dropped.
@@ -328,7 +335,7 @@ case "${1:-}" in
       # A reset must restart what this up built, not the images an earlier pull named.
       rm -f "$DEPLOYED"
       set_db_password
-      [ "$account" = true ] && create_account_db && ensure_gateway_login
+      [ "$account" = true ] && create_account_db && ensure_gateway_login && prebuild_prism_indexes
       compose up -d --wait --remove-orphans
     else
       images=${RELAY_VPS_IMAGES:-ghcr.io/geopjinfo/relay-trial}
@@ -356,7 +363,7 @@ case "${1:-}" in
       done
       export RELAY_TRIAL_IMAGES=$images RELAY_TRIAL_TAG=$tag
       set_db_password
-      [ "$account" = true ] && create_account_db && ensure_gateway_login
+      [ "$account" = true ] && create_account_db && ensure_gateway_login && prebuild_prism_indexes
       compose up -d --wait --remove-orphans --no-build
       printf 'RELAY_TRIAL_IMAGES=%s\nRELAY_TRIAL_TAG=%s\n' "$images" "$tag" >"$DEPLOYED"
     fi
