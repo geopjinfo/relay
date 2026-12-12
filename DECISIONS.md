@@ -9245,3 +9245,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** keep an explicit list, never a catch-all to the site, and prove it with an integration test that runs the edge Caddy from the edge image with stub upstreams on separate loopback addresses. Every file a production-style build writes must reach the site, and every route in both OpenAPI documents and the route permission table must reach the api, with each path parameter also tried as `x.json` and `x.svg` where its schema pattern allows.
 - **Why:** an explicit list keeps every api path on the api even when the site is broken or missing, and the real Caddy settles the glob semantics (a middle `*` stops at `/`, so `/demo/*.json` can't take `/demo/runs/{id}`). `/templates/{templateId}`'s pattern has no dot, so `/templates/x.svg` is never an api path.
 - **Trade-off:** a new top-level site file fails the test until the list names it, which is the point. Routes that appear in neither OpenAPI document nor the permission table aren't probed; the console, `/ready`, `/health` and `/metrics` are added by hand.
+
+## D-3002 The org due sampler reads under the cross-workspace scope (REQ-745)
+- **Date:** 2026-12-12
+- **Context:** the VPS multi stack's worker logged `UnscopedWorkerError: no workspace scope` from the org due sampler every 30 s. REQ-714 part two makes every worker transaction name a workspace or `*`, and the sampler's read, added later for REQ-745, named neither, so each pass failed, cleared the gauge and `relay_org_jobs_due` never had a value.
+- **Decision:** the sampler's read runs inside `acrossWorkspaces`, as the queue depth and due-or-leased gauges do.
+- **Why:** the read counts every org's due jobs, which is what `*` is for: claims, sweeps and queue gauges. The try lock and the read stay one short transaction, and nothing it runs writes.
+- **Trade-off:** none found. The new integration test composes a multi-mode worker as a relay_worker login and failed before the change.
