@@ -9310,6 +9310,8 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Trade-off:** the builder page now fetches two chunks instead of one, the same bytes in total. Paths alone no longer name a module's chunk for the carved part, so `lazyGroupOf` still answers `builder` for canvas files; the built chunk names are what the checks read.
 
 ## D-3061 The repository is named relay (REQ-797)
+
+## D-3070 The repository is named relay (REQ-797)
 - **Date:** 2026-12-13
 - **Context:** the repository was `geopjinfo/relay-capstone`, the last place outside the docs where the product's name carried a course label. Every console help link, the CLI licence link, the site, the Helm chart and the image source label used it.
 - **Decision:** rename it to `geopjinfo/relay` and point every link at the new name in one change. The upstream starter `airtribe-projects/relay-capstone` keeps its real name where it is cited. Image names don't change: they are `ghcr.io/<owner>/relay-*` and never used the repository's name.
