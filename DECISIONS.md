@@ -9182,3 +9182,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** a test helper, `shellSettled()`, waits for the Notifications region, and the org switcher test calls it before its whole-page axe check. The axe rules stay as they were.
 - **Why:** the region is the last body child the shell adds, so after it the paths axe records stay put. It is a real rendered state, not a delay. Loaded runs (the console component tests at 8 workers beside 4 busy CPU loops) failed 4 of 4 before the change and passed 3 of 3 after.
 - **Trade-off:** other whole-page axe checks taken right after a page heading can hit the same race. They haven't failed yet, and each can call the helper when it does.
+
+## D-3023 A large flow opens at its trigger (REQ-326)
+- **Date:** 2026-12-12
+- **Context:** the builder opened with React Flow `fitView` and a 0.85 minimum zoom (D-1241). A flow that does not fit at 0.85 was centred on its bounds, so a 200-step chain opened on steps s97 to s101 with the trigger off screen at 1280x900 and 1920x1080.
+- **Decision:** `openingView` in `canvas-view.ts` compares the layout bounds with the pane size. A flow that fits at 0.85 or more opens fitted as before. Otherwise the canvas opens at zoom 0.85 with the trigger card centred across the pane and just below `FIT_PADDING.top`. The editing canvas draws once its pane is measured so the view is set at init. Fit, Find a step and read-only graphs are unchanged.
+- **Why:** the start of a flow is where a reader begins, and the zoom floor that keeps card text readable stays as it was.
+- **Trade-off:** the opening view no longer shows the flow's middle, where a long chain's later branches may be; the map, Fit and Find a step reach them.

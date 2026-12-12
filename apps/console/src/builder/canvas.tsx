@@ -35,7 +35,7 @@ import { IdempotencyContext, idempotencyLabel, type StepBadges } from './idempot
 import { TEST_STATE_LABELS, type TestState } from '../simulator/test-run.js';
 import { useTestStates } from './test-run-overlay.js';
 import { CanvasMap, CanvasToolbar, type ViewKeyHandler } from './canvas-toolbar.js';
-import { FIT_PADDING, viewDuration } from './canvas-view.js';
+import { FIT_PADDING, openingView, viewDuration, type Rect } from './canvas-view.js';
 import { StepSearch, type FindableStep } from './step-search.js';
 import { collapse, foldGroups, groupOfFoldKey, pruneCollapsed } from './collapse.js';
 import { edgeRefOf, InsertEdge } from './insert-edge.js';
@@ -602,6 +602,29 @@ export function Canvas(props: CanvasProps): JSX.Element {
   // Counted on the whole graph, so folding near the line doesn't switch the drawing mode.
   const visibleOnly = editing && graph.nodes.length >= VISIBLE_ONLY_FROM;
   const box = useRef<HTMLDivElement>(null);
+  // The pane's size when the canvas first drew, to choose the opening view (D-3023).
+  const [pane, setPane] = useState<{ width: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const root = box.current;
+    if (root === null) return;
+    setPane((was) => was ?? { width: root.clientWidth, height: root.clientHeight });
+  }, []);
+  const opening = useMemo(() => {
+    const trigger = laidOut.find((n) => n.id === TRIGGER_ID);
+    if (!editing || pane === null || trigger === undefined) return { kind: 'fit' } as const;
+    const boxOf = (n: StepNode): Rect => ({
+      x: n.position.x,
+      y: n.position.y,
+      width: n.width ?? CARD.width,
+      height: n.height ?? CARD.height,
+    });
+    const left = Math.min(...laidOut.map((n) => n.position.x));
+    const top = Math.min(...laidOut.map((n) => n.position.y));
+    const right = Math.max(...laidOut.map((n) => boxOf(n).x + boxOf(n).width));
+    const bottom = Math.max(...laidOut.map((n) => boxOf(n).y + boxOf(n).height));
+    const bounds = { x: left, y: top, width: right - left, height: bottom - top };
+    return openingView(bounds, boxOf(trigger), pane);
+  }, [editing, pane, laidOut]);
   // The card the arrow keys are moving. With visible-only drawing React Flow can drop it from the
   // page for a frame while the view catches up; the page takes focus then, with no blur event,
   // and the next presses would go nowhere (#1129). It gets focus back as soon as it is drawn.
@@ -1083,89 +1106,94 @@ export function Canvas(props: CanvasProps): JSX.Element {
                 {frameDescription(f)}
               </span>
             ))}
-            <ReactFlow
-              id={flowId}
-              nodes={flowNodes}
-              edges={drawnEdges}
-              nodeTypes={NODE_TYPES}
-              edgeTypes={EDGE_TYPES}
-              onNodesChange={onNodesChange}
-              nodesDraggable={editing}
-              nodesConnectable={false}
-              elementsSelectable={editing}
-              selectionKeyCode={null}
-              multiSelectionKeyCode={editing ? MULTI_SELECT : null}
-              deleteKeyCode={null}
-              {...(editing && onSelectionChange !== undefined
-                ? { onPaneClick, onSelectionChange: onSelect }
-                : {})}
-              edgesFocusable={false}
-              onlyRenderVisibleElements={visibleOnly}
-              onInit={(instance) => {
-                flow.current = instance;
-              }}
-              zoomOnScroll={false}
-              zoomOnPinch
-              preventScrolling={false}
-              ariaLabelConfig={editing ? EDIT_HELP : READ_ONLY_HELP}
-              fitView
-              // The builder opens readable: a fit below 0.85 shrinks card text under 10 px, so a large flow opens
-              // part-shown instead and the map or Fit shows the rest. Never above 100%, as in the mock.
-              {...(editing ? { fitViewOptions: OPENING_FIT } : {})}
-              attributionPosition="bottom-left"
-              minZoom={0.2}
-              maxZoom={1.5}
-            >
-              {developer && (
-                <Background
-                  className="developer-grid"
-                  variant={BackgroundVariant.Dots}
-                  gap={16}
-                  size={1}
-                />
-              )}
-              <CanvasToolbar
-                keysRef={viewKeys}
-                {...(editing
-                  ? {
-                      onTidy: () => {
-                        // Notes aren't steps, so the layout has no place for them: they stay put.
-                        const tidied = noteNodes === null ? laidOut : [...laidOut, ...noteNodes];
-                        setState((s) => ({
-                          from: tidied,
-                          nodes: tidied,
-                          sel: selectedIds,
-                          links: laid.edges,
-                          settle: settleAfter(
-                            s.settle,
-                            { nodes: s.nodes, edges: laid.edges },
-                            { nodes: tidied, edges: laid.edges },
-                          ),
-                        }));
-                        if (pinned !== undefined && Object.keys(pinned).length > 0) {
-                          onMove?.({ pinned: {} });
-                        }
-                      },
-                    }
+            {/* The opening view needs the pane's size, so the editing canvas draws after it is measured. */}
+            {(!editing || pane !== null) && (
+              <ReactFlow
+                id={flowId}
+                nodes={flowNodes}
+                edges={drawnEdges}
+                nodeTypes={NODE_TYPES}
+                edgeTypes={EDGE_TYPES}
+                onNodesChange={onNodesChange}
+                nodesDraggable={editing}
+                nodesConnectable={false}
+                elementsSelectable={editing}
+                selectionKeyCode={null}
+                multiSelectionKeyCode={editing ? MULTI_SELECT : null}
+                deleteKeyCode={null}
+                {...(editing && onSelectionChange !== undefined
+                  ? { onPaneClick, onSelectionChange: onSelect }
                   : {})}
-              />
-              {(editing || props.onFailure !== undefined) && (
-                <Panel position="top-left" className="grid max-w-[calc(100%-2rem)] gap-2">
-                  {editing && <StepSearch steps={findable} onGo={goTo} developer={developer} />}
-                  {props.onFailure !== undefined && (
-                    <div
-                      role="note"
-                      aria-label="If the run fails"
-                      className="graph-failure rounded-control border border-dashed px-3 py-2 text-xs"
-                    >
-                      <p className="font-medium">If the run fails</p>
-                      <p>Starts {props.onFailure}</p>
-                    </div>
-                  )}
-                </Panel>
-              )}
-              {editing && <CanvasMap />}
-            </ReactFlow>
+                edgesFocusable={false}
+                onlyRenderVisibleElements={visibleOnly}
+                onInit={(instance) => {
+                  flow.current = instance;
+                }}
+                zoomOnScroll={false}
+                zoomOnPinch
+                preventScrolling={false}
+                ariaLabelConfig={editing ? EDIT_HELP : READ_ONLY_HELP}
+                {...(opening.kind === 'viewport'
+                  ? { defaultViewport: { x: opening.x, y: opening.y, zoom: opening.zoom } }
+                  : { fitView: true })}
+                // The builder opens readable: a fit below 0.85 shrinks card text under 10 px, so a large flow opens
+                // part-shown instead and the map or Fit shows the rest. Never above 100%, as in the mock.
+                {...(editing ? { fitViewOptions: OPENING_FIT } : {})}
+                attributionPosition="bottom-left"
+                minZoom={0.2}
+                maxZoom={1.5}
+              >
+                {developer && (
+                  <Background
+                    className="developer-grid"
+                    variant={BackgroundVariant.Dots}
+                    gap={16}
+                    size={1}
+                  />
+                )}
+                <CanvasToolbar
+                  keysRef={viewKeys}
+                  {...(editing
+                    ? {
+                        onTidy: () => {
+                          // Notes aren't steps, so the layout has no place for them: they stay put.
+                          const tidied = noteNodes === null ? laidOut : [...laidOut, ...noteNodes];
+                          setState((s) => ({
+                            from: tidied,
+                            nodes: tidied,
+                            sel: selectedIds,
+                            links: laid.edges,
+                            settle: settleAfter(
+                              s.settle,
+                              { nodes: s.nodes, edges: laid.edges },
+                              { nodes: tidied, edges: laid.edges },
+                            ),
+                          }));
+                          if (pinned !== undefined && Object.keys(pinned).length > 0) {
+                            onMove?.({ pinned: {} });
+                          }
+                        },
+                      }
+                    : {})}
+                />
+                {(editing || props.onFailure !== undefined) && (
+                  <Panel position="top-left" className="grid max-w-[calc(100%-2rem)] gap-2">
+                    {editing && <StepSearch steps={findable} onGo={goTo} developer={developer} />}
+                    {props.onFailure !== undefined && (
+                      <div
+                        role="note"
+                        aria-label="If the run fails"
+                        className="graph-failure rounded-control border border-dashed px-3 py-2 text-xs"
+                      >
+                        <p className="font-medium">If the run fails</p>
+                        <p>Starts {props.onFailure}</p>
+                      </div>
+                    )}
+                  </Panel>
+                )}
+                {editing && <CanvasMap />}
+              </ReactFlow>
+            )}
           </div>
         </FoldContext.Provider>
       </StepHrefContext.Provider>

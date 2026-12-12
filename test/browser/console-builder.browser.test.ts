@@ -719,6 +719,37 @@ describe('a 200-step workflow in the builder (REQ-332)', () => {
       await page.close();
     }
   }, 120_000);
+
+  it('REQ-326: opens at the trigger, fully visible in the canvas pane under the top padding, at 0.85', async () => {
+    const opened = await openBuilder('wf_builder_large');
+    const { page } = opened;
+    try {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.reload();
+      const canvas = page.getByRole('group', { name: 'Builder canvas' });
+      await canvas.locator('.react-flow__node').first().waitFor();
+      // The trigger's id has a NUL in it, which a selector can't carry.
+      const trigger = await page.evaluateHandle(
+        () =>
+          [...document.querySelectorAll<HTMLElement>('.react-flow__node')].find(
+            (n) => n.dataset['id'] === '\u0000trigger',
+          ) ?? null,
+      );
+      const element = trigger.asElement();
+      if (element === null) throw new Error('the trigger card is not drawn');
+      const pane = await canvas.boundingBox();
+      const box = await element.boundingBox();
+      if (pane === null || box === null) throw new Error('canvas or trigger not laid out');
+      expect(box.y).toBeGreaterThanOrEqual(pane.y + 72 - 1);
+      expect(box.y + box.height).toBeLessThanOrEqual(pane.y + pane.height);
+      expect(box.x).toBeGreaterThanOrEqual(pane.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(pane.x + pane.width);
+      expect(box.x + box.width / 2).toBeCloseTo(pane.x + pane.width / 2, -1);
+      expect(box.width / 224).toBeCloseTo(0.85, 1);
+    } finally {
+      await page.close();
+    }
+  }, 60_000);
 });
 
 describe('builder canvas motion (REQ-355)', () => {

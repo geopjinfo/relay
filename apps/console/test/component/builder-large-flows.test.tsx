@@ -3,7 +3,7 @@ import '../support/dom.js';
 import '../support/react-flow.js';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CatalogNode } from '@relay/contract';
 import { Canvas } from '../../src/builder/canvas.js';
 import { InsertContext } from '../../src/builder/insert-edge.js';
@@ -45,7 +45,48 @@ async function drawn(): Promise<HTMLElement> {
   return container;
 }
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe('large flows on the builder canvas (REQ-326)', () => {
+  it('REQ-326: a flow too big for 0.85 opens at 0.85 with the trigger under the top padding, centred across the pane', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700);
+    const base = workflowFor(WF).definition;
+    const nodes = Array.from({ length: 200 }, (_, i) => ({
+      id: `s${String(i + 1)}`,
+      type: 'notify',
+      params: { channel: 'chat', to: '#ops', message: 'hi' },
+      next: i + 1 < 200 ? `s${String(i + 2)}` : null,
+    }));
+    const graph = buildGraph({ ...base, entry: 's1', nodes });
+    const trigger = graph.nodes.find((n) => n.id === TRIGGER_ID);
+    expect(trigger).toBeDefined();
+    const { container } = render(
+      <InsertContext.Provider value={() => undefined}>
+        <Canvas graph={graph} label="Builder canvas" mode="edit" />
+      </InsertContext.Provider>,
+    );
+    await waitFor(() => {
+      expect(container.querySelector('.react-flow__viewport')).not.toBeNull();
+    });
+    const viewport = container.querySelector<HTMLElement>('.react-flow__viewport');
+    const match =
+      /translate\((-?[\d.]+)px, ?(-?[\d.]+)px\) scale\(([\d.]+)\)/.exec(
+        viewport?.style.transform ?? '',
+      ) ?? [];
+    const [x, y, zoom] = match.slice(1).map(Number);
+    expect(zoom).toBe(0.85);
+    // The trigger's card sits at 72 px from the top, centred across the 1000 px pane.
+    const node = card(container, TRIGGER_ID);
+    const [cx, cy] = (/translate\(([-\d.]+)px, ?([-\d.]+)px\)/.exec(node.style.transform) ?? [])
+      .slice(1)
+      .map(Number);
+    expect((cx ?? 0) * 0.85 + (x ?? 0) + (224 / 2) * 0.85).toBeCloseTo(500);
+    expect((cy ?? 0) * 0.85 + (y ?? 0)).toBeCloseTo(72);
+  });
+
   it('REQ-326: the canvas is one tab stop: the trigger card, with every other card, "+" and fold button out of the Tab order', async () => {
     const container = await drawn();
     expect(stops(container)).toEqual([TRIGGER_ID]);
