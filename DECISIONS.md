@@ -9309,8 +9309,6 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** reachability comes from the bundler's graph, so the split follows the code as it changes: a canvas file the graph starts importing moves to the graph chunk by itself, and nothing the graph imports can end up in the builder chunk, so the graph chunk never imports it. Measured on the audit stack (200-step run, no compression): the run page fetches 1,697 KB instead of 1,972 KB; graph chunk 313.7 KB raw, 99.5 KB gzipped; builder chunk now 247.4 KB raw, 74.9 KB gzipped. Mobile TBT on that page 1,484 to 1,354 ms (3 runs each).
 - **Trade-off:** the builder page now fetches two chunks instead of one, the same bytes in total. Paths alone no longer name a module's chunk for the carved part, so `lazyGroupOf` still answers `builder` for canvas files; the built chunk names are what the checks read.
 
-## D-3061 The repository is named relay (REQ-797)
-
 ## D-3070 The repository is named relay (REQ-797)
 - **Date:** 2026-12-13
 - **Context:** the repository was `geopjinfo/relay-capstone`, the last place outside the docs where the product's name carried a course label. Every console help link, the CLI licence link, the site, the Helm chart and the image source label used it.

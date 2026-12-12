@@ -5,9 +5,6 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
-### Changed
-- Console product wording (REQ-797, D-3063): the graded profile reads as "the core profile" on screen, Features availability says "Core and production", Templates and the new-workflow page group the lead templates as "Featured", and the first-run wizard offers "Start with a featured workflow". A source scan keeps graded and showcase wording out of console text.
-- The README opens with the product (REQ-797, D-3062): headline, what Relay does, a three-command quickstart and the feature list, then a "For reviewers" section linking every graded section, the verification report and the demo script. The graded sections are unchanged.
 - The repository is now `geopjinfo/relay` (D-3061): every link in the console, CLI, site, docs, Helm chart, image labels and example workflows points at the new name. GitHub redirects the old `relay-capstone` URLs and git remotes.
 - Console product wording (REQ-797, D-3072): the graded profile reads as "the core profile" on screen, Features availability says "Core and production", Templates and the new-workflow page group the lead templates as "Featured", and the first-run wizard offers "Start with a featured workflow". A source scan keeps graded and showcase wording out of console text.
 - The README opens with the product (REQ-797, D-3071): headline, what Relay does, a three-command quickstart and the feature list, then a "For reviewers" section linking every graded section, the verification report and the demo script. The graded sections are unchanged.
