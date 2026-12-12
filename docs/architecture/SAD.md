@@ -239,7 +239,7 @@ flowchart TB
   worker --> db
   db --> pg
   worker --> clients
-  api -.->|NL compiler only| clients
+  api -.->|add-on model calls, sign-in, spec fetch| clients
   clients -->|side effects| world
   clients -->|ai nodes| ai
   api -.-> jaeger
@@ -250,20 +250,20 @@ This diagram is the C4 container view (level 2). `packages/engine`, `packages/db
 
 | Container | Responsibilities | Must never |
 |---|---|---|
-| `apps/api` | Workflow CRUD and publish, manual and webhook triggers (insert run + job, return 202), run and trace reads, cancel, approval decisions, `/metrics`, OpenAPI docs | Execute a step or call the mock world or a model for a run (REQ-006). The one model call it may make is the NL compiler add-on, behind its flag |
+| `apps/api` | Workflow CRUD and publish, manual and webhook triggers (insert run + job, return 202), run and trace reads, cancel, approval decisions, `/metrics`, OpenAPI docs | Execute a step or call the mock world or a model for a run (REQ-006). Its own model calls are add-ons behind their flags (NL compiler, BYOK, insight wording, live simulation); its other outbound calls are sign-in providers, OpenAPI spec fetches and the AI gateway's admin API |
 | `apps/worker` | Claim jobs, hold and heartbeat leases, rebuild run state from the database, call the engine for each step, commit checkpoints, expose `/metrics` | Serve the public API. Change an approval's status. Ack a job before its step commits |
 | `apps/console` | Workflow list, run history, run detail with trace, pending approvals, cancel. Section 5 | Talk to anything but `apps/api`. Hold a database URL or any server secret |
 | `packages/engine` | Definition parsing, publish validation, run state machine, template resolver, node executors, approval gate, step cap, ports (`AiProvider`, `SideEffectClient`, `Clock`), retry policy, key builder | Run an HTTP server. Contain SQL. Do I/O or import a client. Read `process.env` (config is passed in) |
 | `packages/clients` | Outbound HTTP: mock world client and `OpenAiCompatibleProvider`, each with a timeout and `AbortSignal`, implementing engine ports | Know about runs or approvals. Be called inside an open transaction |
 | `packages/db` | Migrations (node-pg-migrate, plain SQL), Kysely types, repositories (including the claim and fenced checkpoint statements), the pool and unit of work, seed loader. Transactions are opened by api and worker services through the unit of work | Hold business rules beyond constraints. Be bypassed: it's the only place SQL lives |
-| Postgres 16 | Workflows, runs with snapshots, steps, approvals, jobs | Be reached by anything except `packages/db` |
+| Postgres 16 | Workflows, runs with snapshots, steps, approvals, jobs, and the v2 tables (section 7) | Have Relay's tables reached by anything except `packages/db`. Prism-lite and TrustDesk keep their own schemas and reach them directly |
 | Mock world | Email, chat, orders, refunds, shipments; idempotency replay; ledger; failure injection | (Provided, `pack/scripts/mock_world.py`) |
 | AI provider | Chat completions | Be called without a timeout |
 | Jaeger / OTel | Trace UI on 16686, OTLP on 4318 | Be required for anything graded |
 | Prism-lite | Optional gateway on 8090. [addons.md](addons.md) | Run in the core profile |
 | `examples/support-triage`, `test/adversarial` | Injection corpus and tests on `wf_support_triage`. [addons.md](addons.md) | Add code to the engine |
 
-The engine depends on ports (interfaces) that `packages/clients` implements (the mock world client and `OpenAiCompatibleProvider`). Services in the api and worker call the engine and the repositories in `packages/db`, and each app's `src/main.ts` wires them together. That keeps the engine free of SQL and I/O and lets unit tests run on fakes.
+The engine depends on ports (interfaces) that `packages/clients` implements (the mock world client and `OpenAiCompatibleProvider`). Services in the api and worker call the engine and the repositories in `packages/db`, and each app's composition root wires them together: `wiring.ts` and `wiring/` in the api, `compose.ts` in the worker, both called from `main.ts`. That keeps the engine free of SQL and I/O and lets unit tests run on fakes.
 
 ### Code layers
 
@@ -275,25 +275,46 @@ The worker gets a component diagram because it's where the crash windows live. F
 
 ```mermaid
 flowchart TB
-  main[main.ts<br/>config, wiring, SIGTERM] --> start[worker.ts<br/>startWorker]
-  start --> poll[runner/poll-loop<br/>claim when a slot is free]
-  start --> metrics[observability/metrics-server<br/>internal port]
-  poll --> slots[runner/concurrency<br/>WORKER_CONCURRENCY slots]
+  main[main.ts<br/>config, tracing, metrics server, SIGTERM] --> compose[compose.ts<br/>wiring, catalog]
+  compose --> start[worker.ts<br/>startWorker]
+  compose --> loops[side loops<br/>webhook sender, account email,<br/>eval runs, audit sealer, org sampler]
+  compose -.-> wake[runner/job-wake<br/>LISTEN, production]
+  wake -.-> poll
+  start --> poll[runner/poll-loop<br/>claim while held < WORKER_CONCURRENCY]
+  poll --> leases[services/lease-service<br/>claim, release]
   poll --> hb[runner/heartbeat<br/>one timer per held run]
   poll --> shutdown[runner/shutdown<br/>drain, release]
-  poll --> steps[services/step-service<br/>plan, checkpoint, park]
+  poll --> steps[services/step-service<br/>plan, attempt, jitter, checkpoint, park]
   steps --> planner[[engine planner<br/>no I/O]]
-  steps --> attempt[services/attempt-runner<br/>one attempt, error class, jitter]
-  attempt --> exec[[engine executors]]
-  exec --> clients[[packages/clients<br/>mock world, AiProvider]]
+  steps --> exec[[engine executors]]
+  exec --> clients[[packages/clients<br/>mock world, AiProvider, HTTP]]
   steps --> uow[[packages/db unit of work<br/>fenced checkpoints]]
-  hb --> jobs[[packages/db JobRepository]]
-  poll --> jobs
+  leases --> jobs[[packages/db JobRepository]]
+  hb --> jobs
   uow --> pg[(Postgres)]
   jobs --> pg
 ```
 
-The api's component view is the layer table in [CODING_STANDARDS.md section 1](../CODING_STANDARDS.md#1-layers) plus its directory tree. A separate api diagram is still to draw. Each api route is a straight route-controller-service-repository slice with no crash window, but its trigger has fired: the api now runs background loops, the scheduler (D-325) and the event-stream tail (D-337). Code-level (C4 level 4) diagrams stay out; the trees are enough.
+### Api components (C4 level 3)
+
+Each api route is a straight route-controller-service-repository slice with no crash window; the layer table in [CODING_STANDARDS.md section 1](../CODING_STANDARDS.md#1-layers) and the directory tree cover them. What needs a picture is what runs beside the routes under `production`.
+
+```mermaid
+flowchart TB
+  main[main.ts<br/>config, tracing, metrics server, SIGTERM] --> wiring[wiring.ts + wiring/<br/>repositories, services, adapters]
+  main --> app[app.ts<br/>Fastify, auth and tenant hooks, routes]
+  wiring --> app
+  main --> feed[change feed tail<br/>SSE /events, D-337]
+  main --> sched[scheduler<br/>schedule triggers, D-325]
+  main --> bg[background passes<br/>bulk actions, approval expiry and reminders,<br/>child runs, spend and drift checks,<br/>retention purge, trial sweep, usage rollup]
+  feed -.-> bus[[optional Redis event bus<br/>--profile scale]]
+  app --> uow[[packages/db unit of work]]
+  sched --> uow
+  bg --> uow
+  uow --> pg[(Postgres)]
+```
+
+Every api replica may run each pass; `SKIP LOCKED`, a row lock or a unique key keeps replicas apart. In multi mode each pass visits every workspace in turn as that tenant (REQ-715, D-2012), and the usage rollup covers every org in one pass. Code-level (C4 level 4) diagrams stay out; the trees are enough.
 
 ## 5. Console (frontend)
 
@@ -564,20 +585,27 @@ export interface AiResponse {
 // fences in its own WHERE clause, and throws LeaseLostError on zero rows.
 export interface RunRepository {
   load(runId: string): Promise<RunState>;
-  advance(lease: Lease, planned: PlannedStep, result: StepResult): Promise<void>;
+  advance(lease: Lease, change: RunChange): Promise<void>;               // position, step count and status in the checkpoint
+  cancelRequested(lease: Lease): Promise<boolean>;                        // read right after the fence (9h)
 }
 export interface StepRepository {
   findOpen(runId: string): Promise<OpenStep | null>;                    // dispatching, retry_wait or waiting
-  beginSideEffect(lease: Lease, planned: PlannedStep): Promise<void>;   // status 'dispatching' + key; reuses an open row
-  complete(lease: Lease, planned: PlannedStep, result: StepResult): Promise<void>;  // upsert on (run_id, step_seq), fenced
+  // Upsert on (run_id, step_seq), fenced: 'dispatching' + key before a side effect, then the result; reuses an open row.
+  write(lease: Lease, step: StepWrite): Promise<StepWriteOutcome>;
+  closeOpen(lease: Lease, status: 'failed' | 'cancelled', error: StepError | null): Promise<number>;
   // step_seq of the last row before beforeSeq whose node_type is in sensitiveNodeTypes(catalog), or null (D-081).
   latestSensitiveStepBefore(runId: string, beforeSeq: number, nodeTypes: readonly string[]): Promise<number | null>;
 }
 export interface JobRepository {
   // One transaction: SKIP LOCKED claim, run set 'running', reclaim_count bump and reclaim cap (jobs, then runs).
-  claimNext(owner: string, leaseMs: number): Promise<Lease | null>;      // Lease.reclaimed when it took an expired lease
-  release(lease: Lease, runAt: Date): Promise<void>;                      // retry, delay, SIGTERM: state 'ready', run_at, lease cleared; caller stops the heartbeat
-  fence(lease: Lease): Promise<void>;                                     // first statement of every checkpoint; WHERE state = 'leased' AND lease_version = v
+  // Only runs whose required_features the worker has qualify (D-313).
+  claimNext(owner: string, leaseMs: number, features?: readonly string[], filter?: ClaimFilter): Promise<ClaimOutcome | null>;
+  // Variants with the same contract: claimKeyed (concurrency and throttle keys, REQ-264, REQ-266),
+  // claimFair (RELAY_FAIR_CLAIM, REQ-742) and claimBatch (up to N jobs, REQ-645).
+  release(lease: Lease, delayMs: number): Promise<void>;                  // retry, delay, SIGTERM: state 'ready', run_at, lease cleared; caller stops the heartbeat
+  finish(lease: Lease): Promise<void>;                                    // job 'done' in the run's last checkpoint
+  park(lease: Lease): Promise<void>;                                      // approval pause: job 'parked', lease cleared (9d)
+  fence(lease: Lease): Promise<void>;                                     // first statement of every checkpoint; WHERE state = 'leased' AND lease_version = v AND lease_owner = owner (D-414)
   heartbeat(lease: Lease, timeoutMs?: number): Promise<void>;             // same WHERE as fence; 0 rows: LeaseLostError; timeoutMs bounds it (D-1692)
   lockForUpdate(runId: string): Promise<LockedJob | null>;                // api: reject and cancel
 }
@@ -828,6 +856,7 @@ erDiagram
 | api | Its database role is a superuser, has `BYPASSRLS` or owns the tenant tables (`roleBypassesRls`) | RLS is the second wall, so the api must be held by it |
 | worker | `RELAY_SSRF_GUARD` is off, or `RELAY_SSRF_ALLOWLIST` isn't empty | Tenants share the worker's network (REQ-764) |
 | worker | `RELAY_EMAIL_TRANSPORT=none` | Account email needs a sender |
+| worker | `AI_PROVIDER` is `direct` or `prism` and `RELAY_COST_LEDGER` is off | A tenant's run on the operator's key must reach the usage ledger (REQ-754) |
 
 **Request tenant resolution (REQ-710, REQ-711, REQ-712).** The api's first hook opens a tenant slot for every request, and the platform hook fills it once the credential passes:
 
@@ -848,7 +877,7 @@ erDiagram
 
 **Worker tenancy and the queue.** The claim takes the oldest due job from any workspace, with the same `FOR UPDATE SKIP LOCKED` and `lease_version` fencing as v1; `claimNext` keeps its pinned graded statement. Each claimed job's first fence sets its workspace. `jobs.org_id` is set by a trigger from the job's workspace on every insert and on any update naming it, whatever the writer sends, and `jobs_ready_org_run_at_idx` serves the fair claim (REQ-741, migrations 0143 and 0144): `claimFair` walks it when `RELAY_FAIR_CLAIM` is on (REQ-742, 9b).
 
-**SSRF in multi mode (REQ-764).** The guard can't be turned off and the allowlist must be empty. The mock world and loopback forwarder passes go. The hosts of the worker's own service URLs (`DATABASE_URL`, `DATABASE_LISTEN_URL`, `MOCK_WORLD_URL`, `NOTIFY_EMAIL_URL`, `AI_BASE_URL`, `RELAY_SMTP_URL`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `METRICS_HOST` unless a wildcard, and the forwarder) and the names `metadata`, `metadata.google.internal`, `metadata.goog`, `instance-data` and `instance-data.ec2.internal` are refused before any DNS lookup. The AWS, Azure, GCP, Alibaba and Oracle metadata addresses are blocked with no configuration, and `RELAY_SSRF_DENY` adds host names, addresses and CIDRs, such as the host's own public address, in either mode. A refusal is the permanent `destination_blocked` failure.
+**SSRF in multi mode (REQ-764).** The guard can't be turned off and the allowlist must be empty. The mock world and loopback forwarder passes go. The one exception is `RELAY_ORG_EGRESS_ALLOW`, which lets one named org reach listed `host:port` pairs, as the demo org reaches the stack's own mocks (REQ-719, [D-2324](../../DECISIONS.md)). The hosts of the worker's own service URLs (`DATABASE_URL`, `DATABASE_LISTEN_URL`, `MOCK_WORLD_URL`, `NOTIFY_EMAIL_URL`, `AI_BASE_URL`, `RELAY_SMTP_URL`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `METRICS_HOST` unless a wildcard, and the forwarder) and the names `metadata`, `metadata.google.internal`, `metadata.goog`, `instance-data` and `instance-data.ec2.internal` are refused before any DNS lookup. The AWS, Azure, GCP, Alibaba and Oracle metadata addresses are blocked with no configuration, and `RELAY_SSRF_DENY` adds host names, addresses and CIDRs, such as the host's own public address, in either mode. A refusal is the permanent `destination_blocked` failure.
 
 **Fair share (REQ-742, [D-2022](../../DECISIONS.md)).** With the shipped claim, one org flooding the queue makes another org's run wait behind the whole flood. With `RELAY_FAIR_CLAIM` on, B's p95 wait under the same flood is 21 to 24 ms (E-037); the flag stays off by default, and the fair claim also holds each org to its plan's running jobs ([D-2024](../../DECISIONS.md)). In multi mode a trigger is refused with 429 `org_queue_full` once its org has its plan's queue ([D-2023](../../DECISIONS.md)). The shipped claim's numbers: E-033 and E-034 measured it with 10,000 due runs from org A and one run a second from org B: B's p95 wait was 186.1 s at 1 worker and 59.4 s at 3, with each tenant in its own org and workspace (E-034). Under the shipped claim, adding workers shortens the wait; it doesn't share the queue. `RELAY_MAX_READY_JOBS` still counts each workspace's due jobs on its own. Per-org figures are in [CAPACITY.md](../CAPACITY.md#per-tenant-numbers).
 
@@ -865,7 +894,7 @@ erDiagram
 
 `org_plans` holds one plan per org: a `plan_key` and a limits object (`runs_per_month`, `steps_per_month`, `ai_spend_micros_per_month`, `members`, `workspaces`, `workflows`, `storage_bytes`, `retention_days`, `running_jobs`, `queued_jobs`), each a non-negative integer or null for no limit (REQ-750). `org_default` gets `unlimited`. The catalog has `free`, `team` and `contact` (REQ-770). With `RELAY_BILLING` on, Stripe's subscription webhook sets `free` or `team` on an org, and an org 7 days into a failed payment can't start new runs (REQ-771, REQ-773). With `RELAY_USAGE_METERING` on, the api rolls daily per-org counters of runs, steps and AI spend up from the source rows, with a recount check (REQ-751). The api and worker enforce the limits: runs, workflows, members and storage (REQ-752), request limits (REQ-756), runtime limits (REQ-765) and queue admission (REQ-743); the platform operator can override them per org (REQ-780).
 
-**Single mode only.** The demo token, the hosted trial (`RELAY_HOSTED_DEMO`), the graded profile, client-chosen workflow ids, an SSRF allowlist or the guard off, and the mock world's SSRF pass. Local login always asks for TOTP in single mode; in multi mode a local account signs in on its password until it shares an org, and then gets 403 `totp_enrolment_required` on workspace requests until it turns TOTP on (REQ-725, D-V3-6). The operator's command-line tools (`user:create`, `user:access`, `key:create`, `secret:put`) act on `org_default` and `ws_default` in either mode.
+**Single mode only.** The demo token, the hosted trial (`RELAY_HOSTED_DEMO`), the graded profile, client-chosen workflow ids, an SSRF allowlist or the guard off, and the mock world's SSRF pass (multi mode has the one-org `RELAY_ORG_EGRESS_ALLOW` instead). Local login always asks for TOTP in single mode; in multi mode a local account signs in on its password until it shares an org, and then gets 403 `totp_enrolment_required` on workspace requests until it turns TOTP on (REQ-725, D-V3-6). The operator's command-line tools (`user:create`, `user:access`, `key:create`, `secret:put`) act on `org_default` and `ws_default` in either mode.
 
 **Landed since.** Org export and import, and restoring one org from its export (REQ-769, REQ-782 part two, [D-2502](../../DECISIONS.md)..[D-2504](../../DECISIONS.md)); turning a personal org into a team (REQ-734, [D-2501](../../DECISIONS.md)); the workspace in the console's address and the prompt before a link moves the tab to another workspace (REQ-731 part three, [D-2500](../../DECISIONS.md)).
 
@@ -927,16 +956,16 @@ REQ-021 and REQ-045 are the secret rule applied to definitions and responses.
 | `steps.attempts` | For `ai` steps, the resolved prompt and the raw model reply, which quote the message | API, behind the token |
 | `approvals.message` | The resolved approval message, for example `wf_expense_approval`'s `employee_email` | API, behind the token; console approvals page |
 | Mock world ledger | Every email and chat body sent | Anyone on the compose network (local only; the mock has no auth) |
-| Model provider | The resolved prompt, which quotes the payload | The third-party provider, only when `AI_PROVIDER=direct` or `prism` |
+| Model provider | The resolved prompt, which quotes the payload | The third-party provider, only when `AI_PROVIDER=direct` or `prism`, a workspace AI route or `RELAY_ORG_AI_BASE_URL` sends a step to one, or the api's model add-ons are on |
 | Prism-lite request log (add-on) | Key, alias, model, tokens, cost, the run's `trace_id` (from the `X-Relay-Trace-Id` header) and the claim trace's `otel_trace_id` (13.1.1). No prompt text ([addons.md section 3](addons.md#3-prism-lite-gateway-req-120)) | Prism-lite's own tables |
-| AI gateway prompt capture (REQ-419, off by default) | Each authenticated call's messages and answer text, with `{"$secret"}` references masked; kept for the capture retention (1 to 90 days, 7 by default) or until request retention deletes its log row. Run or subject erasure doesn't reach it | Prism-lite's own tables |
+| AI gateway prompt capture (REQ-419, off by default) | Each authenticated call's messages and answer text, with `{"$secret"}` references masked and email, phone and card patterns scrubbed ([D-2470](../../DECISIONS.md)); switched per workspace ([D-2473](../../DECISIONS.md)); kept for the capture retention (1 to 30 days through Relay, 7 by default) or until request retention deletes its log row. Run or subject erasure doesn't reach it | Prism-lite's own tables |
 | Prism-lite cache (add-on, REQ-280, off by default) | Raw model replies, which can quote the payload, for calls that sent `x-prism-cache: allow` at temperature 0 (from Relay, the first call of an `ai` step in a workflow with `ai_cache`, kept apart per workspace, REQ-422); kept until `PRISM_CACHE_TTL_SECONDS` (at most 30 days), then purged. Run or subject erasure doesn't reach it; set the TTL short or leave it 0 where that matters | Prism-lite's own tables |
 | Prism-lite answer replay (add-on, REQ-570, off by default) | Raw model replies for calls that carried Relay's step key and call phase, workspace connection calls included; kept 24 hours in the same table as the cache, then purged. Run or subject erasure doesn't reach it; leave `PRISM_ANSWER_REPLAY` off where that matters | Prism-lite's own tables |
 | Logs | Ids, route, body size. Bodies never; prompts only at debug ([CODING_STANDARDS.md section 11](../CODING_STANDARDS.md#11-logging-and-metrics-in-code)) | Whoever reads stdout |
 | Traces (OTel, off by default) | Span names and ids, `node_type`, `step_seq`, `attempt`, error class. Outbound calls keep the url's origin only and no error message. No payload attributes | Jaeger, local only |
 | Backup dumps (`backups/relay-<UTC timestamp>.dump`, made by hand per [RUNBOOK.md](../RUNBOOK.md#backup-and-restore)) | A full copy of every table above, unredacted | Whoever can read the file on the laptop: mode `0600`, directory `0700`, never committed, never uploaded. Deleted per the backup rule below |
 
-**Provider egress.** Payload text leaves the machine only when `AI_PROVIDER=direct` or `prism`, and then it goes to the model provider (through Prism-lite to its upstream). `mock` and the in-process fake keep everything local. The README's known limitations say this (OWASP LLM02). A definition can narrow it with a `redaction` block: an `ai` step's prompt masks listed template paths and email, phone and card patterns in the values it reads before the prompt is stored or sent, and new workflows under the production profile start with the three patterns (REQ-571, D-1250).
+**Provider egress.** Payload text leaves the machine for a model only when `AI_PROVIDER=direct` or `prism`, a workspace AI route or an org's `RELAY_ORG_AI_BASE_URL` names a real model, or the api's model add-ons (NL compiler, BYOK, insight wording, live simulation) are on, and then it goes to that provider (through Prism-lite to its upstream). Knowledge base text goes to the embeddings provider when `EMBEDDINGS_PROVIDER` names a remote one (REQ-475). `mock` and the in-process fake keep everything local. The README's known limitations say this (OWASP LLM02). A definition can narrow it with a `redaction` block: an `ai` step's prompt masks listed template paths and email, phone and card patterns in the values it reads before the prompt is stored or sent, and new workflows under the production profile start with the three patterns (REQ-571, D-1250).
 
 **Retention rule ([D-123](../../DECISIONS.md)).** Keep everything for the life of the demo database; it holds only seeds and synthetic payloads. A purge command is designed and deferred: `pnpm db:purge --older-than <days>` (name reserved, not built) deletes terminal runs older than N days in batches, with their steps, approvals and job rows, and never touches a run that isn't terminal (13.1.5). A finished run's job row is `done` and goes with its run, so `jobs` doesn't keep finished rows forever. Deferred because nothing in the demo database belongs to anyone. Trigger: any deploy that holds payloads someone else submitted.
 
@@ -1091,7 +1120,7 @@ RETURNING j.run_id, j.lease_version, next.reclaimed, j.last_error, next.waited_m
 
 **Concurrency keys (v2, REQ-264, D-1694, D-1695, D-1696).** With `RELAY_CONCURRENCY_KEYS` on, a worker claims through `claimKeyed` instead, still one transaction: (1) the same two probes, each also skipping a job whose key is full. Each key's leased jobs are counted once per claim from the partial index into one flat `jsonb` map named by workspace length, workspace and key, and each walked job looks its key up there and compares it with its own limit, the recount's rule, so walking past a full key's due jobs costs one lookup each however many keys hold leases (E-029). A ready job's key is full at `leased >= limit`; an expired job is itself one of the leases, so its key is full only at `leased > limit`, which lets a full key's expired job be reclaimed. (2) For a keyed candidate, `pg_try_advisory_xact_lock(hashtextextended('relay.concurrency:' || workspace_id || ':' || key, 0))`; a miss is `contended`. (3) A recount of the key's leased jobs other than the candidate, as its own statement: READ COMMITTED gives it a fresh snapshot, and the previous lock holder's commit is visible before its lock is released, so it sees that lease. At the candidate's limit, `contended`. (4) Today's job `UPDATE` and the run update. A slot is any leased job of the key, expired or not, because renew fences on version and owner, not expiry, so an expired lease can come back until someone reclaims it. Lock order: job row, key lock, run row; a try lock never waits, and a transaction takes at most one, so the key lock can't be part of a deadlock. A `contended` claim polls again at once in a new transaction, up to three times, so losing a hot key's lock doesn't idle a poll interval. A claim batch becomes one keyed claim per transaction. Graded and flag-off workers send `claimNext` and `claimBatch` unchanged; a test pins their text. With the flag on, `GET /runs/{runId}/wait-reason` (REQ-382, D-1763) reads the same recount rule without locks, so run detail can say a queued run waits behind its full key.
 
-Rolling-deploy guard (v2, REQ-223b, [D-313](../../DECISIONS.md)): a run records in `runs.required_features` the engine features it needs (today only `secret_refs`, for a run with pinned secrets), set by `createQueued` from what the trigger pinned. The claim passes the features this worker declares as `$3` and skips a run that needs one it lacks, so a worker without the code or the config never starts a run it can't finish. A run that needs nothing (`'{}'`) is claimed by every worker, so every v1-shaped run and every graded run keeps the v1 claim. Under the production profile each worker keeps a row in `worker_presence` (owner, claim protocol, declared features, `seen_at` refreshed every 15 s, deleted on a clean stop). Before the api starts with a flag whose runs need a feature, it calls `relay_workers_lacking(feature, 60)`, which names every live worker that doesn't declare it: a fresh presence row without it, or an unexpired lease held by an owner with no fresh row (a worker from before the guard, which never announces). Any name refuses the start.
+Rolling-deploy guard (v2, REQ-223b, [D-313](../../DECISIONS.md)): a run records in `runs.required_features` the engine features it needs (`ENGINE_FEATURES` in `packages/engine/src/features/engine-features.ts`: pinned secrets, guarded AI input, each extension step type and so on), set by `createQueued` from what the trigger pinned. The claim passes the features this worker declares as `$3` and skips a run that needs one it lacks, so a worker without the code or the config never starts a run it can't finish. A run that needs nothing (`'{}'`) is claimed by every worker, so every v1-shaped run and every graded run keeps the v1 claim. Under the production profile each worker keeps a row in `worker_presence` (owner, claim protocol, declared features, `seen_at` refreshed every 15 s, deleted on a clean stop). Before the api starts with a flag whose runs need a feature, it calls `relay_workers_lacking(feature, 60)`, which names every live worker that doesn't declare it: a fresh presence row without it, or an unexpired lease held by an owner with no fresh row (a worker from before the guard, which never announces). Any name refuses the start.
 
 ```mermaid
 sequenceDiagram
@@ -1553,10 +1582,16 @@ The ASVS 5.0 Level 1 and Level 2 self-assessment is [asvs-l2-report.md](../asvs-
 |---|---|---|---|
 | Local sign-in (`POST /auth/login`) | A person created by `user-create` | Password (argon2id) and TOTP | `RELAY_LOCAL_LOGIN` off by default; lockout and per-account limit (REQ-216) |
 | SSO (`/auth/oidc/*`) | A person the provider proves | The provider's, with a second factor shown in `amr` or vouched for by the operator (`RELAY_OIDC_MFA`, D-407) | `RELAY_OIDC_LOGIN` off by default; `max_age` with `auth_time` |
+| SAML sign-in (`/auth/saml/start`) | A person the IdP proves | The IdP's | `RELAY_SAML_LOGIN` off by default (REQ-737, D-2218) |
+| Per-org SSO (`/auth/sso/*`) | A person in an org that proved its email domains | The org's OIDC provider, or its SAML IdP (D-2219) | `RELAY_ORG_SSO`, multi mode only (REQ-736) |
+| Google or GitHub sign-in (`/auth/{provider}/*`) | A person with that account | The provider's | Multi mode only, each client pair set or neither (REQ-722) |
+| Sign-up and password reset (`/auth/reset`) | A new or returning person | An emailed link | Multi mode; `RELAY_SIGNUP` can take invites only, with an optional bot check (REQ-720, REQ-723) |
 | Session cookie | A signed-in person | Inherits the sign-in | Idle and absolute lifetimes; ended on the next sign-in in that browser (D-406) |
 | API key | A machine | One bearer secret with scopes | `RELAY_API_KEYS`; no key can manage keys; per-key rate limit |
 | Demo token | The operator | One shared bearer secret with every power | Off by default under production since D-408; graded only otherwise |
 | Webhook secret or signature | A sender | One per-workflow secret, or a Standard Webhooks HMAC | Per-address and per-workflow rate limits |
+| Slack or Teams approval | A person who linked their chat account to their Relay user | The platform's signed request plus the link | `RELAY_SLACK_APPROVALS`, `RELAY_TEAMS_APPROVALS` (REQ-461, REQ-462) |
+| Email approval link | The signed-in person the email went to | A signed link plus their session | `RELAY_EMAIL_APPROVALS` with `RELAY_APPROVAL_LINK_SECRET` (REQ-464) |
 | Owner database login | The operator | The Postgres password | Never exposed by the api; used by the operator tools only |
 
 **Field-level rules.** Beyond the route permissions (REQ-213):
@@ -1794,6 +1829,23 @@ Config is parsed once at startup with Zod, from `process.env` (Node's `--env-fil
 | `RELAY_LOGIN_MAX_FAILURES` | int, 1 to 100, not above `RELAY_LOGIN_MAX_ATTEMPTS`: failures per account per window that lock it | 5 | no | api | default |
 | `RELAY_LOGIN_LOCK_MINUTES` | int, 1 to 1440 | 15 | no | api | default |
 
+**More variables, by area.** These have no row above; each is read only with its feature on, and `config.ts` holds the type, bounds and default next to a comment naming its REQ.
+
+| Area | Variables | Read by |
+|---|---|---|
+| Purge login | `DATABASE_PURGE_URL`, `RELAY_PURGE_BATCH` (run retention, REQ-267, REQ-218) | api |
+| Adapters | `RELAY_ADAPTERS` (`postgres` or `redis`), `RELAY_REDIS_URL` (rate limit buckets and the run feed's fan-out, REQ-587) | api |
+| Change feed, bulk, limits | `RELAY_CHANGE_FEED_POLL_MS` (REQ-235), `RELAY_BULK_MAX_RUNS` (REQ-232), `RELAY_LIMITS_SWEEP_SECONDS` (REQ-234) | api |
+| Sign-in and joining | `RELAY_SAML_*` (REQ-737), `RELAY_GOOGLE_*`, `RELAY_GITHUB_*` (REQ-722), `RELAY_ACCESS_MODE`, `RELAY_ACCESS_DOMAINS`, `RELAY_ACCESS_DEFAULT_ROLE` (REQ-729), `RELAY_TERMS_VERSION`, `RELAY_TURNSTILE_*` (REQ-720) | api |
+| Operators and billing | `RELAY_OPERATOR_USER_IDS` (REQ-780), `STRIPE_*` (REQ-771), `RELAY_USAGE_ROLLUP_EVERY_SECONDS` (REQ-751) | api |
+| Chat approvals | `RELAY_SLACK_SIGNING_SECRET` (REQ-461), `RELAY_TEAMS_APP_ID`, `RELAY_TEAMS_APP_PASSWORD`, `RELAY_TEAMS_TENANT_ID` (REQ-462), `RELAY_PUBLIC_URL` | api, worker |
+| BYOK | `RELAY_BYOK_*`: the gateway's base URL and key, models, call rate, concurrency, token cap and timeout | api |
+| Hosted trial | `RELAY_DEMO_WORKFLOWS`, `RELAY_DEMO_ACTIVE_RUNS`, `RELAY_DEMO_STARTS_PER_HOUR`, `RELAY_DEMO_VISITORS_PER_HOUR`, `RELAY_DEMO_VISITOR_HOURS`, `RELAY_DEMO_SWEEP_SECONDS`, `RELAY_DEMO_ACCOUNT_EMAIL` (REQ-486, REQ-652) | api |
+| Promotions | `RELAY_ENVIRONMENT` (REQ-590) | api |
+| Secrets | `RELAY_SECRETS_ORG_KEKS_FILE`: per-org KEKs in multi mode (REQ-763) | api, worker |
+| Multi mode models | `AI_TENANT_MOCK_URL` (REQ-754), `RELAY_ORG_AI_BASE_URL` and `RELAY_ORG_EGRESS_ALLOW` (REQ-719) | worker |
+| Compose | `WORKER_LOOPBACK_TARGET`: pipes 127.0.0.1:9210 to the mock world's host:port for the seeds' localhost URLs (D-016) | worker |
+
 Not in the schema:
 
 - Prism-lite's own variables, in the table below. Relay reaches it only through the `AI_*` rows above ([D-235](../../DECISIONS.md)).
@@ -1840,14 +1892,21 @@ Not in the schema:
 | `PRISM_PROVIDER_KEK_FILE` | path to a file holding the KEK in the same form, read once at startup | none | with `PRISM_PROVIDER_CONNECTIONS`, unless the KEK is set | default |
 | `PRISM_PROVIDER_KEK_PREVIOUS` | the KEK before a rotation, kept while stored keys still use it | none | no | default |
 | `PRISM_EXTERNAL_KEYS` | `true` or `false`. Admin-minted gateway keys for apps outside Relay (REQ-423); needs `PRISM_PROVIDER_CONNECTIONS` | false | no | default |
+| `PRISM_BYOK_KEY` | string, at least 32 characters, or empty. The one gateway key whose callers may bring their own provider key, for the hosted trial (REQ-653) | unset | no | default |
+| `PRISM_BYOK_RPM`, `PRISM_BYOK_BUDGET_MICROS`, `PRISM_BYOK_ALLOWLIST` | ints and a list. That key's call rate, the most the meter holds for it, and the models it may name | 30, 1,000,000,000, unset | no | default |
+| `PRISM_RUN_KEY_RPM`, `PRISM_RUN_KEY_BUDGET_MICROS` | ints. Bounds for each workspace's run key minted through the admin API (REQ-416) | 600, 100,000,000 | no | default |
+| `PRISM_PACK_DIR` | path. The migrate step seeds the pack's price data from it (REQ-521); refused under production | unset | no | default |
+| `PRISM_EMBEDDER` | `off` or `onnx`. The local embedding model for the semantic cache (REQ-525) | `off` | no | default |
+| `PRISM_EMBED_MODEL_PATH`, `PRISM_EMBED_MODEL_SHA256`, `PRISM_EMBED_VOCAB_PATH`, `PRISM_EMBED_VOCAB_SHA256`, `PRISM_EMBED_MAX_TOKENS` | paths, sha256 pins and an int, 8 to 512. The MiniLM files and their pins; the vocab pin is required with `onnx` | the bundled MiniLM, 256 tokens | with `onnx` | default |
+| `PRISM_SEMANTIC_CACHE_THRESHOLD`, `PRISM_SEMANTIC_CACHE_CANDIDATES` | a number in (0, 1] and an int, 1 to 1000. The lowest similarity served from the semantic cache, picked by the paraphrase eval (REQ-524, REQ-526), and how many of a scope's newest entries a lookup compares; needs `onnx` and `PRISM_CACHE_TTL_SECONDS` | unset (off), 200 | no | default |
 
-**Host runs and compose.** [.env.example](../../.env.example) is for host runs: `node --env-file=.env` on the laptop, where every URL is `localhost`. It lists every row above with these defaults; `WORKER_ID` is commented out so its default applies. Inside a container, `localhost` is the container itself, so compose sets the container URLs under each service's `environment:` and never loads `.env` as an `env_file`. Those values are the compose column: `postgres:5432`, `http://mock-world:9210`, `http://mock-llm:9001/v1` and `http://jaeger:4318`. Compose takes only `RELAY_DEMO_TOKEN` from `.env` by interpolation. How compose takes real-model `AI_*` values for the demo is set with the compose PR.
+**Host runs and compose.** [.env.example](../../.env.example) is for host runs: `node --env-file=.env` on the laptop, where every URL is `localhost`. It lists every row above with these defaults; `WORKER_ID` is commented out so its default applies. Inside a container, `localhost` is the container itself, so compose sets the container URLs under each service's `environment:` and never loads `.env` as an `env_file`. Those values are the compose column: `postgres:5432`, `http://mock-world:9210`, `http://mock-llm:9001/v1` and `http://jaeger:4318`. Compose reads a few values from `.env` by interpolation: `RELAY_DEMO_TOKEN`, `RELAY_PROFILE`, `RELAY_SEED_DEMO`, `OTEL_ENABLED`, `RELAY_ADAPTERS`, the `PRISM_*` database URLs and demo key, `RELAY_SITE_ANALYTICS` and `GRAFANA_ADMIN_PASSWORD`. The demo overlay `compose.demo.yaml` sets its own `AI_*` values, pointing the workers at the scripted model; a real model takes an override file (DEMO.md).
 
 `MOCK_WORLD_URL` is the base for the client's own calls, `notify` and `order_action` (section 6). An `http_request` URL comes from the definition. Two seeds hard-code `http://localhost:9210`, so in compose the worker reaches them through the loopback forwarder ([D-016](../../DECISIONS.md)), and `MOCK_WORLD_URL` stays `http://mock-world:9210`.
 
 **Schema test.** A unit test in each app (REQ-070) asserts that every key in its Zod config schema appears in `.env.example` as a `KEY=` line, or `# KEY=` for one left unset. A new variable without a line there fails the test.
 
-**Compose** (`compose.yaml`). Core: `postgres` (`pgvector/pgvector` on 16, 5432; D-1662), `mock-world` (9210) and `mock-llm` (9001), both `python:3.12-slim` running the pack scripts read-only. `migrate` (one-shot), `api` (8080) and `worker` run from the repo's images (D-174). `--profile addons` adds `jaeger` (16686, 4318), and Prism-lite (8090) with its one-shot `prism-migrate` and a second mock provider, `mock-llm-beta` (9002). `--profile email` adds `mailpit`, an SMTP sink for `send_email` (REQ-627): its inbox on `127.0.0.1:8025` and SMTP on `127.0.0.1:1025`. Ports are in [PROJECT_PROFILE.md](../../PROJECT_PROFILE.md).
+**Compose** (`compose.yaml`). Core: `postgres` (`pgvector/pgvector` on 16, 5432; D-1662), `mock-world` (9210) and `mock-llm` (9001), both `python:3.12-slim` running the pack scripts read-only. `migrate` (one-shot), `api` (8080) and `worker` run from the repo's images (D-174). `--profile addons` adds `jaeger` (16686, 4318), and Prism-lite (8090) with its one-shot `prism-migrate` and a second mock provider, `mock-llm-beta` (9002). `--profile addons` also adds TrustDesk (8095) with its one-shot `trustdesk-migrate`. `--profile email` adds `mailpit`, an SMTP sink for `send_email` (REQ-627): its inbox on `127.0.0.1:8025` and SMTP on `127.0.0.1:1025`. `--profile scale` adds `valkey`, with no published port, for `RELAY_ADAPTERS=redis` (D-1450). `--profile site` adds the landing page (8085). `--profile observability` adds Prometheus (9090), Alertmanager (9093), Loki, Alloy and Grafana (3000) (REQ-273). Overlay files change the stack rather than add a profile: `compose.multi.yaml` (multi mode), `compose.demo.yaml` (the demo's chaos controller and scripted model, REQ-491), `compose.faults.yaml` (Toxiproxy and PgBouncer drills), `compose.pitr.yaml` (WAL archiving), `compose.bench.yaml` (two api replicas for `pnpm bench:scale`, REQ-588) and `compose.prism.yaml` (Prism-lite as its own project, D-1011). Ports are in [PROJECT_PROFILE.md](../../PROJECT_PROFILE.md).
 
 Compose baseline (REQ-091):
 
@@ -1859,7 +1918,7 @@ Compose baseline (REQ-091):
 
 ### Deployment view
 
-Local compose is the graded target. CI runs the same images where it can. The demo deploy is a box, not a design.
+Local compose is the graded target. CI runs the same images where it can. The hosted trial and Helm are their own deploy targets, shown as boxes.
 
 ```mermaid
 flowchart TB
@@ -1875,6 +1934,13 @@ flowchart TB
     subgraph addons[--profile addons]
       jaeger[jaeger v2 :16686, OTLP :4318]
       prism[prism-lite :8090]
+      trustdesk[trustdesk :8095]
+    end
+    subgraph other[other profiles]
+      valkey[valkey, --profile scale]
+      site[site :8085, --profile site]
+      obs[prometheus :9090, alertmanager :9093,<br/>loki, alloy, grafana :3000<br/>--profile observability]
+      mail[mailpit :8025, --profile email]
     end
   end
   browser[Browser] --> api
@@ -1887,10 +1953,13 @@ flowchart TB
   worker -.->|AI_PROVIDER=prism| prism
   api -.-> jaeger
   worker -.-> jaeger
+  api -.->|RELAY_ADAPTERS=redis| valkey
+  obs -.->|scrape /metrics| worker
   subgraph ci[GitHub Actions runner]
     cicheck[check job<br/>service pgvector/pgvector pg16, mock world as child process]
   end
-  demo[Demo deploy, Fly.io or Render<br/>deferred]
+  demo[Hosted trial, deploy/hosted-trial<br/>Render, Railway or a VPS]
+  helm[Kubernetes, deploy/helm/relay<br/>optional KEDA worker scaling]
 ```
 
 | Container | Gets | Never gets |
@@ -1926,7 +1995,7 @@ The dotted line from the worker to `localhost:9210` goes through the loopback fo
 
 Seed URLs inside compose ([D-016](../../DECISIONS.md)): `wf_slow_fulfillment` and `wf_runaway` hard-code `http://localhost:9210` in their `http_request` URLs, and `pack/` can't change. In compose only, the worker's entrypoint starts a TCP forwarder on `127.0.0.1:9210` to `mock-world:9210` (Node's built-in `net`), then `exec`s the worker. No URL is rewritten, and `MOCK_WORLD_URL` stays `http://mock-world:9210` for the client's own calls. Outside compose the forwarder doesn't start, because the mock world really is on localhost.
 
-**CI** (`.github/workflows/ci.yml`). Job `check`: Postgres 16 service, `AI_PROVIDER=mock`, then `pnpm install --frozen-lockfile`, `lint`, `typecheck`, `build` (D-176), `test`, `req:coverage`, `coverage:engine` (the D-083 floor), `hygiene-check.sh --all`, then gitleaks in the same job. It runs on pull requests that change more than docs (D-223). Add-ons absent. Integration tests use Testcontainers locally; in CI they can use the service container or Testcontainers (Docker is available on the runner), not decided. `pnpm build` runs before the tests (D-176).
+**CI** (`.github/workflows/ci.yml`). Job `check`: a `pgvector/pgvector` pg16 service, `AI_PROVIDER=mock`, then `pnpm install --frozen-lockfile`, `audit:prod`, `lint`, `typecheck`, `build` (D-176), `test:coverage`, `test:browser` on Chromium, `req:coverage` (report only; `ci:local` runs it with `--strict`), `coverage:engine` (the D-083 floor), `hygiene-check.sh --all`, `verify:pack`, the commit hygiene and message checks, then gitleaks in the same job. It runs on pull requests that change more than docs (D-223). Add-ons absent. Integration tests start Postgres with Testcontainers through `test/harness/postgres-global-setup.ts`, or use `TEST_DATABASE_URL` when it is set (D-018). Other workflows: `nightly-drills`, `pack-verification`, `codeql`, `release` and `trial-images`.
 
 **CI gates (REQ-089, approved by George 2026-11-27).** These guard deliverables the grade depends on. Each lands as its own CI-change branch; the rows that name a D-entry are in `ci.yml`.
 
@@ -2272,11 +2341,11 @@ The controls are in section 11 and the console's in 5.5 and 5.10. This table map
 
 | Risk | Relay surface | Control | Gap |
 |---|---|---|---|
-| API1 Broken object level authorization | Every workflow, run and approval by id | Single tenant with one demo token for every persona, as the contract allows. Any token holder can read any object; random ids aren't a control | Accepted and stated. Per-object checks come with role separation (Good To Have) |
+| API1 Broken object level authorization | Every workflow, run and approval by id | Graded: one demo token for every persona, as the contract allows, and any token holder can read any object. Production: every read and write is scoped to the caller's workspace, held a second time by row-level security (REQ-219), and per-workflow grants narrow it further (REQ-213) | Graded accepts and states it; random ids aren't a control |
 | API2 Broken authentication | Bearer token on platform routes, `X-Relay-Secret` on `/hooks` | sha256 + `timingSafeEqual` helper, distinct 401/403 codes, `change-me` refused outside development, console token in `sessionStorage` (11, 5.5) | No limit on failed attempts; with a 32-byte token (REQ-079) guessing is out of reach. Under production, `/hooks` is rate limited per address and per workflow (REQ-260, D-302) |
 | API3 Broken object property level authorization (mass assignment, oversharing) | Request bodies we own; every response | Zod `.strict()` objects on owned bodies, so unknown keys are rejected ([CODING_STANDARDS.md section 7](../CODING_STANDARDS.md#7-validation)). Trigger `input` and webhook bodies stay arbitrary JSON, as the contract needs, and are only ever data (D-008). Response mappers pick fields and redact secrets (REQ-045) | Unknown keys inside a node's `params` (section 17) |
 | API4 Unrestricted resource consumption | Bodies, runs, model calls, lists | 1 MiB body limit (11), step cap and its ceiling (9g), a timeout on every call, capped attempts, `max_tokens`, the upstream response cap, list `limit` maximum 200 (all in 13.1.9) | Under production, `/hooks` and API keys are rate limited in Postgres (REQ-260, D-302) and queue admission refuses new runs above `RELAY_MAX_READY_JOBS` (REQ-261, D-400); graded has neither. Run time and token caps are enforced the same way, with `RELAY_ENFORCE_LIMITS` (REQ-103, REQ-234) |
-| API5 Broken function level authorization | Build, operate and approve routes | One token covers all three roles, stated (section 11). The MCP server add-on holds a REQ-212 API key scoped to `workflows:read`, `runs:read` and `runs:write`, which the api refuses on approval routes (D-1591) | Role separation is Good To Have |
+| API5 Broken function level authorization | Build, operate and approve routes | One token covers all three roles, stated (section 11). The MCP server add-on holds a REQ-212 API key scoped to `workflows:read`, `runs:read` and `runs:write`, which the api refuses on approval routes (D-1591) | Production: five workspace roles (owner, admin, editor, approver, viewer), per-workflow grants and scoped keys decide every route (REQ-213, REQ-212) |
 | API6 Unrestricted access to sensitive business flows | Refunds and replacements through `order_action` | Database gate (D-006) with the most-recent-gate binding (9d), tested by the adversarial corpus | None |
 | API7 Server-side request forgery | `http_request` URLs | Authors are trusted (one token). URLs and targets come from the definition, never from model output (11) | Under production the worker's SSRF guard refuses private, loopback, link-local and reserved addresses with an exact `host:port` allowlist (REQ-268, D-315); graded has no guard and must reach `localhost:9210` (section 11). Templated URL values are percent-encoded (D-059). The client never follows redirects |
 | API8 Security misconfiguration | Response headers, error bodies, `/docs`, `/metrics`, compose ports | No stack traces or inputs in error bodies, `/docs` carries no data, `/metrics` off the public port (11), security headers and a CSP for `/console/` (5.9), compose ports on loopback only (section 13) | None known |
@@ -2295,11 +2364,11 @@ The controls are in section 11 and the console's in 5.5 and 5.10. This table map
 | LLM05 Improper output handling | Covered | Ajv, React escaping, no markdown rendering, path-only templates |
 | LLM06 Excessive agency | Covered | No tools inside `ai` steps; the production-only agent node (REQ-286) calls only listed tools; an HTTP write tool needs an approval per call unless its author sets `approval: none`, and an MCP tool the connection's admin hasn't marked read-only always needs one (REQ-470); sensitive actions are gated. The MCP server add-on exposes run tools to outside models but no approval tool, and its token can't approve (D-043) |
 | LLM07 System prompt leakage | Rule | No secret or internal URL in any prompt; the wrapper is public by design (section 6) |
-| LLM08 Vector and embedding weaknesses | Not applicable | No retrieval; the semantic cache is cut (addons.md section 3) |
+| LLM08 Vector and embedding weaknesses | Applies under production | Knowledge bases embed documents into pgvector for the `retrieve` step (REQ-475), and Prism-lite has an opt-in semantic cache (`PRISM_SEMANTIC_CACHE_THRESHOLD`). Retrieved chunks reach the model as data in the prompt, the same as a payload, under the same AI input guard and output schema; each knowledge base belongs to one workspace, and a semantic cache hit needs the same gateway key, alias and request shape |
 | LLM09 Misinformation | Partial | A model `summary` can reach `#support` unreviewed; recorded and discussed in the report (REQ-113). Compiler output is validated |
 | LLM10 Unbounded consumption | Built | `max_tokens` per call, bounded attempts (at most 12 model calls per step and 24 upstream through Prism-lite with `HTTP_MAX_RETRIES=5`, D-012), token cap REQ-103 enforced under production with `RELAY_ENFORCE_LIMITS` |
 
-**Authorization model (designed, deferred).** One token covers every persona, which the contract allows, so BOLA and BFLA (API1, API5) don't apply while there's one tenant and one role. The Good To Have role split would look like this:
+**Authorization model.** Under graded one token covers every persona, which the contract allows. Under production the role model is built ([D-291](../../DECISIONS.md), REQ-213): five ranked workspace roles, per-workflow grants that only raise, scoped API keys, and one `decide()` for sessions and keys, with `apps/api/src/lib/permissions.ts` as the source. The v1 sketch it grew from:
 
 | Route group | Builder | Operator | Approver |
 |---|---|---|---|
@@ -2309,9 +2378,9 @@ The controls are in section 11 and the console's in 5.5 and 5.10. This table map
 | `POST /runs/{id}/cancel` | no | yes | no |
 | `GET /approvals`, approve, reject | no | no | yes |
 
-With roles, `decided_by` becomes the approver's identity and per-object checks come with tenants. Deferred: roles are Good To Have. Trigger: a second real user.
+Each decision now records the person or key, how they signed in and their role (REQ-214).
 
-**Secrets lifecycle (designed, deferred).** The demo token and `AI_API_KEY` rotate by changing env and restarting; nothing stores them. A webhook secret lives in the definition (section 17 lean), so how it rotates depends on D-024 (editing a published workflow, section 17). Under D-024, rotation is an edit plus a republish on the same workflow id: `PUT` with the new secret moves the workflow to `draft`, `publish` freezes it again, and the webhook URL `/hooks/{workflowId}` doesn't change. Between the two calls the workflow is a draft, so webhooks get 409 `workflow_not_published` for that moment; callers retry. Old runs keep their snapshot, and no secret is needed after the trigger. A new workflow with a new id would change the webhook URL every caller uses, so it's a migration of callers, not a rotation. Rotation by a separate secret column would conflict with the "keep the secret in the definition" lean and needs its own D-entry. Trigger: a webhook secret that someone outside the project knows.
+**Secrets lifecycle.** Under production, stored secrets and signing secrets live in the versioned secrets store, sealed per workspace, and rotate there (REQ-223, REQ-224); what follows is the graded path. The demo token and `AI_API_KEY` rotate by changing env and restarting; nothing stores them. A webhook secret lives in the definition (section 17 lean), so how it rotates depends on D-024 (editing a published workflow, section 17). Under D-024, rotation is an edit plus a republish on the same workflow id: `PUT` with the new secret moves the workflow to `draft`, `publish` freezes it again, and the webhook URL `/hooks/{workflowId}` doesn't change. Between the two calls the workflow is a draft, so webhooks get 409 `workflow_not_published` for that moment; callers retry. Old runs keep their snapshot, and no secret is needed after the trigger. A new workflow with a new id would change the webhook URL every caller uses, so it's a migration of callers, not a rotation. Rotation by a separate secret column would conflict with the "keep the secret in the definition" lean and needs its own D-entry. Trigger: a webhook secret that someone outside the project knows.
 
 **Supply chain (built, except Scorecard).** Mapped to NIST SSDF PS.3 and PW.4 and the OpenSSF Scorecard checks Pinned-Dependencies, Dependency-Update-Tool and Token-Permissions (CI already has `contents: read`).
 
@@ -2462,6 +2531,13 @@ Versions were approved by George on 2026-11-26 (D-040) and are pinned exactly on
 | eslint-plugin-react-hooks | 7.1.1 | Hooks rules for console files | approved |
 | globals | 17.14.0 | Browser and Node globals in the flat config | approved |
 | prettier | 3.10.1 | Format | approved |
+| pg, @types/pg | 8.23.1 | Root scripts and test harness that reach Postgres directly | approved |
+| @testcontainers/postgresql, testcontainers | 12.2.2 | Postgres and Valkey containers for tests (section 13, [D-1450](../../DECISIONS.md)) | approved |
+| playwright | 1.63.0 | Browser suite under Vitest (REQ-203b) | approved ([D-281](../../DECISIONS.md)) |
+| @lhci/cli | 0.16.1 | Lighthouse checks in the browser suite | approved ([D-1833](../../DECISIONS.md)) |
+| esbuild | 0.28.2 | Single-file CLI bundle for `pnpm dlx` | approved ([D-745](../../DECISIONS.md)) |
+| sharp | 0.35.6 | Encodes the console and landing screenshots to AVIF in the browser suite (also in apps/site) | approved ([D-1582](../../DECISIONS.md)) |
+| yaml | 2.9.1 | Tests and scripts that read YAML | approved ([D-1291](../../DECISIONS.md)) |
 
 ### packages/db
 
@@ -2471,8 +2547,9 @@ Versions were approved by George on 2026-11-26 (D-040) and are pinned exactly on
 | @types/pg | 8.23.1 | Types | approved |
 | kysely | 0.29.9 | Typed SQL builder | approved |
 | node-pg-migrate | 9.0.0 | Plain SQL migrations | approved |
-| @testcontainers/postgresql | 12.2.2 (dev) | Real Postgres in integration tests | approved |
 | zod | 4.6.7 | Parse JSON columns on read | approved |
+
+Integration tests get Postgres from `@testcontainers/postgresql` at the root (Root dev tooling).
 
 ### packages/clients
 
@@ -2482,6 +2559,8 @@ Versions were approved by George on 2026-11-26 (D-040) and are pinned exactly on
 | nodemailer | 10.6.0 | SMTP transport for `send_email` (REQ-627) | approved by George ([D-1203](../../DECISIONS.md)) |
 | @sentry/core | 11.24.0 | Sentry server client, envelope and stack parsing for error reports (REQ-474); brings @sentry/conventions 0.37.0 | approved under George's delegation ([D-1771](../../DECISIONS.md)) |
 | zod | 4.6.7 | Parse the upstream response fields we read | approved |
+| @modelcontextprotocol/client | 2.4.0 | MCP client for agent tool calls over Streamable HTTP (REQ-470), fed through our undici fetch | approved ([D-1463](../../DECISIONS.md)) |
+| @modelcontextprotocol/server | 2.4.0 (dev) | An in-process MCP server for the client's tests | approved ([D-045](../../DECISIONS.md)) |
 
 ### packages/contract
 
@@ -2505,6 +2584,7 @@ The definition builder (`src/definition`, REQ-503, [D-1593](../../DECISIONS.md))
 | ajv | 8.20.0 | JSON Schema 2020-12 for AI output | approved |
 | ajv-formats | 3.0.1 | `email`, `date-time` | approved |
 | zod | 4.6.7 | Definition parsing | approved |
+| croner | 11.0.1 | Cron parsing for schedule triggers (`checkCron`, REQ-233) | approved ([D-325](../../DECISIONS.md)) |
 | fast-check | 4.11.0 (dev) | Property tests (section 13, test strategy) | approved |
 
 ### apps/cli
@@ -2512,7 +2592,9 @@ The definition builder (`src/definition`, REQ-503, [D-1593](../../DECISIONS.md))
 | Package | Version | Purpose | Status |
 |---|---|---|---|
 | @relay/sdk, @relay/contract | workspace | The typed client, and the definition schema `validate` checks a file against first (REQ-228) | approved |
+| @relay/engine, @relay/sandbox | workspace | Local checks and `relay test`, which simulates with no server (REQ-333) | workspace |
 | zod | 4.6.7 | `RELAY_URL` and `RELAY_TOKEN` config | approved |
+| yaml | 2.9.1 | `relay settings export` and `import` | approved ([D-1495](../../DECISIONS.md)) |
 
 ### apps/api
 
@@ -2528,7 +2610,13 @@ The definition builder (`src/definition`, REQ-503, [D-1593](../../DECISIONS.md))
 | @fastify/rate-limit | 11.3.0 | Per-IP limit on `POST /hooks/{id}` (section 11) | not installed: REQ-260 built a Postgres limiter instead (D-302) |
 | pino | 10.4.0 | Logs | approved |
 | prom-client | 15.1.3 | `/metrics` | approved |
-| pino-pretty | 13.2.0 (dev) | Readable local logs | approved |
+| kysely | 0.29.9 | Typed SQL builder types the api's wiring and tenancy code hold, and the database span wrapper | approved ([D-331](../../DECISIONS.md)) |
+| @node-rs/argon2 | 2.2.2 | Password hashing for local sign-in (argon2id) | approved ([D-288](../../DECISIONS.md)) |
+| openid-client | 6.9.1 | OIDC sign-in with PKCE | approved ([D-289](../../DECISIONS.md)) |
+| @node-saml/node-saml | 5.2.0 | SAML sign-in | approved ([D-2218](../../DECISIONS.md)) |
+| xml-crypto | 6.4.0 (dev) | Signs SAML responses in tests | approved ([D-2218](../../DECISIONS.md)) |
+| jose | 6.2.18 | Checks Teams bot tokens | approved ([D-1355](../../DECISIONS.md)) |
+| pino-pretty | 13.2.0 (dev) | Readable local logs | approved, not installed |
 
 ### apps/worker
 
@@ -2537,7 +2625,7 @@ The definition builder (`src/definition`, REQ-503, [D-1593](../../DECISIONS.md))
 | pino | 10.4.0 | Logs | approved |
 | prom-client | 15.1.3 | `/metrics` | approved |
 | zod | 4.6.7 | `config.ts` env schema | approved |
-| pino-pretty | 13.2.0 (dev) | Local logs | approved |
+| pino-pretty | 13.2.0 (dev) | Local logs | approved, not installed |
 | `node:http` | built-in | Metrics listener | built-in |
 | engine, db, clients | workspace | Execution, mock world and AI clients | workspace |
 
@@ -2559,6 +2647,9 @@ The definition builder (`src/definition`, REQ-503, [D-1593](../../DECISIONS.md))
 | @tanstack/react-router | 1.170.46 | Hash-history routing and typed search params (REQ-243, D-392) | approved (plan D5) |
 | @xyflow/react | 12.12.1 | Builder canvas and the read-only graph view, lazy builder chunk only (REQ-249, D-550) | approved (plan D-B) |
 | @dagrejs/dagre | 3.1.3 | Top-to-bottom layout for the canvas (REQ-249, D-550) | approved (plan D-B) |
+| motion | 14.14.0 | Motion tiers 1 and 2 behind two wrappers (also in apps/site) | approved ([D-578](../../DECISIONS.md)) |
+| uqr | 0.1.3 | The TOTP set-up QR code, drawn as one SVG path | approved ([D-2124](../../DECISIONS.md)) |
+| croner | 11.0.1 | Next-fire previews in the builder's trigger set-up, lazy builder chunk only | approved ([D-325](../../DECISIONS.md)) |
 | @testing-library/react | 16.3.3 (dev) | Component tests | approved |
 | @testing-library/dom | 10.4.2 (dev) | Required peer of Testing Library | approved |
 | @testing-library/user-event | 14.6.13 (dev) | Interactions | approved |
@@ -2567,7 +2658,19 @@ The definition builder (`src/definition`, REQ-503, [D-1593](../../DECISIONS.md))
 | axe-core | 4.14.1 (dev) | Axe check per page (5.6), called directly without an adapter; contrast stays manual under jsdom | approved |
 | playwright (library) | 1.63.0 (dev, root) | Browser suite under Vitest (REQ-203b) | approved (D-281) |
 
-### Observability (api and worker)
+### Other workspaces
+
+| Workspace | Packages | Purpose | Status |
+|---|---|---|---|
+| apps/trustdesk | fastify, fastify-type-provider-zod, @fastify/swagger, pg, node-pg-migrate, pino, zod (same pins as the api) | The support desk add-on, its own schema (REQ-540) | add-on |
+| apps/chaos | pg, pino, zod (same pins) | The demo's chaos controller (REQ-491) | approved |
+| apps/site | motion 14.14.0; vite 8.3.8 and sharp 0.35.6 (dev) | The landing page, built to static files | approved |
+| packages/adapters-redis | @redis/client 6.4.0 | Optional Redis event bus and rate limit store (REQ-587) | approved ([D-1450](../../DECISIONS.md)) |
+| packages/code-sandbox | @jitl/quickjs-wasmfile-release-sync, quickjs-emscripten-core 0.32.0 | QuickJS runtime for the `code` step (REQ-497) | approved ([D-950](../../DECISIONS.md)) |
+| packages/openapi-import | yaml 2.9.1 | Reads YAML OpenAPI specs (REQ-493) | approved ([D-1291](../../DECISIONS.md)) |
+| packages/nl-compiler, packages/sandbox, packages/platform | workspace packages only | NL compiler, simulator, shared run-event types | workspace |
+
+### Observability (api, worker and Prism-lite)
 
 | Package | Version | Purpose | Status |
 |---|---|---|---|
@@ -2576,6 +2679,7 @@ The definition builder (`src/definition`, REQ-503, [D-1593](../../DECISIONS.md))
 | @opentelemetry/exporter-trace-otlp-http | 0.301.2 | OTLP to Jaeger | approved |
 | @opentelemetry/auto-instrumentations-node | 0.83.1 | http, undici, pg, pino instrumentation | approved |
 | @opentelemetry/core | 3.1.1 | Required peer of auto-instrumentations-node | approved |
+| @opentelemetry/sdk-trace | 3.1.1 | Prism-lite's samplers; Prism-lite has no auto-instrumentation | approved ([D-1784](../../DECISIONS.md)) |
 
 ### Test tooling
 
@@ -2583,7 +2687,7 @@ The definition builder (`src/definition`, REQ-503, [D-1593](../../DECISIONS.md))
 |---|---|---|---|
 | vitest | 5.1.2 | Unit, integration, e2e, adversarial runner | approved |
 | @testcontainers/postgresql | 12.2.2 | Integration: SKIP LOCKED, leases, two workers | approved |
-| testcontainers (core) | TBD | Only if a test starts a non-Postgres container (mock world in a Python image) | 12.2.2, direct at the root, for the Valkey test container (D-1450) |
+| testcontainers (core) | 12.2.2 | Non-Postgres test containers (Valkey); the mock world runs as a child process | approved (D-1450) |
 | undici `MockAgent` | (undici) | HTTP fakes in unit tests | built-in to undici |
 | fastify `inject()` | (fastify) | Route tests without a socket | built-in to fastify |
 | `node:child_process` | built-in | Kill -9 harness: spawn and `SIGKILL` the worker | built-in |
@@ -2598,12 +2702,13 @@ The definition builder (`src/definition`, REQ-503, [D-1593](../../DECISIONS.md))
 | examples/support-triage | none (JSON fixtures, pack payloads) | | Corpus runs through the normal API | provided pieces |
 | NL compiler | none beyond engine (ajv, zod) and `AiProvider` | same pins as above | Zod 4 `z.toJSONSchema` covers schema export | add-on |
 | NL compiler eval | real pinned model | TBD | `pnpm eval:nl` accuracy | not chosen |
-| Prism-lite | fastify, pg, node-pg-migrate, zod, pino; Node's own `fetch` upstream | same pins as above | Gateway service, its own migrations (D-235) | add-on, `apps/prism-lite/package.json` |
+| Prism-lite | fastify, pg, node-pg-migrate, zod, pino, OpenTelemetry, and `@relay/clients` for provider connections | same pins as above | Gateway service, its own migrations (D-235) | add-on, `apps/prism-lite/package.json` |
+| Prism-lite | onnxruntime-node | 1.31.1 | MiniLM embeddings for the semantic cache, pinned by hash | add-on ([D-1722](../../DECISIONS.md)) |
 | Prism-lite | autocannon | TBD | Load test from the plan | not requested; the 50-parallel tests use `Promise.all` |
 | Prism-lite | second mock provider (`mock_provider.py --name beta`) | provided | Failover target | provided script |
 | apps/mcp-server | @modelcontextprotocol/server | 2.4.0 | MCP server on stdio (spec 2026-07-28), D-045 | add-on |
 | apps/mcp-server | @modelcontextprotocol/client (dev) | 2.4.0 | In-memory transport client for the offline tests, D-045 | add-on |
-| apps/mcp-server | undici, zod, pino | same pins as above | API client with timeouts, env and argument schemas, stderr logs | add-on, needs its own package.json |
+| apps/mcp-server | zod, pino | same pins as above | Env and argument schemas, stderr logs; the API client uses Node's `fetch` with timeouts | add-on, `apps/mcp-server/package.json` |
 
 ### CI actions (`.github/workflows/ci.yml`)
 
@@ -2630,6 +2735,13 @@ Every action is pinned to its full commit SHA with the tag in a comment (section
 | console | none: built into the api image and served at `/console/` (D-136) | decided |
 | prism-lite (addons) | node:26.15.0-slim by digest, `apps/prism-lite/Dockerfile` | in use |
 | mock-llm-beta (addons) | python:3.12.16-slim at the rebuilt digest (D-2665) | in use |
+| trustdesk (addons) | node:26.15.0-slim by digest, `apps/trustdesk/Dockerfile` | in use |
+| site (site) | caddy:2.11.9-alpine by digest, built from `apps/site/Dockerfile` | in use |
+| valkey (scale) | valkey/valkey:9.0.8-alpine by digest (D-1450) | in use |
+| prometheus, alertmanager, loki, alloy, grafana (observability) | prom/prometheus v3.16.0, prom/alertmanager v0.35.0, grafana/loki 3.7.11, grafana/alloy v1.22.0, grafana/grafana 13.3.2, each by digest (D-332) | in use |
+| toxiproxy, pgbouncer (`compose.faults.yaml`) | ghcr.io/shopify/toxiproxy:2.13.0 and edoburu/pgbouncer:v1.24.1-p1 by digest (D-1000) | in use |
+| postgres (`compose.prism.yaml`) | postgres:16.16-alpine by digest, Prism-lite's own project | in use |
+| chaos (`compose.demo.yaml`) | node:26.15.0-slim by digest, `apps/chaos/Dockerfile` (D-1453) | in use |
 
 ### Provided pack
 
@@ -2763,7 +2875,7 @@ Not graded. Each has a lean or is waiting on George.
 | Console router | Hash router, or a library | TanStack Router over hash history ([D-392](../../DECISIONS.md)) | Console work | built | - |
 | Console e2e | Playwright, or API e2e plus demo checklist | Playwright 1.63.0 as a library under Vitest; the first use is the per-route CSP smoke (REQ-203b, D-281) | Console work | decided ([D-281](../../DECISIONS.md)) | - |
 | Outbound client placement | `packages/clients` shared by worker and api, or a `src/clients/` folder per app | Decided: `packages/clients` ([CODING_STANDARDS.md 1.2](../CODING_STANDARDS.md#12-per-module)); PROJECT_PROFILE.md has the row | Scaffolding PR | decided ([D-039](../../DECISIONS.md)) | - |
-| NL compiler location, Prism-lite location and storage | See [addons.md](addons.md) | Built: `packages/nl-compiler` (D-232) and `apps/prism-lite` with its own `prism` schema (D-235) | open | built
+| NL compiler location, Prism-lite location and storage | See [addons.md](addons.md) | Built: `packages/nl-compiler` (D-232) and `apps/prism-lite` with its own `prism` schema (D-235) | After v1.0 | built | - |
 | Engine-wide step ceiling | None, or a config ceiling applied as `min(limits.max_steps, ceiling)` | Decided: add it at 1000, 20 times the seeds' largest cap (50). The planner names whichever cap bit | Step cap work | decided ([D-082](../../DECISIONS.md)) | - |
 | Reclaim cap | None, or `runs.reclaim_count` over 10 ends the run `failed` with `max_reclaims_exceeded` | Decided: 10, far above what the kill -9 drill needs (9g); the engine owns the check and the error text | Worker work | decided ([D-082](../../DECISIONS.md), [D-068](../../DECISIONS.md)) | - |
 | Redaction placeholder | `"[Redacted]"` (pino's default `censor`), or another fixed string, shared by logs and API responses | Decided: `"[Redacted]"` (section 11), in logs and responses; REQ-045's test uses it | Webhook work | decided ([D-132](../../DECISIONS.md)) | - |
