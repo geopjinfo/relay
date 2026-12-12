@@ -104,8 +104,12 @@ describe('REQ-719: the gateway on the shared stack, for the demo org on its own 
 
   it("REQ-719: the gateway login's password reaches psql as a quoted variable, never the command line", () => {
     const login = record(svc['prism-login']);
-    expect(JSON.stringify(login['command'])).not.toContain(GATEWAY_PASSWORD);
-    expect(JSON.stringify(login['command'])).toContain(":'pw'");
+    const command = JSON.stringify(login['command']);
+    expect(command).not.toContain(GATEWAY_PASSWORD);
+    // psql reads it from its environment, so the expanded command line never holds it either.
+    expect(command).toContain('\\\\getenv pw PRISM_GATEWAY_PASSWORD');
+    expect(command).not.toMatch(/-v pw=/);
+    expect(command).toContain(":'pw'");
     expect(envOf('prism-login')['PRISM_GATEWAY_PASSWORD']).toBe(GATEWAY_PASSWORD);
   });
 
@@ -129,15 +133,21 @@ describe('REQ-719: the gateway on the shared stack, for the demo org on its own 
     expect(loaded.ssrf.deny).toContain('prism-lite');
   });
 
-  it("REQ-719: the demo org's seeds name the route, demo unless the env file says otherwise", () => {
+  it("REQ-719: the demo org's seeds name no route until the env file sets one", () => {
+    // Empty: trial-org routes nothing, so no demo run fails before Admin > AI has the route.
     expect(record(svc['trial-org'])['command']).toEqual([
+      'node',
+      'dist/trial-org.js',
+      '--ai-route',
+      '',
+    ]);
+    const other = services(FILES, { ...ENV, RELAY_TRIAL_AI_ROUTE: 'demo' });
+    expect(record(other['trial-org'])['command']).toEqual([
       'node',
       'dist/trial-org.js',
       '--ai-route',
       'demo',
     ]);
-    const other = services(FILES, { ...ENV, RELAY_TRIAL_AI_ROUTE: 'openrouter-mini' });
-    expect(record(other['trial-org'])['command']).toContain('openrouter-mini');
   });
 
   it('REQ-719: compose refuses to start without the gateway login, admin token, wrapping key or allowlist', () => {

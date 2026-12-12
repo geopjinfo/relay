@@ -1,7 +1,8 @@
 // The hosted trial's demo org on a multi-mode stack (REQ-719, RUNBOOK "Demo account as an org"):
 //   DATABASE_URL=<owner login> node dist/trial-org.js [--org org_trial] [--workspace ws_trial] [--name "Relay demo"] [--ai-route demo]
 // Run it after migrate, as often as you like: it adds only what is missing. --ai-route puts every
-// seeded ai step on that gateway route, so the demo runs on the workspace's own provider key.
+// seeded ai step on that gateway route, so the demo runs on the workspace's own provider key;
+// an empty value routes nothing.
 import { parseArgs } from 'node:util';
 import {
   ConfigError,
@@ -43,7 +44,9 @@ if (
   (args.org !== undefined && !ORG_ID.test(args.org)) ||
   (args.workspace !== undefined && !WORKSPACE_ID.test(args.workspace)) ||
   (args.name !== undefined && (args.name.trim() === '' || args.name.length > 100)) ||
-  (args['ai-route'] !== undefined && !AI_ROUTE_NAME.test(args['ai-route']))
+  (args['ai-route'] !== undefined &&
+    args['ai-route'] !== '' &&
+    !AI_ROUTE_NAME.test(args['ai-route']))
 ) {
   process.stderr.write(
     'usage: trial-org [--org org_<a-z0-9_>] [--workspace ws_<a-z0-9_>] [--name <1 to 100 characters>] [--ai-route <route name>]\n',
@@ -56,7 +59,10 @@ try {
     ...(args.org === undefined ? {} : { orgId: args.org }),
     ...(args.workspace === undefined ? {} : { workspaceId: args.workspace }),
     ...(args.name === undefined ? {} : { name: args.name.trim() }),
-    ...(args['ai-route'] === undefined ? {} : { aiRoute: args['ai-route'] }),
+    // Empty, as compose passes an unset RELAY_TRIAL_AI_ROUTE, means no route yet.
+    ...(args['ai-route'] === undefined || args['ai-route'] === ''
+      ? {}
+      : { aiRoute: args['ai-route'] }),
     packDataDir: PACK_DATA,
     templatesDir: TEMPLATES,
     demoGithubUrl: githubUrl,

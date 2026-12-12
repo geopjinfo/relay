@@ -8,7 +8,7 @@
 # An org admin adds a provider connection and a route in Admin > AI and mints the run key; every
 # step that names the route in `ai_routes` then calls the provider on that key, through the
 # gateway, which is the only service here that reaches the internet's model APIs and only those
-# on PRISM_PROVIDER_ALLOWLIST. The demo org's seeds name RELAY_TRIAL_AI_ROUTE. No plan grants the
+# on PRISM_PROVIDER_ALLOWLIST. The demo org's seeds name RELAY_TRIAL_AI_ROUTE once set. No plan grants the
 # operator's key, so an unrouted step keeps to the mock model (AI_TENANT_MOCK_URL) or, for the
 # demo org, the scripted one (RELAY_ORG_AI_BASE_URL).
 x-gateway-url: &gateway-url postgres://prism_gateway:${PRISM_GATEWAY_PASSWORD:?set PRISM_GATEWAY_PASSWORD (16 to 128 letters and digits)}@postgres:5432/relay
@@ -39,14 +39,16 @@ services:
     environment:
       PGPASSWORD: relay
       PRISM_GATEWAY_PASSWORD: ${PRISM_GATEWAY_PASSWORD:?set PRISM_GATEWAY_PASSWORD (16 to 128 letters and digits)}
-    # psql quotes the password itself, so it never lands in the command line.
+    # psql reads the password from its own environment (\getenv) and quotes it, so it is in no
+    # process's arguments and no statement text but the server's own ALTER ROLE.
     entrypoint: ["sh", "-c"]
     command:
       - >-
         echo "$$PRISM_GATEWAY_PASSWORD" | grep -Eq '^[A-Za-z0-9]{16,128}$$' ||
         { echo 'PRISM_GATEWAY_PASSWORD must be 16 to 128 letters and digits' >&2; exit 1; };
-        echo "ALTER ROLE prism_gateway LOGIN CONNECTION LIMIT 10 PASSWORD :'pw';" |
-        psql -v ON_ERROR_STOP=1 -v pw="$$PRISM_GATEWAY_PASSWORD" -h postgres -U relay -d relay -q
+        printf '%s\n' '\getenv pw PRISM_GATEWAY_PASSWORD'
+        "ALTER ROLE prism_gateway LOGIN CONNECTION LIMIT 10 PASSWORD :'pw';" |
+        psql -v ON_ERROR_STOP=1 -h postgres -U relay -d relay -q
     depends_on:
       prism-migrate: { condition: service_completed_successfully }
 
@@ -116,6 +118,8 @@ services:
     depends_on:
       prism-lite: { condition: service_healthy }
 
-  # The demo org's seeded ai steps name this route; Admin > AI must have a route by that name.
+  # The demo org's seeded ai steps name this route once it is set; unset, they stay unrouted.
+  # Set it only after Admin > AI has a route by that name and the run key, or the moved
+  # workflows' ai steps fail until then (RUNBOOK).
   trial-org:
-    command: ["node", "dist/trial-org.js", "--ai-route", "${RELAY_TRIAL_AI_ROUTE:-demo}"]
+    command: ["node", "dist/trial-org.js", "--ai-route", "${RELAY_TRIAL_AI_ROUTE:-}"]

@@ -159,14 +159,18 @@ export async function provisionTrialOrg(options: TrialOrgOptions): Promise<Trial
       newId: () => newWorkflowId(),
     });
     const existing = [...pack.existing, ...showcases.existing];
+    // Each seed is checked as it was at insert: the showcases with their own features.
     const moved =
       route === undefined
         ? []
         : await routeExisting(uow, {
-            slugs: existing,
+            seeds: [
+              ...pack.existing.map((slug) => ({ slug, validate: withRoutes({}) })),
+              ...showcases.existing.map((slug) => ({ slug, validate: showcaseOptions })),
+            ],
             route,
             catalog: loadCatalog(catalog),
-            validate: showcaseOptions,
+            log: options.log,
           });
     for (const slug of moved) options.log(`${slug} now names route ${route ?? ''}`);
     return {
@@ -183,33 +187,38 @@ export async function provisionTrialOrg(options: TrialOrgOptions): Promise<Trial
 /**
  * Seeds from before the route was set keep their unrouted version, since seeding never
  * overwrites (D-026). This publishes one more version naming the route, only for a workflow
- * that is published, names no routes yet and has no unpublished draft, so a grader's edit stays.
+ * that is published, has no unpublished draft and has never named a route in any version, so a
+ * grader's edit stays, unrouting a step included. One that fails publish validation with the
+ * route is logged and left as it is, so tenant content never blocks the deploy.
  */
 async function routeExisting(
   uow: UnitOfWork<Repositories>,
   input: {
-    readonly slugs: readonly string[];
+    readonly seeds: readonly { readonly slug: string; readonly validate: ValidateOptions }[];
     readonly route: string;
     readonly catalog: Catalog;
-    readonly validate: ValidateOptions;
+    readonly log: (message: string) => void;
   },
 ): Promise<readonly string[]> {
   const { moved } = await uow.transaction(async (repos) => {
     const moved: string[] = [];
-    for (const slug of input.slugs) {
+    for (const { slug, validate } of input.seeds) {
       const serving = await repos.workflows.getTriggerTarget(slug, 'slug');
-      if (serving === null || serving.status !== 'published') continue;
+      if (serving === null || serving.status !== 'published' || serving.version === null) continue;
       const record = await repos.workflows.getForUpdate(serving.id);
       if (record === null || record.definition.ai_routes !== undefined) continue;
       if (!isDeepStrictEqual(record.definition, serving.definition)) continue;
       const routes = routesFor(record.definition.nodes, input.route);
       if (routes === null) continue;
+      if (await everRouted(repos, serving.id, serving.version)) continue;
       const next: WorkflowDefinition = { ...record.definition, ai_routes: routes };
-      const checked = validateDefinition(next, input.catalog, input.validate);
-      if (!checked.ok)
-        throw new Error(
-          `${slug} fails publish validation with routes: ${checked.errors.map((e) => e.code).join(', ')}`,
+      const checked = validateDefinition(next, input.catalog, validate);
+      if (!checked.ok) {
+        input.log(
+          `${slug} left unrouted: ${checked.errors.map((e) => e.code).join(', ')} with routes`,
         );
+        continue;
+      }
       await repos.workflows.update(serving.id, next, { keepPublished: true });
       const published = await repos.workflows.publish(serving.id, next);
       if (published.kind !== 'published')
@@ -219,4 +228,13 @@ async function routeExisting(
     return { ok: true, moved };
   });
   return moved;
+}
+
+/** Whether any version up to `latest` named routes: then routing is the grader's call now. */
+async function everRouted(repos: Repositories, id: string, latest: number): Promise<boolean> {
+  for (let v = latest; v >= 1; v -= 1) {
+    const version = await repos.workflows.getVersion(id, v);
+    if (version?.definition.ai_routes !== undefined) return true;
+  }
+  return false;
 }
