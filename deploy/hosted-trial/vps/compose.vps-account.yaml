@@ -259,6 +259,7 @@ services:
     volumes: !override
       - ./deploy/hosted-trial/vps/edge-account.Caddyfile:/etc/caddy/Caddyfile:ro
       - ./deploy/hosted-trial/vps/edge-site:/etc/caddy/site:ro
+      - ./deploy/hosted-trial/vps/edge-try:/etc/caddy/try:ro
     networks: [default, account]
     depends_on:
       account-api: { condition: service_healthy }

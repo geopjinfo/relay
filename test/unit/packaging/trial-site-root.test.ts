@@ -62,8 +62,11 @@ describe('REQ-486: the edge serves the landing page at the root only when asked'
   it('REQ-486: the account edge imports the site routes, off unless RELAY_EDGE_SITE is on', () => {
     const caddy = read('deploy/hosted-trial/vps/edge-account.Caddyfile');
     expect(caddy).toContain('import /etc/caddy/site/{$RELAY_EDGE_SITE:off}.caddy');
-    // Before the trial's /demo/* and the api's catch-all, so the page's own files win.
-    expect(caddy.indexOf('import /etc/caddy/site/')).toBeLessThan(caddy.indexOf('handle /demo/*'));
+    // Before the trial's /demo/* routes and the api's catch-all, so the page's own files win.
+    expect(caddy.indexOf('import /etc/caddy/site/')).toBeLessThan(
+      caddy.indexOf('import /etc/caddy/try/'),
+    );
+    expect(caddy.indexOf('import /etc/caddy/site/')).toBeLessThan(caddy.indexOf('handle {'));
     // The off file is comments only, so importing it adds no route.
     const offDirectives = read('deploy/hosted-trial/vps/edge-site/off.caddy')
       .split('\n')

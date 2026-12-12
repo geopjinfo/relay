@@ -10,9 +10,12 @@ services:
       # to it; each side gets a name only it carries.
       RELAY_API_HOST: relay-trial-api
       RELAY_ACCOUNT_HOST: relay-org-api
+      # off closes the open trial at the edge; visitors sign in to the demo org instead.
+      RELAY_EDGE_TRY: ${RELAY_VPS_TRY_ROUTES:-on}
     volumes: !override
       - ./deploy/hosted-trial/vps/edge-account.Caddyfile:/etc/caddy/Caddyfile:ro
       - ./deploy/hosted-trial/vps/edge-site:/etc/caddy/site:ro
+      - ./deploy/hosted-trial/vps/edge-try:/etc/caddy/try:ro
     networks: [default, org]
 
   api:

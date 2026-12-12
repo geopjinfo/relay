@@ -157,13 +157,19 @@ describe('REQ-652, REQ-653: the demo account and add-ons on the VPS', () => {
     expect(list(edge['volumes']).map((v) => record(v)['source'])).toEqual([
       join(repoRoot, 'deploy/hosted-trial/vps/edge-account.Caddyfile'),
       join(repoRoot, 'deploy/hosted-trial/vps/edge-site'),
+      join(repoRoot, 'deploy/hosted-trial/vps/edge-try'),
     ]);
     expect(record(edge['environment'])).toMatchObject({
       RELAY_API_HOST: 'api',
       RELAY_ACCOUNT_HOST: 'account-api',
     });
+    // The account stack never closes the trial: its edge imports the open routes (REQ-719).
+    expect(record(edge['environment'])['RELAY_EDGE_TRY']).toBeUndefined();
     const caddy = read('deploy/hosted-trial/vps/edge-account.Caddyfile');
-    expect(caddy).toMatch(/handle \/demo\/\* \{\s+reverse_proxy \{\$RELAY_API_HOST\}:8080/);
+    expect(caddy).toContain('import /etc/caddy/try/{$RELAY_EDGE_TRY:on}.caddy');
+    expect(read('deploy/hosted-trial/vps/edge-try/on.caddy')).toMatch(
+      /handle \/demo\/\* \{\s+reverse_proxy \{\$RELAY_API_HOST\}:8080/,
+    );
     expect(caddy).toMatch(/handle \{\s+reverse_proxy \{\$RELAY_ACCOUNT_HOST\}:8080/);
     expect(caddy).toContain('trusted_proxies_strict');
   });
