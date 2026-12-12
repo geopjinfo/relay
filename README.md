@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-11 -->
+<!-- doc: vetted 2026-12-12 -->
 <p align="center">
   <img alt="Relay: durable AI workflows that survive kill -9" src="docs/assets/banner.svg" width="100%">
 </p>
@@ -32,7 +32,7 @@
 <!-- claim: readme-intro -->
 Relay is a durable workflow engine with AI decision nodes. You define a workflow as typed nodes, start it from a webhook or the API, and a worker runs it step by step. Every step is saved, so a killed worker resumes without repeating side effects at any service that honours the step key. AI steps must return schema-valid JSON, and sensitive actions wait for a human approval that the engine enforces. [Proof](docs/proof.md#claim-readme-intro)
 
-It's a pnpm TypeScript monorepo: `apps/api` (Fastify), `apps/worker`, `apps/console` (React), `packages/engine`, `packages/db`, `packages/contract` and `packages/clients`, on Postgres 16. The provided pack (contract, seeds, mock world, mock LLM, smoke test) is in [pack/](pack/), unedited.
+It's a pnpm TypeScript monorepo on Postgres 16. The graded core is `apps/api` (Fastify), `apps/worker`, `apps/console` (React), `packages/engine`, `packages/db`, `packages/contract` and `packages/clients`; the CLI, the SDK, the add-ons and the other v2 packages sit beside it under `apps/` and `packages/`. The provided pack (contract, seeds, mock world, mock LLM, smoke test) is in [pack/](pack/), unedited.
 
 To try it without installing anything, open the hosted trial at [relay.georgepj.me/console/#/try](https://relay.georgepj.me/console/#/try). It runs the showcases against stand-in services, with an email outage and Recover. Kill worker is left out there on purpose: it needs the Docker socket, which a shared host shouldn't hand to a container. Run the kill drill on your own machine with [Setup](#setup).
 
@@ -508,7 +508,7 @@ On one shared 4 vCPU box, Relay sustained 50 runs a second with 3 workers × 4 s
 | Doc | For |
 |---|---|
 | [docs/architecture/SAD.md](docs/architecture/SAD.md) | How it's built, with open decisions and risks |
-| [docs/architecture/addons.md](docs/architecture/addons.md) | The four add-ons |
+| [docs/architecture/addons.md](docs/architecture/addons.md) | The add-ons: triage corpus, NL compiler, Prism-lite, MCP server and TrustDesk |
 | [specs/requirements.md](specs/requirements.md) and [docs/traceability.md](docs/traceability.md) | Requirements and which test proves each |
 | [DECISIONS.md](DECISIONS.md) | Why we chose what we chose |
 | [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md) and [docs/PLAYBOOK.md](docs/PLAYBOOK.md) | How code is written, and how we work |
