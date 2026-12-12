@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { tryUrl, withTryLink } from '../../plugins/try-link.js';
+import { consoleUrlOf, tryUrl, withTryLink } from '../../plugins/try-link.js';
 
 const read = (path: string): string =>
   readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
@@ -45,6 +45,18 @@ describe('"Try it" in the hero (REQ-486)', () => {
       ['Sign in', 'https://demo.relay.example/console/'],
       ['Sign up', 'https://demo.relay.example/console/#/signup'],
     ]);
+  });
+
+  it("REQ-486: Sign in opens the try page's own path with no fragment, wherever the console sits", () => {
+    expect(consoleUrlOf('https://demo.relay.example/console/#/try')).toBe(
+      'https://demo.relay.example/console/',
+    );
+    expect(consoleUrlOf('https://demo.relay.example/app/#/try')).toBe(
+      'https://demo.relay.example/app/',
+    );
+    expect(consoleUrlOf('https://demo.relay.example:8443/#/try')).toBe(
+      'https://demo.relay.example:8443/',
+    );
   });
 
   it('REQ-486: refuses an address that is not an https #/try page', () => {

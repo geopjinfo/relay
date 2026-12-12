@@ -64,7 +64,12 @@ describe('REQ-486: the edge serves the landing page at the root only when asked'
     expect(caddy).toContain('import /etc/caddy/site/{$RELAY_EDGE_SITE:off}.caddy');
     // Before the trial's /demo/* and the api's catch-all, so the page's own files win.
     expect(caddy.indexOf('import /etc/caddy/site/')).toBeLessThan(caddy.indexOf('handle /demo/*'));
-    expect(read('deploy/hosted-trial/vps/edge-site/off.caddy')).not.toMatch(/^\s*[^#\s]/m);
+    // The off file is comments only, so importing it adds no route.
+    const offDirectives = read('deploy/hosted-trial/vps/edge-site/off.caddy')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l !== '' && !l.startsWith('#'));
+    expect(offDirectives).toEqual([]);
     const edge = edgeOf(ORG_FILES);
     expect(JSON.stringify(edge['volumes'])).toContain('/etc/caddy/site');
     expect(record(edge['environment'])['RELAY_EDGE_SITE']).toBeUndefined();

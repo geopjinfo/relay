@@ -27,6 +27,13 @@ export function tryUrl(env: NodeJS.ProcessEnv = process.env): string | null {
   return url.href;
 }
 
+/** The console the try page belongs to: the same address with its `#/try` fragment dropped. */
+export function consoleUrlOf(tryPage: string): string {
+  const url = new URL(tryPage);
+  url.hash = '';
+  return url.href;
+}
+
 const escape = (v: string): string => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
 /**
@@ -36,7 +43,7 @@ const escape = (v: string): string => v.replace(/&/g, '&amp;').replace(/"/g, '&q
 export function withTryLink(html: string, url: string | null): string {
   if (!html.includes(MARKER)) throw new Error('index.html has no try-link marker');
   if (!html.includes(ACCOUNT_MARKER)) throw new Error('index.html has no account-links marker');
-  const consoleUrl = url === null ? null : new URL('#', url).href.replace(/#$/, '');
+  const consoleUrl = url === null ? null : consoleUrlOf(url);
   return html
     .replace(MARKER, url === null ? '' : `<a class="btn-link" href="${escape(url)}">Try it</a>`)
     .replace(
