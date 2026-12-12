@@ -1240,7 +1240,7 @@ code {
 }
 
 .band-list li > span {
-  opacity: 0.78;
+  color: color-mix(in srgb, var(--on-primary) 78%, var(--primary));
 }
 
 .band .count-shown {
