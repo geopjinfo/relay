@@ -9182,3 +9182,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** a test helper, `shellSettled()`, waits for the Notifications region, and the org switcher test calls it before its whole-page axe check. The axe rules stay as they were.
 - **Why:** the region is the last body child the shell adds, so after it the paths axe records stay put. It is a real rendered state, not a delay. Loaded runs (the console component tests at 8 workers beside 4 busy CPU loops) failed 4 of 4 before the change and passed 3 of 3 after.
 - **Trade-off:** other whole-page axe checks taken right after a page heading can hit the same race. They haven't failed yet, and each can call the helper when it does.
+
+## D-3027 A long run's timeline and graph draw only what is near the screen (REQ-245)
+- **Date:** 2026-12-12
+- **Context:** a 200-step run's page held 10,430 elements: about 5,000 in the step timeline (every row, with its chip, icon and bar), 4,000 in the read-only graph (every card, though only about 20 sit in its view at 20%), and blocking time of 1.4 s on the phone profile.
+- **Decision:** past 60 rows the timeline draws the rows near the screen plus 15 either side, from the drawn rows' average height, with a spacer row above and below for the rest. It re-reads on any scroll (captured, so a scrolling ancestor counts) and on resize, once per frame. The table carries `aria-rowcount` and every row its `aria-rowindex`. Without layout (a test DOM) every row is drawn. The read-only graph uses React Flow's visible-only drawing from 80 cards, as the editing canvas already did (D-1241).
+- **Why:** a reader sees a screen of rows at a time; the rest cost layout and paint on every poll. A windowed table keeps table semantics, which a list of divs would lose.
+- **Trade-off:** the browser's find in page only finds drawn rows, and rows of very different heights (attempt sub-rows) make the spacers an estimate, so the scrollbar can move a little as rows draw. Measured after (12-12 audit stack): 1,807 elements; blocking time 54 ms desktop, 983 ms phone profile.

@@ -599,8 +599,9 @@ export function Canvas(props: CanvasProps): JSX.Element {
   // One card holds the canvas's tab stop (roving tabindex, REQ-326): the last one focused while
   // it's still drawn, else the first selected step, else the trigger.
   const [focusedCard, setFocusedCard] = useState<string | null>(null);
-  // Counted on the whole graph, so folding near the line doesn't switch the drawing mode.
-  const visibleOnly = editing && graph.nodes.length >= VISIBLE_ONLY_FROM;
+  // Counted on the whole graph, so folding near the line doesn't switch the drawing mode. A run's
+  // read-only graph of a large flow draws only its cards in view too (D-3027).
+  const visibleOnly = graph.nodes.length >= VISIBLE_ONLY_FROM;
   const box = useRef<HTMLDivElement>(null);
   // The card the arrow keys are moving. With visible-only drawing React Flow can drop it from the
   // page for a frame while the view catches up; the page takes focus then, with no blur event,

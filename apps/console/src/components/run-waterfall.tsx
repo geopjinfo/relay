@@ -1,4 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react';
+import {
+  cloneElement,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type JSX,
+  type ReactElement,
+  type RefObject,
+} from 'react';
 import type { Attempt, Step, StepStatus } from '@relay/contract';
 import { animate } from '../motion/animate.js';
 import { Button } from './button.js';
@@ -20,6 +29,77 @@ const MIN_WIDTH = 0.5;
 
 /** Past this many steps the timeline zooms to a window and renders at most this many rows. */
 export const WATERFALL_LIMIT = 200;
+
+/** Past this many rows the timeline draws only the rows near the screen (D-3027). */
+export const WINDOW_FROM = 60;
+/** Rows drawn before the first measure, and kept beyond each edge of the screen. */
+const FIRST_ROWS = 40;
+const OVERSCAN = 15;
+
+interface RowWindow {
+  first: number;
+  last: number;
+  rowHeight: number;
+}
+
+/**
+ * Which of `count` rows to draw: all of them up to WINDOW_FROM, else those near the screen,
+ * from the drawn rows' average height. Spacer rows stand in for the rest, so the page keeps its
+ * full height and the scrollbar its place. Without layout (a test DOM) every row is drawn.
+ */
+function useRowWindow(count: number, body: RefObject<HTMLTableSectionElement | null>): RowWindow {
+  const on = count > WINDOW_FROM;
+  const [win, setWin] = useState<RowWindow>({
+    first: 0,
+    last: Math.min(count, FIRST_ROWS),
+    rowHeight: 0,
+  });
+  useLayoutEffect(() => {
+    if (!on) return;
+    let frame = 0;
+    const update = (): void => {
+      frame = 0;
+      const el = body.current;
+      if (el === null) return;
+      const drawn = el.querySelectorAll('tr[aria-rowindex]');
+      let sum = 0;
+      for (const row of drawn) sum += row.getBoundingClientRect().height;
+      const height = drawn.length === 0 ? 0 : sum / drawn.length;
+      const next =
+        height === 0
+          ? { first: 0, last: count, rowHeight: 0 }
+          : (() => {
+              const top = el.getBoundingClientRect().top;
+              const first = Math.min(count - 1, Math.max(0, Math.floor(-top / height) - OVERSCAN));
+              const last = Math.min(
+                count,
+                Math.max(first + 1, Math.ceil((window.innerHeight - top) / height) + OVERSCAN),
+              );
+              return { first, last, rowHeight: height };
+            })();
+      setWin((was) =>
+        was.first === next.first &&
+        was.last === next.last &&
+        Math.abs(was.rowHeight - next.rowHeight) < 0.5
+          ? was
+          : next,
+      );
+    };
+    const schedule = (): void => {
+      if (frame === 0) frame = requestAnimationFrame(update);
+    };
+    update();
+    // Capture, so a scrolling ancestor counts as well as the window.
+    document.addEventListener('scroll', schedule, { capture: true, passive: true });
+    window.addEventListener('resize', schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('scroll', schedule, { capture: true });
+      window.removeEventListener('resize', schedule);
+    };
+  }, [on, count, body]);
+  return on ? { ...win, last: Math.min(win.last, count) } : { first: 0, last: count, rowHeight: 0 };
+}
 
 /** The steps that overlap `[from, to]` (epoch ms); an unfinished step runs to `now`. */
 export function inWindow<S extends Pick<Step, 'started_at' | 'finished_at'>>(
@@ -207,6 +287,7 @@ export function RunWaterfall(props: {
   const [known] = useState(() => new Set(all.map((s) => s.step_seq)));
   // Each press remounts the bars, so their draw starts again (D-2390).
   const [replays, setReplays] = useState(0);
+  const bodyRef = useRef<HTMLTableSectionElement>(null);
   const finished = props.runEnd !== null;
   const big = all.length > WATERFALL_LIMIT;
   const total = bounds.end - bounds.start;
@@ -221,14 +302,80 @@ export function RunWaterfall(props: {
     steps.push(open);
     steps.sort((a, b) => a.step_seq - b.step_seq);
   }
+  // Row 1 is the header; the step rows count on from 2, drawn or not.
+  const rows = steps
+    .flatMap((step) => {
+      const selected = step.step_seq === props.selected;
+      const span = stepSpan(step, start, end);
+      const row = (
+        <tr
+          key={step.step_seq}
+          aria-current={selected ? 'true' : undefined}
+          className={selected ? 'bg-subtle' : ''}
+        >
+          <th scope="row" className="font-mono">
+            <a href={props.stepHref(step.step_seq)}>
+              <span className="visually-hidden">Step </span>
+              {step.step_seq}
+            </a>
+          </th>
+          <td className="whitespace-nowrap">
+            <span className="flex items-center gap-2">
+              <span className="font-mono text-xs">{step.node_id}</span>
+              <NodeTypeIcon type={step.type} tile />
+            </span>
+          </td>
+          <td className="whitespace-nowrap">
+            <LiveStatusChip status={step.status} labelled />
+            {step.attempt > 1 && (
+              <span className="ml-1 text-xs text-fg-muted">attempt {step.attempt}</span>
+            )}
+          </td>
+          <td className="whitespace-nowrap">
+            <Duration ms={step.duration_ms} />
+          </td>
+          <td aria-hidden="true" className="max-md:hidden">
+            <svg
+              key={replays}
+              className={`block h-2.5 w-full ${replays > 0 ? 'waterfall-replay' : ''}`}
+              preserveAspectRatio="none"
+              focusable="false"
+            >
+              <StepBar
+                span={span}
+                status={step.status}
+                drawIn={!known.has(step.step_seq)}
+                {...(replays > 0 ? { replay: replayTiming(span, end - start) } : {})}
+              />
+            </svg>
+          </td>
+        </tr>
+      );
+      if (step.attempts.length < 2) return [row];
+      return [
+        row,
+        ...step.attempts.map((attempt, i) => (
+          <tr key={`${String(step.step_seq)}.${String(i)}`} className="text-xs text-fg-muted">
+            <td />
+            <td colSpan={4} className="pl-4">
+              Attempt {i + 1} of step {step.step_seq}: {attemptLabel(attempt)}
+            </td>
+          </tr>
+        )),
+      ];
+    })
+    .map((row: ReactElement<{ 'aria-rowindex'?: number }>, i) =>
+      cloneElement(row, { 'aria-rowindex': i + 2 }),
+    );
+  const { first, last, rowHeight } = useRowWindow(rows.length, bodyRef);
   const table = (
     <div className="table-scroll" role="region" aria-label="Run steps" tabIndex={0}>
-      <table className="w-full text-sm">
+      <table className="w-full text-sm" aria-rowcount={rows.length + 1}>
         {/* The panel around it shows the title; the caption still names the table. */}
         <caption className="sr-only">Step timeline</caption>
         <thead>
           {/* Cells stay on one line; beside the inspector the bars would squeeze them. */}
-          <tr className="whitespace-nowrap">
+          <tr className="whitespace-nowrap" aria-rowindex={1}>
             <th scope="col">Step</th>
             <th scope="col">Node</th>
             <th scope="col">Status</th>
@@ -265,67 +412,22 @@ export function RunWaterfall(props: {
             </th>
           </tr>
         </thead>
-        <tbody>
-          {steps.flatMap((step) => {
-            const selected = step.step_seq === props.selected;
-            const span = stepSpan(step, start, end);
-            const row = (
-              <tr
-                key={step.step_seq}
-                aria-current={selected ? 'true' : undefined}
-                className={selected ? 'bg-subtle' : ''}
-              >
-                <th scope="row" className="font-mono">
-                  <a href={props.stepHref(step.step_seq)}>
-                    <span className="visually-hidden">Step </span>
-                    {step.step_seq}
-                  </a>
-                </th>
-                <td className="whitespace-nowrap">
-                  <span className="flex items-center gap-2">
-                    <span className="font-mono text-xs">{step.node_id}</span>
-                    <NodeTypeIcon type={step.type} tile />
-                  </span>
-                </td>
-                <td className="whitespace-nowrap">
-                  <LiveStatusChip status={step.status} labelled />
-                  {step.attempt > 1 && (
-                    <span className="ml-1 text-xs text-fg-muted">attempt {step.attempt}</span>
-                  )}
-                </td>
-                <td className="whitespace-nowrap">
-                  <Duration ms={step.duration_ms} />
-                </td>
-                <td aria-hidden="true" className="max-md:hidden">
-                  <svg
-                    key={replays}
-                    className={`block h-2.5 w-full ${replays > 0 ? 'waterfall-replay' : ''}`}
-                    preserveAspectRatio="none"
-                    focusable="false"
-                  >
-                    <StepBar
-                      span={span}
-                      status={step.status}
-                      drawIn={!known.has(step.step_seq)}
-                      {...(replays > 0 ? { replay: replayTiming(span, end - start) } : {})}
-                    />
-                  </svg>
-                </td>
-              </tr>
-            );
-            if (step.attempts.length < 2) return [row];
-            return [
-              row,
-              ...step.attempts.map((attempt, i) => (
-                <tr key={`${String(step.step_seq)}.${String(i)}`} className="text-xs text-fg-muted">
-                  <td />
-                  <td colSpan={4} className="pl-4">
-                    Attempt {i + 1} of step {step.step_seq}: {attemptLabel(attempt)}
-                  </td>
-                </tr>
-              )),
-            ];
-          })}
+        <tbody ref={bodyRef}>
+          {first > 0 && (
+            <tr aria-hidden="true" data-spacer="">
+              <td colSpan={5} className="border-0 p-0" style={{ height: first * rowHeight }} />
+            </tr>
+          )}
+          {rows.slice(first, last)}
+          {last < rows.length && (
+            <tr aria-hidden="true" data-spacer="">
+              <td
+                colSpan={5}
+                className="border-0 p-0"
+                style={{ height: (rows.length - last) * rowHeight }}
+              />
+            </tr>
+          )}
         </tbody>
       </table>
     </div>

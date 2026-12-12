@@ -116,6 +116,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Proof page leads with the graded gate's duplicate count, command, date, commit and record link (REQ-594, D-2385).
 
 ### Fixed
+- A long run's page is light again (REQ-245, D-3027): past 60 rows the step timeline draws only the rows near the screen, and the run graph of a flow with 80 or more cards draws only the cards in view. A 200-step run's page went from 10,430 elements to 1,807; blocking time fell from 106 to 54 ms on desktop and from 1.4 s to 1.0 s on the phone profile.
 - Hosted trial cut-over to the demo org (REQ-719): the trial's edge now reaches its own api as `relay-trial-api`. On the shared org network the multi stack's api also answers to `api`, so the edge could send `/demo/*` there and the Try page said the trial wasn't open.
 - Base images move to Node 26.15.0 (bundled OpenSSL 3.5.10) and the rebuilt `python:3.12.16-slim` digest, clearing the OpenSSL HIGH findings from the 2026-12-09 image scan (#899, D-2665).
 - The REQ-731 org switcher axe check no longer fails under load (D-2986, #1358): it waits for the toast region, which the shell mounts on body from a later chunk, because a body child added mid-run moved the CSS paths axe matches headings by.
