@@ -9182,3 +9182,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** a test helper, `shellSettled()`, waits for the Notifications region, and the org switcher test calls it before its whole-page axe check. The axe rules stay as they were.
 - **Why:** the region is the last body child the shell adds, so after it the paths axe records stay put. It is a real rendered state, not a delay. Loaded runs (the console component tests at 8 workers beside 4 busy CPU loops) failed 4 of 4 before the change and passed 3 of 3 after.
 - **Trade-off:** other whole-page axe checks taken right after a page heading can hit the same race. They haven't failed yet, and each can call the helper when it does.
+
+## D-3021 The console ships precompressed assets (REQ-244)
+- **Date:** 2026-12-12
+- **Context:** the api served `apps/console/dist` uncompressed and no Caddyfile in `deploy/` has `encode`. Measured 2026-12-12: the index chunk is 289 KB raw and 89 KB gzipped, an overview load transfers 1.1 MB, and first paint on a throttled phone profile (4x CPU, 150 ms RTT, 1.6 Mbps) is 4.4 s on every screen.
+- **Decision:** `vite build` writes a `.br` (brotli, quality 11) and a `.gz` (gzip level 9) beside each `.js`, `.css`, `.svg`, `.html` and `.json` file of at least 1 KB, using `node:zlib` in a small plugin in `apps/console/vite.config.ts`. Never for `.map` files or already-compressed files. The api registers `@fastify/static` with `preCompressed: true`, so the client's `Accept-Encoding` picks the file. `pnpm check:bundle` is unchanged and ignores the new files.
+- **Why:** doing it in the build and the api means helm, compose and VPS deployments all get it, with no new dependency and no proxy setting to remember.
+- **Trade-off:** the build is a bit slower and `dist` is larger on disk. A reverse proxy that also compresses is fine, since the api already answers with `content-encoding` and the proxy passes that through.

@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
+import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { pino } from 'pino';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { buildApi, type RelayFastify, type RouteRegistrar } from '../../src/app.js';
@@ -29,6 +30,9 @@ beforeAll(() => {
   writeFileSync(join(dist, 'index.html'), '<!doctype html><title>Relay</title>');
   writeFileSync(join(dist, 'assets', 'app-1a2b.js'), 'console.log(1)');
   writeFileSync(join(dist, 'assets', 'app-1a2b.js.map'), '{"sourcesContent":["MAP-SOURCE-9c"]}');
+  writeFileSync(join(dist, 'assets', 'app-1a2b.js.br'), brotliCompressSync('console.log(1)'));
+  writeFileSync(join(dist, 'assets', 'app-1a2b.js.gz'), gzipSync('console.log(1)'));
+  writeFileSync(join(dist, 'assets', 'app-1a2b.js.map.br'), brotliCompressSync('MAP-BR-SOURCE'));
   writeFileSync(join(dist, 'favicon.svg'), '<svg/>');
   writeFileSync(join(dist, '.env'), 'SECRET=1');
   writeFileSync(join(root, 'outside.txt'), 'OUTSIDE-CONTENT-7f');
@@ -58,6 +62,38 @@ afterEach(async () => {
 });
 
 describe('console serving', () => {
+  it('REQ-244: serves the precompressed sibling the client accepts, with the same headers', async () => {
+    const api = build(dist);
+    const url = '/console/assets/app-1a2b.js';
+    const br = await api.inject({ method: 'GET', url, headers: { 'accept-encoding': 'br' } });
+    expect(br.statusCode).toBe(200);
+    expect(br.headers['content-encoding']).toBe('br');
+    expect(br.rawPayload.equals(brotliCompressSync('console.log(1)'))).toBe(true);
+    expect(br.headers['content-type']).toContain('javascript');
+    expect(br.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+    expect(br.headers['content-security-policy']).toBe(CONSOLE_CSP);
+    expect(String(br.headers['vary']).toLowerCase()).toContain('accept-encoding');
+    const gz = await api.inject({ method: 'GET', url, headers: { 'accept-encoding': 'gzip' } });
+    expect(gz.headers['content-encoding']).toBe('gzip');
+    expect(gz.rawPayload.equals(gzipSync('console.log(1)'))).toBe(true);
+    expect(gz.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+    const raw = await api.inject({ method: 'GET', url });
+    expect(raw.headers['content-encoding']).toBeUndefined();
+    expect(raw.body).toBe('console.log(1)');
+  });
+
+  it('REQ-244: a source map stays unreachable in every encoding', async () => {
+    const api = build(dist);
+    for (const enc of ['br', 'gzip', 'br, gzip']) {
+      const res = await api.inject({
+        method: 'GET',
+        url: '/console/assets/app-1a2b.js.map',
+        headers: { 'accept-encoding': enc },
+      });
+      expect(res.statusCode).toBe(404);
+    }
+  });
+
   it('REQ-048, REQ-083: /console/ serves the build without auth, with the console CSP', async () => {
     const api = build(dist);
     const index = await api.inject({ method: 'GET', url: '/console/' });

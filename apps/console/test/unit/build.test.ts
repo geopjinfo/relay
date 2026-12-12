@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import type { ProxyOptions } from 'vite';
 import * as z from '@relay/contract/browser-zod';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -59,6 +60,22 @@ describe('console build', () => {
     expect(html).toMatch(/<script type="module"[^>]+src="\/console\/assets\/[^"]+\.js"/);
     expect(existsSync(join(outDir, 'assets'))).toBe(true);
   }, 60_000);
+
+  it('REQ-244: every js and css asset over 1 KB has br and gzip siblings that decompress to it', () => {
+    const files = readdirSync(outDir, { recursive: true, encoding: 'utf8' });
+    const big = files.filter(
+      (f) => /\.(js|css)$/.test(f) && readFileSync(join(outDir, f)).length >= 1024,
+    );
+    expect(big.length).toBeGreaterThan(0);
+    for (const f of big) {
+      const original = readFileSync(join(outDir, f));
+      const br = readFileSync(join(outDir, `${f}.br`));
+      expect(brotliDecompressSync(br).equals(original)).toBe(true);
+      const gz = readFileSync(join(outDir, `${f}.gz`));
+      expect(gunzipSync(gz).equals(original)).toBe(true);
+    }
+    expect(files.filter((f) => /\.(map|woff2|png|jpe?g|webp)\.(br|gz)$/.test(f))).toEqual([]);
+  });
 
   it('REQ-548: the support desk production chunk is absent from the initial load', () => {
     const files = readdirSync(join(outDir, 'assets'));
