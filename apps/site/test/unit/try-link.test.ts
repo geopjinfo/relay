@@ -49,6 +49,7 @@ describe('links into a hosted console (REQ-486)', () => {
     expect(links).toEqual([
       ['How it works', '#story'],
       ['Questions', '#faq-title'],
+      ['Templates', '/templates.html'],
       ['Docs', 'https://github.com/geopjinfo/relay#readme'],
       ['Source', 'https://github.com/geopjinfo/relay'],
       ['Sign in', CONSOLE],
