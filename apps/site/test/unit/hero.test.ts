@@ -95,9 +95,9 @@ describe('hero (REQ-391)', () => {
     }
     const tpl = doc.querySelector('.hero-figures li[data-templates] b')?.textContent.trim();
     const templates = read('../../templates.html');
-    const cards = (/<section class="templates"[\s\S]*?<\/section>/.exec(templates)?.[0] ?? '').match(
-      /class="template-card"/g,
-    );
+    const cards = (
+      /<section class="templates"[\s\S]*?<\/section>/.exec(templates)?.[0] ?? ''
+    ).match(/class="template-card"/g);
     expect(Number(tpl)).toBe(cards?.length ?? 0);
   });
 

@@ -241,7 +241,7 @@ describe('claims and their proof (REQ-594)', () => {
   it('REQ-594: the site builds the proof, demo and templates pages beside the landing page', () => {
     const input = siteConfig.build?.rolldownOptions?.input;
     const pages = typeof input === 'object' && !Array.isArray(input) ? Object.values(input) : [];
-    expect(pages.map((p) => p.split('/').at(-1))).toEqual([
+    expect(pages.map((p) => p.split(/[\\/]/).at(-1))).toEqual([
       'index.html',
       'demo.html',
       'templates.html',

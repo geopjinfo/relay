@@ -17,9 +17,11 @@ const cards = [
     /<li class="use-case" id="([^"]+)">([\s\S]*?)<\/li>\s*(?=<li class="use-case"|<\/ul>\s*<\/section>)/g,
   ),
 ].map((m) => ({ id: m[1] ?? '', body: m[2] ?? '' }));
-/** Every template the page offers, by its card's heading. */
+/** Every template the site offers, by its card's heading: on its own page since D-3055. */
 const templates = [
-  ...html.matchAll(/<li class="template-card"[^>]*>[\s\S]*?<h3>([\s\S]*?)<\/h3>/g),
+  ...read('../../templates.html').matchAll(
+    /<li class="template-card"[^>]*>[\s\S]*?<h3>([\s\S]*?)<\/h3>/g,
+  ),
 ].map((m) => text(m[1] ?? ''));
 
 describe('use cases by team (REQ-395, D-3047)', () => {
@@ -45,7 +47,7 @@ describe('use cases by team (REQ-395, D-3047)', () => {
       expect(names.length, c.id).toBe(3);
       for (const n of names) expect(templates, n).toContain(n);
       expect(c.body, c.id).toMatch(
-        /<a class="use-case-link" href="#templates">See all templates<\/a>/,
+        /<a class="use-case-link" href="\/templates\.html">See all templates<\/a>/,
       );
     }
   });

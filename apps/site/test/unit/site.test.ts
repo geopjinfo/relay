@@ -45,9 +45,12 @@ describe('site app (REQ-390)', () => {
     // The one script is the demo's (REQ-392): an external module, so deferred and CSP-safe.
     const scripts = [...html.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]);
     expect(scripts).toHaveLength(1);
-    expect(scripts[0]).toMatch(
-      /^<script type="module" crossorigin src="\/assets\/index-[\w-]+\.js">$/,
-    );
+    expect(scripts[0]).toMatch(/^<script type="module" crossorigin src="\/assets\/[\w-]+\.js">$/);
+    // The pages moved off the landing page share that one file (D-3055).
+    for (const page of ['demo.html', 'templates.html', 'proof.html']) {
+      const tags = readFileSync(join(outDir, page), 'utf8').match(/<script\b[^>]*>/g);
+      expect(tags, page).toEqual(scripts);
+    }
     expect(html).not.toMatch(/<script\b[^>]*>[^<]+<\/script>/);
     expect(html).not.toMatch(/<style\b/);
     expect(html).not.toMatch(/\sstyle=/);
