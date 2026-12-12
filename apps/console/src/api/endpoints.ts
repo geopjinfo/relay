@@ -546,6 +546,8 @@ export async function rollbackWorkflow(
 export interface RunListParams {
   workflowId: string | null;
   cursor: string | null;
+  /** Rows to ask for (the api's `limit`, 1 to 200); absent leaves the api's default page. */
+  limit?: number;
   /** v2 filters (REQ-225, REQ-246); absent or empty ones aren't sent, so v1 calls are unchanged. */
   status?: readonly string[];
   trigger?: string | null;
@@ -566,6 +568,7 @@ export async function listRuns(
 ): Promise<RunList> {
   const query = new URLSearchParams();
   if (params.workflowId !== null) query.set('workflowId', params.workflowId);
+  if (params.limit !== undefined) query.set('limit', String(params.limit));
   if (params.status !== undefined && params.status.length > 0) {
     query.set('status', params.status.join(','));
   }
@@ -874,15 +877,32 @@ export async function getSample(
   ).body;
 }
 
+/**
+ * A sample's data as parsed, plus the whole body as the api sent it (big integers intact) when it
+ * was kept. The caller cuts `data` out of the body, so the JSON walker stays out of the first load.
+ */
+export async function getSampleDataText(
+  client: ApiClient,
+  workflowId: string,
+  sampleId: string,
+): Promise<{ body: string | null; data: Record<string, unknown> }> {
+  const res = await client.request<Sample>(
+    `/workflows/${seg(workflowId)}/samples/${seg(sampleId)}`,
+  );
+  return { body: res.raw ?? null, data: res.body.data };
+}
+
 export async function createSample(
   client: ApiClient,
   workflowId: string,
   body: SampleCreateRequest,
+  signal?: AbortSignal,
 ): Promise<Sample> {
   return (
     await client.request<Sample>(`/workflows/${seg(workflowId)}/samples`, {
       method: 'POST',
       body,
+      ...(signal ? { signal } : {}),
     })
   ).body;
 }
@@ -922,10 +942,12 @@ export async function putPin(
   workflowId: string,
   nodeId: string,
   data: Record<string, unknown>,
+  signal?: AbortSignal,
 ): Promise<void> {
   await client.request<Sample>(`/workflows/${seg(workflowId)}/pins/${seg(nodeId)}`, {
     method: 'PUT',
     body: { data },
+    ...(signal ? { signal } : {}),
   });
 }
 
@@ -933,9 +955,11 @@ export async function deletePin(
   client: ApiClient,
   workflowId: string,
   nodeId: string,
+  signal?: AbortSignal,
 ): Promise<void> {
   await client.request<undefined>(`/workflows/${seg(workflowId)}/pins/${seg(nodeId)}`, {
     method: 'DELETE',
+    ...(signal ? { signal } : {}),
   });
 }
 
@@ -1253,13 +1277,18 @@ export async function listWebhooks(client: ApiClient, signal: AbortSignal): Prom
   return (await client.request<WebhookList>('/webhooks', { signal })).body.webhooks;
 }
 
-/** Where Relay's Teams bot is installed; a 404 when Teams approvals are off (REQ-462). */
+/** Where Relay's Teams bot is installed; null when Teams approvals are off, a 404 (REQ-462). */
 export async function listTeamsConversations(
   client: ApiClient,
   signal: AbortSignal,
-): Promise<TeamsConversation[]> {
-  return (await client.request<TeamsConversationList>('/teams/conversations', { signal })).body
-    .conversations;
+): Promise<TeamsConversation[] | null> {
+  try {
+    return (await client.request<TeamsConversationList>('/teams/conversations', { signal })).body
+      .conversations;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
 }
 
 export async function createWebhook(

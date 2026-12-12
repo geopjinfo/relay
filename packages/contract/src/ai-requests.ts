@@ -111,7 +111,10 @@ export type AiRequestList = z.infer<typeof AiRequestList>;
 export const AiCapture = z.strictObject({
   enabled: z.boolean().describe('Whether the gateway stores prompt and answer text'),
   retention_days: z.int().min(1).max(90).describe('Days stored text is kept'),
-  updated_at: z.string().describe('UTC, with microseconds'),
+  updated_at: z
+    .string()
+    .nullable()
+    .describe('UTC, with microseconds; null for a workspace that never changed it'),
 });
 export type AiCapture = z.infer<typeof AiCapture>;
 
@@ -119,7 +122,8 @@ export type AiCapture = z.infer<typeof AiCapture>;
 export const AiCaptureUpdate = z
   .strictObject({
     enabled: z.boolean().optional(),
-    retention_days: z.int().min(1).max(90).optional().describe('1 to 90'),
+    // The gateway keeps up to 90; Relay's policy is at most 30 (REQ-424).
+    retention_days: z.int().min(1).max(30).optional().describe('1 to 30'),
   })
   .refine((b) => b.enabled !== undefined || b.retention_days !== undefined, {
     error: 'give enabled, retention_days or both',
@@ -128,6 +132,10 @@ export type AiCaptureUpdate = z.infer<typeof AiCaptureUpdate>;
 
 export const AiCaptureChange = z.strictObject({ before: AiCapture, after: AiCapture });
 export type AiCaptureChange = z.infer<typeof AiCaptureChange>;
+
+/** `DELETE /ai/capture` answer: whether a setting row was there to remove. */
+export const AiCaptureRemoved = z.strictObject({ removed: z.boolean() });
+export type AiCaptureRemoved = z.infer<typeof AiCaptureRemoved>;
 
 export const AiRequestIdParams = z.strictObject({
   requestId: z.uuid().describe("The call's id from GET /ai/requests"),

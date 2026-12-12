@@ -64,6 +64,8 @@ export const API_ERROR_CODES = [
   'sso_required',
   'already_member',
   'invite_limit_reached',
+  // A workspace invitation on a server whose sign-in can't verify an email (REQ-435).
+  'verified_sign_in_not_configured',
   'template_limit_reached',
   'template_preview_stale',
   'template_needs_sample',
@@ -101,6 +103,7 @@ export const API_ERROR_CODES = [
   'budget_not_nested',
   'key_rotation_in_progress',
   'key_limit_reached',
+  'connection_limit_reached',
   'invalid_route_step',
   'route_version_conflict',
   'route_cache_zero_retention',
@@ -200,6 +203,7 @@ export const PRODUCTION_ONLY_ERROR_CODES: readonly ApiErrorCode[] = [
   'budget_not_nested',
   'key_rotation_in_progress',
   'key_limit_reached',
+  'connection_limit_reached',
   // Only a production route sets a Git link (REQ-504), so graded edits never meet one.
   'workflow_managed_in_git',
   // Draft review is production-only (REQ-591): graded publish never asks for one.
@@ -241,6 +245,8 @@ export const PRODUCTION_ONLY_ERROR_CODES: readonly ApiErrorCode[] = [
   'sso_required',
   'already_member',
   'invite_limit_reached',
+  // Workspace member routes are production-only (REQ-435).
+  'verified_sign_in_not_configured',
   'template_limit_reached',
   'template_preview_stale',
   'template_needs_sample',

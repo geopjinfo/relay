@@ -31,7 +31,7 @@ describe('apiFetch', () => {
   it('REQ-038: sends the Bearer token and a request id on every call', async () => {
     const { client, calls } = setup({ 'GET /workflows': () => json(200, []) });
     const res = await client.request<unknown[]>('/workflows');
-    expect(res).toEqual({ status: 200, body: [] });
+    expect(res).toEqual({ status: 200, body: [], raw: '[]' });
     expect(calls[0]?.headers.get('authorization')).toBe('Bearer tok-123');
     expect(calls[0]?.headers.get('x-request-id')).toBe('req-1');
   });
@@ -77,6 +77,21 @@ describe('apiFetch', () => {
       message: 'workflow nope not found',
       requestId: 'srv-9',
     });
+  });
+
+  it('REQ-283: keeps the contract error details of a 422, and has none when the body has none', async () => {
+    const detail = { code: 'invalid_eval_case', path: 'cases.0.expected.category', message: 'x' };
+    const { client } = setup({
+      'POST /ai/eval-suites/triage': () =>
+        json(422, {
+          error: { code: 'invalid_eval_case', message: 'bad case', details: [detail, { path: 1 }] },
+        }),
+      'POST /ai/eval-suites/other': () => apiError(422, 'invalid_body', 'bad body'),
+    });
+    const withDetails = await failure(client.request('/ai/eval-suites/triage', { method: 'POST' }));
+    expect(withDetails.details).toEqual([detail]);
+    const without = await failure(client.request('/ai/eval-suites/other', { method: 'POST' }));
+    expect(without.details).toEqual([]);
   });
 
   it('REQ-037: a 5xx without a contract body gets a generic message, never the raw body', async () => {
@@ -236,6 +251,7 @@ describe('apiFetch', () => {
     expect(await client.request('/x', { method: 'POST' })).toEqual({
       status: 204,
       body: undefined,
+      raw: '',
     });
   });
 

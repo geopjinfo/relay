@@ -28,6 +28,7 @@ export {
   AI_REQUEST_PAGE_MAX,
   AiCapture,
   AiCaptureChange,
+  AiCaptureRemoved,
   AiCaptureUpdate,
   AiRequestContent,
   AiRequestEntry,
@@ -375,7 +376,11 @@ export {
   CompileRefusalResponse,
   CompileRequest,
 } from './compile.js';
-export { FeatureFlagsResponse } from './feature-flags.js';
+export {
+  FeatureFlagsResponse,
+  GradedFlagsResponse,
+  ProductionFlagsResponse,
+} from './feature-flags.js';
 export {
   IDEMPOTENCY_SOURCES,
   IDEMPOTENCY_SUPPORT,
@@ -457,7 +462,13 @@ export {
   EvalSchedule,
   EvalScheduleSave,
 } from './eval-suites.js';
-export { AiDefaultRoute, AiDefaultRouteWrite, AiRunKey, RUN_KEY_SEAL_NAME } from './ai-run-keys.js';
+export {
+  AiDefaultRoute,
+  AiDefaultRouteWrite,
+  AiRunKey,
+  GatewayRunKeyMint,
+  RUN_KEY_SEAL_NAME,
+} from './ai-run-keys.js';
 export {
   AiRouteGate,
   AiRouteGates,
@@ -633,7 +644,7 @@ export {
   ExampleRemoveResponse,
   ExampleWorkflow,
 } from './examples.js';
-export { TemplateManifest, flagsNeeded } from './template-manifest.js';
+export { TEMPLATE_FLAGS, TemplateManifest, flagsNeeded } from './template-manifest.js';
 export {
   SaveWorkspaceTemplateRequest,
   TemplateChange,
@@ -936,6 +947,13 @@ export {
   AccessPolicyWrite,
   Account,
   AccountDelete,
+  ACCOUNT_EXPORT_EVERY_SECONDS,
+  ACCOUNT_EXPORT_ID_PATTERN,
+  ACCOUNT_EXPORT_TTL_DAYS,
+  AccountExport,
+  AccountExportCreated,
+  AccountExportId,
+  AccountExports,
   AccountUpdate,
   EmailDomain,
   EmailToken,
@@ -1051,6 +1069,7 @@ export {
   SUPPORT_GRANT_SCOPE,
   SupportGrantHistory,
   SupportGrantHistoryItem,
+  SupportGrantHistoryPage,
   SupportGrantHistoryQuery,
   SupportGrantState,
 } from './operator.js';

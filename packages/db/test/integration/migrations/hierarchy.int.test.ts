@@ -19,6 +19,7 @@ beforeAll(async () => {
 });
 afterAll(async () => db.drop());
 
+// Replays the 200-odd migrations into a fresh database: up to 4.2 s on a Windows laptop.
 it('REQ-448: the upgrade backfills every workspace, retains assignments and validates separately', async () => {
   const old = await createTestDatabase({ empty: true });
   try {
@@ -187,6 +188,20 @@ it('REQ-448: the upgrade backfills every workspace, retains assignments and vali
       '0197_access_policies',
       '0198_sso_break_glass',
       '0199_member_removal_undo',
+      '0200_account_exports',
+      '0201_org_make_team',
+      '0202_recovery_inherited_tokens',
+      '0203_recovery_inherited_tokens_backfill',
+      '0204_session_policy_sweep',
+      '0205_workspace_settings_checks',
+      '0206_validate_workspace_settings_checks',
+      '0207_support_grant_page',
+      '0208_approval_votes_workspace_idx',
+      '0209_demo_mock_ledger_role',
+      '0210_api_key_tenant_fixed',
+      '0211_demo_mock_ledger_prune',
+      '0212_runs_workflow_created_id_idx',
+      '0213_audit_gateway_key_revoked_idx',
     ]);
     expect(await migrate({ databaseUrl: old.url })).toEqual([]);
     expect((await old.pool.query(constraint)).rows).toEqual([{ convalidated: true }]);
@@ -209,7 +224,7 @@ it('REQ-448: the upgrade backfills every workspace, retains assignments and vali
   } finally {
     await old.drop();
   }
-});
+}, 15_000);
 
 it('REQ-448: workspace RLS denies unscoped and foreign reads and writes, with no worker grant', async () => {
   const client = await db.pool.connect();
@@ -440,5 +455,33 @@ it('REQ-448: a delete racing an uncommitted assignment waits and then reports th
     await Promise.allSettled([assignment, deletion]);
     await assigner.destroy();
     await deleter.destroy();
+  }
+});
+
+it('REQ-430: the settings checks are added NOT VALID and validated in the next migration', async () => {
+  const old = await createTestDatabase({ empty: true });
+  try {
+    const files = (await readdir(new URL('../../../migrations/', import.meta.url))).sort();
+    await migrate({
+      databaseUrl: old.url,
+      count: files.indexOf('0205_workspace_settings_checks.sql') + 1,
+    });
+    const names = [
+      'workspace_settings_changed_by_check',
+      'workspace_settings_key_check',
+      'workspace_settings_value_size_check',
+    ];
+    const checks = `SELECT conname, convalidated FROM pg_constraint
+      WHERE conrelid = 'workspace_settings'::regclass AND conname = ANY('{${names.join(',')}}')
+      ORDER BY conname`;
+    expect((await old.pool.query(checks)).rows).toEqual(
+      names.map((conname) => ({ conname, convalidated: false })),
+    );
+    await migrate({ databaseUrl: old.url, count: 1 });
+    expect((await old.pool.query(checks)).rows).toEqual(
+      names.map((conname) => ({ conname, convalidated: true })),
+    );
+  } finally {
+    await old.drop();
   }
 });

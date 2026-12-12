@@ -178,4 +178,135 @@ describe('condition builder', () => {
       }),
     ).toBeInTheDocument();
   });
+
+  it('REQ-320: adding an AND condition chains a new step and shows the group with its step cost', async () => {
+    const { user, route, latest } = await openBuilder();
+    const form = await route();
+    expect(within(form).queryByRole('heading', { name: /group/ })).toBeNull();
+    await user.click(within(form).getByRole('button', { name: 'Add an AND condition' }));
+    await latest((d) => {
+      expect(d.nodes.find((n) => n.id === 'route')?.on_true).toBe('condition');
+      expect(d.nodes.find((n) => n.id === 'condition')).toMatchObject({
+        on_true: 'refund_gate',
+        on_false: 'notify_support',
+      });
+    });
+    const added = await screen.findByRole('region', { name: /^Settings/ });
+    const group = await within(added).findByRole('region', { name: 'AND group' });
+    expect(group).toHaveTextContent('Yes only when all of route, condition hold.');
+    expect(group).toHaveTextContent(
+      'A run spends 1 to 2 steps here, of the 50 it may take (max_steps).',
+    );
+    // A group takes only more of its own kind.
+    expect(within(group).queryByRole('button', { name: 'Add an OR condition' })).toBeNull();
+    expect(await axeViolations(added)).toEqual([]);
+  });
+
+  it('REQ-320: adding an OR condition selects the new step, and one Undo takes the add back', async () => {
+    const { user, route, latest, canvas } = await openBuilder();
+    const form = await route();
+    await user.click(within(form).getByRole('button', { name: 'Add an OR condition' }));
+    expect(await screen.findByRole('heading', { name: 'Step condition' })).toBeInTheDocument();
+    const group = await screen.findByRole('region', { name: 'OR group' });
+    expect(group).toHaveTextContent('Yes only when any of route, condition hold.');
+    await latest((d) => {
+      expect(d.nodes.find((n) => n.id === 'route')?.on_false).toBe('condition');
+    });
+    await waitFor(() => {
+      expect(canvas.querySelector('[data-id="condition"]')).not.toBeNull();
+    });
+    // The definition before the add was checked at load, so Undo reads the cached check and
+    // sends nothing new; the canvas shows the step and its links are gone.
+    await user.click(screen.getByRole('button', { name: /^Undo/ }));
+    await waitFor(() => {
+      expect(canvas.querySelector('[data-id="condition"]')).toBeNull();
+    });
+    expect(
+      within(canvas).getByRole('button', { name: /^Add a step: route to notify_support, No\b/ }),
+    ).toBeInTheDocument();
+  });
+
+  const routeNode = (d: WorkflowDefinition) => d.nodes.find((n) => n.id === 'route');
+  const addAnd = async (user: ReturnType<typeof userEvent.setup>) => {
+    const form = await screen.findByRole('region', { name: /^Settings/ });
+    await user.click(within(form).getByRole('button', { name: 'Add an AND condition' }));
+    const added = await screen.findByRole('region', { name: /^Settings/ });
+    await within(added).findByRole('region', { name: /group$/ });
+    return added;
+  };
+
+  it('REQ-320: the AND/OR switch rewires the group in one edit that Undo takes back', async () => {
+    const { user, route, latest } = await openBuilder();
+    await route();
+    const added = await addAnd(user);
+    const kind = within(added).getByRole('group', { name: 'Group kind' });
+    expect(within(kind).getByRole('button', { name: 'All must pass (AND)' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await user.click(within(kind).getByRole('button', { name: 'Any can pass (OR)' }));
+    await latest((d) => {
+      // Passing still leads to the refund gate and failing to support; only the join changed.
+      expect(routeNode(d)).toMatchObject({ on_true: 'refund_gate', on_false: 'condition' });
+      expect(d.nodes.find((n) => n.id === 'condition')).toMatchObject({
+        on_true: 'refund_gate',
+        on_false: 'notify_support',
+      });
+    });
+    expect(await within(added).findByRole('region', { name: 'OR group' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Undo/ }));
+    await latest((d) => {
+      expect(routeNode(d)).toMatchObject({ on_true: 'condition', on_false: 'notify_support' });
+    });
+    expect(await within(added).findByRole('region', { name: 'AND group' })).toBeInTheDocument();
+  });
+
+  it('REQ-320: Remove from group cuts the step out, says so, and Undo puts it back', async () => {
+    const { user, route, latest } = await openBuilder();
+    await route();
+    const added = await addAnd(user);
+    await user.click(within(added).getByRole('button', { name: 'Remove from group' }));
+    await latest((d) => {
+      expect(routeNode(d)?.on_true).toBe('refund_gate');
+      expect(d.nodes.find((n) => n.id === 'condition')).toMatchObject({
+        on_true: 'refund_gate',
+        on_false: 'notify_support',
+      });
+    });
+    expect(await screen.findByText(/^This condition left its AND group\.\s*$/)).toBeInTheDocument();
+    expect(within(added).queryByRole('region', { name: /group$/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /^Undo/ }));
+    await latest((d) => {
+      expect(routeNode(d)?.on_true).toBe('condition');
+    });
+  });
+
+  it('REQ-320: an edit that shrinks the selected condition’s group announces its new size', async () => {
+    const { user, route } = await openBuilder();
+    await route();
+    await addAnd(user);
+    await addAnd(user);
+    const form = await route();
+    expect(within(form).getByRole('region', { name: 'AND group' })).toHaveTextContent(
+      'route, condition, condition_2',
+    );
+    await user.click(screen.getByRole('button', { name: /^Undo/ }));
+    expect(
+      await screen.findByText(/^The AND group now has 2 conditions\.\s*$/),
+    ).toBeInTheDocument();
+  });
+
+  it('REQ-518: a branch name typed in one go is one undo step, and undo takes it off the canvas', async () => {
+    const { user, route, canvas } = await openBuilder();
+    const form = await route();
+    await user.type(within(form).getByRole('textbox', { name: 'Name for Yes' }), 'Refund');
+    await within(canvas).findByText('Refund');
+    await user.click(screen.getByRole('button', { name: /^Undo/ }));
+    await waitFor(() => {
+      expect(within(canvas).queryByText('Refund')).toBeNull();
+    });
+    expect(within(form).getByRole('textbox', { name: 'Name for Yes' })).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: /^Redo/ }));
+    expect(await within(canvas).findByText('Refund')).toBeInTheDocument();
+  });
 });

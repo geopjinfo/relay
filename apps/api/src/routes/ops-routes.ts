@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { ClientErrorReport, ErrorBody, FlagsResponse, NoBody, SystemHealth } from '@relay/contract';
+import {
+  ClientErrorReport,
+  ErrorBody,
+  GradedFlagsResponse,
+  NoBody,
+  ProductionFlagsResponse,
+  SystemHealth,
+} from '@relay/contract';
 import type { RouteRegistrar } from '../app.js';
 import type {
   ClientErrorController,
@@ -30,7 +37,9 @@ export function opsRoutes(controller: OpsController): RouteRegistrar {
 
 /**
  * Behind the Bearer check: flag values describe the deployment, so they stay off the public
- * `/health` and `/ready` (REQ-201).
+ * `/health` and `/ready` (REQ-201). Only production's schema has `step_ceiling`, so the graded
+ * document stays v1's (REQ-085, D-2940). The schema follows the controller's own profile, so the
+ * document and the body can't disagree (D-2952).
  */
 export function opsFlagsRoutes(controller: OpsController): RouteRegistrar {
   return (app) => {
@@ -42,10 +51,15 @@ export function opsFlagsRoutes(controller: OpsController): RouteRegistrar {
           description:
             "This api process's RELAY_PROFILE and every feature flag it reads, with each value " +
             'and whether it came from the env or the profile default.',
-          response: { 200: FlagsResponse, 401: ErrorBody, 500: ErrorBody, 503: ErrorBody },
+          response: {
+            200: controller.production ? ProductionFlagsResponse : GradedFlagsResponse,
+            401: ErrorBody,
+            500: ErrorBody,
+            503: ErrorBody,
+          },
         },
       },
-      async (_req, reply) => sendResult(reply, controller.flags()),
+      async (_req, reply) => sendResult(reply, await controller.flags()),
     );
   };
 }

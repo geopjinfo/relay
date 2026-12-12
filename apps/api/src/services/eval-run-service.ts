@@ -8,10 +8,13 @@ import type {
   EvalScheduleRow,
   EvalSuite,
   EvalSuiteRepository,
+  PageKey,
   UnitOfWork,
 } from '@relay/db';
-import { canonicalTimeZone, checkCron, nextFireAfter } from '@relay/engine';
+import { canonicalTimeZone, checkCron, isJsonObject, nextFireAfter } from '@relay/engine';
 import type { AuditSource } from '../lib/audit-source.js';
+import { canonicalJson } from '../lib/canonical-json.js';
+import { decodePageCursor, encodePageCursor } from '../lib/page-cursor.js';
 import type { AiRouteService } from './ai-route-service.js';
 import { recordAudit } from './audit.js';
 import { fail, ok, type Result } from './result.js';
@@ -22,6 +25,8 @@ export type { EvalResult, EvalRun, EvalScheduleRow } from '@relay/db';
 // EVAL_SUITE_LIMITS.activeRuns in the contract; the worker's schedule fire holds the same cap.
 export const EVAL_RUN_ACTIVE_LIMIT = 3;
 const RUNS_LISTED = 100;
+// Its own list name, so another list's cursor is refused here.
+const EVAL_RUNS_LIST = 'eval_runs';
 
 export interface EvalRunRepos {
   readonly evalSuites: EvalSuiteRepository;
@@ -101,7 +106,10 @@ export interface EvalRunService {
     workspaceId: string,
     source: AuditSource,
   ): Promise<Result<EvalRun>>;
-  list(suite: string | undefined): Promise<Result<readonly EvalRun[]>>;
+  list(
+    suite: string | undefined,
+    cursor?: string,
+  ): Promise<Result<{ readonly runs: readonly EvalRun[]; readonly nextCursor: string | null }>>;
   get(id: string): Promise<Result<EvalRunView>>;
   cancel(id: string, source: AuditSource): Promise<Result<EvalRun>>;
   /**
@@ -122,19 +130,6 @@ export interface EvalRunService {
     source: AuditSource,
   ): Promise<Result<{ readonly row: EvalScheduleRow; readonly created: boolean }>>;
   removeSchedule(name: string, source: AuditSource): Promise<Result<null>>;
-}
-
-const isObject = (v: unknown): v is Readonly<Record<string, unknown>> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
-
-/** JSON text with object keys sorted, so two answers compare by value, not key order. */
-function canonical(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
-  if (isObject(v)) {
-    const keys = Object.keys(v).sort();
-    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`;
-  }
-  return JSON.stringify(v);
 }
 
 const ratio = (n: number, of: number): number | null => (of === 0 ? null : n / of);
@@ -169,8 +164,8 @@ export function compareResults(
     else if (
       was.outcome !== now.outcome ||
       was.errorCode !== now.errorCode ||
-      canonical(was.output) !== canonical(now.output) ||
-      canonical([...was.mismatched].sort()) !== canonical([...now.mismatched].sort())
+      canonicalJson(was.output) !== canonicalJson(now.output) ||
+      canonicalJson([...was.mismatched].sort()) !== canonicalJson([...now.mismatched].sort())
     )
       changes.push({ caseId: now.caseId, change: 'answer_changed', base: was, head: now });
     else unchanged += 1;
@@ -213,13 +208,13 @@ function percentile(sorted: readonly number[], p: number): number {
  */
 function confusionOf(suite: EvalSuite, results: readonly EvalResult[]): ConfusionMatrix[] {
   const props = suite.outputSchema['properties'];
-  if (!isObject(props)) return [];
+  if (!isJsonObject(props)) return [];
   const byIndex = new Map(results.map((r) => [r.caseIndex, r]));
   const fields = new Set(suite.cases.flatMap((c) => Object.keys(c.expected)));
   const matrices: ConfusionMatrix[] = [];
   for (const field of [...fields].sort()) {
     const prop = Object.hasOwn(props, field) ? props[field] : undefined;
-    const values = isObject(prop) ? prop['enum'] : undefined;
+    const values = isJsonObject(prop) ? prop['enum'] : undefined;
     if (!Array.isArray(values)) continue;
     const enumLabels = values.map((v) => JSON.stringify(v));
     const labels: (string | null)[] = [...enumLabels, null];
@@ -232,7 +227,7 @@ function confusionOf(suite: EvalSuite, results: readonly EvalResult[]): Confusio
       if (!Object.hasOwn(c.expected, field)) return;
       const result = byIndex.get(i);
       if (result === undefined) return;
-      const answered = isObject(result.output) ? result.output[field] : undefined;
+      const answered = isJsonObject(result.output) ? result.output[field] : undefined;
       const row = counts[slot(c.expected[field])];
       const col = slot(answered);
       if (row !== undefined) row[col] = (row[col] ?? 0) + 1;
@@ -315,6 +310,8 @@ async function routeRefusal(
 
 export function createEvalRunService(deps: {
   readonly uow: UnitOfWork<EvalRunRepos>;
+  /** `toEvalRunPageKey` from the db package: checks a decoded cursor's parts, null if forged. */
+  readonly pageKey: (createdAt: string, id: string) => PageKey | null;
   /** The gateway's routes; absent without RELAY_AI_GATEWAY and RELAY_PROVIDER_CONNECTIONS. */
   readonly routes?: Pick<AiRouteService, 'list' | 'history'>;
 }): EvalRunService {
@@ -375,10 +372,24 @@ export function createEvalRunService(deps: {
       );
     },
 
-    async list(suite) {
-      return deps.uow.transaction(async ({ evalRuns }) =>
-        ok(await evalRuns.list(RUNS_LISTED, suite)),
-      );
+    async list(suite, cursor) {
+      let after: PageKey | undefined;
+      if (cursor !== undefined) {
+        const parts = decodePageCursor(EVAL_RUNS_LIST, 2, cursor);
+        const key = parts === null ? null : deps.pageKey(parts[0] ?? '', parts[1] ?? '');
+        if (key === null) return fail('invalid_request', 'cursor is not one this api issued');
+        after = key;
+      }
+      return deps.uow.transaction(async ({ evalRuns }) => {
+        const page = await evalRuns.listPage(RUNS_LISTED, suite, after);
+        return ok({
+          runs: page.runs,
+          nextCursor:
+            page.next === null
+              ? null
+              : encodePageCursor(EVAL_RUNS_LIST, [page.next.createdAt, page.next.id]),
+        });
+      });
     },
 
     async get(id) {
@@ -396,6 +407,13 @@ export function createEvalRunService(deps: {
     },
 
     async compare(id, against) {
+      // Against itself every case would read unchanged, which looks like a real answer.
+      if (against === id) {
+        const message = 'against: must be another run, not the run being compared';
+        return fail('invalid_request', message, [
+          { code: 'invalid_request', path: 'querystring.against', message },
+        ]);
+      }
       return deps.uow.transaction(async ({ evalRuns }): Promise<Result<EvalRunComparison>> => {
         const head = await evalRuns.get(id);
         if (head === null) return fail('not_found', `eval run ${id} not found`);
@@ -440,7 +458,15 @@ export function createEvalRunService(deps: {
             return fail('not_found', `eval suite ${name} not found`);
           }
           // From the database clock; a paused schedule has no next occurrence until resumed.
-          const next = paused ? null : nextFireAfter(cron, timezone, await evalSchedules.now());
+          const upcoming = nextFireAfter(cron, timezone, await evalSchedules.now());
+          // Refused paused too: resuming it would only ever save a schedule that never fires.
+          if (upcoming === null) {
+            const message = `cron "${cron}" never fires in ${timezone}`;
+            return fail('invalid_eval_schedule', message, [
+              { code: 'invalid_eval_schedule', path: 'cron', message },
+            ]);
+          }
+          const next = paused ? null : upcoming;
           const saved = await evalSchedules.put(
             name,
             { cron, timezone, paused },

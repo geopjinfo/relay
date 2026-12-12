@@ -243,6 +243,39 @@ describe('REQ-491: chaos controller wiring', () => {
     ).toMatchObject({ RELAY_DEMO_GITHUB_PORT: 9213, RELAY_DEMO_GITHUB_TOKEN: 't'.repeat(40) });
   });
 
+  it("REQ-719: the mock GitHub ledger takes its own postgres login, or falls back to DATABASE_URL's", () => {
+    const env = {
+      DATABASE_URL: 'postgres://u:p@db:5432/relay',
+      RELAY_CHAOS_TOKEN: 'c'.repeat(40),
+    };
+    expect(loadControllerConfig(env).RELAY_DEMO_LEDGER_DATABASE_URL).toBeUndefined();
+    const own = `postgres://relay_demo_mock_login:${'0f'.repeat(16)}@db:5432/relay`;
+    expect(
+      loadControllerConfig({ ...env, RELAY_DEMO_LEDGER_DATABASE_URL: own })
+        .RELAY_DEMO_LEDGER_DATABASE_URL,
+    ).toBe(own);
+    expect(() =>
+      loadControllerConfig({ ...env, RELAY_DEMO_LEDGER_DATABASE_URL: 'mysql://u:p@db/relay' }),
+    ).toThrow('RELAY_DEMO_LEDGER_DATABASE_URL');
+  });
+
+  it('REQ-719: the ledger login password, which compose puts into the URL raw, must be 32 or more hex characters', () => {
+    const env = {
+      DATABASE_URL: 'postgres://u:p@db:5432/relay',
+      RELAY_CHAOS_TOKEN: 'c'.repeat(40),
+    };
+    // A pasted "/" or "@" would move the host; a short or non-hex value is not what the RUNBOOK makes.
+    for (const password of ['secret', `${'0f'.repeat(16)}%2F`, 'a/b'.repeat(12), '0f'.repeat(8)])
+      expect(
+        () =>
+          loadControllerConfig({
+            ...env,
+            RELAY_DEMO_LEDGER_DATABASE_URL: `postgres://relay_demo_mock_login:${password}@db:5432/relay`,
+          }),
+        password,
+      ).toThrow('RELAY_DEMO_LEDGER_DATABASE_URL');
+  });
+
   it('REQ-491: a gate 404 that is not its own refusal is a failed kill switch, not an unkillable worker', async () => {
     const wrongUrl = await controller('abc123def456:7:9f3a1c', {
       status: 404,

@@ -14,6 +14,7 @@ import {
   memoryLog,
   ok,
   scriptedUpstream,
+  VKEY,
 } from '../support/fakes.js';
 
 const PROMPT = 'Classify: {"note":"hi","token":{"$secret":"stripe_key"}}';
@@ -36,15 +37,17 @@ function request(over: Partial<ChatRequest> = {}): ChatRequest {
   };
 }
 
-function store(enabled: boolean | 'throw') {
+function store(enabled: boolean | 'throw' | ((workspaceId: string) => boolean)) {
   const bodies: CapturedBody[] = [];
   let reads = 0;
+  const asked: string[] = [];
   const capture: CaptureStore = {
-    settings() {
+    settings(workspaceId) {
       reads += 1;
-      return enabled === 'throw'
-        ? Promise.reject(new Error('connection lost'))
-        : Promise.resolve({ enabled, retentionDays: 7 });
+      asked.push(workspaceId);
+      if (enabled === 'throw') return Promise.reject(new Error('connection lost'));
+      const on = typeof enabled === 'function' ? enabled(workspaceId) : enabled;
+      return Promise.resolve({ enabled: on, retentionDays: 7 });
     },
     write(b) {
       bodies.push(b);
@@ -52,10 +55,14 @@ function store(enabled: boolean | 'throw') {
     },
     purge: () => Promise.resolve(0),
   };
-  return { capture, bodies, reads: () => reads };
+  return { capture, bodies, asked, reads: () => reads };
 }
 
-function gateway(capture: CaptureStore | undefined, results = [ok('{"category":"question"}')]) {
+function gateway(
+  capture: CaptureStore | undefined,
+  results = [ok('{"category":"question"}')],
+  keys = fakeKeys(),
+) {
   const clock = { t: 0 };
   const warnings: string[] = [];
   const log = memoryLog();
@@ -63,7 +70,7 @@ function gateway(capture: CaptureStore | undefined, results = [ok('{"category":"
   const g = createGatewayService(
     { attemptTimeoutMs: 1_000, minAttemptMs: 100, defaultMaxTokens: 256, holdGraceMs: 30_000 },
     {
-      keys: fakeKeys(),
+      keys,
       meter: fakeMeter(),
       upstream: scriptedUpstream(results),
       requests: log,
@@ -92,6 +99,8 @@ describe('prompt capture (REQ-419 part three)', () => {
     expect(on.bodies).toEqual([
       {
         requestId: log.rows[0]?.id,
+        // An unscoped key's calls belong to the default workspace, as its log rows do.
+        workspaceId: 'ws_default',
         messages: [
           { role: 'system', content: 'JSON only' },
           { role: 'user', content: `Classify: {"note":"hi","token":${MASKED_REF}}` },
@@ -170,6 +179,44 @@ describe('prompt capture (REQ-419 part three)', () => {
     expect(on.bodies).toEqual([]);
   });
 
+  it('REQ-424: stored text has emails, phone numbers and card numbers masked, with no redaction block from any workflow', async () => {
+    const on = store(true);
+    const prompt = 'Refund ana@example.com, call +44 20 7946 0958, card 4242 4242 4242 4242';
+    const { g } = gateway(on.capture, [ok('Done for ana@example.com, card 4111-1111-1111-1111')]);
+    await g.chat(request({ messages: [{ role: 'user', content: prompt }] }));
+    expect(on.bodies).toMatchObject([
+      {
+        messages: [{ role: 'user', content: 'Refund [email], call [phone], card [card]' }],
+        answer: 'Done for [email], card [card]',
+      },
+    ]);
+    const stored = JSON.stringify(on.bodies);
+    for (const raw of ['ana@example.com', '7946', '4242', '4111'])
+      expect(stored).not.toContain(raw);
+  });
+
+  it('REQ-424: the scrub leaves ids, dates and masked references as they are', () => {
+    const text = `order 12345 67890 at 2026-12-05 10:30, ${MASKED_REF}, ref {"$secret":"ops@example.com"}`;
+    expect(captureText(text)).toBe(
+      `order 12345 67890 at 2026-12-05 10:30, ${MASKED_REF}, ref ${MASKED_REF}`,
+    );
+  });
+
+  it('REQ-424: a scrub next to an astral character never leaves half a surrogate pair', () => {
+    const astral = '\u{1F600}';
+    for (const text of [
+      `${astral.repeat(40)}ana@example.com`,
+      `${astral}4242 4242 4242 4242${astral}`,
+      `${'x'.repeat(70)}${astral}@example.com`,
+    ]) {
+      const out = captureText(text);
+      expect(out).not.toMatch(
+        /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/,
+      );
+    }
+    expect(captureText(`${astral}ana@example.com`)).toBe(`${astral}[email]`);
+  });
+
   it('REQ-419: text jsonb cannot hold is replaced, so the write never fails on it', () => {
     expect(captureText('a\u0000b\ud800c')).toBe('a\ufffdb\ufffdc');
     expect(captureText('ok \ud83d\ude00')).toBe('ok \ud83d\ude00');
@@ -190,5 +237,31 @@ describe('prompt capture (REQ-419 part three)', () => {
     expect(maskSecretRefs('{"secret":"a","$secretive":"b"}')).toBe(
       '{"secret":"a","$secretive":"b"}',
     );
+  });
+});
+
+describe('prompt capture per workspace (REQ-424 part five)', () => {
+  const OTHER = 'pk_test_fedcba9876543210fedcba9876543210';
+
+  it("REQ-424: an unscoped key's call follows the default workspace's switch and a workspace key's call its own", async () => {
+    const on = store((ws) => ws === 'ws_default');
+    const keys = fakeKeys({ [KEY]: VKEY, [OTHER]: { ...VKEY, id: 'k2', workspaceId: 'ws_b' } });
+    const { g } = gateway(on.capture, [ok(), ok()], keys);
+    await g.chat(request());
+    await g.chat(request({ apiKey: OTHER, model: 'fast' }));
+    expect(on.asked).toEqual(['ws_default', 'ws_b']);
+    expect(on.bodies.map((b) => b.workspaceId)).toEqual(['ws_default']);
+  });
+
+  it("REQ-424: the switch is cached per workspace, so one workspace turning on never reuses another's answer", async () => {
+    const on = store((ws) => ws === 'ws_b');
+    const keys = fakeKeys({ [KEY]: VKEY, [OTHER]: { ...VKEY, id: 'k2', workspaceId: 'ws_b' } });
+    const { g } = gateway(on.capture, [ok(), ok(), ok(), ok()], keys);
+    await g.chat(request());
+    await g.chat(request({ apiKey: OTHER }));
+    await g.chat(request());
+    await g.chat(request({ apiKey: OTHER }));
+    expect(on.asked).toEqual(['ws_default', 'ws_b']);
+    expect(on.bodies.map((b) => b.workspaceId)).toEqual(['ws_b', 'ws_b']);
   });
 });

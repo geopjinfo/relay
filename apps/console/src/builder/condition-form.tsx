@@ -1,5 +1,8 @@
 import { useId, useState, type JSX, type ReactNode } from 'react';
 import { BRANCH_NAME_MAX, branchName, type BranchNames } from './condition-model.js';
+import { groupCost, type ConditionGroup, type Join } from './condition-group.js';
+import { Button } from '../components/button.js';
+import { FIELD_INPUT } from '../components/field.js';
 
 /** What the editor works out for the selected condition (REQ-320). */
 export interface ConditionData {
@@ -9,9 +12,82 @@ export interface ConditionData {
   readonly numeric: { readonly left: string | null; readonly right: string | null } | null;
   readonly names: BranchNames;
   readonly onNames: (names: BranchNames) => void;
+  /** The AND/OR group this condition is part of, and the workflow's step cap. */
+  readonly group: ConditionGroup;
+  readonly maxSteps: number;
+  readonly onAddToGroup: (join: Join) => void;
+  /** Rewires the group to the other join, as one edit. */
+  readonly onSwitchJoin: () => void;
+  /** Cuts this step out of its group, as one edit. */
+  readonly onRemoveFromGroup: () => void;
 }
 
-const INPUT = 'w-full rounded-control border px-2 py-1';
+const JOIN_WORDS: Record<Join, string> = { and: 'all', or: 'any' };
+const JOIN_LABELS: Record<Join, string> = {
+  and: 'All must pass (AND)',
+  or: 'Any can pass (OR)',
+};
+
+/** Two-option segmented control for the group's join; pressing the other one switches it. */
+function JoinSwitch(props: { join: Join; onSwitch: () => void }): JSX.Element {
+  return (
+    <div role="group" aria-label="Group kind" className="flex">
+      {(['and', 'or'] as const).map((j, i) => (
+        <Button
+          key={j}
+          variant="secondary"
+          aria-pressed={props.join === j}
+          className={`aria-pressed:border-accent aria-pressed:bg-subtle ${i === 0 ? 'rounded-r-none' : '-ml-px rounded-l-none'}`}
+          onClick={() => {
+            if (props.join !== j) props.onSwitch();
+          }}
+        >
+          {JOIN_LABELS[j]}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/** The group a condition is in, its step cost, and buttons to add to it (REQ-320). */
+function GroupSection(props: { data: ConditionData }): JSX.Element {
+  const id = useId();
+  const { group, maxSteps, onAddToGroup, onSwitchJoin, onRemoveFromGroup } = props.data;
+  const joins: readonly Join[] = group.join === null ? ['and', 'or'] : [group.join];
+  const buttons = (
+    <div className="flex flex-wrap gap-1">
+      {joins.map((j) => (
+        <Button
+          key={j}
+          variant="secondary"
+          onClick={() => {
+            onAddToGroup(j);
+          }}
+        >
+          {`Add an ${j.toUpperCase()} condition`}
+        </Button>
+      ))}
+    </div>
+  );
+  if (group.join === null) return buttons;
+  return (
+    <section aria-labelledby={id} className="grid gap-1 text-sm">
+      <h4 id={id} className="m-0 text-sm">
+        {`${group.join.toUpperCase()} group`}
+      </h4>
+      <JoinSwitch join={group.join} onSwitch={onSwitchJoin} />
+      <p className="m-0">{`Yes only when ${JOIN_WORDS[group.join]} of ${group.ids.join(', ')} hold.`}</p>
+      <p className="m-0 text-xs">{groupCost(group, maxSteps)}</p>
+      <div className="flex flex-wrap gap-1">
+        {buttons}
+        <Button variant="ghost" onClick={onRemoveFromGroup}>
+          Remove from group
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 // Options carry positions, not the values: a choice comes from the definition and could be any text.
 const OTHER = 'other';
 const PICK = 'pick';
@@ -38,7 +114,7 @@ function BranchName(props: {
           props.onChange(e.target.value);
         }}
         onBlur={props.onLeave}
-        className={INPUT}
+        className={FIELD_INPUT}
       />
     </div>
   );
@@ -99,7 +175,7 @@ export function ConditionForm(props: {
               if (picked !== undefined) props.onRight(picked);
               props.onLeave();
             }}
-            className={INPUT}
+            className={FIELD_INPUT}
           >
             {!typing && props.right === '' && <option value={PICK}>Pick one</option>}
             {choices.map((c, i) => (
@@ -118,6 +194,7 @@ export function ConditionForm(props: {
           ? `To check: this comparison needs two numbers, and ${warning.join('; ')}. A run that reaches it fails.`
           : ''}
       </p>
+      <GroupSection data={data} />
       <h4 className="m-0 text-sm">Then</h4>
       <BranchName
         label="Name for Yes"

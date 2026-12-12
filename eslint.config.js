@@ -81,6 +81,7 @@ const MOTION_DIRECT = ban(
 const CONTRACT_BROWSER_ENTRIES = [
   'browser-zod',
   'check-before-send',
+  'eval-suite-save',
   'event-stream',
   'feature-flags',
   'idempotency',
@@ -211,7 +212,16 @@ const GATEWAY_SCHEMAS = [
 ];
 const LIB_CLIENTS = {
   group: ['@relay/clients'],
-  allowImportNames: ['KeyUnavailableError', 'totpAad', 'sign', 'signingKey', ...GATEWAY_SCHEMAS],
+  allowImportNames: [
+    'KeyUnavailableError',
+    'totpAad',
+    'sign',
+    'signingKey',
+    'newToken',
+    'newWebhookSecret',
+    'pkceChallenge',
+    ...GATEWAY_SCHEMAS,
+  ],
   allowTypeImports: true,
   message: 'lib may use only the pure crypto and schema exports of @relay/clients.',
 };
@@ -433,7 +443,23 @@ function boundaryBlocks() {
   const blocks = [
     {
       files: ['**/src/**/*.{ts,tsx}'],
-      rules: { ...syntax(...PROCESS_ENV), ...imports([...BASE, NO_NL]) },
+      rules: {
+        ...syntax(...PROCESS_ENV),
+        ...imports([...BASE, NO_NL]),
+        // Named exports only, so a rename is one grep (CODING_STANDARDS §5).
+        'no-restricted-exports': [
+          'error',
+          {
+            restrictDefaultExports: {
+              direct: true,
+              named: true,
+              defaultFrom: true,
+              namedFrom: true,
+              namespaceFrom: true,
+            },
+          },
+        ],
+      },
     },
     // Only an app's config.ts reads env; a package never does.
     { files: ['apps/*/src/config.ts'], rules: syntax() },

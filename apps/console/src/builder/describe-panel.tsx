@@ -3,6 +3,8 @@ import type { WorkflowDefinition } from '@relay/contract';
 import { Button } from '../components/button.js';
 import { ErrorBanner } from '../components/error-banner.js';
 import {
+  LATE_SAVE_WINDOW_MS,
+  mightStillSave,
   useDescribeDraft,
   useWaitingDraft,
   type Described,
@@ -30,7 +32,8 @@ type Outcome =
 export function DescribePanel(props: {
   workflowId: string;
   current: WorkflowDefinition;
-  onDrafted: (drafted: Drafted) => void;
+  /** `earlier` is true for a draft saved before, reviewed now rather than just drafted. */
+  onDrafted: (drafted: Drafted, earlier: boolean) => void;
 }): JSX.Element {
   const fieldId = useId();
   const [text, setText] = useState('');
@@ -39,10 +42,22 @@ export function DescribePanel(props: {
   const blank = text.trim() === '';
 
   const describe = useDescribeDraft(props.workflowId);
-  const waitingDraft = useWaitingDraft(props.workflowId, true);
-  const settle = (res: DescribeOutcome) => {
+  // A save can land after its request failed (#1345), so the draft is read again for a while.
+  const [watching, setWatching] = useState(false);
+  useEffect(() => {
+    if (!watching) return;
+    const done = setTimeout(() => {
+      setWatching(false);
+    }, LATE_SAVE_WINDOW_MS);
+    return () => {
+      clearTimeout(done);
+    };
+  }, [watching]);
+  const waitingDraft = useWaitingDraft(props.workflowId, true, watching);
+  const settle = (res: DescribeOutcome, earlier = false) => {
+    setWatching(res.kind === 'failed' && mightStillSave(res.error));
     if (res.kind === 'drafted') {
-      props.onDrafted(res.drafted);
+      props.onDrafted(res.drafted, earlier);
       setOutcome({ kind: 'idle' });
     } else {
       setOutcome(res);
@@ -89,7 +104,7 @@ export function DescribePanel(props: {
             variant="secondary"
             className={SMALL}
             onClick={() => {
-              settle(waitingDraft.review(props.current));
+              settle(waitingDraft.review(props.current), true);
             }}
           >
             Review it
@@ -107,16 +122,23 @@ export function DescribePanel(props: {
           </Button>
         </div>
       )}
-      {/* Never disabled: a button disabled under focus drops focus to the page. */}
-      <Button
-        className={SMALL}
-        aria-disabled={busy}
-        onClick={() => {
-          void draft();
-        }}
-      >
-        {busy ? 'Drafting…' : 'Draft it'}
-      </Button>
+      {/* A new draft would replace the waiting one unseen, so it is reviewed or discarded first. */}
+      {waitingDraft.waiting && !busy ? (
+        <p className="m-0 text-xs text-fg-muted">
+          Review or discard the waiting draft to draft a new one.
+        </p>
+      ) : (
+        // Never disabled: a button disabled under focus drops focus to the page.
+        <Button
+          className={SMALL}
+          aria-disabled={busy}
+          onClick={() => {
+            void draft();
+          }}
+        >
+          {busy ? 'Drafting…' : 'Draft it'}
+        </Button>
+      )}
       <div role="status" className="m-0 text-sm">
         {busy && 'Drafting from your description. This can take a minute.'}
         {outcome.kind === 'empty' && 'Write what the workflow should do first.'}
@@ -165,10 +187,12 @@ export function DescribeReview(props: {
 }): JSX.Element {
   const { described: d } = props;
   const headingId = useId();
-  // The panel and its button are gone once a draft arrives; focus moves here instead.
+  // The panel and its button are gone once a draft arrives; focus they held moves here instead,
+  // but focus the person put elsewhere meanwhile stays where it is.
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    heading.current?.focus();
+    const at = document.activeElement;
+    if (at === null || at === document.body) heading.current?.focus();
   }, []);
   return (
     <section

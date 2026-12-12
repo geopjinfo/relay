@@ -164,8 +164,10 @@ describe('REQ-419: AI request log page', () => {
       '840 ms',
       '—',
     ]);
-    // The page says where the message text lives, since this log has none.
-    expect(screen.getByText(/This log holds no prompt or answer text\./)).toHaveTextContent(
+    // The page says where the message text lives, since this log has none unless capture is on.
+    expect(
+      screen.getByText(/This log holds no prompt or answer text unless an owner or admin/),
+    ).toHaveTextContent(
       'The messages a step sent and got back are on its attempts in the run, kept as long as the run is.',
     );
     const link = within(mainNav()).getByRole('link', { name: 'Request log' });
@@ -233,6 +235,23 @@ describe('REQ-419: AI request log page', () => {
     );
     // A missing count is unknown, not zero.
     expect(screen.getByText('120 in, ? out')).toBeInTheDocument();
+  });
+
+  it('REQ-419: the log sits in a Calls panel with its filters, and the wide table scrolls in a focusable region', async () => {
+    renderSignedIn({
+      hash: '#/ai/requests?range=24h',
+      routes: {
+        ...ON,
+        [`GET /ai/requests?from=${DAY_AGO}`]: () => json(200, page([row({})])),
+      },
+    });
+    const calls = await screen.findByRole('region', { name: 'Calls' });
+    expect(within(calls).getByRole('complementary', { name: 'Filters' })).toBeInTheDocument();
+    expect(within(calls).getByRole('search', { name: 'Find AI requests' })).toBeInTheDocument();
+    const scroll = await within(calls).findByRole('region', { name: 'Calls table' });
+    expect(scroll).toHaveAttribute('tabindex', '0');
+    expect(within(scroll).getByRole('table')).toHaveClass('w-full');
+    expect(screen.getByText('AI · Gateway calls')).toBeInTheDocument();
   });
 
   it('REQ-419: a trace id too long to filter by gets no trace link', async () => {

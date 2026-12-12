@@ -1,4 +1,5 @@
 export { assertNever } from './assert-never.js';
+export { isJsonObject } from './json-object.js';
 export { DatabaseFailureError, LeaseLostError, type Lease } from './lease.js';
 export { DomainError, type DomainErrorCode } from './errors.js';
 export type { ParseIssue } from './parse-issues.js';
@@ -177,7 +178,7 @@ export {
   type TemplateError,
   type TemplateScope,
 } from './templates/resolve.js';
-export { DEFAULT_REDACTION } from './templates/redaction.js';
+export { DEFAULT_REDACTION, REDACTION_PATTERNS, scrubText } from './templates/redaction.js';
 export { concurrencyKeyText } from './queue/concurrency-key.js';
 export {
   assertRunTransition,

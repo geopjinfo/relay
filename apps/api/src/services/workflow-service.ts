@@ -55,7 +55,7 @@ import type { SecurityEventSink } from '../observability/security-events.js';
 import { recordAudit } from './audit.js';
 import { fail, ok, type Result } from './result.js';
 import { planAdmits, type PlanRepositories, type PlanWarning } from './plan-gate.js';
-import { scheduleSpec } from './schedule-spec.js';
+import { scheduleSpec } from '../lib/schedule-spec.js';
 import { decodePageCursor, encodePageCursor } from '../lib/page-cursor.js';
 import { workflowFacts, type WorkflowFacts } from '../lib/workflow-facts.js';
 import { workspaceOf, type WorkspaceRef } from '../tenancy/request-tenant.js';
@@ -717,15 +717,24 @@ export function createWorkflowService(deps: {
     definition: WorkflowDefinition,
     /** The workflow was a draft until this publish: draft-time occurrences never fire. */
     restart: boolean,
-  ): Promise<void> => {
+  ): Promise<Result<never> | undefined> => {
     const t = definition.trigger;
     if (t.type !== 'schedule' || t.cron === undefined) {
       await repos.schedules.remove(id);
-      return;
+      return undefined;
     }
     const spec = scheduleSpec({ ...t, cron: t.cron });
     const now = await repos.schedules.now();
-    await repos.schedules.upsert(id, spec, nextFireAfter(spec.cron, spec.timezone, now), restart);
+    const next = nextFireAfter(spec.cron, spec.timezone, now);
+    // A cron like `0 0 30 2 *` compiles but never fires; refuse it paused or not (D-2979).
+    if (next === null) {
+      const message = `cron "${spec.cron}" never fires`;
+      return fail('invalid_cron', message, [
+        { code: 'invalid_cron', path: 'trigger.cron', message },
+      ]);
+    }
+    await repos.schedules.upsert(id, spec, next, restart);
+    return undefined;
   };
 
   /** A workflows cursor's key: undefined with no cursor, null for one this api didn't issue. */
@@ -856,7 +865,8 @@ export function createWorkflowService(deps: {
       if (refused !== undefined) return refused;
     }
     if (options.schedules) {
-      await syncSchedule(repos, id, wf.definition, wf.status !== 'published');
+      const unfit = await syncSchedule(repos, id, wf.definition, wf.status !== 'published');
+      if (unfit !== undefined) return unfit;
     }
     // Last, after the workflow's row lock; the summary names versions, never the definition.
     await recordAudit(repos.audit, source, {
@@ -1033,6 +1043,7 @@ export function createWorkflowService(deps: {
           ...lintDefinition(definition, {
             catalog,
             extension: deps.extension ?? null,
+            httpRequestParams: deps.connections === true,
             ...(deps.outputFields === undefined ? {} : { outputFields: deps.outputFields }),
           }),
           ...unprotectedSends(

@@ -4,12 +4,14 @@ import type { StepIdempotency } from '@relay/contract/idempotency';
 import { ErrorBanner } from '../components/error-banner.js';
 import { FormDialog } from '../components/form-dialog.js';
 import { JsonDiff } from '../components/json-diff.js';
+import { TechnicalDetails } from '../components/technical-details.js';
 import { limitsEnforced, useBootFlags } from '../hooks/use-profile.js';
 import { useVersionAction } from '../hooks/use-workflow-console.js';
 import { Narration } from '../narrator/narration.js';
 import type { StepNames } from '@relay/contract/narrate';
 import { draftChanges } from './draft-changes.js';
 import { IdempotencySummary } from './idempotency-badge.js';
+import { estimatePublish } from './publish-estimate.js';
 import { PublishEstimate } from './publish-estimate-panel.js';
 import { usePublishCost } from './use-publish-cost.js';
 import { whereOf } from './issues-panel.js';
@@ -56,11 +58,12 @@ export function PublishDialog(props: {
   const saveDraft = useSaveDraft(workflowId);
   const publish = useVersionAction(workflowId);
   const boot = useBootFlags();
-  const cost = usePublishCost(
-    workflowId,
-    props.open,
-    definition.nodes.some((n) => n.type === 'ai'),
+  // Reachable AI steps only, as the estimate counts them: an AI node no path reaches costs nothing.
+  const aiSteps = useMemo(
+    () => (props.open ? estimatePublish(definition).aiSteps : 0),
+    [props.open, definition],
   );
+  const cost = usePublishCost(workflowId, props.open, aiSteps > 0);
   const handlerWrites = useUndoHandlerWrites();
   const undo = props.undoSave ?? null;
   // How far the handler got, by its content: a retry never creates it twice, and a definition
@@ -186,14 +189,17 @@ export function PublishDialog(props: {
             : 'No changes since the saved definition.'}
         </p>
       ) : (
-        <div className="max-h-48 overflow-auto">
-          <JsonDiff
-            rows={changes}
-            caption={`Changes since the saved definition (${String(changes.length)})`}
-            beforeLabel="Saved"
-            afterLabel="This edit"
-          />
-        </div>
+        // The diff names raw paths such as nodes.is_large.params; the Simple view tucks it away (#786).
+        <TechnicalDetails about="changes since the saved definition">
+          <div className="max-h-48 overflow-auto">
+            <JsonDiff
+              rows={changes}
+              caption={`Changes since the saved definition (${String(changes.length)})`}
+              beforeLabel="Saved"
+              afterLabel="This edit"
+            />
+          </div>
+        </TechnicalDetails>
       )}
       {props.badges !== undefined && (
         <IdempotencySummary
@@ -207,12 +213,14 @@ export function PublishDialog(props: {
       <PublishEstimate
         definition={definition}
         limitsEnforced={limitsEnforced(boot)}
+        {...(boot?.step_ceiling === undefined ? {} : { stepCeiling: boot.step_ceiling })}
         {...(cost === undefined ? {} : { cost })}
       />
       <Narration
         definition={definition}
         names={props.names}
         heading="What the published workflow will do"
+        level={3}
       />
       {state.kind === 'failed' && (
         <>

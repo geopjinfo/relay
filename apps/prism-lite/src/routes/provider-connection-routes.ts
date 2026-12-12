@@ -1,17 +1,20 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import {
-  type ProviderConnection,
+  ProviderConnection,
   ProviderConnectionEnabled,
+  ProviderConnectionHealthList,
   ProviderConnectionInput,
   ProviderConnectionParams,
+  ProviderConnectionTest,
   ProviderKeyInput,
-  type ProviderKeyList,
-  type ProviderModelList,
+  ProviderKeyList,
+  ProviderModelList,
   ProviderKeyParams,
 } from '../provider-connection-dependencies.js';
 import { type ConnectionHealth, HEALTH_WINDOW_MS } from '../domain/connection-health.js';
 import type { PrismFastify } from './chat-routes.js';
+import { reply200, ResponseShapeError } from './zod-serializer.js';
 
 interface ConnectionAdmin {
   list(workspaceId: string): Promise<readonly ProviderConnection[]>;
@@ -37,9 +40,16 @@ interface ConnectionAdmin {
 
 const digest = (value: string) => createHash('sha256').update(value).digest();
 const Workspace = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/);
+// pg's DatabaseError shape: a bare five-letter code could be a Node errno such as EPIPE.
+const SqlState = z.object({
+  code: z.string().regex(/^[0-9A-Z]{5}$/),
+  severity: z.string(),
+  routine: z.string(),
+});
 const ClientStatus = z.object({
   statusCode: z.union([z.literal(400), z.literal(413), z.literal(415)]),
 });
+const ConnectionList = z.array(ProviderConnection);
 const error = (code: string, message: string) => ({ error: { code, message } });
 
 export function providerConnectionRoutes(
@@ -66,35 +76,52 @@ export function providerConnectionRoutes(
           .code(parsed.data.statusCode)
           .send(error('invalid_request', 'invalid connection request'));
       }
-      req.log.error('provider connection request failed');
+      const state = SqlState.safeParse(err);
+      // The class or SQLSTATE says why; a message could quote a row, a host or the key.
+      req.log.error(
+        err instanceof ResponseShapeError
+          ? { error: err.name, issues: err.issues }
+          : state.success
+            ? { sqlstate: state.data.code }
+            : { error: err instanceof Error ? err.name : typeof err },
+        'provider connection request failed',
+      );
       return reply.code(500).send(error('internal', 'internal error'));
     });
 
-    routes.get<{ Params: { workspaceId: string } }>(base, async (req, reply) => {
-      const scope = Workspace.safeParse(req.params.workspaceId);
-      if (!scope.success)
-        return reply.code(400).send(error('invalid_request', 'invalid workspace'));
-      return reply.send(await service.list(scope.data));
-    });
+    routes.get<{ Params: { workspaceId: string } }>(
+      base,
+      reply200(ConnectionList),
+      async (req, reply) => {
+        const scope = Workspace.safeParse(req.params.workspaceId);
+        if (!scope.success)
+          return reply.code(400).send(error('invalid_request', 'invalid workspace'));
+        return reply.send(await service.list(scope.data));
+      },
+    );
 
     // Static, so it never reads as a connection id.
-    routes.get<{ Params: { workspaceId: string } }>(`${base}/health`, async (req, reply) => {
-      const scope = Workspace.safeParse(req.params.workspaceId);
-      if (!scope.success)
-        return reply.code(400).send(error('invalid_request', 'invalid workspace'));
-      // Without the gateway's counters (connections off in this process) nothing has been seen.
-      return reply.send(
-        health?.snapshot(scope.data) ?? {
-          breaker: false,
-          windowMs: HEALTH_WINDOW_MS,
-          connections: [],
-        },
-      );
-    });
+    routes.get<{ Params: { workspaceId: string } }>(
+      `${base}/health`,
+      reply200(ProviderConnectionHealthList),
+      async (req, reply) => {
+        const scope = Workspace.safeParse(req.params.workspaceId);
+        if (!scope.success)
+          return reply.code(400).send(error('invalid_request', 'invalid workspace'));
+        // Without the gateway's counters (connections off in this process) nothing has been seen.
+        return reply.send(
+          health?.snapshot(scope.data) ?? {
+            breaker: false,
+            windowMs: HEALTH_WINDOW_MS,
+            connections: [],
+          },
+        );
+      },
+    );
 
     routes.post<{ Params: { workspaceId: string } }>(
       base,
-      { bodyLimit: 16_384 },
+      { bodyLimit: 16_384, ...reply200(ProviderConnection) },
       async (req, reply) => {
         const scope = Workspace.safeParse(req.params.workspaceId);
         const body = ProviderConnectionInput.safeParse(req.body);
@@ -115,6 +142,7 @@ export function providerConnectionRoutes(
 
     routes.post<{ Params: { workspaceId: string; connectionId: string } }>(
       `${record}/test`,
+      reply200(ProviderConnectionTest),
       async (req, reply) => {
         const scope = Workspace.safeParse(req.params.workspaceId);
         const params = ProviderConnectionParams.safeParse({
@@ -131,7 +159,7 @@ export function providerConnectionRoutes(
 
     routes.put<{ Params: { workspaceId: string; connectionId: string } }>(
       `${record}/enabled`,
-      { bodyLimit: 1_024 },
+      { bodyLimit: 1_024, ...reply200(ProviderConnection) },
       async (req, reply) => {
         const scope = Workspace.safeParse(req.params.workspaceId);
         const params = ProviderConnectionParams.safeParse({
@@ -152,6 +180,7 @@ export function providerConnectionRoutes(
     );
     routes.get<{ Params: { workspaceId: string; connectionId: string } }>(
       `${record}/models`,
+      reply200(ProviderModelList),
       async (req, reply) => {
         const scope = Workspace.safeParse(req.params.workspaceId);
         const params = ProviderConnectionParams.safeParse({
@@ -167,6 +196,7 @@ export function providerConnectionRoutes(
     );
     routes.get<{ Params: { workspaceId: string; connectionId: string } }>(
       `${record}/keys`,
+      reply200(ProviderKeyList),
       async (req, reply) => {
         const scope = Workspace.safeParse(req.params.workspaceId);
         const params = ProviderConnectionParams.safeParse({
@@ -183,7 +213,7 @@ export function providerConnectionRoutes(
 
     routes.post<{ Params: { workspaceId: string; connectionId: string } }>(
       `${record}/keys`,
-      { bodyLimit: 16_384 },
+      { bodyLimit: 16_384, ...reply200(ProviderKeyList) },
       async (req, reply) => {
         const scope = Workspace.safeParse(req.params.workspaceId);
         const params = ProviderConnectionParams.safeParse({
@@ -207,6 +237,7 @@ export function providerConnectionRoutes(
 
     routes.post<{ Params: { workspaceId: string; connectionId: string; keyId: string } }>(
       `${record}/keys/:keyId/revoke`,
+      reply200(ProviderKeyList),
       async (req, reply) => {
         const scope = Workspace.safeParse(req.params.workspaceId);
         const params = ProviderKeyParams.safeParse({

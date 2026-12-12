@@ -557,7 +557,7 @@ packages/db/test/integration/repositories/job-repository.int.test.ts > job repos
 packages/db/test/integration/repositories/job-repository.int.test.ts > job repository > REQ-104: SKIP LOCKED hands concurrent claimers different jobs
 packages/db/test/integration/repositories/job-repository.int.test.ts > job repository > REQ-643: counts due and leased jobs, including expired leases, and excludes other jobs
 packages/db/test/integration/repositories/run-list.int.test.ts > run list > D-170: runs in the same millisecond page apart by microsecond, none skipped
-packages/db/test/integration/repositories/run-list.int.test.ts > run list > D-171: with seq and bitmap scans off, the unfiltered page reads runs_created_id_idx with no sort and a filtered page 2 the workflow index
+packages/db/test/integration/repositories/run-list.int.test.ts > run list > D-171, REQ-077: with seq and bitmap scans off, the unfiltered page reads runs_created_id_idx with no sort and a filtered page 2 reads only its workflow through a workflow-led index
 packages/db/test/integration/repositories/run-list.int.test.ts > run list > REQ-044: the workflowId filter returns only that workflow, rows carry summary fields only
 packages/db/test/integration/repositories/run-list.int.test.ts > run list > REQ-077: a limit outside 1 to 200 or a malformed key is invalid_argument, not a SQL error
 packages/db/test/integration/repositories/run-list.int.test.ts > run list > REQ-077: a page that ends exactly on the last run says there is no next page
@@ -867,6 +867,10 @@ test/unit/tooling/lint-boundaries.test.ts > restricted syntax under src > still 
 test/unit/tooling/lint-type-safety.test.ts > type-safety lint rules > REQ-068: %s fails lint with %s
 test/unit/tooling/lint-type-safety.test.ts > type-safety lint rules > REQ-068: an exhaustive switch passes
 test/unit/tooling/lint-type-safety.test.ts > type-safety lint rules > REQ-068: as const is still allowed
+test/unit/tooling/template-assets.test.ts > template assets > REQ-340: a checked-in template carries its id in definition.id (#464)
+test/unit/tooling/template-assets.test.ts > template assets > REQ-340: a fixture can only name nodes of its template (#464)
+test/unit/tooling/template-assets.test.ts > template assets > REQ-340: a stray file or a symlinked template under templates/ fails the read (#464)
+test/unit/tooling/template-assets.test.ts > template assets > REQ-340: a thumbnail escapes manifest text as XML (#464)
 test/unit/tooling/template-assets.test.ts > template assets > REQ-340: accepts an existing editable field at %s
 test/unit/tooling/template-assets.test.ts > template assets > REQ-340: all four checked-in seed manifests match generator output
 test/unit/tooling/template-assets.test.ts > template assets > REQ-340: every checked-in thumbnail matches regeneration byte for byte

@@ -1,9 +1,15 @@
 import { ErrorBody } from '@relay/contract';
+import { assertNever } from '@relay/engine';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { z } from 'zod';
 import type { RouteRegistrar } from '../app.js';
 import { errorBody, toErrorResult } from '../controllers/http-result.js';
-import type { ConnectionRequest, GatewayAdmin } from '../adapters/gateway-admin-client.js';
+import type {
+  ConnectionAnswer,
+  ConnectionRequest,
+  ConnectionUnavailableReason,
+  GatewayAdmin,
+} from '../adapters/gateway-admin-client.js';
 import {
   ProviderConnection,
   ProviderConnectionEnabled,
@@ -14,10 +20,64 @@ import {
   ProviderConnectionTest,
   ProviderModelList,
 } from '../lib/gateway-schemas.js';
-import type { ProviderConnectionAudit } from '../lib/provider-connection-audit.js';
+import type {
+  ConnectionChange,
+  ProviderConnectionAudit,
+} from '../lib/provider-connection-audit.js';
 import { auditSourceFor } from './audit-source.js';
 import { actorOf } from './auth-prehandler.js';
 import { sendResult } from './send-result.js';
+
+/** Every code the unusable-answer line logs: an unavailable reason, a bad ok shape, or another kind. */
+export type ConnectionLogReason =
+  | ConnectionUnavailableReason
+  | 'unexpected_shape'
+  | Exclude<ConnectionAnswer['kind'], 'ok' | 'unavailable'>;
+
+export function connectionLogReason(response: ConnectionAnswer): ConnectionLogReason {
+  switch (response.kind) {
+    case 'unavailable':
+      return response.reason;
+    // Only an ok answer can have a bad shape.
+    case 'ok':
+      return 'unexpected_shape';
+    case 'refused':
+    case 'not_found':
+    case 'connection_limit':
+    case 'rotation_in_progress':
+    case 'key_limit':
+      return response.kind;
+    default:
+      // A new answer kind fails to compile here instead of reaching the log untyped.
+      return assertNever(response);
+  }
+}
+
+type AuditedRequest = Extract<ConnectionRequest, { operation: ConnectionChange['operation'] }>;
+
+function isAudited(request: ConnectionRequest): request is AuditedRequest {
+  return (
+    request.operation === 'register' ||
+    request.operation === 'setEnabled' ||
+    request.operation === 'test'
+  );
+}
+
+/** The audit change a good answer makes and the body the caller gets; null for a bad shape. */
+function auditedAnswer(
+  request: AuditedRequest,
+  body: unknown,
+): { readonly change: ConnectionChange; readonly body: unknown } | null {
+  if (request.operation === 'test') {
+    const parsed = ProviderConnectionTest.safeParse(body);
+    if (!parsed.success) return null;
+    const change = { operation: 'test', connectionId: request.id, ok: parsed.data.ok } as const;
+    return { change, body: parsed.data };
+  }
+  const parsed = ProviderConnection.safeParse(body);
+  if (!parsed.success) return null;
+  return { change: { operation: request.operation, connection: parsed.data }, body: parsed.data };
+}
 
 const errors = { 400: ErrorBody, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody };
 const lookupErrors = { ...errors, 404: ErrorBody };
@@ -54,7 +114,7 @@ export function providerConnectionRoutes(
       return sendResult(
         reply,
         toErrorResult({
-          code: 'invalid_request',
+          code: 'connection_limit_reached',
           message: 'Workspace provider connection limit reached',
         }),
       );
@@ -65,15 +125,14 @@ export function providerConnectionRoutes(
         toErrorResult({ code: 'not_found', message: 'Connection not found' }),
       );
     }
-    const changes = request.operation === 'register' || request.operation === 'setEnabled';
+    const audited = isAudited(request) ? request : null;
     if (response.kind === 'ok') {
-      if (changes) {
-        const parsed = ProviderConnection.safeParse(response.body);
-        if (parsed.success) {
-          const change = { operation: request.operation, connection: parsed.data };
-          // A change without its audit row is a 500, never a success (REQ-424).
-          if (await audit.record(auditSourceFor(req), change)) {
-            return reply.code(200).send(parsed.data);
+      if (audited !== null) {
+        const answer = auditedAnswer(audited, response.body);
+        if (answer !== null) {
+          // An audited call without its row is a 500, never a success (REQ-424).
+          if (await audit.record(auditSourceFor(req), answer.change)) {
+            return reply.code(200).send(answer.body);
           }
           return sendResult(
             reply,
@@ -85,14 +144,15 @@ export function providerConnectionRoutes(
         if (parsed.success) return reply.code(200).send(parsed.data);
       }
     }
-    if (changes) {
+    const reason = connectionLogReason(response);
+    if (audited !== null) {
       audit.outcomeUnknown(
-        request.operation,
-        request.operation === 'setEnabled' ? request.id : null,
-        response.kind === 'ok' ? 'unexpected_shape' : response.kind,
+        audited.operation,
+        audited.operation === 'register' ? null : audited.id,
+        reason,
       );
     } else {
-      req.log.warn('provider connection request unavailable');
+      req.log.warn({ reason }, 'provider connection request unavailable');
     }
     return sendResult(reply, toErrorResult({ code: 'internal_error', message: 'Internal error' }));
   }
@@ -152,7 +212,7 @@ export function providerConnectionRoutes(
           tags: ['ai'],
           description: 'Register a disabled provider connection with a write-only key.',
           body: ProviderConnectionInput,
-          response: { 200: ProviderConnection, 413: ErrorBody, ...errors },
+          response: { 200: ProviderConnection, 409: ErrorBody, 413: ErrorBody, ...errors },
         },
       },
       async (req, reply) =>

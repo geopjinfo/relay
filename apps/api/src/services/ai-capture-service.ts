@@ -1,6 +1,7 @@
 import {
   AiCapture,
   AiCaptureChange,
+  AiCaptureRemoved,
   AiRequestContent,
   type AiCaptureUpdate,
 } from '@relay/contract';
@@ -9,19 +10,24 @@ import type { AuditSource } from '../lib/audit-source.js';
 import type { GatewayAdmin, GatewayAnswer } from '../adapters/gateway-admin-client.js';
 import type { Logger } from '../observability/logger.js';
 import { recordAudit } from './audit.js';
-import { fail, ok, type Result } from './result.js';
+import { fail, INTERNAL_ERROR_MESSAGE, ok, type Result } from './result.js';
 
 export interface AiCaptureService {
-  /** The gateway's capture setting (REQ-419). */
-  get(): Promise<Result<AiCapture>>;
+  /** A workspace's capture setting on the gateway (REQ-419, REQ-424 part five). */
+  get(workspaceId: string): Promise<Result<AiCapture>>;
   /** Changes it and audits the change; the gateway's row before and after (REQ-424). */
-  set(change: AiCaptureUpdate, source: AuditSource): Promise<Result<AiCaptureChange>>;
-  /** One call's stored text, audited before it is returned (REQ-424). */
-  content(requestId: string, source: AuditSource): Promise<Result<AiRequestContent>>;
+  set(
+    workspaceId: string,
+    change: AiCaptureUpdate,
+    source: AuditSource,
+  ): Promise<Result<AiCaptureChange>>;
+  /** One of the workspace's calls' stored text, audited before it is returned (REQ-424). */
+  content(
+    workspaceId: string,
+    requestId: string,
+    source: AuditSource,
+  ): Promise<Result<AiRequestContent>>;
 }
-
-// The same words as any other internal error, so the reply doesn't say which service failed.
-const UNAVAILABLE = 'Internal error';
 
 type Shape<T> = { safeParse(v: unknown): { success: true; data: T } | { success: false } };
 
@@ -38,13 +44,13 @@ export function createAiCaptureService(deps: {
     if (answer.kind === 'missing') return fail('not_found', `No stored content for ${what}`);
     if (answer.kind === 'unavailable') {
       log.warn({ reason: answer.reason }, 'ai gateway admin call failed');
-      return fail('internal_error', UNAVAILABLE);
+      return fail('internal_error', INTERNAL_ERROR_MESSAGE);
     }
     // The gateway is a separate service; an answer we can't vouch for never reaches the caller.
     const parsed = shape.safeParse(answer.body);
     if (!parsed.success) {
       log.warn({ reason: 'unexpected_shape' }, 'ai gateway admin call failed');
-      return fail('internal_error', UNAVAILABLE);
+      return fail('internal_error', INTERNAL_ERROR_MESSAGE);
     }
     return ok(parsed.data);
   }
@@ -67,8 +73,12 @@ export function createAiCaptureService(deps: {
    * After a change whose answer was lost: if the gateway now holds what was asked, record it with
    * the `before` unknown, so a live change always has a row. The caller still gets a 500.
    */
-  async function settleUnknown(change: AiCaptureUpdate, source: AuditSource): Promise<void> {
-    const now = read(await deps.gateway.getCapture(), AiCapture, 'capture');
+  async function settleUnknown(
+    workspaceId: string,
+    change: AiCaptureUpdate,
+    source: AuditSource,
+  ): Promise<void> {
+    const now = read(await deps.gateway.getCapture(workspaceId), AiCapture, 'capture');
     if (!now.ok) {
       log.error('ai capture change outcome unknown: the gateway could not be read back');
       return;
@@ -81,7 +91,7 @@ export function createAiCaptureService(deps: {
       area: 'platform',
       action: 'ai_capture_changed',
       targetType: 'ai_capture',
-      targetId: 'default',
+      targetId: workspaceId,
       summary: {
         before: null,
         after: { enabled: now.value.enabled, retention_days: now.value.retention_days },
@@ -91,18 +101,39 @@ export function createAiCaptureService(deps: {
     if (!written) log.error('ai capture change unaudited');
   }
 
+  async function undoUnauditedFirstChange(workspaceId: string, updatedAt: string | null) {
+    if (updatedAt === null) {
+      log.error('ai capture change unaudited: the new row version was missing');
+      return;
+    }
+    const undo = await deps.gateway.removeCapture(workspaceId, updatedAt);
+    if (undo.kind === 'ok') {
+      const removed = AiCaptureRemoved.safeParse(undo.body);
+      if (removed.success && removed.data.removed) {
+        log.warn('ai capture change undone: its audit row could not be written');
+        return;
+      }
+      log.error({ reason: 'not_removed' }, 'ai capture change unaudited');
+      return;
+    }
+    log.error(
+      { reason: undo.kind === 'unavailable' ? undo.reason : undo.kind },
+      'ai capture change unaudited',
+    );
+  }
+
   return {
-    async get() {
-      return read(await deps.gateway.getCapture(), AiCapture, 'capture');
+    async get(workspaceId) {
+      return read(await deps.gateway.getCapture(workspaceId), AiCapture, 'capture');
     },
 
-    async set(change, source) {
-      const answer = await deps.gateway.setCapture(change);
+    async set(workspaceId, change, source) {
+      const answer = await deps.gateway.setCapture(workspaceId, change);
       const res = read(answer, AiCaptureChange, 'capture');
       if (!res.ok) {
         // A refusal changed nothing. Anything else may have committed on the gateway with the
         // answer lost on the way back, so look before saying nothing happened.
-        if (answer.kind !== 'refused') await settleUnknown(change, source);
+        if (answer.kind !== 'refused') await settleUnknown(workspaceId, change, source);
         return res;
       }
       const { before, after } = res.value;
@@ -110,15 +141,20 @@ export function createAiCaptureService(deps: {
         area: 'platform',
         action: 'ai_capture_changed',
         targetType: 'ai_capture',
-        targetId: 'default',
+        targetId: workspaceId,
         summary: {
           before: { enabled: before.enabled, retention_days: before.retention_days },
           after: { enabled: after.enabled, retention_days: after.retention_days },
         },
       });
       if (written) return res;
+      // A first change must remove the row, including bodies captured under it.
+      if (before.updated_at === null) {
+        await undoUnauditedFirstChange(workspaceId, after.updated_at);
+        return fail('internal_error', INTERNAL_ERROR_MESSAGE);
+      }
       // A change nobody can trace is worse than a failed one, so put the old value back.
-      const undo = await deps.gateway.setCapture({
+      const undo = await deps.gateway.setCapture(workspaceId, {
         enabled: before.enabled,
         retention_days: before.retention_days,
       });
@@ -130,14 +166,14 @@ export function createAiCaptureService(deps: {
           'ai capture change unaudited',
         );
       }
-      return fail('internal_error', UNAVAILABLE);
+      return fail('internal_error', INTERNAL_ERROR_MESSAGE);
     },
 
-    async content(rawId, source) {
+    async content(workspaceId, rawId, source) {
       // Ids are minted lowercase; record and ask for the one form.
       const requestId = rawId.toLowerCase();
       const res = read(
-        await deps.gateway.getContent(requestId),
+        await deps.gateway.getContent(workspaceId, requestId),
         AiRequestContent,
         `request ${requestId}`,
       );
@@ -150,7 +186,7 @@ export function createAiCaptureService(deps: {
         targetId: requestId,
         summary: { messages: res.value.messages.length, answered: res.value.answer !== null },
       });
-      return written ? res : fail('internal_error', UNAVAILABLE);
+      return written ? res : fail('internal_error', INTERNAL_ERROR_MESSAGE);
     },
   };
 }

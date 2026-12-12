@@ -63,6 +63,7 @@ export const ERROR_STATUS: Readonly<Record<ApiErrorCode, number>> = {
   sso_required: 403,
   already_member: 409,
   invite_limit_reached: 409,
+  verified_sign_in_not_configured: 409,
   template_limit_reached: 409,
   template_preview_stale: 409,
   template_needs_sample: 409,
@@ -116,6 +117,7 @@ export const ERROR_STATUS: Readonly<Record<ApiErrorCode, number>> = {
   promotion_refused: 422,
   key_rotation_in_progress: 409,
   key_limit_reached: 409,
+  connection_limit_reached: 409,
   invalid_route_step: 400,
   route_version_conflict: 409,
   route_cache_zero_retention: 400,
@@ -226,6 +228,8 @@ export const ERROR_DESCRIPTIONS: Readonly<Record<ApiErrorCode, string>> = {
     'Inviting an email that already belongs to someone in the org (production profile)',
   invite_limit_reached:
     'Inviting someone while the org has 200 open invites or made 100 in the last hour; revoke some or wait (production profile)',
+  verified_sign_in_not_configured:
+    'Creating a workspace invitation on a server with only local sign-in: acceptance needs a verified email, so turn on RELAY_OIDC_LOGIN or RELAY_SAML_LOGIN first (production profile)',
   template_limit_reached:
     'Saving a workspace template when the workspace already keeps 100; delete one first (production profile)',
   template_preview_stale:
@@ -341,6 +345,8 @@ export const ERROR_DESCRIPTIONS: Readonly<Record<ApiErrorCode, string>> = {
     'Provider key rotation: the connection already has two active keys; revoke one before adding another (REQ-412, production profile)',
   key_limit_reached:
     'Provider key rotation: the connection holds 50 keys, revoked ones included (REQ-412, production profile)',
+  connection_limit_reached:
+    'Provider connection: the workspace holds 100 connections, disabled ones included (REQ-411, production profile)',
   invalid_route_step:
     "AI route: a step names a connection this workspace doesn't have, a model outside its catalog, or a model without structured output; details name the step (REQ-415, production profile)",
   route_version_conflict:

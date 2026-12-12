@@ -45,9 +45,11 @@ import { Panel, PANEL_PAD } from '../components/panel.js';
 import { STATUS_SWATCH } from '../components/status-chip.js';
 import { FailureGroups } from '../components/failure-groups.js';
 import { useFailureRoutingOn } from '../hooks/use-failure-groups.js';
+import { FILTER_LABEL } from '../components/field.js';
 
-const LABEL = 'grid gap-1 label-caps text-fg-muted';
 const CONTROL = 'font-sans text-sm normal-case tracking-normal text-fg';
+// A select as wide as its chosen option, so its arrow sits by the text (#662).
+const SELECT = `${CONTROL} field-sizing-content`;
 // Under 768 px each row is a card: cells stack, each led by its column name.
 const CELL =
   'max-md:flex max-md:gap-2 max-md:border-0 max-md:py-0.5 max-md:before:w-24 ' +
@@ -167,14 +169,23 @@ function RunRow(props: {
         </span>
       </td>
       <td role="cell" data-label="Run" className={`${CELL} md:whitespace-nowrap`}>
-        <IdCell id={run.run_id} href={hrefFor({ name: 'run', runId: run.run_id })} />
+        {simple ? (
+          // The Simple view (REQ-359) keeps ids out of sight; the link's name still carries it.
+          <a href={hrefFor({ name: 'run', runId: run.run_id })}>
+            Open run<span className="visually-hidden"> {run.run_id}</span>
+          </a>
+        ) : (
+          <IdCell id={run.run_id} href={hrefFor({ name: 'run', runId: run.run_id })} />
+        )}
       </td>
       <td role="cell" data-label="Workflow" className={CELL}>
         <span className="grid">
           <span className="font-medium">{run.workflow_name}</span>
-          <span className="font-mono text-xs text-fg-muted md:whitespace-nowrap">
-            {run.workflow_id}
-          </span>
+          {!simple && (
+            <span className="font-mono text-xs text-fg-muted md:whitespace-nowrap">
+              {run.workflow_id}
+            </span>
+          )}
         </span>
       </td>
       {/* The time may wrap under its date, so the Steps column fits beside the facets at 1440. */}
@@ -461,7 +472,7 @@ export function RunsExplorer(props: {
               onSubmit={search}
               className={`flex flex-wrap items-end gap-3 border-b border-border ${PANEL_PAD}`}
             >
-              <label className={LABEL}>
+              <label className={FILTER_LABEL}>
                 Run ID starts with
                 <input
                   className={CONTROL}
@@ -475,10 +486,10 @@ export function RunsExplorer(props: {
                   }}
                 />
               </label>
-              <label className={LABEL}>
+              <label className={FILTER_LABEL}>
                 Created
                 <select
-                  className={CONTROL}
+                  className={SELECT}
                   value={filter.range ?? ''}
                   onChange={(e) => {
                     onChange({ ...filter, range: toTimeRange(e.currentTarget.value) });
@@ -492,10 +503,10 @@ export function RunsExplorer(props: {
                   ))}
                 </select>
               </label>
-              <label className={LABEL}>
+              <label className={FILTER_LABEL}>
                 Sort
                 <select
-                  className={CONTROL}
+                  className={SELECT}
                   value={filter.sort}
                   onChange={(e) => {
                     onChange({ ...filter, sort: toRunSort(e.currentTarget.value) });

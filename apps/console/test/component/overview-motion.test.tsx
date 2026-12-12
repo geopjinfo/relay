@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import '../support/dom.js';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { focusManager } from '@tanstack/react-query';
 import type { Stats } from '@relay/contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Motion from '../../src/motion/animate.js';
+import { RunsChart } from '../../src/charts/runs-chart.js';
 import { json, type Responder } from '../support/fake-api.js';
 import { renderSignedIn } from '../support/render.js';
 
@@ -70,6 +71,14 @@ const figure = (name: string): HTMLElement => {
   return found;
 };
 const CHART_24H = 'Runs created in the last 24 hours, per hour';
+
+/** jsdom runs no CSS animations, so the end a browser would fire is sent by hand. */
+function animationEnd(target: Element | null, animationName: string): void {
+  if (target === null) throw new Error('nothing animated');
+  // jsdom has no AnimationEvent, so React listens for the WebKit-prefixed name instead.
+  const type = 'AnimationEvent' in window ? 'animationend' : 'webkitAnimationEnd';
+  target.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { animationName }));
+}
 
 function poll(): void {
   // Each read gets its own fetch time, as it would with a running clock.
@@ -221,6 +230,43 @@ describe('overview motion (REQ-357)', () => {
     expect(flashes).toEqual([tile('Runs')]);
   });
 
+  it('REQ-357: cached stats a first poll refreshes do not flash; a later poll with a new value flashes once (D-2983)', async () => {
+    window.localStorage.setItem('relay.appearance.motion', 'full');
+    let n7 = 0;
+    const seven = [40, 41, 42];
+    renderSignedIn({
+      hash: '#/',
+      routes: routes({
+        [`GET ${STATS_24H}`]: () => json(200, stats(5)),
+        [`GET ${STATS_7D}`]: () => {
+          n7 += 1;
+          return json(200, stats(seven[n7 - 1] ?? 42, { from: FROM_7D, bucket: 'day' }));
+        },
+      }),
+    });
+    await screen.findByRole('list', { name: CHART_24H });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('link', { name: '7 days' }));
+    await screen.findByRole('list', { name: 'Runs created in the last 7 days, per day' });
+    await waitFor(() => {
+      expect(tile('Runs')).toHaveTextContent('40');
+    });
+    await user.click(screen.getByRole('link', { name: '24 hours' }));
+    await screen.findByRole('list', { name: CHART_24H });
+    // Back on 7 days: the cached 40 shows and the first refetch brings 41, which nobody watched change.
+    vi.setSystemTime(Date.now() + 1000);
+    await user.click(screen.getByRole('link', { name: '7 days' }));
+    await waitFor(() => {
+      expect(tile('Runs')).toHaveTextContent('41');
+    });
+    expect(flashes).toEqual([]);
+    poll();
+    await waitFor(() => {
+      expect(tile('Runs')).toHaveTextContent('42');
+    });
+    expect(flashes).toEqual([tile('Runs')]);
+  });
+
   it('REQ-357: a bar a poll adds after the first reveal just appears', async () => {
     window.localStorage.setItem('relay.appearance.motion', 'full');
     let n = 0;
@@ -243,15 +289,53 @@ describe('overview motion (REQ-357)', () => {
     const chart = figure(CHART_24H);
     expect(chart.className).toContain('chart-enter-grow');
     expect(chart.querySelectorAll('svg g')).toHaveLength(1);
-    await waitFor(() => {
-      expect(chart.className).not.toContain('chart-enter-grow');
+    act(() => {
+      animationEnd(chart.querySelector('svg g'), 'chart-grow');
     });
+    expect(chart.className).not.toContain('chart-enter-grow');
     poll();
     await waitFor(() => {
       expect(chart.querySelectorAll('svg g')).toHaveLength(2);
     });
     expect(figure(CHART_24H)).toBe(chart);
     expect(chart.className).not.toMatch(/chart-enter/);
+  });
+
+  it('REQ-357: the grow class stays until the bars finish growing, however long that takes, and only their own end clears it', async () => {
+    window.localStorage.setItem('relay.appearance.motion', 'full');
+    renderSignedIn({
+      hash: '#/',
+      routes: routes({ [`GET ${STATS_24H}`]: () => json(200, stats(5)) }),
+    });
+    await screen.findByRole('list', { name: CHART_24H });
+    const chart = figure(CHART_24H);
+    // Well past --dur-watch: a late frame must not cut the last step, so no timer ends it.
+    await act(() => new Promise((done) => setTimeout(done, 400)));
+    expect(chart.className).toContain('chart-enter-grow');
+    act(() => {
+      animationEnd(chart, 'tile-fade');
+    });
+    expect(chart.className).toContain('chart-enter-grow');
+    act(() => {
+      animationEnd(chart.querySelector('svg g'), 'chart-grow');
+    });
+    expect(chart.className).not.toMatch(/chart-enter/);
+  });
+
+  it('REQ-357: with motion cut, or no bar to grow, the chart starts without an entrance class', async () => {
+    for (const [motion, total] of [
+      ['reduced', 5],
+      ['full', 0],
+    ] as const) {
+      window.localStorage.setItem('relay.appearance.motion', motion);
+      const view = renderSignedIn({
+        hash: '#/',
+        routes: routes({ [`GET ${STATS_24H}`]: () => json(200, stats(total)) }),
+      });
+      await screen.findByRole('list', { name: CHART_24H });
+      expect(figure(CHART_24H).className, motion).not.toMatch(/chart-enter/);
+      view.unmount();
+    }
   });
 
   it('REQ-357: the numbers and the words for each column are the same with motion cut', async () => {
@@ -344,5 +428,49 @@ describe('overview count-up (REQ-357, ADR-0013)', () => {
     await screen.findByRole('list', { name: CHART_24H });
     expect(counting('Runs')).toBeNull();
     expect(tile('Runs')).toHaveTextContent(/^Runs500 runs, open the list$/);
+  });
+});
+
+describe('the chart entrance ends however its animation stops (REQ-357, #1345)', () => {
+  const bars = [{ start: NOW.getTime(), by_status: { ...zero, succeeded: 2 }, total: 2 }];
+  const chart = (entrance: 'grow' | 'fade') => (
+    <RunsChart columns={bars} bucket="hour" label={CHART_24H} entrance={entrance} />
+  );
+  const shown = (): HTMLElement => figure(CHART_24H);
+
+  it('REQ-357: a grow cut short, as a Motion change to Reduced does, drops the class so it never replays', () => {
+    document.documentElement.dataset.motion = 'full';
+    render(chart('grow'));
+    expect(shown().className).toContain('chart-enter-grow');
+    // animation: none cancels the grow: the browser fires animationcancel, never animationend.
+    act(() => {
+      const bar = shown().querySelector('svg g');
+      if (bar === null) throw new Error('no bar');
+      const cancel = new Event('animationcancel', { bubbles: true });
+      bar.dispatchEvent(Object.assign(cancel, { animationName: 'chart-grow' }));
+    });
+    expect(shown().className).not.toMatch(/chart-enter/);
+  });
+
+  it("REQ-357: a changed entrance plays and ends on its own rather than keeping the last one's end", () => {
+    document.documentElement.dataset.motion = 'full';
+    const view = render(chart('grow'));
+    act(() => {
+      animationEnd(shown().querySelector('svg g'), 'chart-grow');
+    });
+    expect(shown().className).not.toMatch(/chart-enter/);
+    view.rerender(chart('fade'));
+    expect(shown().className).toContain('chart-enter-fade');
+    act(() => {
+      animationEnd(shown(), 'chart-fade');
+    });
+    expect(shown().className).not.toMatch(/chart-enter/);
+  });
+
+  it('REQ-357: a changed entrance under reduced motion never puts a class on', () => {
+    document.documentElement.dataset.motion = 'reduced';
+    const view = render(chart('grow'));
+    view.rerender(chart('fade'));
+    expect(shown().className).not.toMatch(/chart-enter/);
   });
 });

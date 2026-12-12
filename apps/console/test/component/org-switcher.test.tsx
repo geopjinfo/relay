@@ -6,7 +6,7 @@ import type { MyOrgs } from '@relay/contract';
 import { afterEach, describe, expect, it } from 'vitest';
 import { axeViolations } from '../support/axe.js';
 import { apiError, json, type Recorded, type Responder } from '../support/fake-api.js';
-import { pageHeading, renderSignedIn } from '../support/render.js';
+import { pageHeading, renderSignedIn, shellSettled } from '../support/render.js';
 import { currentSpace } from '../../src/hooks/use-org-settings.js';
 import { clearFreshSignIn, markFreshSignIn } from '../../src/app/fresh-sign-in.js';
 import { cacheWorkspace } from '../../src/app/query-client.js';
@@ -73,8 +73,10 @@ describe('v3 org and workspace switcher (REQ-731)', () => {
   it('REQ-731: shows the last used workspace and lists active workspaces by org', async () => {
     const user = userEvent.setup();
     open();
-    await pageHeading(/./);
+    // The lazy Overview page, not the passing h1 before it: axe must see headings that stay put.
+    await pageHeading('Overview');
     const trigger = await switcher(/Organization and workspace:\s*Acme \/ Production/);
+    await shellSettled();
     expect(await axeViolations(document.body)).toEqual([]);
     await user.click(trigger);
     const popup = await screen.findByRole('listbox');

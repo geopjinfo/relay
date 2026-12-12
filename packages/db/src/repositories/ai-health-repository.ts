@@ -1,5 +1,5 @@
 import { sql, type Kysely } from 'kysely';
-import { DomainError } from '@relay/engine';
+import { DomainError, isJsonObject } from '@relay/engine';
 import type { Database } from '../schema/tables.js';
 import { RepositoryError } from '../errors.js';
 import { toSafeInt } from './lease-guard.js';
@@ -48,10 +48,6 @@ export const REPAIRED = sql<boolean>`EXISTS (
   ) a
   WHERE a ->> 'kind' = 'ai_call' AND a ->> 'call' = '2')`;
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
-
 export function createAiHealthRepository(
   db: Kysely<Database>,
   scope?: WorkspaceScope,
@@ -69,9 +65,11 @@ export function createAiHealthRepository(
       const stepsInWs =
         ws === undefined ? sql<boolean>`true` : sql<boolean>`s.workspace_id = ${ws}`;
       // One run past the cap tells whether the window held more, and the scan stops there: the
-      // planner walks runs (workflow_id, created_at) for a quiet workflow, or (created_at, id)
-      // filtered by workflow for a busy one. The window starts by the database clock, the one
-      // that stamps created_at. The LEFT JOINs keep runs with no ai step, so runs_read counts them.
+      // planner walks runs (workflow_id, created_at, id) for a quiet or mid-size workflow, or
+      // (created_at, id) filtered by workflow for a busy one. The window starts by the database clock, the one
+      // that stamps created_at; the bound repeats b's expression rather than reading b, because the
+      // planner can estimate now() but not a subquery, and misjudged mid-size workflows (D-2911).
+      // The LEFT JOINs keep runs with no ai step, so runs_read counts them.
       const rows = await sql<{
         since: Date;
         rn: string | null;
@@ -87,7 +85,8 @@ export function createAiHealthRepository(
         w AS (
           SELECT r.id, row_number() OVER (ORDER BY r.created_at DESC, r.id DESC) AS rn
           FROM runs r
-          WHERE r.workflow_id = ${workflowId} AND r.created_at >= (SELECT since FROM b) AND ${runsInWs}
+          WHERE r.workflow_id = ${workflowId} AND r.created_at >= now() - make_interval(days => ${days})
+            AND ${runsInWs}
           ORDER BY r.created_at DESC, r.id DESC
           LIMIT ${runCap + 1})
         SELECT b.since, w.rn, s.node_id, s.status, s.error ->> 'code' AS error_code,
@@ -129,7 +128,7 @@ export function createAiHealthRepository(
           errorCode: r.status === 'failed' ? r.error_code : null,
           repaired: r.repaired === true,
           tokens,
-          fields: isRecord(r.fields) ? r.fields : null,
+          fields: isJsonObject(r.fields) ? r.fields : null,
         });
       }
       return { since, runsRead: runs.size, capped, steps };

@@ -2,16 +2,18 @@
 import '../support/dom.js';
 import '../support/react-flow.js';
 import '../support/builder-chunk.js';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import {
+  BuilderDraftRequest,
   WorkflowUiRequest,
   type ValidateResponse,
   type WorkflowDefinition,
   type WorkflowUi,
 } from '@relay/contract';
 import { stepPrint } from '../../src/builder/drafted-steps.js';
+import { keptUi, LATE_SAVE_POLL_MS } from '../../src/builder/use-describe.js';
 import { axeViolations } from '../support/axe.js';
 import { json, type Recorded, type Responder } from '../support/fake-api.js';
 import { workflowFor } from '../support/fixtures.js';
@@ -190,6 +192,41 @@ describe('describe into a builder draft', () => {
     expect(
       await screen.findByText('Kept. The workflow now has what the editor shows.'),
     ).toBeTruthy();
+  });
+
+  it('REQ-562: after Keep the editor stays on the definition it sent, and Undo history is unchanged (D-2984)', async () => {
+    // The server's stored copy fills a default the draft did not carry.
+    const reshaped: WorkflowDefinition = {
+      ...DRAFTED,
+      nodes: DRAFTED.nodes.map((n) => ({ ...n, params: { ...n.params, priority: 'normal' } })),
+    };
+    const { canvas, user } = await openBuilder({
+      [`POST /workflows/${WF}/builder/draft/compile`]: () => json(200, described(3)),
+      [`POST /workflows/${WF}/builder/draft/commit`]: () =>
+        json(200, {
+          workflow: { ...workflow, status: 'draft', definition: reshaped },
+          ui: described(3).draft.ui,
+          revision: 1,
+          updated_at: null,
+        }),
+    });
+    const edit = screen.getByRole('toolbar', { name: 'Edit' });
+    await user.click(within(edit).getByRole('button', { name: 'JSON' }));
+    const box = (): string => {
+      const el = screen.getByRole('textbox', { name: 'Definition JSON' });
+      return el instanceof HTMLTextAreaElement ? el.value : '';
+    };
+    const review = await draftIt(user);
+    const sent = box();
+    expect(JSON.parse(sent)).toEqual(DRAFTED);
+    await user.click(within(review).getByRole('button', { name: 'Keep' }));
+    await screen.findByText('Kept. The workflow now has what the editor shows.');
+    expect(box()).toBe(sent);
+    // One step back reaches the old definition and no further: Keep added no step of its own.
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await within(canvas).findByText('refund_gate');
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Nothing to undo.')).toBeTruthy();
   });
 
   it("REQ-328: Keep stores the review's marks in the layout, so they outlast the visit", async () => {
@@ -415,4 +452,252 @@ describe('describe into a builder draft', () => {
     ).toBe('"6"');
     expect(screen.queryByRole('button', { name: 'Review it' })).toBeNull();
   });
+
+  it('REQ-562: an edited Keep keeps the stored layout of steps the draft lacked', async () => {
+    // Placed by hand away from where the canvas would put it, so the place is a stored one.
+    const placed: WorkflowUi = {
+      schema: 1,
+      nodes: { refund_gate: { x: 1234, y: 567 } },
+      notes: [],
+      groups: [],
+    };
+    const { calls, canvas, user } = await openBuilder({
+      [`GET /workflows/${WF}/builder`]: () =>
+        json(200, { workflow, ui: placed, revision: 1, updated_at: null }),
+      [`PUT /workflows/${WF}/builder/ui`]: (req) =>
+        json(200, {
+          ui: WorkflowUiRequest.parse(JSON.parse(req.body ?? '{}')).ui,
+          revision: 2,
+          updated_at: null,
+        }),
+      [`POST /workflows/${WF}/builder/draft/compile`]: () => json(200, described(1)),
+      [`PUT /workflows/${WF}/builder/draft`]: () => json(200, described(2)),
+      [`POST /workflows/${WF}/builder/draft/commit`]: () =>
+        json(200, { workflow, ui: placed, revision: 3, updated_at: null }),
+    });
+    const review = await draftIt(user);
+    // The edit brings back refund_gate, which the draft and its layout don't have.
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await within(canvas).findByText('refund_gate');
+    await user.click(within(review).getByRole('button', { name: 'Keep' }));
+    await waitFor(() => {
+      expect(callTo(calls, 'POST', `/workflows/${WF}/builder/draft/commit`)).toHaveLength(1);
+    });
+    const put = BuilderDraftRequest.parse(
+      JSON.parse(callTo(calls, 'PUT', `/workflows/${WF}/builder/draft`)[0]?.body ?? '{}'),
+    ).ui;
+    expect(put.nodes['refund_gate']).toMatchObject({ x: 1234, y: 567 });
+    expect(put.notes).toEqual(UI.notes);
+  });
+
+  it('REQ-562: after Discard, undo never goes back to the drafted definition', async () => {
+    const { canvas, user } = await openBuilder({
+      [`POST /workflows/${WF}/builder/draft/compile`]: () => json(200, described(1)),
+      [`DELETE /workflows/${WF}/builder/draft`]: () => new Response(null, { status: 204 }),
+    });
+    const review = await draftIt(user);
+    await user.click(within(review).getByRole('button', { name: 'Discard' }));
+    await within(canvas).findByText('refund_gate');
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Nothing to undo.')).toBeTruthy();
+    expect(canvas.querySelector('[data-id="tell_team"]')).toBeNull();
+    expect(canvas.querySelector('[data-id="refund_gate"]')).not.toBeNull();
+  });
+
+  it('REQ-562: an edit in the same batch the draft lands is what Discard returns to, once', async () => {
+    let answer: (r: Response) => void = () => undefined;
+    const { canvas, user } = await openBuilder({
+      [`POST /workflows/${WF}/builder/draft/compile`]: () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+      [`DELETE /workflows/${WF}/builder/draft`]: () => new Response(null, { status: 204 }),
+    });
+    await user.type(await screen.findByLabelText('What should this workflow do?'), 'Tell support');
+    await user.click(screen.getByRole('button', { name: 'Draft it' }));
+    const support = canvas.querySelector('[data-id="notify_support"]');
+    if (!(support instanceof HTMLElement)) throw new Error('no notify_support card');
+    support.focus();
+    await user.keyboard('{Enter}');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Delete step' }));
+      answer(json(200, described(1)));
+      await Promise.resolve();
+    });
+    const review = await screen.findByRole('region', { name: 'Drafted from your description' });
+    await user.click(within(review).getByRole('button', { name: 'Discard' }));
+    await within(canvas).findByText('refund_gate');
+    expect(canvas.querySelector('[data-id="notify_support"]')).toBeNull();
+    // One undo takes the edit back, a second finds nothing: no draft state and no duplicate step.
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => {
+      expect(canvas.querySelector('[data-id="notify_support"]')).not.toBeNull();
+    });
+    expect(canvas.querySelector('[data-id="tell_team"]')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Nothing to undo.')).toBeTruthy();
+    expect(canvas.querySelector('[data-id="tell_team"]')).toBeNull();
+  });
+
+  it("REQ-562: after Keep, a later Discard doesn't restore the first draft's history", async () => {
+    const committed = { ...workflow, status: 'draft', definition: DRAFTED };
+    const { canvas, user } = await openBuilder({
+      [`POST /workflows/${WF}/builder/draft/compile`]: () => json(200, described(1)),
+      [`POST /workflows/${WF}/builder/draft/commit`]: () =>
+        json(200, { workflow: committed, ui: UI, revision: 1, updated_at: null }),
+      [`DELETE /workflows/${WF}/builder/draft`]: () => new Response(null, { status: 204 }),
+    });
+    const first = await draftIt(user);
+    await user.click(within(first).getByRole('button', { name: 'Keep' }));
+    await screen.findByText('Kept. The workflow now has what the editor shows.');
+    const second = await draftIt(user, ' and again');
+    await user.click(within(second).getByRole('button', { name: 'Discard' }));
+    await screen.findByText('Discarded. The editor shows what it had before.');
+    // The kept draft stays the editor's definition; undo steps back through it to the original.
+    expect(canvas.querySelector('[data-id="tell_team"]')).not.toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await within(canvas).findByText('refund_gate');
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Nothing to undo.')).toBeTruthy();
+  });
+
+  it('REQ-562: after Discard, undo and redo never reach a draft state', async () => {
+    const { canvas, user } = await openBuilder({
+      [`POST /workflows/${WF}/builder/draft/compile`]: () => json(200, described(1)),
+      [`DELETE /workflows/${WF}/builder/draft`]: () => new Response(null, { status: 204 }),
+    });
+    const review = await draftIt(user);
+    await user.click(within(review).getByRole('button', { name: 'Discard' }));
+    await within(canvas).findByText('refund_gate');
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await user.click(screen.getByRole('button', { name: 'Redo' }));
+    expect(await screen.findByText('Nothing to redo.')).toBeTruthy();
+    expect(canvas.querySelector('[data-id="tell_team"]')).toBeNull();
+  });
+
+  it('REQ-562: undo then redo right after a draft arrives does not replay its fade-in', async () => {
+    const { canvas, user } = await openBuilder({
+      [`POST /workflows/${WF}/builder/draft/compile`]: () => json(200, described(1)),
+    });
+    await draftIt(user);
+    expect(canvas.querySelector('[data-id="tell_team"]')?.className).toContain('describe-arrive');
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await within(canvas).findByText('refund_gate');
+    await user.click(screen.getByRole('button', { name: 'Redo' }));
+    await waitFor(() => {
+      expect(canvas.querySelector('[data-id="tell_team"]')).not.toBeNull();
+    });
+    expect(canvas.querySelector('[data-id="tell_team"]')?.className).not.toContain(
+      'describe-arrive',
+    );
+  });
+
+  it('REQ-562: while a draft waits, the panel offers Review it and not Draft it', async () => {
+    const { user } = await openBuilder({
+      [`GET /workflows/${WF}/builder/draft`]: () => json(200, described(4)),
+      [`DELETE /workflows/${WF}/builder/draft`]: () => new Response(null, { status: 204 }),
+    });
+    await screen.findByRole('button', { name: 'Review it' });
+    expect(screen.queryByRole('button', { name: 'Draft it' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Discard it' }));
+    expect(await screen.findByRole('button', { name: 'Draft it' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Review it' })).toBeNull();
+  });
+
+  it('REQ-562: reviewing a waiting draft says it was saved earlier, not just drafted', async () => {
+    const { user } = await openBuilder({
+      [`GET /workflows/${WF}/builder/draft`]: () => json(200, described(4)),
+    });
+    await user.click(await screen.findByRole('button', { name: 'Review it' }));
+    expect(
+      await screen.findByText('Showing the draft saved earlier, 1 step. Keep or discard it.'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/from your description\. Keep or discard it\./)).toBeNull();
+  });
+
+  it('REQ-562: a draft the server saved after the request failed is offered without a reload', async () => {
+    let saved = false;
+    const { user } = await openBuilder({
+      [`GET /workflows/${WF}/builder/draft`]: () => json(200, saved ? described(1) : NO_DRAFT),
+      [`POST /workflows/${WF}/builder/draft/compile`]: () => {
+        // The save lands, but the answer never reaches the page.
+        saved = true;
+        return json(504, { error: { code: 'timeout', message: 'The gateway timed out' } });
+      },
+    });
+    await user.type(await screen.findByLabelText('What should this workflow do?'), 'Tell support');
+    await user.click(screen.getByRole('button', { name: 'Draft it' }));
+    expect(await screen.findByRole('button', { name: 'Review it' })).toBeTruthy();
+  });
+
+  it('REQ-562: a draft arriving while focus is elsewhere leaves focus where it is', async () => {
+    let answer: (r: Response) => void = () => undefined;
+    const { user } = await openBuilder({
+      [`POST /workflows/${WF}/builder/draft/compile`]: () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    await user.type(await screen.findByLabelText('What should this workflow do?'), 'Tell support');
+    await user.click(screen.getByRole('button', { name: 'Draft it' }));
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    undo.focus();
+    answer(json(200, described(1)));
+    await screen.findByRole('region', { name: 'Drafted from your description' });
+    expect(document.activeElement).toBe(undo);
+  });
+
+  it("REQ-562: Keep's layout takes the draft's entry for every step it has and the editor's only for the rest", () => {
+    const draftUi: WorkflowUi = {
+      schema: 1,
+      nodes: { tell_team: { x: 10, y: 20 } },
+      notes: UI.notes,
+      groups: [],
+    };
+    const editorUi: WorkflowUi = {
+      schema: 1,
+      nodes: { tell_team: { x: 900, y: 900 }, refund_gate: { x: 1234, y: 567 } },
+      notes: [],
+      groups: [],
+    };
+    const ui = keptUi(draftUi, editorUi);
+    expect(ui.nodes).toEqual({ tell_team: { x: 10, y: 20 }, refund_gate: { x: 1234, y: 567 } });
+    expect(ui.notes).toEqual(UI.notes);
+    // Neither input changes: the review keeps the draft's layout for a retry.
+    expect(draftUi.nodes).toEqual({ tell_team: { x: 10, y: 20 } });
+  });
+
+  it('REQ-562: a draft the server saves after its request already failed is still offered (#1345)', async () => {
+    let saved = false;
+    const { user } = await openBuilder({
+      [`GET /workflows/${WF}/builder/draft`]: () => json(200, saved ? described(1) : NO_DRAFT),
+      // The gateway gives up first; the api saves the draft later.
+      [`POST /workflows/${WF}/builder/draft/compile`]: () =>
+        json(504, { error: { code: 'timeout', message: 'The gateway timed out' } }),
+    });
+    await user.type(await screen.findByLabelText('What should this workflow do?'), 'Tell support');
+    await user.click(screen.getByRole('button', { name: 'Draft it' }));
+    await screen.findByText(/The gateway timed out/);
+    saved = true;
+    expect(
+      await screen.findByRole('button', { name: 'Review it' }, { timeout: LATE_SAVE_POLL_MS * 3 }),
+    ).toBeTruthy();
+  }, 20_000);
+
+  it('REQ-562: a describe the api refused outright reads the draft once, not again and again (#1345)', async () => {
+    const { calls, user } = await openBuilder({
+      [`POST /workflows/${WF}/builder/draft/compile`]: () =>
+        json(422, { error: { code: 'validation_failed', message: 'Too long' } }),
+    });
+    await user.type(await screen.findByLabelText('What should this workflow do?'), 'Tell support');
+    await user.click(screen.getByRole('button', { name: 'Draft it' }));
+    await screen.findByText(/Too long/);
+    const reads = () => callTo(calls, 'GET', `/workflows/${WF}/builder/draft`).length;
+    await waitFor(() => {
+      expect(reads()).toBeGreaterThan(0);
+    });
+    const after = reads();
+    await new Promise((done) => setTimeout(done, LATE_SAVE_POLL_MS * 1.5));
+    expect(reads()).toBe(after);
+  }, 20_000);
 });

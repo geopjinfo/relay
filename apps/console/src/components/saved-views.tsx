@@ -22,17 +22,27 @@ export function SavedViews(props: {
 }): JSX.Element {
   const { views, onMove } = props;
   const [name, setName] = useState('');
-  // The view being dragged, and the index of the view under the pointer.
-  const [drag, setDrag] = useState<{ name: string; over: number | null } | null>(null);
-  // The last view moved or sent back, so it settles or snaps back once.
-  const [landed, setLanded] = useState<{ name: string; how: 'settle' | 'snap-back' } | null>(null);
+  // The view being dragged, and the view under the pointer, by name so a list that changes
+  // mid-drag (a save, another tab) keeps the line and the drop on the same view (#714).
+  const [drag, setDrag] = useState<Drag | null>(null);
+  // The last view moved or sent back, so it settles or snaps back once. `again` flips on each
+  // landing, so a second move before the first tint ends restarts it.
+  const [landed, setLanded] = useState<{
+    name: string;
+    how: 'settle' | 'snap-back';
+    again: boolean;
+  } | null>(null);
+  // Counted outside `landed`, which a lift or a finished tint resets, so the flip survives both.
+  const landings = useRef(0);
+  const land = (view: string, how: 'settle' | 'snap-back'): void => {
+    landings.current += 1;
+    setLanded({ name: view, how, again: landings.current % 2 === 0 });
+  };
   const dropped = useRef(false);
   const announce = useAnnounce();
-  const said = useRef(0);
-  // Each move is news of its own, so none waits behind the last one's announcer gap.
+  // Each move answers the person's own action, so none waits behind the last one's gap.
   const say = (text: string): void => {
-    said.current += 1;
-    announce(`saved-view-move-${String(said.current)}`, text);
+    announce('saved-view-move', text, { now: true });
   };
   // Keyed by name, the moved row's button is a new place in the DOM; focus follows it there.
   const refocus = useRef<{ name: string; dir: Direction } | null>(null);
@@ -55,13 +65,14 @@ export function SavedViews(props: {
       setLanded(null);
       setDrag({ name: view, over: null });
     },
-    over(index) {
-      if (drag !== null && drag.over !== index) setDrag({ name: drag.name, over: index });
+    over(view) {
+      if (drag !== null && drag.over !== view) setDrag({ name: drag.name, over: view });
     },
     drop(index) {
       if (drag === null) return;
       const from = views.findIndex((v) => v.name === drag.name);
-      if (from === index) return;
+      // A view another tab removed mid-drag has nothing to move; dragend snaps it back.
+      if (from === index || from === -1 || index === -1) return;
       dropped.current = true;
       // Firefox may not fire dragend on a row the move took out of the DOM, so the lift ends here.
       setDrag(null);
@@ -69,7 +80,7 @@ export function SavedViews(props: {
     },
     end() {
       if (drag !== null && !dropped.current) {
-        setLanded({ name: drag.name, how: 'snap-back' });
+        land(drag.name, 'snap-back');
         say(`View ${drag.name} not moved.`);
       }
       setDrag(null);
@@ -87,10 +98,13 @@ export function SavedViews(props: {
   };
 
   const dragFrom = drag === null ? -1 : views.findIndex((v) => v.name === drag.name);
+  // A view another tab took away mid-drag, dragged or under the pointer, leaves nothing to drop.
+  const over =
+    drag !== null && dragFrom !== -1 && views.some((v) => v.name === drag.over) ? drag.over : null;
   const moveTo = (view: string, index: number): void => {
     const to = Math.max(0, Math.min(index, views.length - 1));
     onMove(view, to);
-    setLanded({ name: view, how: 'settle' });
+    land(view, 'settle');
     say(`Moved view ${view} to position ${String(to + 1)} of ${String(views.length)}.`);
   };
 
@@ -115,20 +129,21 @@ export function SavedViews(props: {
           onDragLeave={(e) => {
             if (drag === null) return;
             const to = e.relatedTarget;
-            if (to instanceof Node && e.currentTarget.contains(to)) return;
+            // Safari sends null while moving between child elements, so null is not "left".
+            if (!(to instanceof Node) || e.currentTarget.contains(to)) return;
             setDrag({ name: drag.name, over: null });
           }}
           // The 4 px gap between rows belongs to the list: the line stays on the last row
           // passed, so a release there lands on that row instead of snapping back (#714).
           onDragOver={(e) => {
-            if (drag === null || drag.over === null || e.isDefaultPrevented()) return;
+            if (over === null || e.isDefaultPrevented()) return;
             e.preventDefault();
             e.dataTransfer.dropEffect = 'move';
           }}
           onDrop={(e) => {
-            if (drag === null || drag.over === null || e.isDefaultPrevented()) return;
+            if (over === null || e.isDefaultPrevented()) return;
             e.preventDefault();
-            row.drop(drag.over);
+            row.drop(views.findIndex((v) => v.name === over));
           }}
         >
           {views.map((view, index) => (
@@ -140,7 +155,7 @@ export function SavedViews(props: {
               href={props.hrefOf(view.query)}
               drag={drag}
               from={dragFrom}
-              landed={landed?.name === view.name ? landed.how : null}
+              landed={landed?.name === view.name ? landed : null}
               on={row}
             />
           ))}
@@ -179,9 +194,14 @@ export function SavedViews(props: {
 // 24 px at least, so three buttons side by side stay apart enough to hit (WCAG 2.5.8).
 const TARGET = 'min-h-6 min-w-6 px-1! py-0!';
 
+interface Drag {
+  name: string;
+  over: string | null;
+}
+
 interface RowHandlers {
   start: (view: string) => void;
-  over: (index: number) => void;
+  over: (view: string) => void;
   drop: (index: number) => void;
   end: () => void;
   step: (view: string, index: number, dir: Direction) => void;
@@ -194,15 +214,15 @@ function ViewRow(props: {
   index: number;
   count: number;
   href: string;
-  drag: { name: string; over: number | null } | null;
+  drag: Drag | null;
   /** Where the dragged view started, -1 with no drag. */
   from: number;
-  landed: 'settle' | 'snap-back' | null;
+  landed: { how: 'settle' | 'snap-back'; again: boolean } | null;
   on: RowHandlers;
 }): JSX.Element {
   const { view, index, count, drag, from, on } = props;
   const lifted = drag?.name === view.name;
-  const target = drag !== null && drag.over === index && from !== index;
+  const target = drag !== null && drag.over === view.name && from !== index;
   const many = count > 1;
   return (
     <li
@@ -210,7 +230,12 @@ function ViewRow(props: {
       draggable={many}
       {...(lifted ? { 'data-drag': 'lifted' } : {})}
       {...(target ? { 'data-drop': from < index ? 'after' : 'before' } : {})}
-      {...(props.landed !== null && !lifted ? { 'data-landed': props.landed } : {})}
+      {...(props.landed !== null && !lifted
+        ? {
+            'data-landed': props.landed.how,
+            ...(props.landed.again ? { 'data-again': '' } : {}),
+          }
+        : {})}
       onAnimationEnd={on.settled}
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = 'move';
@@ -218,14 +243,15 @@ function ViewRow(props: {
         e.dataTransfer.setData('text/plain', view.name);
         on.start(view.name);
       }}
+      // With the dragged view gone (another tab), no row takes the drop; dragend snaps it back.
       onDragOver={(e) => {
-        if (drag === null) return;
+        if (drag === null || from === -1) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = 'move';
-        on.over(index);
+        on.over(view.name);
       }}
       onDrop={(e) => {
-        if (drag === null) return;
+        if (drag === null || from === -1) return;
         e.preventDefault();
         on.drop(index);
       }}
