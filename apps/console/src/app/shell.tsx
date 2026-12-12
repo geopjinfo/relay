@@ -276,7 +276,7 @@ export function Shell(): JSX.Element {
             fallback={
               <span className={buttonClass('secondary', 'gap-1.5')}>
                 <CircleQuestionMark {...ICON} size={16} />
-                <span className="max-sm:sr-only">Help</span>
+                <span className="max-xl:sr-only">Help</span>
               </span>
             }
           >
@@ -288,7 +288,13 @@ export function Shell(): JSX.Element {
             <span
               className={buttonClass('secondary', 'max-w-60 break-all text-left max-sm:max-w-28')}
             >
-              <span className="min-w-0 max-sm:truncate">{userName}</span>
+              {/* Holds the initials square's place below xl until the menu loads, so the button
+                  is neither blank-looking nor a different width when it swaps (D-3024). */}
+              <span
+                aria-hidden="true"
+                className="hidden size-6 shrink-0 rounded-control bg-subtle sm:max-xl:block"
+              />
+              <span className="min-w-0 max-sm:truncate sm:max-xl:sr-only">{userName}</span>
             </span>
           }
         >
