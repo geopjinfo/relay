@@ -637,6 +637,9 @@ export function Canvas(props: CanvasProps): JSX.Element {
       setRendered(null);
       return;
     }
+    // Before the canvas draws (it waits for the pane's size, D-3023) nothing has been culled yet:
+    // an empty set would read as "no card in view" and start the group frames out of step.
+    if (root.querySelector('.react-flow') === null) return;
     const read = (): void => {
       const ids = new Set(
         [...root.querySelectorAll<HTMLElement>('.react-flow__node')].flatMap((el) =>
@@ -660,7 +663,7 @@ export function Canvas(props: CanvasProps): JSX.Element {
     return () => {
       watch.disconnect();
     };
-  }, [visibleOnly]);
+  }, [visibleOnly, pane]);
   const drawnIds = useMemo(
     () =>
       new Set(
@@ -768,11 +771,12 @@ export function Canvas(props: CanvasProps): JSX.Element {
     return { described, frameNodes };
   }, [condFrames, flowId]);
   // React Flow's own move help, read off the page it drew; our group text is added after it.
+  // Read again once the pane is measured: the editing canvas draws only then (D-3023).
   const [moveHelpId, setMoveHelpId] = useState<string | null>(null);
   useLayoutEffect(() => {
     const id = box.current?.querySelector('[id^="react-flow__node-desc"]')?.id;
     if (id !== undefined && id !== '') setMoveHelpId(id);
-  }, []);
+  }, [pane]);
   const flowNodes = useMemo(() => {
     const { described, frameNodes } = joinNodes;
     const cards =
