@@ -58,7 +58,7 @@ function Showcases(): JSX.Element {
   return (
     <>
       {showcases.length === 0 ? (
-        <p className="m-0">No showcase template can run on this deployment.</p>
+        <p className="m-0">No featured workflow can run on this deployment.</p>
       ) : (
         <ul className="m-0 grid list-none gap-2 p-0">
           {showcases.map((t) => (

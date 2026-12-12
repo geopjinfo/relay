@@ -99,7 +99,7 @@ it.each(['graded', 'viewer'])(
     });
     await screen.findByText(
       mode === 'graded'
-        ? 'Admin is read-only in the graded profile.'
+        ? 'Admin is read-only in the core profile.'
         : 'Only admins and owners can manage members.',
     );
     expect(screen.queryByLabelText('Invite email')).toBeNull();

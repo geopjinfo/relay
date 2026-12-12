@@ -11,7 +11,7 @@ WORKDIR /models
 
 # Fetched by content hash from this repo's release, so a changed file fails the build (D-1722).
 FROM scratch AS minilm-1
-ARG MINILM_RELEASE=https://github.com/geopjinfo/relay-capstone/releases/download/models-minilm-1
+ARG MINILM_RELEASE=https://github.com/geopjinfo/relay/releases/download/models-minilm-1
 ARG MINILM_MODEL_SHA256=6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452
 ARG MINILM_VOCAB_SHA256=07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3
 ADD --checksum=sha256:${MINILM_MODEL_SHA256} ${MINILM_RELEASE}/model.onnx /models/minilm-1/model.onnx
