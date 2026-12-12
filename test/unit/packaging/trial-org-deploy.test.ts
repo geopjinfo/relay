@@ -132,6 +132,25 @@ describe('REQ-719: the demo org on the shared multi-mode stack', () => {
     expect(Object.keys(record(edge['networks'])).sort()).toEqual(['default', 'org']);
     expect(Object.keys(vps).filter((s) => s.startsWith('account-'))).toEqual([]);
   });
+
+  it("REQ-719: the edge reaches the trial's api by a name the multi stack's api can't answer to", () => {
+    const vps = services(VPS_FILES, VPS_ENV, 'demo');
+    const edgeEnv = record(record(vps['demo-edge'])['environment']);
+    expect(edgeEnv['RELAY_API_HOST']).toBe('relay-trial-api');
+    const trialApi = record(record(record(vps['api'])['networks'])['default']);
+    expect(trialApi['aliases']).toEqual(['relay-trial-api']);
+    // Every name a multi-stack service carries on the shared network: its service name and aliases.
+    const multi = services(['compose.yaml', 'compose.multi.yaml', TRIAL_ORG], TRIAL_ENV);
+    const shared = Object.entries(multi).flatMap(([name, s]) => {
+      const net = record(s)['networks'];
+      if (!Object.keys(record(net)).includes('trial-edge')) return [];
+      const aliases = record(record(net)['trial-edge'])['aliases'];
+      return [name, ...(Array.isArray(aliases) ? aliases.map(String) : [])];
+    });
+    expect(shared).toContain('api');
+    expect(shared).not.toContain(edgeEnv['RELAY_API_HOST']);
+    expect(shared).not.toContain(edgeEnv['RELAY_CHAOS_HOST']);
+  });
 });
 
 describe('REQ-719: the multi stack on the VPS publishes nothing and runs the GHCR images', () => {

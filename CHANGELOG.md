@@ -115,6 +115,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Proof page leads with the graded gate's duplicate count, command, date, commit and record link (REQ-594, D-2385).
 
 ### Fixed
+- Hosted trial cut-over to the demo org (REQ-719): the trial's edge now reaches its own api as `relay-trial-api`. On the shared org network the multi stack's api also answers to `api`, so the edge could send `/demo/*` there and the Try page said the trial wasn't open.
 - Base images move to Node 26.15.0 (bundled OpenSSL 3.5.10) and the rebuilt `python:3.12.16-slim` digest, clearing the OpenSSL HIGH findings from the 2026-12-09 image scan (#899, D-2665).
 - The REQ-731 org switcher axe check no longer fails under load (D-2986, #1358): it waits for the toast region, which the shell mounts on body from a later chunk, because a body child added mid-run moved the CSS paths axe matches headings by.
 - AI drift sweep wiring check (REQ-376, D-2956, #1359): an integration test now drives the wired `RELAY_AI_DRIFT` sweep on the real clock against data seeded from the database's own date, and expects one flag for the day the sweep judged, whichever side of UTC midnight the run lands on.
