@@ -3196,6 +3196,7 @@ Decision D-1623. Only in production with `RELAY_BUILDER_PRESENCE` on; otherwise 
 - At 200 steps, key presses in a settings field and keyboard selection stay under 200 ms, and the Steps list is reachable within 40 Tab presses (REQ-332's size test).
 - A Steps row still redraws for every change it shows (D-1902, D-2749): a new selection moves `aria-pressed` to the new row, a new name shows on its row only, and a step that comes to repeat another's id shows the warning on its own row and loses it when renamed back. Each has a component test.
 - While the catalog loads, a step's output fields are reused across renders even though each render passes a new empty catalog, and a check whose definition equals one already checked (an undo) reads the cached answer by its JSON with no new request.
+- Opening view (D-3023): when the whole flow fits at 0.85 or more, the builder opens fitted as before (zoom 0.85 to 1). When it doesn't, it opens at the top of the flow: the trigger card fully visible below `FIT_PADDING.top`, at zoom 0.85, horizontally centred on the trigger card; the map and Fit still show the rest. Only the opening view changes; Fit (toolbar and F key), Find a step and read-only graphs stay as they are.
 - Not in part one: search, groups, notes and drawing only the visible cards (`onlyRenderVisibleElements`).
 
 ### REQ-331 Review comments on steps, api part (v2 Could, G7b, size M)

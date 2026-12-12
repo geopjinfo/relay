@@ -38,3 +38,44 @@ export function viewDuration(): number {
 
 /** Room for the search and zoom panels above and the map below, so no card opens under them. */
 export const FIT_PADDING = { top: '72px', bottom: '48px', x: '24px' } as const;
+
+/** FIT_PADDING in pixels, for the arithmetic of `openingView`. */
+const PAD = { top: 72, bottom: 48, x: 24 } as const;
+/** The lowest zoom the builder opens at: below it card text is under 10 px (D-1980). */
+export const OPENING_MIN_ZOOM = 0.85;
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type OpeningView =
+  { kind: 'fit' } | { kind: 'viewport'; x: number; y: number; zoom: number };
+
+/**
+ * How the builder opens (REQ-326, D-3023). A flow that fits at 0.85 or more is fitted as before.
+ * A larger one opens at 0.85 with the trigger card centred across the pane and just below the top
+ * padding, so the start of the flow is what shows. Unknown sizes fall back to the fit.
+ */
+export function openingView(
+  bounds: Rect,
+  trigger: Rect,
+  pane: { width: number; height: number },
+): OpeningView {
+  const room = { w: pane.width - 2 * PAD.x, h: pane.height - PAD.top - PAD.bottom };
+  if (room.w <= 0 || room.h <= 0 || bounds.width <= 0 || bounds.height <= 0) {
+    return { kind: 'fit' };
+  }
+  if (Math.min(room.w / bounds.width, room.h / bounds.height) >= OPENING_MIN_ZOOM) {
+    return { kind: 'fit' };
+  }
+  const zoom = OPENING_MIN_ZOOM;
+  return {
+    kind: 'viewport',
+    zoom,
+    x: pane.width / 2 - (trigger.x + trigger.width / 2) * zoom,
+    y: PAD.top - trigger.y * zoom,
+  };
+}
