@@ -9182,3 +9182,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** a test helper, `shellSettled()`, waits for the Notifications region, and the org switcher test calls it before its whole-page axe check. The axe rules stay as they were.
 - **Why:** the region is the last body child the shell adds, so after it the paths axe records stay put. It is a real rendered state, not a delay. Loaded runs (the console component tests at 8 workers beside 4 busy CPU loops) failed 4 of 4 before the change and passed 3 of 3 after.
 - **Trade-off:** other whole-page axe checks taken right after a page heading can hit the same race. They haven't failed yet, and each can call the helper when it does.
+
+## D-3022 The overview holds its lower sections until the top row settles (REQ-248)
+- **Date:** 2026-12-12
+- **Context:** the Overview's cumulative layout shift measured 0.46 on desktop and 0.16 on mobile (over 0.1 is poor). Needs attention grew from nothing to about 475 px after Getting started, AI spend and Recent runs had painted below it (about 0.24); the headline appeared after the stats and pushed the tiles down (about 0.03); the chart panel grew from a short "Loading..." to the chart's height (about 0.03).
+- **Decision:** Getting started, AI spend and Recent runs mount once the stats query and the Needs attention reads (approvals, attention runs, flags, spend flags) have answered or failed, and stay mounted after. The headline's line is held by an empty block while the stats are pending, and the chart panel keeps the chart's height while it loads. A shared hook, `useAttentionSettled`, reuses Attention's queries, which TanStack dedupes. No query or poll changes.
+- **Why:** content that arrives below what is on screen moves nothing; a failed read counts as settled so the page never waits forever.
+- **Trade-off:** the lower sections appear a beat later on a slow api. The held chart height is a fixed estimate, and a headline that wraps on a narrow screen still pushes the tiles by its extra lines.
