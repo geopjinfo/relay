@@ -860,7 +860,14 @@ describe('top bar below xl', () => {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       try {
         await open(page, { path: '/', heading: 'Overview' }, 'light');
-        const box = await page.locator('header').first().boundingBox();
+        // Compacted, not removed: the names stay for screen readers.
+        const bar = page.locator('header').first();
+        await bar.getByRole('button', { name: 'Help', exact: true }).waitFor();
+        await bar
+          .getByRole('button', { name: /Browser test admin|accessibility@example\.com/ })
+          .waitFor();
+        await bar.getByText(/^Updated /).waitFor({ state: 'attached' });
+        const box = await bar.boundingBox();
         if (box === null) throw new Error('the top bar has no box');
         if (box.height > 64)
           rows.push(`${String(width)} px: top bar ${String(box.height)} px tall`);
