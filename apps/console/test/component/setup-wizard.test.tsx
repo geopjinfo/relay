@@ -91,7 +91,7 @@ it.each(['local', 'oidc'] as const)(
     await screen.findByRole('heading', { name: 'Invite teammates' });
     progress = { ...progress, step: 'workflow', version: 5 };
     await user.click(screen.getByRole('button', { name: 'Continue' }));
-    await screen.findByRole('button', { name: 'Start with a showcase' });
+    await screen.findByRole('button', { name: 'Start with a featured workflow' });
     expect(screen.getByRole('button', { name: 'Start with a blank workflow' })).toBeVisible();
     progress = { ...progress, step: 'complete', version: 6, workflow_id: 'wf_new' };
     await user.click(screen.getByRole('button', { name: 'Start with a blank workflow' }));
@@ -135,7 +135,7 @@ it('REQ-431: a setup another tab finished replaces the wizard without a stale co
       },
     },
   });
-  await user.click(await screen.findByRole('button', { name: 'Start with a showcase' }));
+  await user.click(await screen.findByRole('button', { name: 'Start with a featured workflow' }));
   await waitFor(() => {
     expect(screen.queryByRole('heading', { name: 'Set up your workspace' })).toBeNull();
   });

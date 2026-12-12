@@ -61,7 +61,7 @@ export interface TemplateGroup {
   readonly showcase: boolean;
 }
 
-export const SHOWCASE_TITLE = 'Showcases';
+export const SHOWCASE_TITLE = 'Featured';
 export const SAVED_TITLE = 'Saved in this workspace';
 
 /**

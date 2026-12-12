@@ -194,7 +194,7 @@ function StartForm(props: {
       {showcase !== undefined && (
         <>
           <p className="m-0 text-xs text-fg-muted">
-            AI steps here run on a scripted demo model: it replays this showcase&apos;s sample
+            AI steps here run on a scripted demo model: it replays this workflow&apos;s sample
             answers, so only the sample inputs get an answer. Any other input fails the AI step.
           </p>
           <label htmlFor={sampleId} className="label-caps text-fg-muted">
@@ -478,7 +478,7 @@ export function TryPage(props: { client: ApiClient; visitors: VisitorStore }): J
   const closed = join.error instanceof ApiError && join.error.status === 404;
   return (
     <main className="mx-auto grid max-w-7xl content-start gap-4 p-4 sm:p-6">
-      <PageHeader titleId={titleId} title="Try Relay" eyebrow="Showcase · Demo instance" />
+      <PageHeader titleId={titleId} title="Try Relay" eyebrow="Live demo · Sample data" />
       <p className="m-0 -mt-4 max-w-prose text-sm text-fg-muted">
         Start one of the sample workflows, watch it run step by step, and approve or reject it when
         it stops for a decision. Everything runs on sample data with a simulated AI, and you only

@@ -298,7 +298,8 @@ function SystemSettings({ boot }: { boot: FlagsResponse }): JSX.Element {
         <dt className="font-mono">RELAY_PROFILE</dt>
         <dd className="m-0">{boot.profile}</dd>
         <dd className="m-0 text-fg-muted">
-          Deployment environment (defaults to graded outside production builds)
+          Deployment profile: graded runs the core engine only, production adds the team and
+          platform features (graded unless built for production)
         </dd>
       </div>
       {boot.flags.map(({ name, value, source, description }) => (
@@ -508,7 +509,7 @@ function AdminSettingsPage({ page }: { page: AdminPageId }): JSX.Element {
           </>
         );
       case 'data':
-        if (graded) return <p>The graded profile keeps finished runs indefinitely.</p>;
+        if (graded) return <p>The core profile keeps finished runs indefinitely.</p>;
         if (verified?.writable !== true)
           return <p>Only admins and owners can view or manage run retention and erasure.</p>;
         if (!bootFlagEnabled(verified.boot, 'RELAY_RETENTION'))
@@ -580,7 +581,7 @@ function AdminSettingsPage({ page }: { page: AdminPageId }): JSX.Element {
         />
         <section aria-labelledby="admin-title" className="min-w-0">
           <div key={page} className="section-fade grid gap-5">
-            {graded && <p className="m-0">Admin is read-only in the graded profile.</p>}
+            {graded && <p className="m-0">Admin is read-only in the core profile.</p>}
             {settings.isError &&
               ((features || needsAccountTotp(settings.error)) &&
               settings.error instanceof ApiError ? (

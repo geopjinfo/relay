@@ -146,7 +146,7 @@ describe('#/try (hosted trial)', () => {
       },
       { stored: true },
     );
-    expect(await screen.findByText('Showcase · Demo instance')).toBeInTheDocument();
+    expect(await screen.findByText('Live demo · Sample data')).toBeInTheDocument();
     expect(await screen.findByRole('region', { name: 'Start a run' })).toBeInTheDocument();
     const yours = screen.getByRole('region', { name: 'Your runs' });
     expect(await within(yours).findByRole('region', { name: 'No runs yet' })).toBeInTheDocument();
