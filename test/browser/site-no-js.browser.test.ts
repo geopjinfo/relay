@@ -39,9 +39,11 @@ function unreadable(page: Page): Promise<string[]> {
       .filter((el) => el.closest('[hidden], [data-demo="controls"], [aria-live]') === null)
       .filter((el) => {
         el.scrollIntoView({ block: 'center' });
+        // The pinned story dims the steps it isn't on to 60 %, still above 4.5:1 (D-3044).
+        const floor = el.closest('.story-steps') === null ? 0.99 : 0.6;
         let faded = false;
         for (let at: Element | null = el; at !== null; at = at.parentElement) {
-          if (Number.parseFloat(getComputedStyle(at).opacity) < 0.99) faded = true;
+          if (Number.parseFloat(getComputedStyle(at).opacity) < floor) faded = true;
         }
         const box = el.getBoundingClientRect();
         return faded || box.width === 0 || box.height === 0;
