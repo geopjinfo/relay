@@ -61,7 +61,7 @@ describe('relay-preview Action (REQ-505)', () => {
   it('REQ-505: every action is pinned by commit, and the docs pin this one by commit too', () => {
     for (const file of [ACTION, PREVIEW, COMMENT, DEPLOY]) {
       for (const u of uses(file)) {
-        if (u.startsWith('geopjinfo/relay-capstone/')) expect(u, file).toMatch(/@<sha>$/);
+        if (u.startsWith('geopjinfo/relay/')) expect(u, file).toMatch(/@<sha>$/);
         else expect(u, file).toMatch(/@[0-9a-f]{40}$/);
       }
     }

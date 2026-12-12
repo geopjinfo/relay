@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-12 -->
+<!-- doc: vetted 2026-12-13 -->
 # Decisions
 
 Short entries, newest last. Larger choices get an ADR in `docs/adr/` and a one-line entry here. An entry is never edited after it's accepted. Supersede it with a new one.
@@ -9357,3 +9357,24 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** move each promise's Proof link onto the feature cell that states it (recovery carries two), reword those cells in the claims' own words, and show the five screens as cards in a gallery that pins and slides sideways on large windows with motion on. Elsewhere the gallery is a plain wrapping grid.
 - **Why:** it matches the approved design and keeps every claim one click from its proof. The screens are still the recorded console shots (REQ-398), so nothing on the page is a mock-up.
 - **Trade-off:** the gallery shows the run screens the shot recorder already takes; the builder, simulator and AI usage screens the preview shows need the recorder extended first. The cards hold no links, since a card can slide out of view while it has focus. Three REQ-393 tests about the old list go with it; their REQ-702 pins are replaced by the two tests that check the claims on the cells, and one pin is dropped.
+
+## D-3070 The repository is named relay (REQ-797)
+- **Date:** 2026-12-13
+- **Context:** the repository was `geopjinfo/relay-capstone`, the last place outside the docs where the product's name carried a course label. Every console help link, the CLI licence link, the site, the Helm chart and the image source label used it.
+- **Decision:** rename it to `geopjinfo/relay` and point every link at the new name in one change. The upstream starter `airtribe-projects/relay-capstone` keeps its real name where it is cited. Image names don't change: they are `ghcr.io/<owner>/relay-*` and never used the repository's name.
+- **Why:** the name is the first thing a visitor reads on GitHub and in every link the product shows.
+- **Trade-off:** GitHub redirects the old web URLs and git remotes, so nothing breaks, but the redirect ends if a new repository ever takes the old name. Clones should run `git remote set-url origin https://github.com/geopjinfo/relay.git`.
+
+## D-3071 The README leads with the product and gives reviewers their own path (REQ-797)
+- **Date:** 2026-12-13
+- **Context:** the README opened with "survive kill -9", the graded core's package list, the provided pack and a stats card about pack smoke checks and Must Have counts. A visitor learned how the project was graded before learning what Relay does.
+- **Decision:** the top is now the headline, what Relay does in plain words, open source and free to self-host, a three-command quickstart and a nine-item feature list. A "For reviewers" section right after links every graded section, the verification report, the demo script and `pnpm gate:graded`, and keeps the package list, the pack note and the stats card. The graded sections themselves are untouched, and the three README claims keep their markers and proof links.
+- **Why:** one page serves two readers. Someone evaluating the product needs the pitch and a way to run it; a reviewer needs a list of links, which now sits one screen down instead of being the pitch.
+- **Trade-off:** the quickstart repeats three lines of Setup, so a change to the compose steps has to touch both; a test pins that the quickstart's commands appear in Setup.
+
+## D-3072 The console calls the graded profile "core" and showcases "featured" (REQ-797)
+- **Date:** 2026-12-13
+- **Context:** the console said "Admin is read-only in the graded profile", "Graded and production" on the Features page, a "Showcases" group in Templates and "Start with a showcase" in the first-run wizard. Those words describe how the project is assessed, not what a person running Relay gets.
+- **Decision:** on screen the graded profile is "the core profile", the Features availability reads "Core and production", the Templates group and the new-workflow list say "Featured", and the wizard offers "Start with a featured workflow". `RELAY_PROFILE=graded`, the `showcase` manifest field and the `#/showcases/support` route keep their names, and the RELAY_PROFILE row in Admin says that graded is the core engine. A source scan fails on console text that says graded profile, showcase, capstone, assignment, mock world or the pack.
+- **Why:** an operator reads "core" as the smaller deployment and "featured" as where to start, which is what each one is. Renaming the env value would touch every compose file, test and gate script for no change in behaviour.
+- **Trade-off:** the screen and the env file now use two words for one profile; the Admin row and the Features page name both.

@@ -1,10 +1,10 @@
-<!-- doc: vetted 2026-12-12 -->
+<!-- doc: vetted 2026-12-13 -->
 <p align="center">
   <img alt="Relay: durable AI workflows that survive kill -9" src="docs/assets/banner.svg" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/geopjinfo/relay-capstone/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/geopjinfo/relay-capstone/actions/workflows/ci.yml/badge.svg?event=pull_request"></a>
+  <a href="https://github.com/geopjinfo/relay/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/geopjinfo/relay/actions/workflows/ci.yml/badge.svg?event=pull_request"></a>
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-7a4ecf?style=flat-square&labelColor=16171a"></a>
   <img alt="TypeScript 6.0 strict" src="https://img.shields.io/badge/TypeScript-6.0%20strict-3e4043?style=flat-square&labelColor=16171a&logo=typescript&logoColor=white">
   <img alt="Node.js 26.15" src="https://img.shields.io/badge/Node.js-26.15-3e4043?style=flat-square&labelColor=16171a&logo=nodedotjs&logoColor=white">
@@ -18,33 +18,49 @@
 </p>
 
 <p align="center">
-  <a href="#setup"><b>Quickstart</b></a> ·
+  <a href="#quickstart"><b>Quickstart</b></a> ·
+  <a href="#features"><b>Features</b></a> ·
+  <a href="#for-reviewers"><b>For reviewers</b></a> ·
   <a href="#api-documentation"><b>API</b></a> ·
   <a href="#architecture"><b>Architecture</b></a> ·
-  <a href="#run-state-machine"><b>State machine</b></a> ·
   <a href="#exactly-once-recovery-approach"><b>Recovery</b></a> ·
-  <a href="#known-limitations"><b>Limitations</b></a> ·
   <a href="#docs"><b>Docs</b></a>
 </p>
 
 # Relay
 
+**Automate the work that can't go wrong twice.**
+
 <!-- claim: readme-intro -->
-Relay is a durable workflow engine with AI decision nodes. You define a workflow as typed nodes, start it from a webhook or the API, and a worker runs it step by step. Every step is saved, so a killed worker resumes without repeating side effects at any service that honours the step key. AI steps must return schema-valid JSON, and sensitive actions wait for a human approval that the engine enforces. [Proof](docs/proof.md#claim-readme-intro)
+Relay runs AI workflows for refunds, payouts, deploys, onboarding and support. You build a workflow from typed steps, start it from a webhook, a schedule or a button, and Relay saves every step as it runs. If a server dies mid-run, another worker picks up where it stopped and sends the same step key, so a service that honours it acts once. People approve what matters, and the engine won't run a gated step without that approval. AI steps can only pick from the options you define, and their answers are checked before anything uses them. [Proof](docs/proof.md#claim-readme-intro)
 
-It's a pnpm TypeScript monorepo on Postgres 16. The graded core is `apps/api` (Fastify), `apps/worker`, `apps/console` (React), `packages/engine`, `packages/db`, `packages/contract` and `packages/clients`; the CLI, the SDK, the add-ons and the other v2 packages sit beside it under `apps/` and `packages/`. The provided pack (contract, seeds, mock world, mock LLM, smoke test) is in [pack/](pack/), unedited.
+Relay is open source (Apache-2.0) and free to self-host. It needs Postgres and nothing else: no broker, no separate scheduler. See it at [relay.georgepj.me](https://relay.georgepj.me).
 
-To try it without installing anything, open the hosted trial at [relay.georgepj.me/console/#/try](https://relay.georgepj.me/console/#/try). It runs the showcases against stand-in services, with an email outage and Recover. Kill worker is left out there on purpose: it needs the Docker socket, which a shared host shouldn't hand to a container. Run the kill drill on your own machine with [Setup](#setup).
+## Quickstart
 
-<!-- claim: readme-stats -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/stats-dark.svg">
-  <img alt="0 duplicate effects after a live kill -9 drill, 28 of 28 pack smoke checks, 53 of 53 Must Have requirements with a test, 87 s from a fresh clone to a green smoke test" src="docs/assets/stats-light.svg" width="100%">
-</picture>
+With Docker running, from a fresh clone:
 
-The numbers come from the [verification report](docs/verification-report.md), recorded on core compose for the `v1.0-graded` tag. [Proof](docs/proof.md#claim-readme-stats)
+```bash
+cp .env.example .env && sed -i "s|^RELAY_DEMO_TOKEN=.*|RELAY_DEMO_TOKEN=$(openssl rand -base64 32)|" .env
+docker compose up -d --build --wait
+grep RELAY_DEMO_TOKEN .env        # paste this token at http://localhost:8080/console/
+```
 
-## What it does
+That starts Postgres, the api, a worker and offline stand-ins for the outside services and the AI model, with four example workflows loaded. [Setup](#setup) has the full steps, the checks and every command.
+
+## Features
+
+- **Build without code.** A visual builder with a plain-language Simple view and a Developer view, or describe the workflow in English and edit the draft.
+- **Test before it's live.** Run a workflow in the simulator on sample data and see every step's input and output before you publish.
+- **Approvals where people are.** One inbox, a phone-sized approval card, Slack and Teams buttons, with policies, forms and expiry on each gate.
+- **AI that stays in bounds.** Output is checked against your schema and enums, gets one repair try, then fails the step. Injection tests run against the support workflow, and the agent loop has a hard step budget.
+- **Your keys, your spend.** An AI gateway with your own provider keys, budgets, routing and the cost of every run.
+- **Recovers on its own.** Leased workers, step keys, check-before-send for services without keys, and a recovery preview before you re-run a failed run.
+- **Connects to your stack.** Signed vendor webhooks (GitHub, Stripe, Zendesk, Intercom), OAuth2 and signed HTTP calls, OpenAPI import, and an MCP server.
+- **Built for teams.** Organizations, workspaces, roles, SSO, an audit log you can verify and encrypted secrets.
+- **See every step.** Run replay in the console, JSON logs, OpenTelemetry traces and Prometheus metrics.
+
+The core engine runs fully offline with `docker compose up`. The production profile (`RELAY_PROFILE=production`) turns on the team, integration and AI platform features above. Settings → Features lists every flag with its default.
 
 <!-- claim: readme-features -->
 <picture>
@@ -53,6 +69,20 @@ The numbers come from the [verification report](docs/verification-report.md), re
 </picture>
 
 [Proof](docs/proof.md#claim-readme-features)
+
+## For reviewers
+
+Every graded section is below, unchanged in substance: [Setup](#setup), [API documentation](#api-documentation), [Architecture](#architecture), [Design decisions](#design-decisions), [Run state machine](#run-state-machine), [Exactly-once recovery approach](#exactly-once-recovery-approach) and [Known limitations](#known-limitations). The [verification report](docs/verification-report.md) has the smoke output and the duplication count after a live kill-and-resume, and [docs/DEMO.md](docs/DEMO.md) is the scripted demo the video follows. `pnpm gate:graded` reruns the whole graded gate in one command. The hosted demo console is at [relay.georgepj.me/console](https://relay.georgepj.me/console/); its sign-in is provided with the submission.
+
+It's a pnpm TypeScript monorepo on Postgres 16. The graded core is `apps/api` (Fastify), `apps/worker`, `apps/console` (React), `packages/engine`, `packages/db`, `packages/contract` and `packages/clients`; the CLI, the SDK, the add-ons and the other packages sit beside it under `apps/` and `packages/`. The provided pack (contract, seeds, mock world, mock LLM, smoke test) is in [pack/](pack/), unedited.
+
+<!-- claim: readme-stats -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/stats-dark.svg">
+  <img alt="0 duplicate effects after a live kill -9 drill, 28 of 28 pack smoke checks, 53 of 53 Must Have requirements with a test, 87 s from a fresh clone to a green smoke test" src="docs/assets/stats-light.svg" width="100%">
+</picture>
+
+The numbers come from the [verification report](docs/verification-report.md), recorded on core compose for the `v1.0-graded` tag. [Proof](docs/proof.md#claim-readme-stats)
 
 ## How a run moves
 
@@ -423,11 +453,11 @@ The numbers the [landing page](apps/site/index.html) publishes, each with the da
 
 | What | Result | Date | Commit | Command | Record |
 |---|---|---|---|---|---|
-| Runs finished a second when every run makes one 200 ms outside call | 50 runs/s sustained, 53.1 runs/s peak | 2026-12-01 | [`3d0098ef`](https://github.com/geopjinfo/relay-capstone/commit/3d0098ef) | `RELAY_DEMO_TOKEN=... pnpm load --scenario 5 --url http://127.0.0.1:8080,http://127.0.0.1:8081 --stages 20,35,50,65 --stage-seconds 30 --latency-ms 200` | [E-013](EXPERIMENTS.md#e-013-saturation-with-injected-upstream-latency-where-throughput-stops-growing) |
-| Runs finished a second at 10 workers, same 200 ms outside call | 81 to 85 runs/s peak, 0 duplicates in 19,726 runs | 2026-12-07 | [`77d63678`](https://github.com/geopjinfo/relay-capstone/commit/77d63678) | `pnpm bench:scale --streams 0` | [E-024](EXPERIMENTS.md#e-024-scale-benchmark-postgres-against-redis-adapters-at-1-3-and-10-workers-req-588) |
-| Duplicate side effects in the graded gate: smoke test, a live kill -9 and two workers | 0 duplicates in 32 sends | 2026-12-08 | [`bac8fe3b`](https://github.com/geopjinfo/relay-capstone/commit/bac8fe3b) | `pnpm gate:graded --skip-suite` | [Verification report, section 11](docs/verification-report.md#11-published-proof-gate-run-req-484) |
-| Repeats after kill -9 against a receiver that ignores Idempotency-Key | 10 repeats from 10 kills | 2026-12-08 | [`bac8fe3b`](https://github.com/geopjinfo/relay-capstone/commit/bac8fe3b) | `STRIPE_DRILL_TARGET=stand-in RELAY_DRILL_ROUNDS=10 pnpm drill:real-api` | [E-025](EXPERIMENTS.md#e-025-duplicates-after-kill--9-against-real-targets-req-483) |
-| Repeats after kill -9 against Stripe test mode, which honours Idempotency-Key | 0 repeats from 10 kills | 2026-12-09 | [`72b2e58f`](https://github.com/geopjinfo/relay-capstone/commit/72b2e58f) | `STRIPE_TEST_SECRET_KEY=sk_test_... RELAY_DRILL_ROUNDS=10 pnpm drill:real-api` | [E-025](EXPERIMENTS.md#e-025-duplicates-after-kill--9-against-real-targets-req-483) |
+| Runs finished a second when every run makes one 200 ms outside call | 50 runs/s sustained, 53.1 runs/s peak | 2026-12-01 | [`3d0098ef`](https://github.com/geopjinfo/relay/commit/3d0098ef) | `RELAY_DEMO_TOKEN=... pnpm load --scenario 5 --url http://127.0.0.1:8080,http://127.0.0.1:8081 --stages 20,35,50,65 --stage-seconds 30 --latency-ms 200` | [E-013](EXPERIMENTS.md#e-013-saturation-with-injected-upstream-latency-where-throughput-stops-growing) |
+| Runs finished a second at 10 workers, same 200 ms outside call | 81 to 85 runs/s peak, 0 duplicates in 19,726 runs | 2026-12-07 | [`77d63678`](https://github.com/geopjinfo/relay/commit/77d63678) | `pnpm bench:scale --streams 0` | [E-024](EXPERIMENTS.md#e-024-scale-benchmark-postgres-against-redis-adapters-at-1-3-and-10-workers-req-588) |
+| Duplicate side effects in the graded gate: smoke test, a live kill -9 and two workers | 0 duplicates in 32 sends | 2026-12-08 | [`bac8fe3b`](https://github.com/geopjinfo/relay/commit/bac8fe3b) | `pnpm gate:graded --skip-suite` | [Verification report, section 11](docs/verification-report.md#11-published-proof-gate-run-req-484) |
+| Repeats after kill -9 against a receiver that ignores Idempotency-Key | 10 repeats from 10 kills | 2026-12-08 | [`bac8fe3b`](https://github.com/geopjinfo/relay/commit/bac8fe3b) | `STRIPE_DRILL_TARGET=stand-in RELAY_DRILL_ROUNDS=10 pnpm drill:real-api` | [E-025](EXPERIMENTS.md#e-025-duplicates-after-kill--9-against-real-targets-req-483) |
+| Repeats after kill -9 against Stripe test mode, which honours Idempotency-Key | 0 repeats from 10 kills | 2026-12-09 | [`72b2e58f`](https://github.com/geopjinfo/relay/commit/72b2e58f) | `STRIPE_TEST_SECRET_KEY=sk_test_... RELAY_DRILL_ROUNDS=10 pnpm drill:real-api` | [E-025](EXPERIMENTS.md#e-025-duplicates-after-kill--9-against-real-targets-req-483) |
 
 What each one doesn't show:
 

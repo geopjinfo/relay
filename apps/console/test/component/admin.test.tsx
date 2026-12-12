@@ -220,7 +220,7 @@ it.each([
     capability: 'false',
     message: 'Only admins and owners can manage API keys.',
   },
-  { profile: 'graded', capability: 'true', message: 'Admin is read-only in the graded profile.' },
+  { profile: 'graded', capability: 'true', message: 'Admin is read-only in the core profile.' },
   { profile: 'unknown', capability: 'true', message: 'Could not verify the deployment profile.' },
 ])(
   'REQ-432: $profile with admin permission $capability cannot open management controls',
@@ -437,9 +437,7 @@ it('REQ-443: Features under System lists registry flags with live API values and
   expect(keys.getByText('Profiles').nextElementSibling).toHaveTextContent('Production only');
   const tracing = within(features.getByRole('article', { name: 'OTEL_ENABLED' }));
   expect(tracing.getByText('Source').nextElementSibling).toHaveTextContent('Profile default');
-  expect(tracing.getByText('Profiles').nextElementSibling).toHaveTextContent(
-    'Graded and production',
-  );
+  expect(tracing.getByText('Profiles').nextElementSibling).toHaveTextContent('Core and production');
   const worker = within(features.getByRole('article', { name: 'RELAY_SSRF_GUARD' }));
   expect(worker.getByText('Current value').nextElementSibling).toHaveTextContent(/^Unavailable$/);
   expect(worker.getByText('Source').nextElementSibling).toHaveTextContent(/^Unavailable$/);
@@ -491,7 +489,7 @@ it('REQ-443: graded shows Features availability without requesting the productio
     routes: { 'GET /ops/flags': () => json(200, { profile: 'graded', flags: [] }) },
   });
   expect(await screen.findByText('Features are available in production.')).toBeInTheDocument();
-  expect(screen.getByText('Admin is read-only in the graded profile.')).toBeInTheDocument();
+  expect(screen.getByText('Admin is read-only in the core profile.')).toBeInTheDocument();
   expect(screen.queryByRole('article')).not.toBeInTheDocument();
   expect(calls.some(({ path }) => path === featuresPath)).toBe(false);
 });

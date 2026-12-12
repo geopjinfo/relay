@@ -113,7 +113,7 @@ describe('inline help and glossary (REQ-364)', () => {
     const readme = within(menu).getByRole('menuitem', { name: /^How Relay works/ });
     expect(readme).toHaveAttribute(
       'href',
-      'https://github.com/geopjinfo/relay-capstone/blob/main/README.md',
+      'https://github.com/geopjinfo/relay/blob/main/README.md',
     );
     expect(readme).toHaveAttribute('target', '_blank');
     await user.keyboard('{Escape}');
