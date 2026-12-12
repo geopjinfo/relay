@@ -65,6 +65,14 @@ beforeAll(async () => {
         content: read('deploy/hosted-trial/vps/edge-site/off.caddy'),
         target: '/etc/caddy/site/off.caddy',
       },
+      {
+        content: read('deploy/hosted-trial/vps/edge-try/on.caddy'),
+        target: '/etc/caddy/try/on.caddy',
+      },
+      {
+        content: read('deploy/hosted-trial/vps/edge-try/off.caddy'),
+        target: '/etc/caddy/try/off.caddy',
+      },
     ])
     .withExposedPorts(10000)
     .withWaitStrategy(Wait.forLogMessage(/serving initial configuration/))
