@@ -243,7 +243,7 @@ function Wizard({
                     submit({ action: 'finish', choice: 'showcase' });
                   }}
                 >
-                  Start with a showcase
+                  Start with a featured workflow
                 </Button>
                 <Button
                   variant="secondary"

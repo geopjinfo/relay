@@ -68,7 +68,7 @@ describe('hero (REQ-391)', () => {
     // See it run goes to the live demo (REQ-392).
     expect(links[0]?.[1]).toBe('#demo-title');
     expect(html).toContain('id="demo-title"');
-    expect(links[1]?.[1]).toBe('https://github.com/geopjinfo/relay-capstone#readme');
+    expect(links[1]?.[1]).toBe('https://github.com/geopjinfo/relay#readme');
     // With a console named, See it live lands between the two (REQ-486).
     const built = withTryLink(html, 'https://demo.relay.example/console/');
     const cta = /<p class="cta">([\s\S]*?)<\/p>/.exec(built)?.[1] ?? '';

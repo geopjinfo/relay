@@ -11,7 +11,7 @@ import { apiError, json } from '../support/fake-api.js';
 import { renderSignedIn } from '../support/render.js';
 
 const SYSTEM = '#/settings/admin/system';
-const RUNBOOK = 'https://github.com/geopjinfo/relay-capstone/blob/main/docs/RUNBOOK.md';
+const RUNBOOK = 'https://github.com/geopjinfo/relay/blob/main/docs/RUNBOOK.md';
 
 const report = (over: Partial<SystemHealth> = {}): SystemHealth => ({
   status: 'warn',

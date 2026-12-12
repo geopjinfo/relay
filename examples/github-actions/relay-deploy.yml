@@ -20,7 +20,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: geopjinfo/relay-capstone/.github/actions/relay-preview@<sha>
+      - uses: geopjinfo/relay/.github/actions/relay-preview@<sha>
         with:
           mode: deploy
           # Empty: every file, so a run the concurrency group replaced loses nothing.

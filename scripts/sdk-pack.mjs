@@ -67,7 +67,7 @@ export function packedManifest(pkg) {
     engines: { node: '>=22' },
     repository: {
       type: 'git',
-      url: 'git+https://github.com/geopjinfo/relay-capstone.git',
+      url: 'git+https://github.com/geopjinfo/relay.git',
       directory: 'packages/sdk',
     },
     dependencies: installable(pkg.dependencies ?? {}),

@@ -199,7 +199,7 @@ function IntegrationCard({
         {status.state === 'off' ? <p className="m-0">To use it: {integration.needs}</p> : null}
         {status.state === 'not_in_profile' ? (
           <p className="m-0 text-fg-muted">
-            This deployment runs the graded profile, which leaves it out.
+            This deployment runs the core profile, which leaves it out.
           </p>
         ) : null}
         {integration.flags.length > 0 ? (

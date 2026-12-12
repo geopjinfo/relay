@@ -58,7 +58,7 @@ export function FeaturesPage({
                 <div>
                   <dt className="label-caps text-fg-subtle">Profiles</dt>
                   <dd className="m-0">
-                    {graded === 'settable' ? 'Graded and production' : 'Production only'}
+                    {graded === 'settable' ? 'Core and production' : 'Production only'}
                   </dd>
                 </div>
               </dl>

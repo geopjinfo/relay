@@ -1,7 +1,7 @@
 import type { FlagName, FlagsResponse } from '@relay/contract';
 import type { AdminSectionId } from './settings.js';
 
-const RUNBOOK = 'https://github.com/geopjinfo/relay-capstone/blob/main/docs/RUNBOOK.md';
+const RUNBOOK = 'https://github.com/geopjinfo/relay/blob/main/docs/RUNBOOK.md';
 
 export interface Integration {
   readonly id: string;

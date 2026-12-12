@@ -48,7 +48,7 @@ describe('apps/prism-lite/Dockerfile', () => {
       'ADD --checksum=sha256:${MINILM_VOCAB_SHA256} ${MINILM_RELEASE}/vocab.txt /models/minilm-1/vocab.txt',
     ]);
     expect(text).toMatch(
-      /ARG MINILM_RELEASE=https:\/\/github\.com\/geopjinfo\/relay-capstone\/releases\/download\/models-minilm-1\n/,
+      /ARG MINILM_RELEASE=https:\/\/github\.com\/geopjinfo\/relay\/releases\/download\/models-minilm-1\n/,
     );
     expect(runtime).toContain('COPY --from=model /models /relay/models');
     expect(runtime).toContain('ENV ORT_DISABLE_TELEMETRY=1');
