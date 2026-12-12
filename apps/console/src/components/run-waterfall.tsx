@@ -117,6 +117,19 @@ function useRowWindow(count: number, body: RefObject<HTMLTableSectionElement | n
   return on ? { ...win, last: Math.min(win.last, count) } : { first: 0, last: count, rowHeight: 0 };
 }
 
+/** A row standing in for rows not drawn; sized through CSSOM, as the console has no inline styles (REQ-083). */
+function SpacerRow(props: { height: number }): JSX.Element {
+  const cell = useRef<HTMLTableCellElement>(null);
+  useLayoutEffect(() => {
+    cell.current?.style.setProperty('height', `${String(props.height)}px`);
+  }, [props.height]);
+  return (
+    <tr aria-hidden="true" data-spacer="">
+      <td ref={cell} colSpan={5} className="border-0 p-0" />
+    </tr>
+  );
+}
+
 /** The steps that overlap `[from, to]` (epoch ms); an unfinished step runs to `now`. */
 export function inWindow<S extends Pick<Step, 'started_at' | 'finished_at'>>(
   steps: readonly S[],
@@ -429,21 +442,9 @@ export function RunWaterfall(props: {
           </tr>
         </thead>
         <tbody ref={bodyRef}>
-          {first > 0 && (
-            <tr aria-hidden="true" data-spacer="">
-              <td colSpan={5} className="border-0 p-0" style={{ height: first * rowHeight }} />
-            </tr>
-          )}
+          {first > 0 && <SpacerRow height={first * rowHeight} />}
           {rows.slice(first, last)}
-          {last < rows.length && (
-            <tr aria-hidden="true" data-spacer="">
-              <td
-                colSpan={5}
-                className="border-0 p-0"
-                style={{ height: (rows.length - last) * rowHeight }}
-              />
-            </tr>
-          )}
+          {last < rows.length && <SpacerRow height={(rows.length - last) * rowHeight} />}
         </tbody>
       </table>
     </div>
