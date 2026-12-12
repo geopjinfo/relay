@@ -6443,7 +6443,7 @@ Decisions D-2600 onward. The console's parallel lanes rebuilt the same frames, f
 - Badges, meters and in-panel empties: tone labels use `Badge` (`src/components/badge.tsx`), quota and time-left bars use `Meter` (`src/components/meter.tsx`, a native `<meter>`), and an in-panel "nothing yet" line is `EmptyState` with `compact`. `<meter>` appears nowhere else and no other file keeps a tone map.
 
 ### REQ-797 Product voice outside the landing page (v2 Should, G7)
-Decisions D-3061 onward. Relay is open source and free to self-host, with a hosted demo; every surface outside the landing site says what Relay does and for whom, not how the project is graded.
+Decisions D-3070 onward. Relay is open source and free to self-host, with a hosted demo; every surface outside the landing site says what Relay does and for whom, not how the project is graded.
 - The README opens with the headline, what Relay does, a quickstart of three commands and the feature list, then a "For reviewers" section that links every graded section, the verification report and the demo script. The graded sections follow, unchanged, and the `readme-intro`, `readme-features` and `readme-stats` claims keep their proof links.
 - The console shows the graded profile as "Core" on screen; the `RELAY_PROFILE` value stays `graded`.
 - Empty states, the first-run wizard and Templates say "featured" where they said "showcase".
