@@ -14,6 +14,7 @@ const siteDir = fileURLToPath(new URL('../..', import.meta.url));
 const repoDir = join(siteDir, '../..');
 const outDir = mkdtempSync(join(tmpdir(), 'relay-site-'));
 let html = '';
+let templatesPage = '';
 let assets: string[] = [];
 
 beforeAll(async () => {
@@ -25,6 +26,7 @@ beforeAll(async () => {
     build: { ...siteConfig.build, outDir, emptyOutDir: true },
   });
   html = readFileSync(join(outDir, 'index.html'), 'utf8');
+  templatesPage = readFileSync(join(outDir, 'templates.html'), 'utf8');
   assets = readdirSync(join(outDir, 'assets'));
 }, 120_000);
 
@@ -84,7 +86,7 @@ describe('site app (REQ-390)', () => {
   });
 
   it('REQ-395: every template card’s thumbnail ships beside the page', () => {
-    const images = [...html.matchAll(/\ssrc="\/templates\/([a-z0-9_-]+)\.svg"/g)].map(
+    const images = [...templatesPage.matchAll(/\ssrc="\/templates\/([a-z0-9_-]+)\.svg"/g)].map(
       (m) => m[1] ?? '',
     );
     expect(images.length).toBeGreaterThan(20);

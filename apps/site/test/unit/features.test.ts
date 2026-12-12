@@ -70,8 +70,8 @@ describe('the feature grid and the measured band (REQ-393, D-3045)', () => {
       const shown = text(/<b>([\s\S]*?)<\/b>/.exec(f.body)?.[1] ?? '').replace(/,/g, '');
       expect(result?.figure.replace(/,/g, '') ?? '', id).toMatch(new RegExp(`\\b${shown}\\b`));
       // The link lands on the write-up with its setup and caveat.
-      expect(f.body).toContain(`href="#measured-${id}"`);
-      expect(html).toContain(`id="measured-${id}"`);
+      expect(f.body).toContain(`href="/proof.html#measured-${id}"`);
+      expect(read('../../proof.html')).toContain(`id="measured-${id}"`);
     }
     const rest = figures.filter((f) => !f.attrs.includes('data-measured'));
     expect(rest.map((f) => text(f.body))).toEqual([

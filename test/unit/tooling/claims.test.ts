@@ -20,9 +20,13 @@ const data = parseClaimsData(
   JSON.parse(read('apps/site/src/claims.json')),
   JSON.parse(read('apps/site/src/measured.json')),
 );
+// Claims sit on every page the site builds, not only the landing page (D-3055).
+const siteInput = siteConfig.build?.rolldownOptions?.input;
+const builtPages =
+  typeof siteInput === 'object' && !Array.isArray(siteInput) ? Object.values(siteInput) : [];
 const real: LintInput = {
   data,
-  page: read('apps/site/index.html'),
+  page: builtPages.map((p) => readFileSync(p, 'utf8')).join('\n'),
   readme: read('README.md'),
   traceability: read('docs/traceability.md'),
   changelog: read('CHANGELOG.md'),
@@ -58,6 +62,7 @@ function world(over: Partial<ClaimsData> = {}, page?: string): LintInput {
       },
     ],
     measured: [],
+    limits: [],
   };
   const claims = over.claims ?? base.claims;
   return {
@@ -178,7 +183,9 @@ describe('claims and their proof (REQ-594)', () => {
     expect(read('apps/site/proof.html'), 'run `pnpm proof:render`').toBe(page);
     expect(read('docs/proof.md'), 'run `pnpm proof:render`').toBe(renderProofMarkdown(data, byReq));
     for (const c of data.claims) expect(page, c.id).toContain(`id="claim-${c.id}"`);
-    for (const m of data.measured) expect(page, m.id).toContain(m.figure.replace(/&/g, '&amp;'));
+    // The trust center's figures carry count-up spans, so they're read as text.
+    const shown = page.replace(/<[^>]+>/g, '');
+    for (const m of data.measured) expect(shown, m.id).toContain(m.figure.replace(/&/g, '&amp;'));
     expect(page).toContain('docs/architecture/threat-model.md');
     expect(page).toMatch(/<code>pnpm vitest run [^<]+\.test\.ts/);
   });
@@ -231,11 +238,13 @@ describe('claims and their proof (REQ-594)', () => {
     }
   });
 
-  it('REQ-594: the site builds the proof page beside the landing page', () => {
+  it('REQ-594: the site builds the proof, demo and templates pages beside the landing page', () => {
     const input = siteConfig.build?.rolldownOptions?.input;
     const pages = typeof input === 'object' && !Array.isArray(input) ? Object.values(input) : [];
     expect(pages.map((p) => p.split('/').at(-1))).toEqual([
       'index.html',
+      'demo.html',
+      'templates.html',
       'proof.html',
       'terms.html',
       'privacy.html',
