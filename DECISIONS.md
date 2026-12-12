@@ -9189,3 +9189,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** below xl, Help shows as its icon, Live's "Updated" line goes to screen readers while live (a problem stays in view), the user button shows only the initials square, and the search box is w-52 instead of w-72. Each keeps its accessible name. The builder, which has no sidebar but carries the title row in the bar, also shows its search box from 2xl, not lg. At xl and up other pages are unchanged, and the phone rules are as they were. A browser test holds one row at 768 and 1024 and Publish beside the title at 1024 and 1280.
 - **Why:** the phone already trades these labels for room with names kept, so the same trade works for the middle widths and keeps the page title where it was.
 - **Trade-off:** between 768 and 1279 px the freshness text and the person's name are no longer on screen; screen readers still read them, and the name is in the account menu. In the builder the search box is gone below 2xl; Ctrl K still opens the palette.
+
+## D-3028 The builder's title row never wraps in the shell's bar from md (REQ-241)
+- **Date:** 2026-12-12
+- **Context:** after D-3024 the console's top bar stays one row from 768 to 1279 px, but in the builder at 768 px the title row (back link, "Workflows /" crumb, name, issue count, Publish) still wrapped, putting Publish under the name and the bar at two rows.
+- **Decision:** in the shell's bar, from md the title row is `flex-nowrap`; the name is the part that gives way (`truncate`, with its full text in `title`), the actions don't shrink, and between md and lg the "Workflows /" crumb is hidden. The back link to the workflow stays, and from lg the crumb is back. The builder's own bar outside the shell and the phone layout are unchanged.
+- **Why:** Publish is the builder's main action; a long name is the one thing on the row that can be read elsewhere (the page title, the hover text, the workflow page).
+- **Trade-off:** at 768 to 1023 px the list of workflows is one step further away (through the workflow page), and a long name shows cut short.

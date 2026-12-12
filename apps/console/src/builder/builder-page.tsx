@@ -38,7 +38,9 @@ export function BuilderPage(props: { workflowId: string }): JSX.Element {
   const titleRow = (
     <div
       data-builder-title-row=""
-      className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 ${shellSlot === null ? 'px-4 py-2 md:px-6' : ''}`}
+      // In the shell's bar from md the row never wraps: the name gives way first, so Publish stays
+      // beside it and the bar keeps one row (D-3028).
+      className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 ${shellSlot === null ? 'px-4 py-2 md:px-6' : 'md:flex-nowrap'}`}
     >
       <a
         href={hrefFor({ name: 'workflow', workflowId })}
@@ -48,20 +50,32 @@ export function BuilderPage(props: { workflowId: string }): JSX.Element {
       >
         <ArrowLeft {...ICON} size={16} />
       </a>
+      {/* Below lg the crumb gives its room to the name; the back link still leads out. */}
       <a
         href={hrefFor({ name: 'workflows' })}
-        className="text-sm text-fg-muted no-underline hover:underline"
+        className={`text-sm text-fg-muted no-underline hover:underline ${shellSlot === null ? '' : 'md:max-lg:hidden'}`}
       >
         Workflows
       </a>
-      <span aria-hidden="true" className="text-sm text-fg-subtle">
+      <span
+        aria-hidden="true"
+        className={`text-sm text-fg-subtle ${shellSlot === null ? '' : 'md:max-lg:hidden'}`}
+      >
         /
       </span>
-      <h1 id="builder-title" tabIndex={-1} className="m-0 min-w-0 text-base font-semibold">
+      <h1
+        id="builder-title"
+        tabIndex={-1}
+        title={workflow.data?.name ?? workflowId}
+        className="m-0 min-w-0 truncate text-base font-semibold"
+      >
         {/* The page's name stays "Builder: …" for screen readers; the crumb shows the rest. */}
         <span className="sr-only">Builder:</span> {workflow.data?.name ?? workflowId}
       </h1>
-      <div ref={setActions} className="ms-auto flex flex-wrap items-center gap-2 empty:hidden" />
+      <div
+        ref={setActions}
+        className="ms-auto flex shrink-0 flex-wrap items-center gap-2 empty:hidden"
+      />
     </div>
   );
   return (
