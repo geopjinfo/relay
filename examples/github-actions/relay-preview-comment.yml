@@ -21,7 +21,7 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/relay-preview
-      - uses: geopjinfo/relay-capstone/.github/actions/relay-preview@<sha>
+      - uses: geopjinfo/relay/.github/actions/relay-preview@<sha>
         with:
           mode: comment
           report: ${{ runner.temp }}/relay-preview/relay-preview.json

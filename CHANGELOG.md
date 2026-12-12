@@ -1,11 +1,17 @@
-<!-- doc: vetted 2026-12-12 -->
+<!-- doc: vetted 2026-12-13 -->
 # Changelog
 
 All notable changes are listed here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Console product wording (REQ-797, D-3072): the graded profile reads as "the core profile" on screen, Features availability says "Core and production", Templates and the new-workflow page group the lead templates as "Featured", and the first-run wizard offers "Start with a featured workflow". A source scan keeps graded and showcase wording out of console text.
+- The README opens with the product (REQ-797, D-3071): headline, what Relay does, a three-command quickstart and the feature list, then a "For reviewers" section linking every graded section, the verification report and the demo script. The graded sections are unchanged.
+- The repository is now `geopjinfo/relay` (D-3070): every link in the console, CLI, site, docs, Helm chart, image labels and example workflows points at the new name. GitHub redirects the old `relay-capstone` URLs and git remotes.
+
 ### Added
+- Route test for the worker step ceiling on `GET /ops/flags` (REQ-373, D-2982, #1376): fresh worker presence rows with a lower ceiling lower `step_ceiling` end to end, while stale rows, higher ceilings and workers without one leave the api's. The REQ-501 test that checks the pass-rate change now says it is the difference of the two rates as shown; its pinned single-mode id (REQ-702) moves with it.
 - Landing page at the hosted trial's root (REQ-486): with `RELAY_VPS_SITE_AT_ROOT=true` the VPS edge serves the site's own files at `/` beside the console and the api, and the page's header links Sign in and Sign up to the trial's console.
 - In the Simple view a step setting that only reads data shows that data in words (REQ-359, D-3012, #1376): the expense condition's value reads "Input › Amount usd" instead of `{{trigger.body.amount_usd}}`, with "Change the data" and "Type a value" to edit it. Mixed text, data with a warning, JSON and the Developer view keep the text field.
 - The Simple view names steps in words (REQ-359, D-3011, #1376): builder cards, Steps rows, the selected step's heading, step summaries, "What this workflow does", the run graph and the approvals list and card show a step's name, or its id humanised (`is_large` reads "Is large"), and summaries say data fields in words ("the input's Amount USD"). The Developer view is unchanged.

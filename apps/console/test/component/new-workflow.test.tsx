@@ -336,7 +336,7 @@ describe('new workflow start screen', () => {
         json(200, { templates: [summary('wf_expense', 'Expense approval', null)] }),
     });
     const templates = await section('From a template');
-    await within(templates).findByText('No showcase template can run on this deployment.');
+    await within(templates).findByText('No featured workflow can run on this deployment.');
     expect(
       within(templates)
         .getAllByRole('link')

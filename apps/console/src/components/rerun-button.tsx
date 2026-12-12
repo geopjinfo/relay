@@ -23,7 +23,7 @@ const WITHIN_RUN: Readonly<Record<Effect['support'], string>> = {
 
 /** The integration guide's check-before-send pattern, the fix for a send that must not repeat. */
 const CHECK_BEFORE_SEND =
-  'https://github.com/geopjinfo/relay-capstone/blob/main/docs/integrations.md#6-re-run-without-repeating-a-send';
+  'https://github.com/geopjinfo/relay/blob/main/docs/integrations.md#6-re-run-without-repeating-a-send';
 
 function EffectList(props: {
   label: string;
