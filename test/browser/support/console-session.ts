@@ -19,7 +19,8 @@ export function adminSession(h: ApiHarness, email: string, displayName?: string)
 
 /** A signed-in member's session token with the given workspace role (and org role). */
 export async function memberSession(
-  h: ApiHarness,
+  // Only the database is used, so a stack's own pool will do as well as an api harness.
+  h: Pick<ApiHarness, 'db'>,
   email: string,
   workspaceRole: 'owner' | 'admin' | 'editor',
   displayName = `Browser test ${workspaceRole}`,
