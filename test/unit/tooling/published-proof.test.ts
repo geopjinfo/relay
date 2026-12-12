@@ -46,7 +46,7 @@ function apiBodyLimits(): { file: string; bytes: number }[] {
     })),
   );
 }
-const REPO = 'https://github.com/geopjinfo/relay-capstone';
+const REPO = 'https://github.com/geopjinfo/relay';
 
 interface Result {
   readonly id: string;

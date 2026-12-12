@@ -40,7 +40,7 @@ describe('hero (REQ-391)', () => {
     // See it run goes to the live demo (REQ-392).
     expect(links[0]?.[1]).toBe('#demo-title');
     expect(html).toContain('id="demo-title"');
-    expect(links[1]?.[1]).toBe('https://github.com/geopjinfo/relay-capstone#readme');
+    expect(links[1]?.[1]).toBe('https://github.com/geopjinfo/relay#readme');
   });
 
   it('REQ-391: the Trace mark plots once in steps, then stays still, and is decoration', () => {

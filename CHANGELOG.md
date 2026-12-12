@@ -1,9 +1,12 @@
-<!-- doc: vetted 2026-12-12 -->
+<!-- doc: vetted 2026-12-13 -->
 # Changelog
 
 All notable changes are listed here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
+
+### Changed
+- The repository is now `geopjinfo/relay` (D-3061): every link in the console, CLI, site, docs, Helm chart, image labels and example workflows points at the new name. GitHub redirects the old `relay-capstone` URLs and git remotes.
 
 ### Added
 - Landing page at the hosted trial's root (REQ-486): with `RELAY_VPS_SITE_AT_ROOT=true` the VPS edge serves the site's own files at `/` beside the console and the api, and the page's header links Sign in and Sign up to the trial's console.

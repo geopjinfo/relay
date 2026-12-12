@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-12 -->
+<!-- doc: vetted 2026-12-13 -->
 # Decisions
 
 Short entries, newest last. Larger choices get an ADR in `docs/adr/` and a one-line entry here. An entry is never edited after it's accepted. Supersede it with a new one.
@@ -9273,3 +9273,11 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** `deploy.sh up`, with the demo account on, pipes `deploy/hosted-trial/vps/prism-prebuild.sql` to psql in the trial's Postgres after the gateway login and before `compose up`. While 0027 is pending and 0008 is applied it prints one line, drops an invalid partial index, builds both partial indexes `CONCURRENTLY IF NOT EXISTS`, and once both are valid and exactly as 0027 checks them drops the two full ones concurrently. Otherwise it does nothing.
 - **Why:** deploy.sh is the operator on the VPS, and the steps are the RUNBOOK's, so the migration's refusal stays as it is for every other deploy. psql meta-commands (`\if`, `\gexec`) keep the conditions in one file the deploy and an integration test both run, since `CREATE INDEX CONCURRENTLY` can't sit in a `DO` block.
 - **Trade-off:** the first up after 0027 lands waits for the builds, which on the trial's small log take seconds; a build that waits over 5 minutes on open transactions fails the up, and the next one rebuilds it. A log from before 0008 still stops at 0008's own check, whose full indexes are built by hand first, and only the up after that one prebuilds 0027's. A partial index of another shape is left alone, with the full ones kept, and the migration still refuses it by name. Two deploys at once could race on the same build; deploy.sh is run by hand, one at a time.
+
+## D-3061 The repository is named relay (REQ-797)
+- **Date:** 2026-12-13
+- **Context:** the repository was `geopjinfo/relay-capstone`, the last place outside the docs where the product's name carried a course label. Every console help link, the CLI licence link, the site, the Helm chart and the image source label used it.
+- **Decision:** rename it to `geopjinfo/relay` and point every link at the new name in one change. The upstream starter `airtribe-projects/relay-capstone` keeps its real name where it is cited. Image names don't change: they are `ghcr.io/<owner>/relay-*` and never used the repository's name.
+- **Why:** the name is the first thing a visitor reads on GitHub and in every link the product shows.
+- **Trade-off:** GitHub redirects the old web URLs and git remotes, so nothing breaks, but the redirect ends if a new repository ever takes the old name. Clones should run `git remote set-url origin https://github.com/geopjinfo/relay.git`.
+

@@ -15,7 +15,7 @@ import { MENU_POPUP } from './card.js';
 
 const ITEM =
   'block cursor-pointer rounded-control px-2 py-1 text-fg no-underline data-highlighted:bg-hover';
-const README = 'https://github.com/geopjinfo/relay-capstone/blob/main/README.md';
+const README = 'https://github.com/geopjinfo/relay/blob/main/README.md';
 
 /**
  * The top bar's Help menu (REQ-364): every glossary term on one page, the keyboard shortcuts,

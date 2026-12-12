@@ -104,7 +104,7 @@ it.each(['Connections', 'Knowledge bases', 'Live run updates', 'Single sign-on',
     const article = within(await card(name));
     expect(article.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
       expect.stringMatching(
-        /^https:\/\/github\.com\/geopjinfo\/relay-capstone\/blob\/main\/docs\/RUNBOOK\.md#/,
+        /^https:\/\/github\.com\/geopjinfo\/relay\/blob\/main\/docs\/RUNBOOK\.md#/,
       ),
     ]);
   },
@@ -117,7 +117,7 @@ it('REQ-476: every card links to its runbook section in a new tab and says so', 
   });
   expect(docs).toHaveAttribute(
     'href',
-    'https://github.com/geopjinfo/relay-capstone/blob/main/docs/RUNBOOK.md#schedules',
+    'https://github.com/geopjinfo/relay/blob/main/docs/RUNBOOK.md#schedules',
   );
   expect(docs).toHaveAttribute('target', '_blank');
   expect(docs).toHaveAttribute('rel', 'noreferrer');
