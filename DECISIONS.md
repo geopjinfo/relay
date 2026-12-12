@@ -9182,3 +9182,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** a test helper, `shellSettled()`, waits for the Notifications region, and the org switcher test calls it before its whole-page axe check. The axe rules stay as they were.
 - **Why:** the region is the last body child the shell adds, so after it the paths axe records stay put. It is a real rendered state, not a delay. Loaded runs (the console component tests at 8 workers beside 4 busy CPU loops) failed 4 of 4 before the change and passed 3 of 3 after.
 - **Trade-off:** other whole-page axe checks taken right after a page heading can hit the same race. They haven't failed yet, and each can call the helper when it does.
+
+## D-3025 The workflows list waits for the projects read (REQ-451)
+- **Date:** 2026-12-12
+- **Context:** with `RELAY_WORKSPACE_PROJECTS` on, the workflows list painted before `GET /projects` answered. The projects column then took 13rem beside it on a wide screen, or stacked above it on a phone, and moved the painted list: cumulative layout shift 0.111 on desktop and 0.076 on a phone (over 0.1 is poor).
+- **Decision:** the list column shows its content once the boot flags are read and, where projects are on, the projects read has answered or failed. Until then the table skeleton holds the place. The column is keyed on that state, so the skeleton's column is replaced rather than moved. No query or request changes.
+- **Why:** the column and the list then arrive together; a failed projects read counts as settled, so the list never waits forever.
+- **Trade-off:** with projects on, the list shows a beat later when the projects read is slower than the list read. Measured after (12-12 audit stack, 125 workflows): 0.005 on desktop, 0.032 on a phone, all of it the phone top bar that D-3022 fixes.

@@ -300,6 +300,41 @@ describe('REQ-451: the workflows list by project', () => {
     expect(await axeViolations(container)).toEqual([]);
   });
 
+  it('REQ-451: the list waits for the projects read, so the projects column never pushes it aside', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { calls } = renderSignedIn({
+      hash: '#/workflows',
+      routes: {
+        ...routes,
+        'GET /projects': async () => {
+          await gate;
+          return json(200, { projects: tree });
+        },
+      },
+    });
+    await waitFor(() => {
+      expect(calls.some((c) => c.path === '/workflows?limit=50')).toBe(true);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The list has answered; while the projects read is out only the skeleton holds the space.
+    expect(screen.queryByText('wf_support_triage')).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Projects' })).toBeNull();
+    release();
+    expect(await screen.findByText('wf_support_triage')).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Projects' })).toBeInTheDocument();
+  });
+
+  it('REQ-451: a failed projects read still shows the list', async () => {
+    renderSignedIn({
+      hash: '#/workflows',
+      routes: { ...routes, 'GET /projects': () => apiError(500, 'internal', 'boom') },
+    });
+    expect(await screen.findByText('wf_support_triage')).toBeInTheDocument();
+  });
+
   it('REQ-451: with projects off the list ignores a project in the address and reads none', async () => {
     const { calls } = renderSignedIn({
       hash: '#/workflows?project=prj_a',

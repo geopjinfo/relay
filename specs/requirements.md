@@ -4608,6 +4608,7 @@ Part two, the console (D-1182):
 - Settings > Admin > Projects (`#/settings/admin/projects`) shows the workspace's projects as nested lists. Admins and owners rename and move a project in one form whose Save sends only what changed, create a project inside any project, and delete one after a confirm; the parent choices leave out the project itself, its own projects and any parent that would make the tree deeper than five levels. Other members read the tree with no controls. An api refusal shows as an error and leaves the tree as the api holds it. The default project has no parent field and no delete.
 - The workflows list opens a project as a folder at `#/workflows?project=…`: a breadcrumb from All workflows, the projects inside it as folder links, and its own workflows (`project_id`); "Include nested projects" (`nested=1`) adds theirs (`include_subprojects=true`). With no project the list is every workflow, as before, with the top-level projects as folders.
 - The Projects link, the page and the folders appear only when the api's boot flags report `RELAY_WORKSPACE_PROJECTS` on under `production`; otherwise the console makes no project call and ignores a project in the address. An address naming a project waits for the flags before reading the list.
+- The list shows once the flags are read and, where projects are on, the projects read has answered or failed (D-3025). Until then the table skeleton holds the place, so the projects column never pushes a painted list aside on a wide screen or down on a phone.
 
 Part three, project grants (D-1183):
 
