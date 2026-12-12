@@ -20,16 +20,33 @@ export interface LazyGroup {
    * a file inside a package.
    */
   readonly modules: readonly string[];
+  /**
+   * A group carved out of another: it takes the modules of `group` that its `entries` (console
+   * source files) reach through static imports, so a page that only needs those entries never
+   * fetches the rest of `group`. Its own `modules` stays empty.
+   */
+  readonly carvedFrom?: { readonly group: string; readonly entries: readonly string[] };
 }
 
 /**
  * Code that only some routes need, kept out of the first load. Builder: the canvas (React Flow
  * and dagre), the builder code and the read-only graph view built from it (REQ-249, REQ-315).
+ * Graph: the part of the builder group the read-only graph reaches (D-3029), so the run page and
+ * workflow page load React Flow, dagre and the canvas without the editor, simulator or croner.
  * Charts: the overview's runs chart (REQ-248), drawn in SVG without a library (D-412); uPlot's path
  * stays listed in case a later chart brings it. motion's Tier 3 joins the builder group with
  * REQ-350, which brings the package.
  */
 export const LAZY_GROUPS: readonly LazyGroup[] = [
+  {
+    name: 'graph',
+    budgetKb: 120,
+    modules: [],
+    carvedFrom: {
+      group: 'builder',
+      entries: ['src/graph/graph-view.tsx', 'src/graph/run-playback.tsx'],
+    },
+  },
   {
     name: 'builder',
     budgetKb: 200,
