@@ -9259,3 +9259,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the worker gets `RELAY_SMTP_REQUIRE_TLS: ${RELAY_SMTP_REQUIRE_TLS:-true}`. The env file example lists it, commented out, for a sink with no user.
 - **Why:** an unset value keeps today's behaviour, and the worker already refuses `false` when the URL names a user, so the SMTP password can't go out in clear (REQ-627). Only a userless sink can turn it off.
 - **Trade-off:** an operator can point a real relay at port 25 with no user and `false`, and mail then goes without TLS. That is the same choice single mode already allows, and the RUNBOOK says to keep it `true` anywhere real.
+
+## D-3003 The VPS demo-org overlay covers the Mailpit sink (REQ-719)
+- **Date:** 2026-12-12
+- **Context:** the demo-org stack on the shared VPS runs Mailpit (`--profile email`) as its mail sink until a real sender is set. `compose.vps-org-stack.yaml` resets every other service's host ports, but not Mailpit's, so it published 127.0.0.1:1025 and :8025 from `compose.yaml`. The redeploy worked around it with an overlay kept on the VPS.
+- **Decision:** the overlay gives `mailpit` the same `x-vps` block as the stack's other services and `ports: !reset []`.
+- **Why:** the worker reaches it as `mailpit:1025` on the stack's network, so no host port is needed. The web inbox holds sign-up and invite links, so it should not sit on a host other services share; read it with `docker compose exec` or a tunnel when needed.
+- **Trade-off:** none for the stack. The VPS's local overlay can go once this lands.

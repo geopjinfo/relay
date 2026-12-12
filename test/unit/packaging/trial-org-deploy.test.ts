@@ -186,6 +186,16 @@ describe('REQ-719: the multi stack on the VPS publishes nothing and runs the GHC
     }
   });
 
+  it('REQ-719: the Mailpit sink publishes no host port either, and Traefik leaves it alone', () => {
+    const svc = services(files, env, 'email');
+    expect(Object.keys(svc)).toContain('mailpit');
+    for (const [name, s] of Object.entries(svc)) {
+      expect(record(s)['ports'] ?? [], name).toEqual([]);
+    }
+    expect(record(record(svc['mailpit'])['labels'])['traefik.enable']).toBe('false');
+    expect(record(svc['mailpit'])['restart']).toBe('unless-stopped');
+  });
+
   it('REQ-719: compose refuses to start without the images the trial runs', () => {
     const out = config(files, { ...env, RELAY_TRIAL_IMAGES: '' });
     expect(out.status).not.toBe(0);
