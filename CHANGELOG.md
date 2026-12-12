@@ -115,6 +115,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Proof page leads with the graded gate's duplicate count, command, date, commit and record link (REQ-594, D-2385).
 
 ### Fixed
+- The builder's canvas no longer runs past the bottom of the window when the tip or a notice shows above it (REQ-315, D-3010, #1376): the three panes take the window's height less where they start on the page, measured as things above them come and go, so the canvas map and its link stay in view at 1280x900 instead of showing as a cut-off grey box.
 - Base images move to Node 26.15.0 (bundled OpenSSL 3.5.10) and the rebuilt `python:3.12.16-slim` digest, clearing the OpenSSL HIGH findings from the 2026-12-09 image scan (#899, D-2665).
 - The REQ-731 org switcher axe check no longer fails under load (D-2986, #1358): it waits for the toast region, which the shell mounts on body from a later chunk, because a body child added mid-run moved the CSS paths axe matches headings by.
 - AI drift sweep wiring check (REQ-376, D-2956, #1359): an integration test now drives the wired `RELAY_AI_DRIFT` sweep on the real clock against data seeded from the database's own date, and expects one flag for the day the sweep judged, whichever side of UTC midnight the run lands on.
