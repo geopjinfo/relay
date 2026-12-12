@@ -149,7 +149,7 @@ describe('Google and GitHub sign-in in multi mode (REQ-722, D-2134)', () => {
     const cookie = [flow, opts.cookie].filter((c) => c !== undefined && c !== '').join('; ');
     return h.app.inject({
       method: 'GET',
-      url: `/auth/${opts.callbackAt ?? 'google'}/callback?code=${code}&state=${opts.tamper === true ? 'x' + state.slice(1) : state}`,
+      url: `/auth/${opts.callbackAt ?? 'google'}/callback?code=${code}&state=${opts.tamper === true ? (state.startsWith('x') ? 'y' : 'x') + state.slice(1) : state}`,
       headers: { cookie },
     });
   }
