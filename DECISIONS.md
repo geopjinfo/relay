@@ -9316,3 +9316,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the name is the first thing a visitor reads on GitHub and in every link the product shows.
 - **Trade-off:** GitHub redirects the old web URLs and git remotes, so nothing breaks, but the redirect ends if a new repository ever takes the old name. Clones should run `git remote set-url origin https://github.com/geopjinfo/relay.git`.
 
+## D-3062 The README leads with the product and gives reviewers their own path (REQ-797)
+- **Date:** 2026-12-13
+- **Context:** the README opened with "survive kill -9", the graded core's package list, the provided pack and a stats card about pack smoke checks and Must Have counts. A visitor learned how the project was graded before learning what Relay does.
+- **Decision:** the top is now the headline, what Relay does in plain words, open source and free to self-host, a three-command quickstart and a nine-item feature list. A "For reviewers" section right after links every graded section, the verification report, the demo script and `pnpm gate:graded`, and keeps the package list, the pack note and the stats card. The graded sections themselves are untouched, and the three README claims keep their markers and proof links.
+- **Why:** one page serves two readers. Someone evaluating the product needs the pitch and a way to run it; a reviewer needs a list of links, which now sits one screen down instead of being the pitch.
+- **Trade-off:** the quickstart repeats three lines of Setup, so a change to the compose steps has to touch both; a test pins that the quickstart's commands appear in Setup.
+
