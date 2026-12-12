@@ -9357,3 +9357,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** move each promise's Proof link onto the feature cell that states it (recovery carries two), reword those cells in the claims' own words, and show the five screens as cards in a gallery that pins and slides sideways on large windows with motion on. Elsewhere the gallery is a plain wrapping grid.
 - **Why:** it matches the approved design and keeps every claim one click from its proof. The screens are still the recorded console shots (REQ-398), so nothing on the page is a mock-up.
 - **Trade-off:** the gallery shows the run screens the shot recorder already takes; the builder, simulator and AI usage screens the preview shows need the recorder extended first. The cards hold no links, since a card can slide out of view while it has focus. Three REQ-393 tests about the old list go with it; their REQ-702 pins are replaced by the two tests that check the claims on the cells, and one pin is dropped.
+
+## D-3047 Three use-case cards sit between the gallery and the band (REQ-395)
+- **Date:** 2026-12-13
+- **Context:** the App Preview landing groups the product by the teams that use it before it shows numbers. The live page went from the console gallery straight to the measured band, and the template list was the only place a reader could see what Relay is for.
+- **Decision:** add a "Use cases" section with three cards, Finance, Support, and IT and platform, each with one line on the work and three template names taken from the manifests, plus a link to the full template list.
+- **Why:** a reader sees their own team's work before the numbers, and every name on a card is a template that ships, so the cards make no promise the repo can't back.
+- **Trade-off:** the cards repeat names from the template list, and their links point at the list on this page until it moves to its own page; the test ties each name to a manifest so a rename shows up at once.

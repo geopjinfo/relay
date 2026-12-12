@@ -1271,6 +1271,82 @@ code {
   color: inherit;
 }
 
+/* Use cases by team (REQ-395, D-3047): three cards, each naming templates to start from. */
+.use-cases {
+  padding: 3rem 0 4rem;
+}
+
+.use-cases h2 {
+  margin: 0.5rem 0 2rem;
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.use-case-grid {
+  display: grid;
+  gap: 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 56.25rem) {
+  .use-case-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.use-case {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+  padding: 1.75rem;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--surface);
+  box-shadow:
+    0 1px 0 var(--border),
+    0 30px 60px -30px rgb(10 11 14 / 0.22);
+}
+
+.use-case h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+
+.use-case p {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--fg-muted);
+}
+
+.use-case-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0;
+  padding: 0.75rem 0 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+  font:
+    500 0.8125rem 'IBM Plex Mono',
+    ui-monospace,
+    monospace;
+}
+
+.use-case-list li::before {
+  margin-right: 0.5rem;
+  color: var(--accent);
+  content: '→';
+}
+
+.use-case-link {
+  justify-self: start;
+  font-size: 0.875rem;
+}
+
 /*
  * How it works (REQ-394): three drawn clips. Each frame comes in on the clip's own view timeline,
  * one after another, so a clip plays as it scrolls into view and replays when scrolled past again
@@ -1818,6 +1894,7 @@ code {
 
     :root:not([data-motion='reduce']) .feature,
     :root:not([data-motion='reduce']) .band-list li,
+    :root:not([data-motion='reduce']) .use-case,
     .audience,
     .trust-list li,
     .faq-item {
