@@ -10,7 +10,9 @@ services:
       # to it; each side gets a name only it carries.
       RELAY_API_HOST: relay-trial-api
       RELAY_ACCOUNT_HOST: relay-org-api
-    volumes: !override ["./deploy/hosted-trial/vps/edge-account.Caddyfile:/etc/caddy/Caddyfile:ro"]
+    volumes: !override
+      - ./deploy/hosted-trial/vps/edge-account.Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/hosted-trial/vps/edge-site:/etc/caddy/site:ro
     networks: [default, org]
 
   api:

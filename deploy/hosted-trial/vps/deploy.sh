@@ -95,6 +95,8 @@ RELAY_EDGE_TRUSTED_PROXIES=private_ranges
 RELAY_VPS_SITE_URL=
 RELAY_VPS_TRY_URL=
 RELAY_VPS_SITE_PORT=18085
+# true also serves the landing page at the trial's own root, with the demo account or org on.
+RELAY_VPS_SITE_AT_ROOT=
 # Only for a reverse proxy that runs in a container: its Docker network and the domain.
 RELAY_VPS_PROXY_NETWORK=
 RELAY_VPS_DOMAIN=
@@ -191,6 +193,14 @@ if [ -n "${RELAY_VPS_ORG_NETWORK:-}" ]; then
     die "RELAY_VPS_ORG_NETWORK in $ENV_FILE is not a Docker network name"
 fi
 
+# The landing page at the trial's own root (needs the page, and an account behind the edge).
+if [ -n "${RELAY_VPS_SITE_AT_ROOT:-}" ]; then
+  [ "$RELAY_VPS_SITE_AT_ROOT" = true ] || die "RELAY_VPS_SITE_AT_ROOT in $ENV_FILE must be true or empty"
+  [ -n "${RELAY_VPS_SITE_URL:-}" ] || die "RELAY_VPS_SITE_AT_ROOT in $ENV_FILE needs RELAY_VPS_SITE_URL"
+  [ "$account" = true ] || [ -n "${RELAY_VPS_ORG_NETWORK:-}" ] ||
+    die "RELAY_VPS_SITE_AT_ROOT in $ENV_FILE needs RELAY_VPS_ACCOUNT or RELAY_VPS_ORG_NETWORK"
+fi
+
 profiles=(--profile demo)
 [ -n "${RELAY_VPS_SITE_URL:-}" ] && profiles+=(--profile site)
 
@@ -199,6 +209,7 @@ files=(-f compose.yaml -f compose.demo.yaml -f deploy/hosted-trial/vps/compose.v
 [ -n "${RELAY_VPS_PROXY_NETWORK:-}" ] && files+=(-f deploy/hosted-trial/vps/compose.vps-proxy-network.yaml)
 [ "$account" = true ] && files+=(-f deploy/hosted-trial/vps/compose.vps-account.yaml)
 [ -n "${RELAY_VPS_ORG_NETWORK:-}" ] && files+=(-f deploy/hosted-trial/vps/compose.vps-org.yaml)
+[ -n "${RELAY_VPS_SITE_AT_ROOT:-}" ] && files+=(-f deploy/hosted-trial/vps/compose.vps-site-root.yaml)
 
 # The images the last pulling up ran, so a later reset-account (from cron, say) starts the same.
 DEPLOYED=$(dirname "$ENV_FILE")/deployed-images

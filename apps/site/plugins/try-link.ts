@@ -7,6 +7,7 @@ import type { Plugin } from 'vite';
  */
 
 const MARKER = '<!-- try-link -->';
+const ACCOUNT_MARKER = '<!-- account-links -->';
 
 /** The trial page's address from RELAY_SITE_TRY_URL, or null when unset or empty. */
 export function tryUrl(env: NodeJS.ProcessEnv = process.env): string | null {
@@ -28,13 +29,22 @@ export function tryUrl(env: NodeJS.ProcessEnv = process.env): string | null {
 
 const escape = (v: string): string => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
-/** The hero with its marker replaced by the link, or removed when there is no trial. */
+/**
+ * The hero's "Try it" and the header's Sign in and Sign up, each marker replaced by its links or
+ * removed when there is no trial. The two account links open the trial's own console.
+ */
 export function withTryLink(html: string, url: string | null): string {
   if (!html.includes(MARKER)) throw new Error('index.html has no try-link marker');
-  return html.replace(
-    MARKER,
-    url === null ? '' : `<a class="btn-link" href="${escape(url)}">Try it</a>`,
-  );
+  if (!html.includes(ACCOUNT_MARKER)) throw new Error('index.html has no account-links marker');
+  const consoleUrl = url === null ? null : new URL('#', url).href.replace(/#$/, '');
+  return html
+    .replace(MARKER, url === null ? '' : `<a class="btn-link" href="${escape(url)}">Try it</a>`)
+    .replace(
+      ACCOUNT_MARKER,
+      consoleUrl === null
+        ? ''
+        : `<a href="${escape(consoleUrl)}">Sign in</a>\n        <a href="${escape(consoleUrl)}#/signup">Sign up</a>`,
+    );
 }
 
 export function tryLink(url: string | null): Plugin {
