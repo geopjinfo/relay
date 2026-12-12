@@ -5,9 +5,9 @@ import { composeWorker } from '../../src/compose.js';
 import { loadWorkerConfig } from '../../src/config.js';
 
 // REQ-745 (D-3002): the composed multi-mode worker's org due sampler reads across workspaces, as
-// the queue gauges do, and the policy on jobs lets that read see every org. Without the scope every read threw UnscopedWorkerError, was logged every
-// 30 s and left relay_org_jobs_due empty. The worker connects as a relay_worker login, as
-// compose.multi.yaml runs it.
+// the queue gauges do, and the policy on jobs lets that read see every org. Without the scope
+// every read threw UnscopedWorkerError, was logged every 30 s and left relay_org_jobs_due empty.
+// The worker connects as a relay_worker login, as compose.multi.yaml runs it.
 const PASSWORD = randomBytes(12).toString('hex');
 const LOGIN = `relay_worker_od_${randomBytes(4).toString('hex')}`;
 let db: TestDatabase;
