@@ -75,28 +75,34 @@ describe('landing motion (REQ-399)', () => {
     await page.close();
   }, 60_000);
 
-  // The Trace mark's vertical offset from its laid-out place, in px (transform only).
+  // The hero copy's vertical offset from its laid-out place, in px (transform only, D-3041).
   const lift = (page: Page): Promise<number> =>
-    page
-      .locator('.hero .trace')
-      .evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m42);
+    page.locator('.hero-copy').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m42);
 
-  it('REQ-399: the hero mark drifts against the scroll, by at most 12 px, as the hero leaves', async () => {
+  it('REQ-399: the hero copy drifts against the scroll, by at most 12 px, as the hero leaves', async () => {
     const page = await open('no-preference');
     expect(await lift(page)).toBe(0);
     const height = await page.locator('.hero').evaluate((el) => el.getBoundingClientRect().height);
     await page.evaluate((h) => {
       window.scrollTo(0, h / 2);
     }, height);
-    await expect.poll(() => lift(page)).toBeLessThan(-2);
+    await expect.poll(() => lift(page)).toBeLessThan(-1);
     await page.evaluate(() => {
       window.scrollTo(0, 4000);
     });
-    await expect.poll(() => lift(page)).toBe(-12);
+    await expect.poll(() => lift(page)).toBe(-8);
+    // No layer moves further than ADR-0013's 12 px.
+    const moved = await page.evaluate(() =>
+      ['.hero-bg', '.hero-glow', '.hero-copy'].map((s) => {
+        const el = document.querySelector(s);
+        return el === null ? 0 : Math.abs(new DOMMatrix(getComputedStyle(el).transform).m42);
+      }),
+    );
+    for (const px of moved) expect(px).toBeLessThanOrEqual(12);
     await page.close();
   }, 60_000);
 
-  it('REQ-399: under reduced motion the hero mark stays where it is', async () => {
+  it('REQ-399: under reduced motion the hero copy stays where it is', async () => {
     const page = await open('reduce');
     await page.evaluate(() => {
       window.scrollTo(0, 300);
@@ -198,15 +204,30 @@ describe('landing motion (REQ-399)', () => {
     await page.close();
   }, 60_000);
 
-  it('REQ-399: no animation on the page repeats, and the page loads only the demo script', async () => {
+  it('REQ-399: only the pausable integrations strip repeats, and the page loads only the demo script', async () => {
     const page = await open('no-preference');
     const timings = await page.evaluate(() =>
-      document
-        .getAnimations()
-        .map((a) => a.effect?.getComputedTiming().iterations ?? Number.POSITIVE_INFINITY),
+      document.getAnimations().map((a) => ({
+        iterations: a.effect?.getComputedTiming().iterations ?? Number.POSITIVE_INFINITY,
+        strip: a.effect instanceof KeyframeEffect && a.effect.target?.closest('.marquee') != null,
+        cursor: a.effect instanceof KeyframeEffect && a.effect.target?.matches('.cursor') === true,
+      })),
     );
     expect(timings.length).toBeGreaterThan(0);
-    for (const iterations of timings) expect(iterations).toBe(1);
+    for (const t of timings.filter((x) => !x.strip && !x.cursor)) expect(t.iterations).toBe(1);
+    // The wordmark's cursor blinks five times and stops (WCAG 2.2.2).
+    for (const t of timings.filter((x) => x.cursor)) expect(t.iterations).toBe(5);
+    // The strip's loop (D-3041) is the one exception, and its Pause button stops it.
+    const loops = timings.filter((x) => x.strip && x.iterations === Number.POSITIVE_INFINITY);
+    expect(loops.length).toBe(2);
+    await page.getByRole('button', { name: 'Pause' }).first().click();
+    const states = await page.evaluate(() =>
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations === Number.POSITIVE_INFINITY)
+        .map((a) => a.playState),
+    );
+    expect(states.every((s) => s === 'paused')).toBe(true);
     // The live demo's module (REQ-392) is the page's one script.
     expect(await page.locator('script').count()).toBe(1);
     expect(await page.locator('script[type="module"][src^="/assets/"]').count()).toBe(1);
