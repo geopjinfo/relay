@@ -159,7 +159,7 @@ describe('approvals pane in the Simple view (REQ-359)', () => {
     expect(input).toHaveTextContent('ana@example.com');
     expect(input).not.toHaveTextContent('"amount"');
     expect(
-      await within(pane).findByRole('group', { name: 'Output of step 1, classify' }),
+      await within(pane).findByRole('group', { name: 'Output of step 1, Classify' }),
     ).not.toHaveTextContent('"category"');
     expect(within(pane).getByRole('button', { name: 'Approve' })).toBeVisible();
     expect(await axeViolations(document.body)).toEqual([]);

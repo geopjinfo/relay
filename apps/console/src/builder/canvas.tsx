@@ -1,3 +1,5 @@
+import { useView } from '../app/view.js';
+import { plainStepName } from '../components/plain-names.js';
 import type { WorkflowDefinition } from '@relay/contract';
 import type { CardPosition } from './card-position.js';
 import { edgeFollowDelta } from './edge-follow.js';
@@ -126,6 +128,7 @@ function ariaLabelOf(
   categoryOf: CategoryLookup | null,
   badges: StepBadges | null,
   tested: ReadonlyMap<string, TestState> | null,
+  simple: boolean,
 ): string {
   const { data } = node;
   const diff = data.diff === undefined ? '' : `, ${data.diff}`;
@@ -138,7 +141,10 @@ function ariaLabelOf(
   if (data.kind === 'collapsed')
     return `${data.branch ?? ''} branch of ${data.after ?? ''}, collapsed: ${data.label}`;
   // A plain name leads, so the words on the card are in its accessible name (WCAG 2.5.3).
-  const named = data.name === undefined ? '' : `${data.name}, `;
+  // The Simple view's card shows an unnamed step's id in words, so its name says them (D-3011).
+  const shownName =
+    data.name ?? (simple && data.kind === 'step' ? plainStepName(data.label) : undefined);
+  const named = shownName === undefined ? '' : `${shownName}, `;
   const category = data.type === null ? null : (categoryOf?.(data.type) ?? null);
   const kind = category === null ? '' : `, ${categoryLabel(category)}`;
   // A call_operation card shows its integration only as a mark, so the name says it (REQ-511).
@@ -233,6 +239,7 @@ function placed(
   categoryOf: CategoryLookup | null,
   badges: StepBadges | null,
   tested: ReadonlyMap<string, TestState> | null,
+  simple: boolean,
 ): StepNode[] {
   return laid.map((n) => {
     const linked = stepHref !== undefined && n.data.visit != null;
@@ -250,7 +257,7 @@ function placed(
       focusable: !linked && !marker,
       // React Flow drops the group role with focus; the card still needs its name read.
       ariaRole: 'group' as const,
-      ariaLabel: ariaLabelOf(n, categoryOf, badges, tested),
+      ariaLabel: ariaLabelOf(n, categoryOf, badges, tested, simple),
       // React Flow describes every node with the move help; a marker can't be moved.
       ...(marker ? { domAttributes: { 'aria-describedby': undefined } } : {}),
     };
@@ -531,9 +538,10 @@ export function Canvas(props: CanvasProps): JSX.Element {
   const badges = useContext(IdempotencyContext);
   const tested = useTestStates();
   const drafted = useContext(DraftedContext);
+  const simple = useView() === 'simple';
   const laidOut = useMemo(
-    () => placed(laid.nodes, stepHref, editing, categoryOf, badges, tested),
-    [laid, stepHref, editing, categoryOf, badges, tested],
+    () => placed(laid.nodes, stepHref, editing, categoryOf, badges, tested, simple),
+    [laid, stepHref, editing, categoryOf, badges, tested, simple],
   );
   const pinned = editing ? props.pinned : undefined;
   const notes = editing ? props.notes : undefined;

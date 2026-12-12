@@ -30,6 +30,7 @@ import { TestPanel, type SimulationResult } from '../simulator/test-panel.js';
 import type { CodeStepEvent } from './code-editor.js';
 import { useView } from '../app/view.js';
 import { usePageTop } from './use-page-top.js';
+import { simpleNames, simpleWords } from '../components/plain-names.js';
 import { DefinitionJsonPanel, useJsonViewPreference } from './definition-json-panel.js';
 import type { AnswerRename } from './ask-ai-composer.js';
 import { Canvas, type CardMove } from './canvas.js';
@@ -461,9 +462,16 @@ export function BuilderEditor(props: {
   const presence = useBuilderPresence(props.workflowId, definition);
   const [shownPath, setShownPath] = useState<string | null>(null);
   const pathIds = checks.issues.find((i) => i.key === shownPath)?.path_node_ids;
+  // The Simple view names every step in words, the author's name or its id humanised (D-3011).
+  const simple = view === 'simple';
+  const shownNames = useMemo(
+    () => (simple ? simpleNames(definition, names) : names),
+    [simple, definition, names],
+  );
+  const words = useMemo(() => (simple ? simpleWords(names) : undefined), [simple, names]);
   const graph = useMemo(
-    () => buildGraph(definition, overlay, names, branchNames),
-    [definition, overlay, names, branchNames],
+    () => buildGraph(definition, overlay, shownNames, branchNames),
+    [definition, overlay, shownNames, branchNames],
   );
   const counts = useMemo(() => countsByNode(checks.issues), [checks.issues]);
   const fresh = useMemo(
@@ -1189,8 +1197,9 @@ export function BuilderEditor(props: {
                 <ImportedMarksContext.Provider value={importedMarks}>
                   <StepsList
                     definition={definition}
-                    names={names}
+                    names={shownNames}
                     typeNames={typeNames}
+                    {...(words === undefined ? {} : { words })}
                     trigger={graph.nodes.find((n) => n.id === TRIGGER_ID)?.data.label ?? 'Trigger'}
                     selected={selected}
                     onSelect={(next) => {
@@ -1224,7 +1233,7 @@ export function BuilderEditor(props: {
               {picked.length === 0
                 ? 'No step selected'
                 : picked.length === 1
-                  ? `Step ${picked[0] ?? ''}`
+                  ? `Step ${picked[0] === undefined ? '' : (words?.step(picked[0]) ?? picked[0])}`
                   : `${String(picked.length)} steps selected`}
             </h2>
             {picked.length === 0 && (
@@ -1578,7 +1587,11 @@ export function BuilderEditor(props: {
           setSimAskFailed(!ok);
         }}
       />
-      <Narration definition={definition} names={typeNames} />
+      <Narration
+        definition={definition}
+        names={typeNames}
+        {...(words === undefined ? {} : { words })}
+      />
       <PublishDialog
         open={publishing}
         workflowId={props.workflowId}

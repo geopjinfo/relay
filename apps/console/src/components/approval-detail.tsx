@@ -2,6 +2,7 @@ import { useEffect, useRef, type JSX } from 'react';
 import type { Approval, RedactedDefinition } from '@relay/contract';
 import { hrefFor } from '../app/router.js';
 import { useView } from '../app/view.js';
+import { plainStepName } from './plain-names.js';
 import type { Decision } from '../api/endpoints.js';
 import { useRunStep, useRunSummary } from '../hooks/use-approval-inbox.js';
 import { useApprovalSla, useDecisionMedians } from '../hooks/use-approval-sla.js';
@@ -95,7 +96,7 @@ function ApprovalContext(props: { approval: Approval }): JSX.Element {
                 simple={simple}
                 {...(previous.data.type === 'condition' ? { schema: CONDITION_OUTPUT } : {})}
                 value={previous.data.output}
-                label={`Output of step ${String(previous.data.step_seq)}, ${previous.data.node_id}`}
+                label={`Output of step ${String(previous.data.step_seq)}, ${simple ? plainStepName(previous.data.node_id) : previous.data.node_id}`}
               />
             </div>
           )}
@@ -156,7 +157,7 @@ export function nextStepText(
   if (nextId === null) return `Approve and the run finishes here. ${reject}`;
   const next = definition.nodes.find((n) => n.id === nextId);
   if (simple || next === undefined) {
-    return `Approve and the run goes on to the step ${nextId}. ${reject}`;
+    return `Approve and the run goes on to the step ${simple ? plainStepName(nextId) : nextId}. ${reject}`;
   }
   const seq = String(approval.step_seq + 1);
   return `Approve and the run goes on to ${nextId} (${next.type}) as step ${seq}. ${reject}`;

@@ -26,7 +26,7 @@ async function openBuilder() {
     },
   });
   const canvas = await screen.findByRole('group', { name: 'Builder canvas' });
-  await within(canvas).findByText('refund_gate');
+  await within(canvas).findByText(/^(refund_gate|Refund gate)$/);
   return { ...view, canvas, user: userEvent.setup() };
 }
 

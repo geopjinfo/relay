@@ -230,3 +230,22 @@ describe('edge semantics on the graph (REQ-512)', () => {
     );
   });
 });
+
+describe('graph view in the Simple view (REQ-359)', () => {
+  it('REQ-359: a run graph card shows the step in words, and its accessible name leads with them', async () => {
+    document.documentElement.dataset.view = 'simple';
+    try {
+      const run = runOf('wf_expense_approval', {
+        steps: [stepOf({ step_seq: 1, node_id: 'is_large', type: 'condition' })],
+      });
+      const { container } = render(<RunGraph run={run} selectedStep={null} stepHref={href} />);
+      const region = screen.getByRole('group', { name: 'Run graph' });
+      expect(await within(region).findByText('Is large')).toBeInTheDocument();
+      expect(within(region).queryByText(/is_large|finance_gate · approval/)).toBeNull();
+      const card = element(container, '[data-id="finance_gate"]');
+      expect(card.getAttribute('aria-label')).toMatch(/^Finance gate, /);
+    } finally {
+      delete document.documentElement.dataset.view;
+    }
+  });
+});

@@ -9,6 +9,8 @@ import { TestCardLine, TestRunContext } from './test-run-overlay.js';
 import { IntegrationMark } from '../components/integration-mark.js';
 import { useStepMarkFiles } from './imported-marks.js';
 import { CardHead, CategoryContext, CategoryMark } from './categories.js';
+import { plainStepName } from '../components/plain-names.js';
+import { useView } from '../app/view.js';
 import { branchKey, groupFoldKey, type Branch } from './collapse.js';
 import { BACK_IN, BACK_OUT, countLabel, type StepNode } from './graph-model.js';
 import { DraftedContext } from './drafted-steps.js';
@@ -99,6 +101,10 @@ export function StepCard(props: NodeProps<StepNode>): JSX.Element {
   const testRun = useContext(TestRunContext);
   const restore = useContext(RestoreContext);
   const markFiles = useStepMarkFiles(data.type, data.vendor);
+  // The Simple view never shows a step's id: a step with no name reads as its id in words.
+  const simple = useView() === 'simple';
+  const name =
+    data.name ?? (simple && data.kind === 'step' ? plainStepName(data.label) : undefined);
   const visit = data.visit;
   const status = visit?.status;
   const card = useRef<HTMLDivElement>(null);
@@ -263,19 +269,19 @@ export function StepCard(props: NodeProps<StepNode>): JSX.Element {
         <CardHead
           category={data.kind === 'trigger' ? 'trigger' : category}
           kicker={
-            data.kind === 'trigger'
+            data.kind === 'trigger' || simple
               ? null
-              : data.name === undefined
+              : name === undefined
                 ? data.type
                 : `${data.label} · ${data.type ?? ''}`
           }
-          title={data.name ?? data.label}
-          mono={data.kind === 'step' && data.name === undefined}
+          title={name ?? data.label}
+          mono={data.kind === 'step' && name === undefined}
           {...(data.vendor === undefined
             ? {}
             : { mark: <IntegrationMark name={data.vendor} files={markFiles} /> })}
         />
-      ) : data.name === undefined ? (
+      ) : name === undefined ? (
         <>
           <span className="flex min-w-0 items-center justify-between gap-2">
             <span className="truncate font-mono text-sm font-medium" title={data.label}>
@@ -298,16 +304,19 @@ export function StepCard(props: NodeProps<StepNode>): JSX.Element {
       ) : (
         <>
           <span className="flex min-w-0 items-center justify-between gap-2">
-            <span className="truncate font-medium" title={data.name}>
-              {data.name}
+            <span className="truncate font-medium" title={name}>
+              {name}
             </span>
             {category !== null && <CategoryMark category={category} />}
           </span>
           <span className="flex min-w-0 items-center gap-1">
             {data.vendor !== undefined && <IntegrationMark name={data.vendor} files={markFiles} />}
-            <span className="truncate font-mono text-xs text-fg-muted" title={data.label}>
-              {`${data.label} · ${data.type ?? ''}`}
-            </span>
+            {/* The Simple view leaves the id and type out; the name above says the step. */}
+            {!simple && (
+              <span className="truncate font-mono text-xs text-fg-muted" title={data.label}>
+                {`${data.label} · ${data.type ?? ''}`}
+              </span>
+            )}
           </span>
         </>
       )}

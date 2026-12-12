@@ -12,6 +12,7 @@ import type { Approval } from '@relay/contract';
 import { useAnnounce } from '../app/announcer.js';
 import { hrefFor } from '../app/router.js';
 import { currentView, useView, type View } from '../app/view.js';
+import { plainStepName } from '../components/plain-names.js';
 import type { Decision } from '../api/endpoints.js';
 import { keyFacts } from '../components/approval-detail.js';
 import { Button } from '../components/button.js';
@@ -326,6 +327,7 @@ function ApprovalCard(props: {
   position: { index: number; total: number } | null;
 }): JSX.Element {
   const { approvalId } = props;
+  const simple = useView() === 'simple';
   const query = useApproval(approvalId);
   const heading = useRef<HTMLHeadingElement>(null);
   const bar = useRef<BarHandle>(null);
@@ -454,9 +456,14 @@ function ApprovalCard(props: {
             <RunFacts runId={approval.run_id} />
             <li className={FACT}>
               <span className={TERM}>Gate</span>
-              <span className={`${VALUE} font-mono`}>
-                {approval.node_id}, step {approval.step_seq}
-              </span>
+              {/* The Simple view names the gate in words; the id and step number are for builders. */}
+              {simple ? (
+                <span className={VALUE}>{plainStepName(approval.node_id)}</span>
+              ) : (
+                <span className={`${VALUE} font-mono`}>
+                  {approval.node_id}, step {approval.step_seq}
+                </span>
+              )}
             </li>
             {approval.context_sha256 !== undefined && (
               // What a decision from this card binds to (REQ-383): the api refuses it for any other.
