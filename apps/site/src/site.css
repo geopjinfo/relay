@@ -875,19 +875,22 @@ code {
 }
 
 /*
- * The crash story (REQ-399, D-2159): five steps beside a drawn run trace. As written here it is
- * a plain list and a finished trace, which is what no-JS readers, browsers without scroll
- * timelines and reduced motion get. The scroll-driven version is in the @supports block below.
+ * The crash story (REQ-399, D-2159, D-3044): five steps beside a drawn run trace, in the App
+ * Preview's two columns. As written here it is a plain list and a finished trace, which is what
+ * no-JS readers, browsers without scroll timelines and reduced motion get. The scroll-driven
+ * version is in the @supports block below.
  */
 .story {
-  padding: 2rem 0;
+  padding: 4rem 0 2rem;
   view-timeline-name: --story;
 }
 
 .story h2 {
-  margin: 0 0 1rem;
-  font-size: 1.5rem;
+  margin: 0.5rem 0 1.25rem;
+  font-size: clamp(1.75rem, 2.6vw, 2.25rem);
   font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
 }
 
 .story-pin {
@@ -899,12 +902,13 @@ code {
 @media (min-width: 48rem) {
   .story-pin {
     grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    gap: 3.5rem;
   }
 }
 
 .story-steps {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.25rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -918,27 +922,37 @@ code {
 
 .story-step h3 {
   margin: 0.25rem 0 0;
-  font-size: 1.0625rem;
-  font-weight: 600;
+  font-size: 1.1875rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
 }
 
 .story-step p {
   margin: 0.25rem 0 0;
   font-size: 0.875rem;
+  line-height: 1.45;
   color: var(--fg-muted);
 }
 
 .story-trace {
+  position: relative;
   display: grid;
-  gap: 1.25rem;
-  padding: 1.25rem;
+  gap: 1.375rem;
+  padding: 1.375rem;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 2px;
   background: var(--surface);
+  box-shadow:
+    0 1px 0 var(--border),
+    0 30px 60px -20px rgb(10 11 14 / 0.28);
   font-size: 0.8125rem;
 }
 
 .story-trace-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
   margin: 0;
 }
 
@@ -1002,21 +1016,76 @@ code {
 }
 
 .story-tag {
-  display: block;
-  margin-top: 1.125rem;
+  display: table;
+  margin-top: 1.25rem;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
   font-family: 'IBM Plex Mono', ui-monospace, monospace;
-  font-size: 0.75rem;
+  font-size: 0.6875rem;
   color: var(--fg-muted);
+  white-space: nowrap;
 }
 
 .story-tag + .story-tag {
   margin-top: 0.25rem;
 }
 
-.story-result {
-  margin: 0;
-  font-weight: 600;
+.story-tag-ok {
+  border-color: var(--status-succeeded-dot);
+  background: var(--status-succeeded-bg);
   color: var(--status-succeeded-fg);
+}
+
+.story-tag-crash {
+  border-color: var(--status-failed-dot);
+  background: var(--status-failed-bg);
+  color: var(--status-failed-fg);
+}
+
+.story-tag-resume {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Where the worker was stopped: a still red rule, which is state, so it shows without motion. */
+.story-kill {
+  position: absolute;
+  top: -0.625rem;
+  bottom: -0.625rem;
+  left: 62%;
+  width: 2px;
+  background: var(--danger-solid);
+}
+
+.story-result {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  margin: 0.5rem 0 0;
+  padding: 0.875rem;
+  border: 1px solid var(--border-strong);
+  font:
+    500 0.8125rem 'IBM Plex Mono',
+    ui-monospace,
+    monospace;
+  text-transform: uppercase;
+  color: var(--status-succeeded-fg);
+}
+
+.story-dot {
+  width: 10px;
+  height: 10px;
+  background: var(--status-succeeded-dot);
+}
+
+/* The red flash at the kill; it only ever shows in the scroll-driven version. */
+.story-flash {
+  position: absolute;
+  inset: 0;
+  background: var(--danger-solid);
+  opacity: 0;
+  pointer-events: none;
 }
 
 /*
@@ -1354,22 +1423,32 @@ code {
     /*
      * The crash story plays with the scroll (D-2159): the section is tall, its content pins,
      * and the step rails and the trace follow how far the section has been scrolled through.
-     * Wide screens only; a phone reads it as the plain list.
+     * Wide and tall enough screens only; a phone or a short window reads it as the plain list.
      */
-    @media (min-width: 48rem) {
-      .story {
-        height: 420vh;
+    @media (min-width: 48rem) and (min-height: 40rem) {
+      :root:not([data-motion='reduce']) .story {
+        height: 520vh;
         padding: 0;
       }
 
-      .story-pin {
+      :root:not([data-motion='reduce']) .story-pin {
         position: sticky;
-        top: 0;
-        min-height: 100vh;
+        top: 4.5rem;
+        min-height: calc(100vh - 4.5rem);
         align-content: center;
       }
 
-      .story-step::before {
+      /* Only the current step is lit; the others wait at 38 % (D-3044). */
+      :root:not([data-motion='reduce']) .story-step {
+        animation: lit linear both;
+        animation-timeline: --story;
+      }
+
+      :root:not([data-motion='reduce']) .story-step-5 {
+        animation-name: lit-last;
+      }
+
+      :root:not([data-motion='reduce']) .story-step::before {
         content: '';
         position: absolute;
         top: 0;
@@ -1381,40 +1460,48 @@ code {
         animation-timeline: --story;
       }
 
-      .story-step-1::before {
-        animation-range: contain 0% contain 20%;
+      :root:not([data-motion='reduce']) .story-step-1,
+      :root:not([data-motion='reduce']) .story-step-1::before {
+        animation-range: contain 0% contain 11%;
       }
 
-      .story-step-2::before {
-        animation-range: contain 20% contain 40%;
+      :root:not([data-motion='reduce']) .story-step-2,
+      :root:not([data-motion='reduce']) .story-step-2::before {
+        animation-range: contain 11% contain 24%;
       }
 
-      .story-step-3::before {
-        animation-range: contain 40% contain 60%;
+      :root:not([data-motion='reduce']) .story-step-3,
+      :root:not([data-motion='reduce']) .story-step-3::before {
+        animation-range: contain 24% contain 46%;
       }
 
-      .story-step-4::before {
-        animation-range: contain 60% contain 80%;
+      :root:not([data-motion='reduce']) .story-step-4,
+      :root:not([data-motion='reduce']) .story-step-4::before {
+        animation-range: contain 46% contain 68%;
       }
 
-      .story-step-5::before {
+      :root:not([data-motion='reduce']) .story-step-5 {
+        animation-range: contain 68% contain 100%;
+      }
+
+      :root:not([data-motion='reduce']) .story-step-5::before {
         animation-name: rail-last;
-        animation-range: contain 80% contain 100%;
+        animation-range: contain 68% contain 100%;
       }
 
-      .story-bar,
-      .story-tag,
-      .story-result {
+      :root:not([data-motion='reduce']) .story-bar,
+      :root:not([data-motion='reduce']) .story-tag,
+      :root:not([data-motion='reduce']) .story-result {
         animation-timeline: --story;
         animation-fill-mode: both;
         animation-timing-function: linear;
       }
 
-      .story-bar {
+      :root:not([data-motion='reduce']) .story-bar {
         animation-name: grow;
       }
 
-      .story-tag {
+      :root:not([data-motion='reduce']) .story-tag {
         animation-name: show;
       }
 
@@ -1442,7 +1529,7 @@ code {
         animation-range: contain 48% contain 56%;
       }
 
-      .story-tag-crash {
+      :root:not([data-motion='reduce']) .story-tag-crash {
         animation-name: blip;
         animation-range: contain 56% contain 74%;
       }
@@ -1459,9 +1546,27 @@ code {
         animation-range: contain 86% contain 92%;
       }
 
-      .story-result {
+      :root:not([data-motion='reduce']) .story-result {
         animation-name: settle;
         animation-range: contain 90% contain 96%;
+      }
+
+      :root:not([data-motion='reduce']) .story-kill {
+        animation: show linear both;
+        animation-timeline: --story;
+        animation-range: contain 56% contain 60%;
+      }
+
+      :root:not([data-motion='reduce']) .story-flash {
+        animation: flash linear both;
+        animation-timeline: --story;
+        animation-range: contain 56% contain 62%;
+      }
+
+      :root:not([data-motion='reduce']) .story-trace {
+        animation: shake linear both;
+        animation-timeline: --story;
+        animation-range: contain 56% contain 60%;
       }
     }
 
@@ -1517,6 +1622,56 @@ code {
   15%,
   100% {
     opacity: 1;
+  }
+}
+
+@keyframes lit {
+  0%,
+  100% {
+    opacity: 0.38;
+  }
+  10%,
+  90% {
+    opacity: 1;
+  }
+}
+
+@keyframes lit-last {
+  0% {
+    opacity: 0.38;
+  }
+  10%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes flash {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.18;
+  }
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(3px);
   }
 }
 

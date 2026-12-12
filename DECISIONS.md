@@ -9336,3 +9336,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the workflow builds the site when `RELAY_TRIAL_SITE_URL` is set and passes `RELAY_SITE_CONSOLE_URL` as that origin plus `/console/`. `RELAY_TRIAL_TRY_URL` is no longer read and can be removed. This is a CI change.
 - **Why:** the console sits at `/console/` on the trial's origin on every layout the runbook describes, so the address follows from the one variable already approved.
 - **Trade-off:** a trial whose console lives on another origin can't be described by the variables alone; it would need a build by hand with the argument set.
+
+## D-3044 The crash story pins in the App Preview's two columns, right after the integrations strip (REQ-399)
+- **Date:** 2026-12-13
+- **Context:** the approved App Preview landing tells the crash story straight after the hero: five steps on the left, one lit at a time, and a trace on the right that draws, flashes red at the kill and ends on a result row. The live page put a three-tab recorded demo first and drew a lighter trace with every step lit.
+- **Decision:** move the story ahead of the recorded demo. While it pins, each step fades up from 38 % opacity in its own slice of the scroll, timed to the trace's bars. The trace gets the preview's head, kill rule, red flash, a shake of at most 6 px and a result row. All of it is stylesheet only, under `prefers-reduced-motion: no-preference`, and off under `data-motion="reduce"`. A window under 40rem tall reads the plain list, because the pinned block wouldn't fit.
+- **Why:** the story is the product's main idea, so it should come first, as it does in the preview. The preview expands the current step's paragraph with `max-height`, which ADR-0013 rules out, so every paragraph stays in place and dimming does the job.
+- **Trade-off:** the pinned section is now about five screens tall, so a visitor heading for the FAQ scrolls further; the header's Questions link jumps straight there.
