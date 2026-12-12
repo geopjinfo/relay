@@ -238,6 +238,7 @@ describe('REQ-652: deploy.sh with the demo account', () => {
       `${base} exec -T postgres psql -q -v ON_ERROR_STOP=1 -U relay -d relay`,
       `${base} exec -T postgres psql -q -v ON_ERROR_STOP=1 -U relay -d relay`,
       `${base} exec -T postgres psql -q -v ON_ERROR_STOP=1 -U relay -d relay`,
+      `${base} exec -T postgres psql -q -X -U relay -d relay`,
       `${base} up -d --wait --remove-orphans`,
       `${base} exec -T postgres psql -qtA -v ON_ERROR_STOP=1 -v email=demo@trial.example -U relay -d relay_account`,
       `${base} exec -T account-api node dist/user-create.js --email demo@trial.example --name Demo account --org-role member --role editor`,
@@ -253,7 +254,11 @@ describe('REQ-652: deploy.sh with the demo account', () => {
     expect(role).toContain(
       `ALTER ROLE prism_gateway LOGIN CONNECTION LIMIT 10 PASSWORD '${gateway}';`,
     );
-    expect(readFileSync(join(dir, 'stdin.7'), 'utf8')).toBe(`${password}\n`);
+    // Prism-lite's 0027 indexes, prebuilt before prism-migrate refuses them (D-3000).
+    expect(readFileSync(join(dir, 'stdin.5'), 'utf8')).toBe(
+      read('deploy/hosted-trial/vps/prism-prebuild.sql'),
+    );
+    expect(readFileSync(join(dir, 'stdin.8'), 'utf8')).toBe(`${password}\n`);
     expect(log.join('\n')).not.toContain(password);
     expect(log.join('\n')).not.toContain(gateway);
   });
