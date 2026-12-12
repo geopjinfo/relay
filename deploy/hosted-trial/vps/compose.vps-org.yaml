@@ -6,9 +6,17 @@
 services:
   demo-edge:
     environment:
+      # The multi stack's api is also called api on the org network, so the bare name can resolve
+      # to it; each side gets a name only it carries.
+      RELAY_API_HOST: relay-trial-api
       RELAY_ACCOUNT_HOST: relay-org-api
     volumes: !override ["./deploy/hosted-trial/vps/edge-account.Caddyfile:/etc/caddy/Caddyfile:ro"]
     networks: [default, org]
+
+  api:
+    networks:
+      default:
+        aliases: [relay-trial-api]
 
 networks:
   org:
