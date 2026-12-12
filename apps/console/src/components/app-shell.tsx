@@ -174,7 +174,7 @@ export function AppShell(props: {
         </nav>
       </div>
       <div className="order-1 contents md:order-none md:flex md:min-w-0 md:flex-col">
-        <header className="order-1 flex min-h-12 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface px-4 py-2 max-sm:gap-x-2 md:min-h-14 md:px-6">
+        <header className="order-1 flex min-h-13 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface px-4 py-2 max-sm:gap-x-2 md:min-h-14 md:px-6">
           <span
             // A phone's builder bar keeps the title row first, in reading order, over the account row.
             className={`inline-flex items-center gap-1.5 font-mono text-sm font-medium lowercase ${focus ? 'max-md:hidden' : 'md:hidden'}`}

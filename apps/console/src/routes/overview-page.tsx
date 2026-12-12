@@ -105,8 +105,12 @@ function Tile(props: {
         {props.children}
       </dd>
       {updated && <dd className="m-0 text-xs text-fg-muted">updated</dd>}
+      {/* One line held from the first paint, so the tile doesn't grow when the prior window's
+          numbers arrive after its own (D-3022). */}
       {props.change !== undefined && props.change !== null && (
-        <dd className="m-0 truncate font-mono text-xs text-fg-muted">{props.change}</dd>
+        <dd data-change-line="" className="m-0 min-h-4 truncate font-mono text-xs text-fg-muted">
+          {props.change}
+        </dd>
       )}
       {props.detail !== undefined && <dd className="m-0 text-xs text-fg-muted">{props.detail}</dd>}
       {props.spark !== undefined && <dd className="m-0">{props.spark}</dd>}
@@ -691,6 +695,24 @@ function RecentRuns(): JSX.Element {
   );
 }
 
+/** The chart figure's rendered height (caption, readout, plot, axis, notes, table toggle), held while it loads. */
+const CHART_HEIGHT = 'min-h-[21rem]';
+
+/**
+ * Whether the Needs attention panel's reads have answered or failed (D-3022). Same queries as
+ * `Attention`, which TanStack dedupes; a failed read counts as settled.
+ */
+function useAttentionSettled(range: OverviewRange): boolean {
+  const approvals = useWaitingApprovals();
+  const boot = useBootFlagsQuery();
+  const runs = useAttentionRuns(
+    range,
+    boot.isPending ? undefined : boot.data?.profile === 'production',
+  );
+  const anomalies = useOpenSpendAnomalies(useSpendAnomaliesGate(useSignedIn()));
+  return !(approvals.isPending || boot.isPending || runs.isPending || anomalies.loading);
+}
+
 /**
  * The signed-in home (REQ-248): KPI tiles and a runs-by-status chart for the chosen range from
  * one `GET /stats`, then what needs attention and the newest runs. The range is in the URL
@@ -709,6 +731,10 @@ export function OverviewPage(props: { range: OverviewRange }): JSX.Element {
   // Only where the usage page is linked: a signed-in session in production with the ledger on.
   const showSpend = useAiUsageNav(useSignedIn());
   const title = useRef<HTMLHeadingElement>(null);
+  // Once the top row has settled the lower sections stay, even while a new range reads again.
+  const attentionSettled = useAttentionSettled(range);
+  const [lowerShown, setLowerShown] = useState(false);
+  if (!lowerShown && !stats.isPending && attentionSettled) setLowerShown(true);
   // The chart grows on its first reveal only; after the range changes, a new chart fades in.
   const stamp = known === undefined ? 0 : stats.dataUpdatedAt;
   // What this range had when it was shown (a cache hit or nothing); only later reads are polls.
@@ -747,7 +773,15 @@ export function OverviewPage(props: { range: OverviewRange }): JSX.Element {
         eyebrow={`Last ${OVERVIEW_RANGES[range].label}`}
         actions={<RangePicker range={range} />}
       />
-      {known !== undefined && <Lead stats={known.stats} range={shownRange} />}
+      {known !== undefined ? (
+        <Lead stats={known.stats} range={shownRange} />
+      ) : (
+        // Holds the Lead's usual height (two lines on a phone, one from sm) while the stats are out, so the tiles stay put;
+        // a failed read collapses it, the status line below says why.
+        stats.isPending && (
+          <div data-lead-slot="" aria-hidden="true" className="-mt-2 min-h-14 sm:min-h-7" />
+        )
+      )}
       {/* Mounted from the start, so a screen reader announces the text when it appears. */}
       <p role="status" className="m-0 text-sm text-fg-muted empty:hidden">
         {stats.isError
@@ -768,9 +802,19 @@ export function OverviewPage(props: { range: OverviewRange }): JSX.Element {
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="grid min-w-0 gap-4 rounded-control border border-border bg-surface p-4">
           {known === undefined ? (
-            stats.isPending && <Loading />
+            stats.isPending && (
+              <div className={CHART_HEIGHT}>
+                <Loading />
+              </div>
+            )
           ) : (
-            <Suspense fallback={<Loading />}>
+            <Suspense
+              fallback={
+                <div className={CHART_HEIGHT}>
+                  <Loading />
+                </div>
+              }
+            >
               <RunsChart
                 key={shownRange}
                 entrance={entrance?.range === shownRange ? entrance.kind : 'grow'}
@@ -783,14 +827,22 @@ export function OverviewPage(props: { range: OverviewRange }): JSX.Element {
         </div>
         <Attention range={range} />
       </div>
-      {/* Below the numbers, so a returning team sees its runs first (D-2164). */}
-      <GettingStartedPanel
-        onHidden={() => {
-          title.current?.focus();
-        }}
-      />
-      {showSpend && <ForecastSummary />}
-      <RecentRuns />
+      {/* Below the numbers, so a returning team sees its runs first (D-2164). Mounted from the
+          start so their reads go out when they always did, but shown only once the top row has
+          settled, so nothing already painted is pushed down (D-3022). */}
+      <div
+        data-lower-sections=""
+        hidden={!lowerShown}
+        className={lowerShown ? 'contents' : undefined}
+      >
+        <GettingStartedPanel
+          onHidden={() => {
+            title.current?.focus();
+          }}
+        />
+        {showSpend && <ForecastSummary />}
+        <RecentRuns />
+      </div>
     </section>
   );
 }
