@@ -494,6 +494,9 @@
 
 /* Wide tables scroll within the page, with room for the focus ring on their controls. */
 @utility table-scroll {
+  /* A containing block, so screen-reader-only spans (position: absolute) in a wide table stay
+     inside this scroll box instead of widening the page beside the sidebar. */
+  position: relative;
   min-width: 0;
   overflow-x: auto;
   padding: 0.3125rem;
