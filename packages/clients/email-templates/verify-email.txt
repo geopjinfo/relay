@@ -1,0 +1,8 @@
+{{greeting}}
+
+Confirm your email address to finish setting up your {{brand.name}} account. The link works once and expires in 24 hours.
+
+If you didn't sign up, ignore this email and no account will be activated.
+
+{{action_url}}
+

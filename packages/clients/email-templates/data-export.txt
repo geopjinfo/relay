@@ -1,0 +1,8 @@
+The export of your {{brand.name}} account data is ready.
+
+Sign in to download it. It can be downloaded until {{until}} (UTC), then it is deleted.
+
+If you didn't ask for it, change your password: someone signed in as you asked for it.
+
+{{action_url}}
+

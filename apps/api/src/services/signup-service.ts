@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { isSlug, slugify } from '@relay/contract';
+import { isSlug, slugify, type EmailTemplateSet } from '@relay/contract';
+import type { RenderOptions } from '../lib/account-email-templates.js';
 import type {
   AccountRepository,
   AuditRepository,
@@ -68,6 +69,8 @@ export function createSignupService(deps: {
   readonly termsVersion: string;
   readonly publicUrl: string;
   readonly product?: string;
+  /** The email templates and the brand, loaded once by wiring (D-3080). */
+  readonly emailTemplates: EmailTemplateSet;
   readonly resendPolicy?: ResendPolicy;
   readonly newUserId?: () => string;
   /** `org_` or `ws_` plus a ULID (REQ-730); wiring passes @relay/db's newTenantId. */
@@ -83,7 +86,11 @@ export function createSignupService(deps: {
    */
   readonly invitedAddress?: (token: string) => Promise<string | null>;
 }): SignupService {
-  const links = { publicUrl: deps.publicUrl, product: deps.product ?? 'Relay' };
+  const links: RenderOptions = {
+    publicUrl: deps.publicUrl,
+    product: deps.product ?? 'Relay',
+    templates: deps.emailTemplates,
+  };
   const newUserId = deps.newUserId ?? (() => `usr_${randomUUID()}`);
 
   return {

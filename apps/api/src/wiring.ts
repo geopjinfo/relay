@@ -6,6 +6,7 @@ import {
   type KekSealer,
   type ErrorReporter,
   createStripeClient,
+  loadEmailTemplates,
 } from '@relay/clients';
 import { failoverBuckets } from '@relay/adapters-redis';
 import type { EventBus, RateLimitBuckets } from '@relay/platform';
@@ -1982,6 +1983,8 @@ export function wireApi(w: Wiring): WiredApi {
     tenancy: tenancyMode(),
     log: w.logger,
   });
+  // Every account email's files and brand, from the repo root the image keeps (D-3080).
+  const emailTemplates = loadEmailTemplates(new URL('../../../', import.meta.url));
   // Org invites (REQ-732): multi mode with a public URL to build the emailed link from.
   const orgInvites =
     production && tenancyMode() === 'multi' && (w.publicUrl ?? null) !== null
@@ -1997,6 +2000,7 @@ export function wireApi(w: Wiring): WiredApi {
             { ...hooks, workspaceId: () => tenantOrDefault().workspaceId },
           ),
           publicUrl: w.publicUrl ?? '',
+          emailTemplates,
           // Invite and accept act in one of the org's workspaces, so its plan can be read
           // (REQ-752's members gate, D-2185).
           acceptUow: (workspaceId: string) =>
@@ -2062,7 +2066,7 @@ export function wireApi(w: Wiring): WiredApi {
     // The ready notice goes where account email does: multi mode with a public URL.
     mail:
       tenancyMode() === 'multi' && (w.publicUrl ?? null) !== null
-        ? { publicUrl: w.publicUrl ?? '', product: 'Relay' }
+        ? { publicUrl: w.publicUrl ?? '', product: 'Relay', templates: emailTemplates }
         : null,
   });
   const accountRouteList =
@@ -2114,6 +2118,7 @@ export function wireApi(w: Wiring): WiredApi {
           ),
           hasher: w.passwords ?? createArgon2Hasher(),
           publicUrl: w.publicUrl ?? '',
+          emailTemplates,
           ...ssoEnforcement,
         })
       : null;
@@ -2145,6 +2150,7 @@ export function wireApi(w: Wiring): WiredApi {
           }),
           termsVersion: w.termsVersion ?? DEFAULT_TERMS_VERSION,
           publicUrl: w.publicUrl,
+          emailTemplates,
           ...ssoEnforcement,
           ...(orgInvites === undefined
             ? {}

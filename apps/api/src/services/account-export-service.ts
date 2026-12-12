@@ -8,7 +8,7 @@ import type {
   EmailOutboxRepository,
   UnitOfWork,
 } from '@relay/db';
-import { renderAccountEmail } from '../lib/account-email-templates.js';
+import { renderAccountEmail, type RenderOptions } from '../lib/account-email-templates.js';
 import { authSource, NO_TRAIL, type AuthTrail } from './auth-audit.js';
 import { recordAudit } from './audit.js';
 import { fail, ok, type Result } from './result.js';
@@ -52,7 +52,7 @@ const NOT_FOUND = 'No such export, or it has expired';
 export function createAccountExportService(deps: {
   readonly uow: UnitOfWork<AccountExportRepositories>;
   /** Where the ready notice links to; null where account email isn't set up (no email sent). */
-  readonly mail: { readonly publicUrl: string; readonly product: string } | null;
+  readonly mail: RenderOptions | null;
   readonly now?: () => number;
 }): AccountExportService {
   const now = deps.now ?? Date.now;
