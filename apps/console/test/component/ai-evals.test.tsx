@@ -1249,7 +1249,7 @@ describe('REQ-501: comparing runs', () => {
     expect(screen.queryByLabelText('Compare with an earlier run')).not.toBeInTheDocument();
   });
 
-  it('REQ-501: the change reads in signed points, rounded toward zero', () => {
+  it('REQ-501: the change reads in signed points, the difference of the two rates as shown', () => {
     expect(delta(null, 0.5)).toBe('–');
     expect(delta(0.5, null)).toBe('–');
     expect(delta(0.5, 0.5)).toBe('±0 pts');
