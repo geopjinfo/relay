@@ -5456,18 +5456,17 @@ apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-39
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: the phone card asks twice, as the console does: Approve, then Confirm approve
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: the simulator clip says what would happen, never what did
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: three steps in order, Build, Test, Run with approvals, after the proof points
-apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: each part names the product screen that proves it, with a text description
-apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: each screen shows the product fact in the console words
+apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: each cell says its product fact in the words the claim uses
 apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: every sentence on the page passes the brand claims check
 apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: says where the screens come from, and shows nothing the product lacks
-apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: the five parts of the promise appear in the brand order
+apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: the five parts of the promise sit on the feature cells that state them, each with its Proof link (D-3046)
 apps/site/test/unit/seo.test.ts > performance and SEO (REQ-400) > REQ-400: RELAY_SITE_URL must be a bare http(s) origin
 apps/site/test/unit/seo.test.ts > performance and SEO (REQ-400) > REQ-400: robots allows everything and points at a sitemap of the one page
 apps/site/test/unit/seo.test.ts > performance and SEO (REQ-400) > REQ-400: the Open Graph image is a 1200x630 PNG built at compile time
 apps/site/test/unit/seo.test.ts > performance and SEO (REQ-400) > REQ-400: the hero face is preloaded, and the page weighs under 400 KB besides the demo script
 apps/site/test/unit/seo.test.ts > performance and SEO (REQ-400) > REQ-400: title, description, canonical and Open Graph tags use the absolute origin
 apps/site/test/unit/seo.test.ts > performance and SEO (REQ-400) > REQ-486: an empty RELAY_SITE_URL builds with the local origin, as a host sends unset build arguments
-apps/site/test/unit/shots.test.ts > console screenshots on the landing page (REQ-398) > REQ-398: each proof point shows its console screenshot as AVIF or WebP, light or dark
+apps/site/test/unit/shots.test.ts > console screenshots on the landing page (REQ-398) > REQ-398: each gallery card shows its console screenshot as AVIF or WebP, light or dark
 apps/site/test/unit/shots.test.ts > console screenshots on the landing page (REQ-398) > REQ-398: every image is checked in, and the page gives each its size so nothing shifts
 apps/site/test/unit/site.test.ts > site app (REQ-390) > REQ-390: Caddy sends the console strict CSP, sets no cookie and serves only the build
 apps/site/test/unit/site.test.ts > site app (REQ-390) > REQ-390: builds static HTML and one stylesheet, with only the demo script

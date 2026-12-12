@@ -792,66 +792,80 @@ main {
   padding-left: 1.5rem;
 }
 
-.proof {
-  padding: 2rem 0;
+/*
+ * The console gallery (REQ-398, D-3046): real console screens as cards. As written here it is a
+ * wrapping grid, which no-JS readers, browsers without scroll timelines, reduced motion and
+ * small windows get. On a large window with motion on it pins and slides sideways with the
+ * scroll, in the @supports block below.
+ */
+.gallery {
+  padding: 4rem 0 3rem;
+  view-timeline-name: --gallery;
 }
 
-.proof h2 {
-  margin: 0 0 1.5rem;
-  font-size: 1.5rem;
+.gallery h2 {
+  margin: 0.5rem 0 0.5rem;
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
   font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
 }
 
-.proof-list {
+.gallery-note {
+  margin: 0 0 2rem;
+  color: var(--fg-muted);
+}
+
+.gallery-track {
   display: grid;
-  gap: 2rem;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: 1.5rem;
+  align-items: start;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.proof-item {
+.shot-card {
   display: grid;
-  gap: 1rem;
-  align-items: start;
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--border);
+  gap: 0.5rem;
+  align-content: start;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--surface);
+  box-shadow:
+    0 1px 0 var(--border),
+    0 30px 60px -30px rgb(10 11 14 / 0.22);
 }
 
-@media (min-width: 48rem) {
-  .proof-item {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-.proof-item h3 {
-  grid-column: 1 / -1;
-  margin: 0;
+.shot-card h3 {
+  margin: 0 0 0.5rem;
   font-size: 1.125rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 
-.proof-item p {
+.shot-card figure {
   margin: 0;
 }
 
-.proof-item figure {
-  margin: 0;
-}
-
-.proof-item figcaption {
+.shot-card figcaption {
   margin-top: 0.5rem;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   color: var(--fg-muted);
 }
 
 /* Screenshots of the console (REQ-398): width and height come from the page, so nothing shifts. */
-.proof-item img {
+.shot-card img {
   display: block;
   max-width: 100%;
   height: auto;
   border: 1px solid var(--border);
   border-radius: 2px;
+}
+
+.feature .claim-proof {
+  justify-self: start;
 }
 
 .mono,
@@ -1763,9 +1777,46 @@ code {
       }
     }
 
+    /*
+     * The gallery pins and its track slides left with the scroll (D-3046), ending with the last
+     * card at the content's right edge. Large windows only, where a card and its screen fit.
+     */
+    @media (min-width: 64rem) and (min-height: 45rem) {
+      :root:not([data-motion='reduce']) .gallery {
+        height: 400vh;
+        padding: 0;
+      }
+
+      :root:not([data-motion='reduce']) .gallery-pin {
+        position: sticky;
+        top: 4.5rem;
+        display: grid;
+        align-content: center;
+        height: calc(100vh - 4.5rem);
+      }
+
+      :root:not([data-motion='reduce']) .gallery-track {
+        display: flex;
+        align-items: start;
+        width: max-content;
+        animation: slide linear both;
+        animation-timeline: --gallery;
+        animation-range: contain 5% contain 95%;
+      }
+
+      :root:not([data-motion='reduce']) .shot-card {
+        width: 26rem;
+      }
+
+      :root:not([data-motion='reduce']) .shot-card img {
+        width: auto;
+        max-height: calc(100vh - 25rem);
+        margin: 0 auto;
+      }
+    }
+
     :root:not([data-motion='reduce']) .feature,
     :root:not([data-motion='reduce']) .band-list li,
-    .proof-item,
     .audience,
     .trust-list li,
     .faq-item {
@@ -1908,6 +1959,13 @@ code {
   }
   100% {
     opacity: 0;
+  }
+}
+
+/* From the first card at the content's left edge to the last card at its right edge. */
+@keyframes slide {
+  to {
+    transform: translateX(calc(-100% + min(100vw, 76rem) - 3.5rem));
   }
 }
 

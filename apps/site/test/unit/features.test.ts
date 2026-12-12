@@ -43,7 +43,7 @@ describe('the feature grid and the measured band (REQ-393, D-3045)', () => {
       'See every step',
     ]);
     expect(html.indexOf('id="features-title"')).toBeGreaterThan(html.indexOf('id="story-title"'));
-    expect(html.indexOf('id="features-title"')).toBeLessThan(html.indexOf('id="demo-title"'));
+    expect(html.indexOf('id="features-title"')).toBeLessThan(html.indexOf('id="gallery-title"'));
   });
 
   it('REQ-393: each feature has a glyph hidden from assistive tech and a sentence that passes the claims check', () => {
@@ -54,7 +54,9 @@ describe('the feature grid and the measured band (REQ-393, D-3045)', () => {
       expect(claimProblems(body), body).toEqual([]);
     }
     // A "once" only ever comes with its condition.
-    expect(text(grid)).not.toMatch(/\bonce\b/i);
+    for (const m of text(grid).matchAll(/[^.]*\bonce\b[^.]*/gi)) {
+      expect(m[0]).toMatch(/a service that honours the key acts on it at most once/);
+    }
   });
 
   it('REQ-393: the band shows measured results, each figure from measured.json and linked to how it was measured', () => {

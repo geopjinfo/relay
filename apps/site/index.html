@@ -282,8 +282,16 @@
             <h3>Approvals where people are</h3>
             <p>
               Decide from the inbox, a phone, Slack or Microsoft Teams. Policies, forms and expiry
-              are built in, and each decision binds to one run and one step.
+              are built in. An approval step stops the run until someone decides, and the decision
+              is recorded with who, when and what they saw.
             </p>
+            <a
+              class="claim-proof"
+              data-claim="decide"
+              aria-label="Proof: An approval step stops the run until someone decides, and the decision is recorded with who, when and what they saw"
+              href="/proof.html#claim-decide"
+              >Proof</a
+            >
           </li>
           <li class="feature">
             <span class="glyph" aria-hidden="true">∈</span>
@@ -292,6 +300,13 @@
               Answers are checked against your schema and can only pick the options you declared. A
               bad answer gets one repair try, then the step fails. Agent steps stop at a set limit.
             </p>
+            <a
+              class="claim-proof"
+              data-claim="ai-bounds"
+              aria-label="Proof: The AI can only choose from the options you set, and a bad answer fails the step"
+              href="/proof.html#claim-ai-bounds"
+              >Proof</a
+            >
           </li>
           <li class="feature">
             <span class="glyph" aria-hidden="true">$</span>
@@ -305,10 +320,25 @@
             <span class="glyph" aria-hidden="true">↻</span>
             <h3>Recovers on its own</h3>
             <p>
-              Workers hold leases with a heartbeat. A stopped run is picked up at the step it
-              reached, a send can look before it acts, and a recovery preview shows what will run
-              again.
+              Each step is saved as it runs. If a worker stops, another one picks the run up at the
+              step it reached. A step that changes something carries its key,
+              <code>{run_id}:{step_seq}</code>, on every try, so a service that honours the key acts
+              on it at most once. A recovery preview shows what will run again.
             </p>
+            <a
+              class="claim-proof"
+              data-claim="finishes"
+              aria-label="Proof: If a worker stops, another one picks the run up at the step it reached and retries what failed"
+              href="/proof.html#claim-finishes"
+              >Proof</a
+            >
+            <a
+              class="claim-proof"
+              data-claim="once"
+              aria-label="Proof: A step that changes something carries its step key on every try, so a service that honours the key acts on it at most once"
+              href="/proof.html#claim-once"
+              >Proof</a
+            >
           </li>
           <li class="feature">
             <span class="glyph" aria-hidden="true">{ }</span>
@@ -330,11 +360,175 @@
             <span class="glyph" aria-hidden="true">log</span>
             <h3>See every step</h3>
             <p>
-              Every run keeps a step trace you can replay on the graph, with OpenTelemetry traces
-              and Prometheus metrics for your own dashboards.
+              Each run keeps a step trace you can read back and replay on the graph, with
+              OpenTelemetry traces and Prometheus metrics for your own dashboards.
             </p>
+            <a
+              class="claim-proof"
+              data-claim="show-how"
+              aria-label="Proof: Each run keeps a step trace you can read back"
+              href="/proof.html#claim-show-how"
+              >Proof</a
+            >
           </li>
         </ul>
+      </section>
+
+      <section class="gallery" id="console" aria-labelledby="gallery-title">
+        <div class="gallery-pin">
+          <p class="label">The console</p>
+          <h2 id="gallery-title">Build it, test it, then let it run</h2>
+          <p class="gallery-note">
+            Screens from the console, running the seeded support ticket triage workflow.
+          </p>
+          <ul class="gallery-track">
+            <li class="shot-card" id="shot-timeline">
+              <span class="label">Run timeline</span>
+              <h3>Every step and every retry</h3>
+              <figure>
+                <picture>
+                  <source
+                    type="image/avif"
+                    media="(prefers-color-scheme: dark)"
+                    srcset="/shots/timeline-dark.avif"
+                  />
+                  <source type="image/avif" srcset="/shots/timeline-light.avif" />
+                  <source
+                    type="image/webp"
+                    media="(prefers-color-scheme: dark)"
+                    srcset="/shots/timeline-dark.webp"
+                  />
+                  <img
+                    data-shot="timeline"
+                    src="/shots/timeline-light.webp"
+                    width="580"
+                    height="370"
+                    loading="lazy"
+                    decoding="async"
+                    alt="Step trace of a support ticket run: classify, route, refund_gate, issue_refund and notify_customer all succeeded. The AI step needed one repair call, and issue_refund got HTTP 503 on attempt 1 and HTTP 200 on attempt 2."
+                  />
+                </picture>
+                <figcaption>The run timeline</figcaption>
+              </figure>
+            </li>
+            <li class="shot-card" id="shot-inspector">
+              <span class="label">Step inspector</span>
+              <h3>The key each try carried</h3>
+              <figure>
+                <picture>
+                  <source
+                    type="image/avif"
+                    media="(prefers-color-scheme: dark)"
+                    srcset="/shots/inspector-dark.avif"
+                  />
+                  <source type="image/avif" srcset="/shots/inspector-light.avif" />
+                  <source
+                    type="image/webp"
+                    media="(prefers-color-scheme: dark)"
+                    srcset="/shots/inspector-dark.webp"
+                  />
+                  <img
+                    data-shot="inspector"
+                    src="/shots/inspector-light.webp"
+                    width="586"
+                    height="418"
+                    loading="lazy"
+                    decoding="async"
+                    alt="Step inspector for step 4, issue_refund: succeeded on attempt 2, with the idempotency key of the run id and step 4."
+                  />
+                </picture>
+                <figcaption>The step inspector</figcaption>
+              </figure>
+            </li>
+            <li class="shot-card" id="shot-approval">
+              <span class="label">Approval card</span>
+              <h3>Approve from your phone</h3>
+              <figure>
+                <picture>
+                  <source
+                    type="image/avif"
+                    media="(prefers-color-scheme: dark)"
+                    srcset="/shots/approval-dark.avif"
+                  />
+                  <source type="image/avif" srcset="/shots/approval-light.avif" />
+                  <source
+                    type="image/webp"
+                    media="(prefers-color-scheme: dark)"
+                    srcset="/shots/approval-dark.webp"
+                  />
+                  <img
+                    data-shot="approval"
+                    src="/shots/approval-light.webp"
+                    width="430"
+                    height="958"
+                    loading="lazy"
+                    decoding="async"
+                    alt="Approval card on a phone: a refund for order ord_2002 waiting for approval at refund_gate, step 3, with Reject and Approve buttons."
+                  />
+                </picture>
+                <figcaption>The approval card</figcaption>
+              </figure>
+            </li>
+            <li class="shot-card" id="shot-ai">
+              <span class="label">AI step</span>
+              <h3>What the AI picked, checked</h3>
+              <figure>
+                <picture>
+                  <source
+                    type="image/avif"
+                    media="(prefers-color-scheme: dark)"
+                    srcset="/shots/ai-dark.avif"
+                  />
+                  <source type="image/avif" srcset="/shots/ai-light.avif" />
+                  <source
+                    type="image/webp"
+                    media="(prefers-color-scheme: dark)"
+                    srcset="/shots/ai-dark.webp"
+                  />
+                  <img
+                    data-shot="ai"
+                    src="/shots/ai-light.webp"
+                    width="552"
+                    height="633"
+                    loading="lazy"
+                    decoding="async"
+                    alt="AI tab of the classify step: the first answer chose category refund, which is not one of the allowed values refund_request, complaint and question. The repair call chose refund_request and matched the schema."
+                  />
+                </picture>
+                <figcaption>The AI step</figcaption>
+              </figure>
+            </li>
+            <li class="shot-card" id="shot-run">
+              <span class="label">Run page</span>
+              <h3>One page per run, to share</h3>
+              <figure>
+                <picture>
+                  <source
+                    type="image/avif"
+                    media="(prefers-color-scheme: dark)"
+                    srcset="/shots/run-dark.avif"
+                  />
+                  <source type="image/avif" srcset="/shots/run-light.avif" />
+                  <source
+                    type="image/webp"
+                    media="(prefers-color-scheme: dark)"
+                    srcset="/shots/run-dark.webp"
+                  />
+                  <img
+                    data-shot="run"
+                    src="/shots/run-light.webp"
+                    width="1280"
+                    height="800"
+                    loading="lazy"
+                    decoding="async"
+                    alt="Run page of a succeeded support ticket triage run: its status, trigger, duration and steps, the step trace, the graph, and step 4 open in the inspector."
+                  />
+                </picture>
+                <figcaption>The run page</figcaption>
+              </figure>
+            </li>
+          </ul>
+        </div>
       </section>
 
       <section class="band" aria-label="Measured results">
@@ -517,213 +711,6 @@
             </ol>
           </div>
         </div>
-      </section>
-
-      <section class="proof" aria-labelledby="proof-title">
-        <h2 id="proof-title">What each part of that promise means</h2>
-        <p class="note-muted">
-          The screens below are taken from the console, running the seeded support ticket triage
-          workflow.
-        </p>
-        <ol class="proof-list">
-          <li class="proof-item" id="proof-finishes">
-            <h3>Every run finishes</h3>
-            <p>
-              Each step is saved before and after it runs. If a worker stops, another one picks the
-              run up at the step it reached and retries what failed.
-            </p>
-            <figure>
-              <picture>
-                <source
-                  type="image/avif"
-                  media="(prefers-color-scheme: dark)"
-                  srcset="/shots/timeline-dark.avif"
-                />
-                <source type="image/avif" srcset="/shots/timeline-light.avif" />
-                <source
-                  type="image/webp"
-                  media="(prefers-color-scheme: dark)"
-                  srcset="/shots/timeline-dark.webp"
-                />
-                <img
-                  data-shot="timeline"
-                  src="/shots/timeline-light.webp"
-                  width="580"
-                  height="370"
-                  loading="lazy"
-                  decoding="async"
-                  alt="Step trace of a support ticket run: classify, route, refund_gate, issue_refund and notify_customer all succeeded. The AI step needed one repair call, and issue_refund got HTTP 503 on attempt 1 and HTTP 200 on attempt 2."
-                />
-              </picture>
-              <figcaption>The run timeline</figcaption>
-            </figure>
-            <a
-              class="claim-proof"
-              data-claim="finishes"
-              aria-label="Proof: If a worker stops, another one picks the run up at the step it reached and retries what failed"
-              href="/proof.html#claim-finishes"
-              >Proof</a
-            >
-          </li>
-          <li class="proof-item" id="proof-once">
-            <h3>Without repeating a step</h3>
-            <p>
-              A step that changes something carries its step key,
-              <code>{run_id}:{step_seq}</code>, on every try. A service that honours the key acted
-              on it at most once, so a restart doesn't place the same order twice.
-            </p>
-            <figure>
-              <picture>
-                <source
-                  type="image/avif"
-                  media="(prefers-color-scheme: dark)"
-                  srcset="/shots/inspector-dark.avif"
-                />
-                <source type="image/avif" srcset="/shots/inspector-light.avif" />
-                <source
-                  type="image/webp"
-                  media="(prefers-color-scheme: dark)"
-                  srcset="/shots/inspector-dark.webp"
-                />
-                <img
-                  data-shot="inspector"
-                  src="/shots/inspector-light.webp"
-                  width="586"
-                  height="418"
-                  loading="lazy"
-                  decoding="async"
-                  alt="Step inspector for step 4, issue_refund: succeeded on attempt 2, with the idempotency key of the run id and step 4."
-                />
-              </picture>
-              <figcaption>The step inspector</figcaption>
-            </figure>
-            <a
-              class="claim-proof"
-              data-claim="once"
-              aria-label="Proof: A step that changes something carries its step key on every try, so a service that honours the key acts on it at most once"
-              href="/proof.html#claim-once"
-              >Proof</a
-            >
-          </li>
-          <li class="proof-item" id="proof-decide">
-            <h3>You decide</h3>
-            <p>
-              An approval step stops the run until someone approves or rejects it. The decision is
-              recorded with who made it, when, and what they saw.
-            </p>
-            <figure>
-              <picture>
-                <source
-                  type="image/avif"
-                  media="(prefers-color-scheme: dark)"
-                  srcset="/shots/approval-dark.avif"
-                />
-                <source type="image/avif" srcset="/shots/approval-light.avif" />
-                <source
-                  type="image/webp"
-                  media="(prefers-color-scheme: dark)"
-                  srcset="/shots/approval-dark.webp"
-                />
-                <img
-                  data-shot="approval"
-                  src="/shots/approval-light.webp"
-                  width="430"
-                  height="958"
-                  loading="lazy"
-                  decoding="async"
-                  alt="Approval card on a phone: a refund for order ord_2002 waiting for approval at refund_gate, step 3, with Reject and Approve buttons."
-                />
-              </picture>
-              <figcaption>The approval card</figcaption>
-            </figure>
-            <a
-              class="claim-proof"
-              data-claim="decide"
-              aria-label="Proof: An approval step stops the run until someone decides, and the decision is recorded with who, when and what they saw"
-              href="/proof.html#claim-decide"
-              >Proof</a
-            >
-          </li>
-          <li class="proof-item" id="proof-ai">
-            <h3>The AI stays in bounds</h3>
-            <p>
-              An AI step can only pick from the options you set. Its answer is checked against a
-              schema; a bad answer gets one more try with the problems listed, then the step fails
-              instead of acting on it.
-            </p>
-            <figure>
-              <picture>
-                <source
-                  type="image/avif"
-                  media="(prefers-color-scheme: dark)"
-                  srcset="/shots/ai-dark.avif"
-                />
-                <source type="image/avif" srcset="/shots/ai-light.avif" />
-                <source
-                  type="image/webp"
-                  media="(prefers-color-scheme: dark)"
-                  srcset="/shots/ai-dark.webp"
-                />
-                <img
-                  data-shot="ai"
-                  src="/shots/ai-light.webp"
-                  width="552"
-                  height="633"
-                  loading="lazy"
-                  decoding="async"
-                  alt="AI tab of the classify step: the first answer chose category refund, which is not one of the allowed values refund_request, complaint and question. The repair call chose refund_request and matched the schema."
-                />
-              </picture>
-              <figcaption>The AI step</figcaption>
-            </figure>
-            <a
-              class="claim-proof"
-              data-claim="ai-bounds"
-              aria-label="Proof: The AI can only choose from the options you set, and a bad answer fails the step"
-              href="/proof.html#claim-ai-bounds"
-              >Proof</a
-            >
-          </li>
-          <li class="proof-item" id="proof-show">
-            <h3>You can show how</h3>
-            <p>
-              Each run's page shows every step's input, output, attempts and timing for as long as
-              the run is kept. Share the run link with anyone who can open the console.
-            </p>
-            <figure>
-              <picture>
-                <source
-                  type="image/avif"
-                  media="(prefers-color-scheme: dark)"
-                  srcset="/shots/run-dark.avif"
-                />
-                <source type="image/avif" srcset="/shots/run-light.avif" />
-                <source
-                  type="image/webp"
-                  media="(prefers-color-scheme: dark)"
-                  srcset="/shots/run-dark.webp"
-                />
-                <img
-                  data-shot="run"
-                  src="/shots/run-light.webp"
-                  width="1280"
-                  height="800"
-                  loading="lazy"
-                  decoding="async"
-                  alt="Run page of a succeeded support ticket triage run: its status, trigger, duration and steps, the step trace, the graph, and step 4 open in the inspector."
-                />
-              </picture>
-              <figcaption>The run page</figcaption>
-            </figure>
-            <a
-              class="claim-proof"
-              data-claim="show-how"
-              aria-label="Proof: Each run keeps a step trace you can read back"
-              href="/proof.html#claim-show-how"
-              >Proof</a
-            >
-          </li>
-        </ol>
       </section>
 
       <section class="measured" aria-labelledby="measured-title">
