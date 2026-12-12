@@ -192,6 +192,9 @@ export function WorkflowsExplorer(props: {
   const current = projects.data?.find((p) => p.id === folder);
   // A deleted or mistyped project would read as an empty workspace, so it says so instead.
   const missing = folder !== undefined && projects.data !== undefined && current === undefined;
+  // The projects column narrows the list (and stacks above it on a phone), so the list waits for
+  // the flags and, where projects are on, the projects read: nothing painted moves (D-3025).
+  const placed = flagsRead && (!enabled || !projects.isPending);
   // An address naming a project waits for the flags and the tree, so it never shows every
   // workflow first or asks for a project that isn't there.
   const list = useWorkflowPages(
@@ -257,23 +260,25 @@ export function WorkflowsExplorer(props: {
       {/* From 64rem of page the projects stand in a column beside the list, as the preview's tree. */}
       <div
         className={`grid gap-4 ${
-          !missing && projects.data !== undefined
+          placed && !missing && projects.data !== undefined
             ? '@5xl:grid-cols-[13rem_minmax(0,1fr)] @5xl:items-start @5xl:gap-6'
             : ''
         }`}
       >
-        {!missing && projects.data !== undefined && (
+        {placed && !missing && projects.data !== undefined && (
           <aside aria-label="Projects" className="grid content-start gap-2">
             <p className="m-0 label-caps text-fg-muted max-@5xl:sr-only">Projects</p>
             <ProjectFolders projects={projects.data} current={current} nested={props.nested} />
           </aside>
         )}
-        <div className="grid min-w-0 content-start gap-3">
-          {list.isPending && !missing && !projects.isError && (
+        {/* A new column once placed: the skeleton's column leaves rather than moving aside. */}
+        <div key={placed ? 'placed' : 'waiting'} className="grid min-w-0 content-start gap-3">
+          {(list.isPending || !placed) && !missing && !projects.isError && (
             <TableSkeleton columns={WORKFLOW_COLUMNS} />
           )}
           {list.error !== null && <ErrorBanner error={list.error} />}
-          {list.isSuccess &&
+          {placed &&
+            list.isSuccess &&
             list.workflows.length === 0 &&
             (folder === undefined ? (
               <TeachingEmptyState copy={EMPTY_STATES.workflows} />
@@ -290,7 +295,7 @@ export function WorkflowsExplorer(props: {
               ? 'The 24-hour stats couldn’t load, so those columns are blank. The list still works.'
               : null}
           </p>
-          {!missing && list.workflows.length > 0 ? (
+          {placed && !missing && list.workflows.length > 0 ? (
             <Panel
               titleId="workflow-list-title"
               title="Matching workflows"

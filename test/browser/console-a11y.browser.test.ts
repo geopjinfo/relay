@@ -901,6 +901,33 @@ describe('top bar below xl', () => {
     }
     expect(rows).toEqual([]);
   }, 60_000);
+
+  it('REQ-241: at 768 CSS px the builder keeps Publish on its title row and the bar on one row', async () => {
+    if (browser === undefined) throw new Error('browser not started');
+    const page = await browser.newPage({ viewport: { width: 768, height: 900 } });
+    try {
+      await open(
+        page,
+        {
+          path: `/workflows/${workflow}/builder`,
+          heading: /^Builder:/,
+          ready: '.react-flow__node',
+        },
+        'light',
+      );
+      const title = await page.locator('#builder-title').boundingBox();
+      const publish = await page.getByRole('button', { name: 'Publish…' }).boundingBox();
+      const bar = await page.locator('header').first().boundingBox();
+      if (title === null || publish === null || bar === null) throw new Error('no title row');
+      expect(Math.abs(publish.y - title.y)).toBeLessThanOrEqual(8);
+      expect(bar.height).toBeLessThanOrEqual(64);
+      // The way back to the workflow stays; the name is whole for anyone who hovers or reads it.
+      expect(await page.getByRole('link', { name: 'Back to the workflow' }).isVisible()).toBe(true);
+      expect(await page.locator('#builder-title').getAttribute('title')).not.toBeNull();
+    } finally {
+      await page.close();
+    }
+  }, 30_000);
 });
 
 describe('console 400 percent zoom extension worker', () => {
@@ -986,4 +1013,27 @@ describe('console tables at tablet widths', () => {
     },
     60_000,
   );
+});
+
+describe('console runs filters on a phone', () => {
+  it('REQ-246: at 390 CSS px the runs list starts on the first screen and the filters open from one button', async () => {
+    if (browser === undefined) throw new Error('browser not started');
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await open(page, { path: '/runs', heading: 'Runs', ready: 'tbody a' }, 'light');
+      const toggle = page.getByRole('button', { name: /^Filters/ });
+      expect(await toggle.getAttribute('aria-expanded')).toBe('false');
+      const status = page.getByRole('group', { name: 'Status' });
+      expect(await status.isVisible()).toBe(false);
+      const firstRun = await page.locator('tbody a').first().boundingBox();
+      expect(firstRun).not.toBeNull();
+      expect(firstRun?.y ?? Infinity).toBeLessThan(844);
+      await toggle.click();
+      expect(await toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(await status.isVisible()).toBe(true);
+      expect(await axeViolations(page)).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  }, 30_000);
 });

@@ -1,4 +1,4 @@
-import { useState, type JSX, type SyntheticEvent } from 'react';
+import { useId, useState, type JSX, type SyntheticEvent } from 'react';
 import type { RunSummary } from '@relay/contract';
 import {
   ID_PREFIX,
@@ -280,6 +280,11 @@ export function RunsExplorer(props: {
   // GET /stats counts every workflow, so a one-workflow list shows none rather than wrong ones.
   const counts = useRunCounts(filter.workflowId === null ? from : null);
   const views = useSavedViews('relay.views.runs');
+  // On a narrow page the facets fold behind one button, so the list starts on the first screen (D-3026).
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersId = useId();
+  const filtersOn =
+    filter.status.length + (filter.trigger === null ? 0 : 1) + (filter.retrying ? 1 : 0);
   const [q, setQ] = useState(filter.idPrefix ?? '');
   const qInvalid = q !== '' && !ID_PREFIX.test(q);
 
@@ -376,78 +381,99 @@ export function RunsExplorer(props: {
       <div className="mt-4 grid gap-4 @5xl:grid-cols-[13rem_minmax(0,1fr)] @5xl:items-start @5xl:gap-6">
         <aside
           aria-label="Filters"
-          className="grid content-start gap-2 border-b border-border pb-3 @5xl:gap-5 @5xl:border-b-0 @5xl:pb-0"
+          className="grid content-start gap-2 border-b border-border pb-3 @5xl:border-b-0 @5xl:pb-0"
         >
-          <FacetGroup
-            layout="side"
-            legend="Status"
-            options={RUN_STATUS_FILTERS.map((s) => ({
-              value: s,
-              label: s,
-              count: byStatus?.[s],
-              swatch: STATUS_SWATCH[s],
-            }))}
-            selected={filter.status}
-            onChange={(status) => {
-              onChange({ ...filter, status });
+          <Button
+            variant="secondary"
+            aria-expanded={filtersOpen}
+            aria-controls={filtersId}
+            className="justify-self-start @2xl:hidden"
+            onClick={() => {
+              setFiltersOpen((was) => !was);
             }}
-          />
-          <FacetGroup
-            layout="side"
-            legend="Trigger"
-            single
-            anyLabel="Any"
-            options={RUN_TRIGGER_FILTERS.map((t) => ({
-              value: t,
-              label: t,
-              count: byTrigger?.[t],
-            }))}
-            selected={filter.trigger === null ? [] : [filter.trigger]}
-            onChange={([trigger]) => {
-              onChange({ ...filter, trigger: trigger ?? null });
-            }}
-          />
-          {production && (
+          >
+            <span>Filters</span>
+            {filtersOn > 0 && (
+              <span className="font-mono text-xs text-fg-muted tabular-nums">
+                <span className="sr-only">,</span> {`${String(filtersOn)} on`}
+              </span>
+            )}
+          </Button>
+          <div
+            id={filtersId}
+            className={`grid content-start gap-2 @5xl:gap-5 ${filtersOpen ? '' : '@max-2xl:hidden'}`}
+          >
             <FacetGroup
               layout="side"
-              legend="Retries"
-              options={[{ value: 'retrying', label: 'Has a step retrying' }]}
-              selected={filter.retrying ? ['retrying'] : []}
-              onChange={(picked) => {
-                onChange({ ...filter, retrying: picked.includes('retrying') });
+              legend="Status"
+              options={RUN_STATUS_FILTERS.map((s) => ({
+                value: s,
+                label: s,
+                count: byStatus?.[s],
+                swatch: STATUS_SWATCH[s],
+              }))}
+              selected={filter.status}
+              onChange={(status) => {
+                onChange({ ...filter, status });
               }}
             />
-          )}
-          {filter.range === null ? (
-            // Counts need a range; one press picks the busiest-looking one instead of a hint alone.
-            <p className="m-0 text-sm text-fg-muted">
-              Counts need a time range.{' '}
-              <Button
-                variant="link"
-                onClick={() => {
-                  onChange({ ...filter, range: '24h' });
+            <FacetGroup
+              layout="side"
+              legend="Trigger"
+              single
+              anyLabel="Any"
+              options={RUN_TRIGGER_FILTERS.map((t) => ({
+                value: t,
+                label: t,
+                count: byTrigger?.[t],
+              }))}
+              selected={filter.trigger === null ? [] : [filter.trigger]}
+              onChange={([trigger]) => {
+                onChange({ ...filter, trigger: trigger ?? null });
+              }}
+            />
+            {production && (
+              <FacetGroup
+                layout="side"
+                legend="Retries"
+                options={[{ value: 'retrying', label: 'Has a step retrying' }]}
+                selected={filter.retrying ? ['retrying'] : []}
+                onChange={(picked) => {
+                  onChange({ ...filter, retrying: picked.includes('retrying') });
                 }}
-              >
-                Count the last 24 hours
-              </Button>
-            </p>
-          ) : (
-            <p className="m-0 text-sm text-fg-muted">
-              {filter.workflowId !== null
-                ? 'Counts cover every workflow, so they are left out here.'
-                : counts.isError
-                  ? 'Counts are unavailable right now.'
-                  : `Counts: every run created in the ${TIME_RANGES[filter.range].label.toLowerCase()}. Scheduled runs have no count yet.`}
-            </p>
-          )}
-          <SavedViews
-            views={views.views}
-            current={isFiltered(filter) ? props.query : ''}
-            hrefOf={(query) => `#/runs${query}`}
-            onSave={views.save}
-            onRemove={views.remove}
-            onMove={views.move}
-          />
+              />
+            )}
+            {filter.range === null ? (
+              // Counts need a range; one press picks the busiest-looking one instead of a hint alone.
+              <p className="m-0 text-sm text-fg-muted">
+                Counts need a time range.{' '}
+                <Button
+                  variant="link"
+                  onClick={() => {
+                    onChange({ ...filter, range: '24h' });
+                  }}
+                >
+                  Count the last 24 hours
+                </Button>
+              </p>
+            ) : (
+              <p className="m-0 text-sm text-fg-muted">
+                {filter.workflowId !== null
+                  ? 'Counts cover every workflow, so they are left out here.'
+                  : counts.isError
+                    ? 'Counts are unavailable right now.'
+                    : `Counts: every run created in the ${TIME_RANGES[filter.range].label.toLowerCase()}. Scheduled runs have no count yet.`}
+              </p>
+            )}
+            <SavedViews
+              views={views.views}
+              current={isFiltered(filter) ? props.query : ''}
+              hrefOf={(query) => `#/runs${query}`}
+              onSave={views.save}
+              onRemove={views.remove}
+              onMove={views.move}
+            />
+          </div>
         </aside>
         <div className="grid min-w-0 content-start gap-3">
           {/* Failed runs only: their errors grouped above the list (D-2275). */}
