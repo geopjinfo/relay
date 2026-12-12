@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Relay: AI workflows for the work that can&apos;t go wrong twice</title>
+    <title>Relay: AI workflows for the work that can’t go wrong twice</title>
     <meta
       name="description"
-      content="Open-source AI workflow automation for refunds, payouts, deploys and onboarding: runs resume after a crash, people approve what matters, and the AI picks from your options."
+      content="Open-source AI workflows for refunds, deploys and onboarding: runs resume after a crash without repeating a step the service dedupes by key, people approve, and the AI picks from your options."
     />
     <link rel="icon" href="./src/brand/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" href="./src/brand/favicon.svg" type="image/svg+xml" />
@@ -50,10 +50,10 @@
             >
           </h1>
           <p class="lead">
-            Relay runs AI workflows for refunds, payouts, deploys and onboarding. Every step is
-            saved as it runs, so a crash picks up where it stopped. People approve what matters, the
-            AI only chooses from the options you allow, and every run leaves a record you can
-            replay.
+            Relay runs AI workflows for refunds, disputes, deploys and onboarding. Every step is
+            saved as it runs, so a crash picks up where it stopped, and a retried step reuses its
+            key, so a service that honours it acts only once. People approve what matters, and the
+            AI only chooses from the options you allow.
           </p>
           <p class="cta">
             <a class="btn-link primary" href="#demo-title" data-cta="hero-see-it-run">See it run</a>
@@ -76,7 +76,7 @@
           </p>
           <ul class="hero-figures">
             <li data-measured="drill-stripe">
-              <b>0 of 10</b><span>Charged twice in Stripe test-mode crash drills</span>
+              <b>0</b><span>Repeats from 10 kills, Stripe test mode</span>
             </li>
             <li data-measured="throughput-ten-workers">
               <b><span class="count" data-count="19726">19,726</span></b
@@ -127,6 +127,8 @@
           <li>Microsoft Teams</li>
           <li>Email</li>
           <li>Google Sheets</li>
+          <li>Airtable</li>
+          <li>Notion</li>
           <li>GitHub</li>
           <li>Zendesk</li>
           <li>Intercom</li>
@@ -137,7 +139,6 @@
           <li>MCP</li>
           <li>Webhooks</li>
           <li>Schedules</li>
-          <li>Postgres</li>
         </ul>
         <ul class="marquee-row marquee-copy" aria-hidden="true">
           <li>Stripe</li>
@@ -145,6 +146,8 @@
           <li>Microsoft Teams</li>
           <li>Email</li>
           <li>Google Sheets</li>
+          <li>Airtable</li>
+          <li>Notion</li>
           <li>GitHub</li>
           <li>Zendesk</li>
           <li>Intercom</li>
@@ -155,7 +158,6 @@
           <li>MCP</li>
           <li>Webhooks</li>
           <li>Schedules</li>
-          <li>Postgres</li>
         </ul>
         <button class="marquee-pause" type="button" aria-pressed="false">Pause</button>
       </section>

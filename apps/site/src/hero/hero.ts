@@ -86,8 +86,8 @@ export function mountHero(doc: Document, host: HeroHost = browserHost()): () => 
       'click',
       () => {
         const paused = marquee.classList.toggle('paused');
+        // One label with a pressed state, so a screen reader hears "Pause, pressed".
         pause.setAttribute('aria-pressed', String(paused));
-        pause.textContent = paused ? 'Play' : 'Pause';
       },
       { signal },
     );

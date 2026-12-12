@@ -11,8 +11,15 @@
   box-sizing: border-box;
 }
 
+html {
+  /* Anchored headings land below the sticky header (WCAG 2.4.11). */
+  scroll-padding-top: 4.5rem;
+}
+
 body {
   margin: 0;
+  /* The full-bleed bands use 100vw, which counts a classic scrollbar; clip the sliver it adds. */
+  overflow-x: clip;
   font-family: 'IBM Plex Sans Variable', system-ui, sans-serif;
   line-height: 1.5;
   color: var(--fg);
@@ -39,6 +46,7 @@ main:focus {
 }
 
 .skip:focus {
+  z-index: 40;
   left: 1rem;
   top: 1rem;
   padding: 0.25rem 0.5rem;
@@ -180,7 +188,12 @@ main {
   height: 15px;
   margin-left: 2px;
   background: var(--accent);
-  animation: blink 1.1s steps(1) 5;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='reduce']) .cursor {
+    animation: blink 1.1s steps(1) 5;
+  }
 }
 
 @keyframes blink {
@@ -402,32 +415,32 @@ main {
 
 .r-trigger {
   --x: 0%;
-  --w: 4%;
-}
-
-.r-ai {
-  --x: 4%;
-  --w: 8%;
-}
-
-.r-cond {
-  --x: 12%;
   --w: 2%;
 }
 
+.r-ai {
+  --x: 2%;
+  --w: 3%;
+}
+
+.r-cond {
+  --x: 5%;
+  --w: 1%;
+}
+
 .r-wait {
-  --x: 14%;
-  --w: 46%;
+  --x: 6%;
+  --w: 70%;
 }
 
 .r-send {
-  --x: 60%;
-  --w: 32%;
+  --x: 76%;
+  --w: 16%;
 }
 
 .r-mail {
   --x: 92%;
-  --w: 8%;
+  --w: 3%;
 }
 
 .r-wait i::before {
@@ -493,7 +506,8 @@ main {
 }
 
 @media (max-width: 56.24rem) {
-  .bar nav a:not(.nav-btn) {
+  .bar nav .nav-section,
+  .bar nav:has(.nav-btn) a:not(.nav-btn) {
     display: none;
   }
 
@@ -559,8 +573,14 @@ main {
   flex-wrap: nowrap;
   gap: 3.5rem;
   width: max-content;
-  padding: 0 1.75rem 0 0;
-  animation: marquee 38s linear infinite;
+  padding: 0 3.5rem 0 0;
+}
+
+/* The script only starts the loop with motion on; the stylesheet also stops it if that changes. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='reduce']) .marquee.playing .marquee-row {
+    animation: marquee 38s linear infinite;
+  }
 }
 
 .marquee.playing .marquee-copy {
@@ -1244,7 +1264,7 @@ code {
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(28px);
+    transform: translateY(12px);
   }
 }
 
@@ -1260,13 +1280,14 @@ code {
   }
 }
 
+/* Progress is state, not motion, so it fills under reduced motion too (ADR-0013). */
 @supports (animation-timeline: scroll()) {
-  @media (prefers-reduced-motion: no-preference) {
-    :root:not([data-motion='reduce']) .progress {
-      animation: fill linear both;
-      animation-timeline: scroll(root);
-    }
+  .progress {
+    animation: fill linear both;
+    animation-timeline: scroll(root);
+  }
 
+  @media (prefers-reduced-motion: no-preference) {
     :root:not([data-motion='reduce']) .hero-bg,
     :root:not([data-motion='reduce']) .hero-glow,
     :root:not([data-motion='reduce']) .hero-copy {
