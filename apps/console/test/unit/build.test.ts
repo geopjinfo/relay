@@ -419,6 +419,41 @@ describe('console build', () => {
     expect(js).not.toMatch(/tailwindcss|@tailwind/);
   });
 
+  it('REQ-249: the run page and workflow page draw their graph without the builder chunk', () => {
+    const manifest = z
+      .record(
+        z.string(),
+        z.object({
+          file: z.string(),
+          imports: z.optional(z.array(z.string())),
+          dynamicImports: z.optional(z.array(z.string())),
+        }),
+      )
+      .parse(JSON.parse(readFileSync(join(outDir, '.vite', 'manifest.json'), 'utf8')));
+    const groupChunk = /(^|\/)(builder|graph)-[A-Za-z0-9_-]{8}\.js$/;
+    for (const page of [
+      'src/routes/run-inspector.tsx',
+      'src/routes/workflow-detail-page.tsx',
+      'src/components/workflow-operations.tsx',
+    ]) {
+      expect(manifest[page], page).toBeDefined();
+      // The page, the chunks it imports lazily (the graph among them), and all their imports.
+      const loaded = new Set<string>();
+      const pending = [page, ...(manifest[page]?.dynamicImports ?? [])];
+      while (pending.length > 0) {
+        const name = pending.pop();
+        if (name === undefined || loaded.has(name)) continue;
+        loaded.add(name);
+        pending.push(...(manifest[name]?.imports ?? []));
+      }
+      const groups = [...loaded]
+        .map((name) => manifest[name]?.file.split('/').at(-1) ?? '')
+        .filter((f) => groupChunk.test(f))
+        .map((f) => f.split('-')[0]);
+      expect(groups, page).toEqual(['graph']);
+    }
+  });
+
   it('REQ-329: the cron library sits in the builder chunk, never in the first load', () => {
     const assets = join(outDir, 'assets');
     const builder = readdirSync(assets).filter((f) => /^builder-[A-Za-z0-9_-]{8}\.js$/.test(f));
