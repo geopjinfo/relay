@@ -1089,10 +1089,10 @@ code {
 
 /* The red flash at the kill; it only ever shows in the scroll-driven version. */
 .story-flash {
+  display: none;
   position: absolute;
   inset: 0;
   background: var(--danger-solid);
-  opacity: 0;
   pointer-events: none;
 }
 
@@ -1590,6 +1590,7 @@ code {
       }
 
       :root:not([data-motion='reduce']) .story-flash {
+        display: block;
         animation: flash linear both;
         animation-timeline: --story;
         animation-range: contain 56% contain 62%;

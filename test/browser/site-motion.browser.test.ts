@@ -112,7 +112,9 @@ describe('landing motion (REQ-399)', () => {
   }, 60_000);
 
   it('REQ-399: the crash story pins and walks its five steps as the section scrolls', async () => {
+    // It pins only where all five steps fit under the header (D-3044).
     const page = await open('no-preference');
+    await page.setViewportSize({ width: 1440, height: 900 });
     const rail = (n: number) =>
       page
         .locator(`.story-step-${String(n)}`)
@@ -128,15 +130,15 @@ describe('landing motion (REQ-399)', () => {
     expect(await page.locator('.story-pin').evaluate((el) => getComputedStyle(el).position)).toBe(
       'sticky',
     );
-    await scrollTo(0.1);
+    await scrollTo(0.05);
     await expect.poll(() => rail(1)).toBe(1);
     expect(await rail(4)).toBe(0);
     expect(await scale('.story-bar-retry')).toBe(0);
     // The pin holds the story in view while the page moves under it.
     expect(
       await page.locator('.story-pin').evaluate((el) => Math.round(el.getBoundingClientRect().top)),
-    ).toBe(0);
-    await scrollTo(0.7);
+    ).toBe(72);
+    await scrollTo(0.57);
     await expect.poll(() => rail(4)).toBe(1);
     expect(await rail(1)).toBe(0);
     await scrollTo(1);
