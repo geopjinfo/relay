@@ -80,7 +80,8 @@ describe('the Trace logo and favicons (REQ-305)', () => {
     const component = text('apps/console/src/components/trace-mark.tsx');
     const site = text('apps/site/index.html');
     expect(component).toContain(`d="${MARK.line}"`);
-    expect(site.split(`d="${MARK.line}"`)).toHaveLength(3);
+    // Only the header carries the mark since the hero lost its own (D-3041).
+    expect(site.split(`d="${MARK.line}"`)).toHaveLength(2);
     for (const html of [site, text('apps/console/index.html')]) {
       expect(html).toContain('<link rel="icon" href="./src/brand/favicon.ico"');
       expect(html).toContain(
