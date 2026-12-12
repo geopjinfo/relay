@@ -827,19 +827,22 @@ export function OverviewPage(props: { range: OverviewRange }): JSX.Element {
         </div>
         <Attention range={range} />
       </div>
-      {/* Below the numbers, so a returning team sees its runs first (D-2164). Mounted once the
-          top row has settled, so nothing already painted is pushed down (D-3022). */}
-      {lowerShown && (
-        <>
-          <GettingStartedPanel
-            onHidden={() => {
-              title.current?.focus();
-            }}
-          />
-          {showSpend && <ForecastSummary />}
-          <RecentRuns />
-        </>
-      )}
+      {/* Below the numbers, so a returning team sees its runs first (D-2164). Mounted from the
+          start so their reads go out when they always did, but shown only once the top row has
+          settled, so nothing already painted is pushed down (D-3022). */}
+      <div
+        data-lower-sections=""
+        hidden={!lowerShown}
+        className={lowerShown ? 'contents' : undefined}
+      >
+        <GettingStartedPanel
+          onHidden={() => {
+            title.current?.focus();
+          }}
+        />
+        {showSpend && <ForecastSummary />}
+        <RecentRuns />
+      </div>
     </section>
   );
 }
