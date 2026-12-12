@@ -15,7 +15,7 @@ import {
   thumbnailRoute,
 } from '../../plugins/templates.js';
 
-const indexPath = fileURLToPath(new URL('../../index.html', import.meta.url));
+const indexPath = fileURLToPath(new URL('../../templates.html', import.meta.url));
 const html = readFileSync(indexPath, 'utf8');
 const cards = templateCards();
 

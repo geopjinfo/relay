@@ -44,6 +44,7 @@ export interface Measured {
   readonly id: string;
   readonly what: string;
   readonly figure: string;
+  readonly setup: string;
   readonly status: 'measured' | 'waiting';
   readonly date: string | null;
   readonly commit: string | null;
@@ -53,10 +54,19 @@ export interface Measured {
   readonly caveat: string;
 }
 
+/** A documented limit the trust center lists with its default and what sets it (REQ-484). */
+export interface Limit {
+  readonly id: string;
+  readonly what: string;
+  readonly value: string;
+  readonly set_by: string;
+}
+
 export interface ClaimsData {
   readonly claims: readonly Claim[];
   readonly proofs: readonly Proof[];
   readonly measured: readonly Measured[];
+  readonly limits: readonly Limit[];
 }
 
 export const THREAT_MODEL = 'docs/architecture/threat-model.md';
@@ -121,6 +131,7 @@ function parseMeasured(r: unknown, at: string): Measured {
     id: str(field(r, 'id'), `${at}.id`, ID),
     what: str(field(r, 'what'), `${at}.what`),
     figure: str(field(r, 'figure'), `${at}.figure`),
+    setup: str(field(r, 'setup'), `${at}.setup`),
     status,
     date: date === null ? null : str(date, `${at}.date`, DATE),
     commit: commit === null ? null : str(commit, `${at}.commit`, COMMIT),
@@ -153,7 +164,16 @@ export function parseClaimsData(claimsRaw: unknown, measuredRaw: unknown): Claim
   const measured = list(field(measuredRaw, 'results'), 'results').map((r, i) =>
     parseMeasured(r, `results[${String(i)}]`),
   );
-  return { claims, proofs, measured };
+  const limits = list(field(measuredRaw, 'limits'), 'limits').map((l, i): Limit => {
+    const at = `limits[${String(i)}]`;
+    return {
+      id: str(field(l, 'id'), `${at}.id`, ID),
+      what: str(field(l, 'what'), `${at}.what`),
+      value: str(field(l, 'value'), `${at}.value`),
+      set_by: str(field(l, 'set_by'), `${at}.set_by`),
+    };
+  });
+  return { claims, proofs, measured, limits };
 }
 
 /** Test files per REQ id, from the traceability table's tests column (status done only). */

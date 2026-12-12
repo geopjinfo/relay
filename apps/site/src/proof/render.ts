@@ -4,6 +4,7 @@ import {
   REPO,
   type Claim,
   type ClaimsData,
+  type Limit,
   type Measured,
   type Proof,
 } from './claims.js';
@@ -141,6 +142,54 @@ function htmlClaim(claim: Claim, rows: readonly Row[]): string {
   ].join('');
 }
 
+/** A figure with each whole number of 10 or more marked to count up as it scrolls in (REQ-399). */
+function countedFigure(figure: string): string {
+  return esc(figure).replace(/(?<![\d.,])\d[\d,]*(?![\d,]|\.\d)/g, (n) => {
+    const value = Number(n.replace(/,/g, ''));
+    return value < 10 ? n : `<span class="count" data-count="${String(value)}">${n}</span>`;
+  });
+}
+
+function htmlMeasured(m: Measured): string {
+  const commit =
+    m.commit === null
+      ? 'none'
+      : `<a href="${commitLink(m.commit)}" aria-label="Commit ${esc(m.commit)} on GitHub"><code>${esc(m.commit)}</code></a>`;
+  return [
+    `<li class="measured-item" id="measured-${m.id}">`,
+    `<h3>${esc(m.what)}</h3>`,
+    `<p class="measured-figure">${countedFigure(m.figure)}</p>`,
+    `<p>${esc(m.setup)}</p>`,
+    `<p class="note-muted">${esc(m.caveat)}</p>`,
+    '<dl class="measured-meta">',
+    `<dt>Date</dt><dd>${m.date === null ? 'Not run yet' : esc(m.date)}</dd>`,
+    `<dt>Commit</dt><dd>${commit}</dd>`,
+    `<dt>Command</dt><dd><code>${esc(m.command)}</code></dd>`,
+    `<dt>Record</dt><dd><a href="${repoLink(m.source_path)}">${esc(m.source)}</a></dd>`,
+    '</dl></li>',
+  ].join('');
+}
+
+// Setting names read as code, as in the README's table.
+const htmlLimit = (l: Limit): string =>
+  `<tr id="limit-${l.id}"><th scope="row">${esc(l.what)}</th><td>${esc(l.value)}</td><td>${esc(l.set_by).replace(/([A-Z_]{4,})/g, '<code>$1</code>')}</td></tr>`;
+
+/** The measured results and documented limits, moved here from the landing page (D-3055). */
+function htmlMeasuredSection(data: ClaimsData): string {
+  return [
+    '<section class="measured" aria-labelledby="measured-title">',
+    '<h2 id="measured-title">Measured, with the command to repeat it</h2>',
+    '<p class="note-muted">Each result names the date, the commit and the command it came from, and what it doesn’t show. They come from small test hosts, so read them as a floor for that setup.</p>',
+    `<ul class="measured-list">${data.measured.map(htmlMeasured).join('')}</ul>`,
+    '<h3 id="limits-title">Documented limits</h3>',
+    '<table class="limits" aria-labelledby="limits-title">',
+    '<thead><tr><th scope="col">Limit</th><th scope="col">Default</th><th scope="col">Set by</th></tr></thead>',
+    `<tbody>${data.limits.map(htmlLimit).join('')}</tbody>`,
+    '</table>',
+    '</section>',
+  ].join('');
+}
+
 /** The site's proof page, apps/site/proof.html, written as is (it's in .prettierignore). */
 export function renderProofPage(
   data: ClaimsData,
@@ -155,14 +204,12 @@ export function renderProofPage(
       ),
     )
     .join('');
-  // The landing page's measured section is a set of claims too; each is its own proof.
-  const measured = data.measured.map((m) => htmlRow(rowOf(m.id, data, byReq))).join('');
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Relay: the proof behind each claim</title>
+<title>Relay trust center: the proof behind each claim</title>
 <meta name="description" content="Every claim on the Relay landing page and README, with the tests, drills or measurements behind it: the command, the last result, its commit and date." />
 <link rel="icon" href="./src/brand/favicon.ico" sizes="16x16 32x32 48x48" />
 <link rel="icon" href="./src/brand/favicon.svg" type="image/svg+xml" />
@@ -173,15 +220,15 @@ export function renderProofPage(
 <header class="bar"><a class="wordmark" href="/">relay</a></header>
 <main id="main" tabindex="-1">
 <section class="proof-page" aria-labelledby="proof-page-title">
-<h1 id="proof-page-title">The proof behind each claim</h1>
+<h1 id="proof-page-title">Trust center: the proof behind each claim</h1>
 <p class="lead">Each claim on the landing page and in the README, with what backs it: the tests or drill, the command to repeat it, the last result, and the commit and date it came from.</p>
 ${htmlLead(lead)}
 <p class="note-muted">Generated from <code>apps/site/src/claims.json</code> and <code>apps/site/src/measured.json</code>. A test on every change fails when a claim has no proof, or when a result behind it is older than the last release. The security claims also link the <a href="${repoLink('docs/architecture/threat-model.md')}">threat model</a>, which says what each control stops and what it doesn’t.</p>
 <ol class="claims">${claims}</ol>
-<h2 id="measured">Measured results</h2>
-<ul class="proof-entries">${measured}</ul>
+${htmlMeasuredSection(data)}
 </section>
 </main>
+<script type="module" src="./src/demo/demo.ts"></script>
 </body>
 </html>
 `;

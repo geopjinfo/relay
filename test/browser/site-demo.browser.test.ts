@@ -51,7 +51,8 @@ async function open(
   page.on('request', (req) => requests.push(req.url()));
   // A paused clock moves only when a test says so, so no beat can slip past a Restart press.
   await page.clock.install();
-  await page.goto(`${site.url}${hash}`);
+  // The demo has its own page since D-3055.
+  await page.goto(`${site.url}demo.html${hash}`);
   await page.clock.pauseAt(Date.now() + 60_000);
   return { page, errors, requests };
 }
@@ -190,7 +191,7 @@ describe('live run demo (REQ-392)', () => {
     expect(demoCalls()).toEqual([demoUrl('refund'), demoUrl('triage')]);
     await page.getByRole('button', { name: 'Restart worker' }).waitFor();
     // Try an injection, reached by a link on the same page: the guard holds the ticket.
-    await page.goto(new URL('/#triage', site?.url).href);
+    await page.goto(new URL('/demo.html#triage', site?.url).href);
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1);
     await page.getByRole('button', { name: 'Try an injection' }).click();
     await playUntil(page, (lines) => lines.at(-1) === 'The run ends cancelled.');

@@ -15,7 +15,7 @@ const text = (fragment: string): string =>
 const section = /<section class="story"[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
 
 describe('the crash story (REQ-399, D-2159, D-3044)', () => {
-  it('REQ-399: five steps in order, trigger to resume, after the integrations strip and before the demo', () => {
+  it('REQ-399: five steps in order, trigger to resume, after the integrations strip and before the feature grid', () => {
     const labels = [...section.matchAll(/<h3>([\s\S]*?)<\/h3>/g)].map((m) => text(m[1] ?? ''));
     expect(labels).toEqual([
       'A webhook starts the run',
@@ -25,7 +25,7 @@ describe('the crash story (REQ-399, D-2159, D-3044)', () => {
       'Another worker finishes it, once',
     ]);
     expect(html.indexOf('id="story-title"')).toBeGreaterThan(html.indexOf('class="marquee"'));
-    expect(html.indexOf('id="story-title"')).toBeLessThan(html.indexOf('id="demo-title"'));
+    expect(html.indexOf('id="story-title"')).toBeLessThan(html.indexOf('id="features-title"'));
   });
 
   it('REQ-399: the words carry the story; the drawn trace is decoration', () => {

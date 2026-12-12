@@ -65,9 +65,9 @@ describe('hero (REQ-391)', () => {
       ),
     ];
     expect(links.map((m) => (m[2] ?? '').trim())).toEqual(['See it run', 'Read the docs']);
-    // See it run goes to the live demo (REQ-392).
-    expect(links[0]?.[1]).toBe('#demo-title');
-    expect(html).toContain('id="demo-title"');
+    // See it run goes to the live demo (REQ-392), on its own page since D-3055.
+    expect(links[0]?.[1]).toBe('/demo.html');
+    expect(read('../../demo.html')).toContain('id="demo-title"');
     expect(links[1]?.[1]).toBe('https://github.com/geopjinfo/relay#readme');
     // With a console named, See it live lands between the two (REQ-486).
     const built = withTryLink(html, 'https://demo.relay.example/console/');
@@ -94,9 +94,10 @@ describe('hero (REQ-391)', () => {
       expect(figure, big).toMatch(exact);
     }
     const tpl = doc.querySelector('.hero-figures li[data-templates] b')?.textContent.trim();
-    const cards = (/<section class="templates"[\s\S]*?<\/section>/.exec(html)?.[0] ?? '').match(
-      /class="template-card"/g,
-    );
+    const templates = read('../../templates.html');
+    const cards = (
+      /<section class="templates"[\s\S]*?<\/section>/.exec(templates)?.[0] ?? ''
+    ).match(/class="template-card"/g);
     expect(Number(tpl)).toBe(cards?.length ?? 0);
   });
 

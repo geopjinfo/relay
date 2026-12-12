@@ -90,10 +90,12 @@ describe('REQ-486: the edge serves the landing page at the root only when asked'
 
   it("REQ-486: the routes cover every page and folder the site builds, and none of the api's", () => {
     const paths = routedPaths();
-    for (const page of ['/', '/index.html', '/proof.html', '/terms.html', '/privacy.html']) {
+    for (const page of ['/', '/index.html', '/demo.html', '/templates.html', '/proof.html']) {
       expect(paths).toContain(page);
     }
-    expect(paths).toContain('/acceptable-use.html');
+    for (const page of ['/terms.html', '/privacy.html', '/acceptable-use.html']) {
+      expect(paths).toContain(page);
+    }
     for (const dir of readdirSync(join(repoRoot, 'apps/site/public'))) {
       expect(
         paths.some((p) => p.startsWith(`/${dir}/`)),

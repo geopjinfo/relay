@@ -79,6 +79,21 @@ describe('landing page accessibility (REQ-401)', () => {
     60_000,
   );
 
+  // The pages that left the landing page keep its check (D-3055).
+  it.each(['/demo.html', '/templates.html', '/proof.html'])(
+    'REQ-401: axe finds no WCAG 2.2 AA issue on %s in either theme',
+    async (path) => {
+      for (const scheme of ['light', 'dark'] as const) {
+        for (const width of [1280, 375]) {
+          const page = await open(scheme, width, path);
+          expect(await axeViolations(page), `${scheme} at ${String(width)} px`).toEqual([]);
+          await page.close();
+        }
+      }
+    },
+    60_000,
+  );
+
   it.each(['/terms.html', '/privacy.html', '/acceptable-use.html'])(
     'REQ-784: axe finds no WCAG 2.2 AA issue on %s in either theme',
     async (path) => {

@@ -63,6 +63,9 @@ describe('the built landing page (G7h)', () => {
       }, y);
       await page.waitForTimeout(30);
     }
+    // The demo plays on its own page since D-3055; the record starts over there, so read it first.
+    expect(await page.evaluate(() => Reflect.get(window, '__cspViolations'))).toEqual([]);
+    await page.goto(new URL('/demo.html', site.url).href);
     const play = page.getByRole('button', { name: 'Play' });
     await play.scrollIntoViewIfNeeded();
     await play.click();
@@ -76,7 +79,15 @@ describe('the built landing page (G7h)', () => {
   }, 90_000);
 
   // The legal pages (REQ-784) are read by the same check.
-  it.each(['/', '/proof.html', '/terms.html', '/privacy.html', '/acceptable-use.html'])(
+  it.each([
+    '/',
+    '/demo.html',
+    '/templates.html',
+    '/proof.html',
+    '/terms.html',
+    '/privacy.html',
+    '/acceptable-use.html',
+  ])(
     'REQ-307: every sentence a visitor reads on the built %s, head tags included, passes the claims check',
     async (path) => {
       const page = await open({ js: false, reducedMotion: 'reduce', path });

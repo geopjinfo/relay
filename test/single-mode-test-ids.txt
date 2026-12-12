@@ -5455,7 +5455,7 @@ apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-39
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: the motion sits behind scroll-timeline support and no-preference, so reduced motion shows the final frame
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: the phone card asks twice, as the console does: Approve, then Confirm approve
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: the simulator clip says what would happen, never what did
-apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: three steps in order, Build, Test, Run with approvals, after the measured write-ups
+apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: three steps in order, Build, Test, Run with approvals, on the demo page after the recorded runs
 apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: each cell says its product fact in the words the claim uses
 apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: every sentence on the page passes the brand claims check
 apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: says where the screens come from, and shows nothing the product lacks
@@ -8526,7 +8526,7 @@ test/unit/tooling/claims.test.ts > claims and their proof (REQ-594) > REQ-594: f
 test/unit/tooling/claims.test.ts > claims and their proof (REQ-594) > REQ-594: fails a tests proof whose last run did not fully pass, or whose REQ has no done row
 test/unit/tooling/claims.test.ts > claims and their proof (REQ-594) > REQ-594: the claims lint holds itself: a fixture world with every rule met is clean
 test/unit/tooling/claims.test.ts > claims and their proof (REQ-594) > REQ-594: the proof page and docs/proof.md are generated from the list, with the command, result, commit and date
-test/unit/tooling/claims.test.ts > claims and their proof (REQ-594) > REQ-594: the site builds the proof page beside the landing page
+test/unit/tooling/claims.test.ts > claims and their proof (REQ-594) > REQ-594: the site builds the proof, demo and templates pages beside the landing page
 test/unit/tooling/claims.test.ts > real.traceability
 test/unit/tooling/cli-bundle.test.ts > relay CLI bundle > REQ-502: is one file with a manifest that has no dependencies, plus the licence files
 test/unit/tooling/cli-bundle.test.ts > relay CLI bundle > REQ-502: pnpm pack in the bundle folder makes a tarball with the bin and licences
@@ -8685,8 +8685,8 @@ test/unit/tooling/published-proof.test.ts > published proof (REQ-484) > REQ-484:
 test/unit/tooling/published-proof.test.ts > published proof (REQ-484) > REQ-484: publishes the load benchmark, the gate duplicate count and the real-API drills
 test/unit/tooling/published-proof.test.ts > published proof (REQ-484) > REQ-484: the README carries the same results and limits
 test/unit/tooling/published-proof.test.ts > published proof (REQ-484) > REQ-484: the Stripe row carries the complete Stripe run E-025 records
-test/unit/tooling/published-proof.test.ts > published proof (REQ-484) > REQ-484: the landing page lists every documented limit with its value and what sets it
-test/unit/tooling/published-proof.test.ts > published proof (REQ-484) > REQ-484: the landing page shows every result with its figure, date, commit, command and caveat
+test/unit/tooling/published-proof.test.ts > published proof (REQ-484) > REQ-484: the trust center lists every documented limit with its value and what sets it
+test/unit/tooling/published-proof.test.ts > published proof (REQ-484) > REQ-484: the trust center shows every result with its figure, date, commit, command and caveat
 test/unit/tooling/real-api-drill.test.ts > Stripe calls against the stand-in (REQ-483) > REQ-483: a wrong key or a failed call throws without the key in the message
 test/unit/tooling/real-api-drill.test.ts > Stripe calls against the stand-in (REQ-483) > REQ-483: lists every page of customers, newest first, and deletes one
 test/unit/tooling/real-api-drill.test.ts > Stripe calls against the stand-in (REQ-483) > REQ-483: the stand-in answers a repeated key with the first customer, as Stripe documents

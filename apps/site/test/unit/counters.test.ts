@@ -8,7 +8,9 @@ const read = (path: string): string =>
   readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 
 const html = read('../../index.html');
-const measured = /<section class="measured"[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
+// The measured cards live in the trust center since D-3055.
+const proof = read('../../proof.html');
+const measured = /<section class="measured"[\s\S]*?<\/section>/.exec(proof)?.[0] ?? '';
 
 /** A host whose viewport and frames the test drives by hand. */
 function fakeHost(reduced: boolean) {
@@ -79,10 +81,8 @@ describe('measured numbers count up (REQ-399)', () => {
     )) {
       expect(Number(m[2]?.replace(/,/g, ''))).toBe(Number(m[1]));
     }
-    expect(html.match(/data-count=/g)?.length).toBe(
-      (measured.match(/data-count=/g)?.length ?? 0) +
-        (heroFigures.match(/data-count=/g)?.length ?? 0),
-    );
+    expect(html.match(/data-count=/g)?.length).toBe(heroFigures.match(/data-count=/g)?.length);
+    expect(proof.match(/data-count=/g)?.length).toBe(measured.match(/data-count=/g)?.length);
   });
 
   it('REQ-399: a number counts once, in an aria-hidden copy over the real figure, then leaves it as written', () => {

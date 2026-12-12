@@ -118,7 +118,8 @@ function parse(raw: unknown): { results: Result[]; limits: Limit[] } {
 
 const proof = parse(JSON.parse(read('apps/site/src/measured.json')));
 
-const html = read('apps/site/index.html');
+// The measured results and limits moved to the trust center, proof.html (D-3055).
+const html = read('apps/site/proof.html');
 const readme = read('README.md');
 
 /** HTML text as a reader sees it: tags dropped, the few entities the page uses decoded. */
@@ -267,7 +268,7 @@ describe('published proof (REQ-484)', () => {
     }
   });
 
-  it('REQ-484: the landing page shows every result with its figure, date, commit, command and caveat', () => {
+  it('REQ-484: the trust center shows every result with its figure, date, commit, command and caveat', () => {
     expect(siteSection).not.toBe('');
     const ids = [...siteSection.matchAll(/<li class="measured-item" id="measured-([^"]+)">/g)].map(
       (m) => m[1],
@@ -290,7 +291,7 @@ describe('published proof (REQ-484)', () => {
     }
   });
 
-  it('REQ-484: the landing page lists every documented limit with its value and what sets it', () => {
+  it('REQ-484: the trust center lists every documented limit with its value and what sets it', () => {
     const rows = [...siteSection.matchAll(/<tr id="limit-([^"]+)">([\s\S]*?)<\/tr>/g)];
     expect(rows.map((m) => m[1])).toEqual(proof.limits.map((l) => l.id));
     for (const l of proof.limits) {

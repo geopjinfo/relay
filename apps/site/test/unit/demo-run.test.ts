@@ -22,7 +22,7 @@ import {
 } from '../../src/demo/model.js';
 import { TABS, fixturePath, manifestOf, recordShowcase } from '../support/record-showcases.js';
 
-const html = readFileSync(fileURLToPath(new URL('../../index.html', import.meta.url)), 'utf8');
+const html = readFileSync(fileURLToPath(new URL('../../demo.html', import.meta.url)), 'utf8');
 const section = /<section class="demo"[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
 
 function fixture(id: ShowcaseId): Showcase {

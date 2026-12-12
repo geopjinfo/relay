@@ -41,9 +41,10 @@ describe('site analytics in a browser (REQ-403)', () => {
   it('REQ-403: on, following a call to action pings its same-origin hit path', async () => {
     if (on === undefined) throw new Error('not started');
     const { page, requests } = await open(on);
-    // An in-page link counts too.
+    // A link to another page of the site counts too; See it run opens /demo.html (D-3055).
     await page.getByRole('link', { name: 'See it run' }).click();
     await settle(on, 1);
+    await page.goBack();
     await page.getByRole('link', { name: 'Read the docs' }).click();
     await page.waitForURL(/github\.com/);
     await settle(on, 2);
@@ -70,7 +71,7 @@ describe('site analytics in a browser (REQ-403)', () => {
       cookie: '',
       local: 0,
       session: 0,
-      scripts: ['/assets/index.js'],
+      scripts: ['/assets/demo.js'],
     });
     expect(await page.context().cookies()).toEqual([]);
     await page.close();

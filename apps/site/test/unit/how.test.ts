@@ -5,7 +5,7 @@ import { claimProblems } from '../../../console/src/copy/copy.js';
 
 const read = (path: string): string =>
   readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
-const html = read('../../index.html');
+const html = read('../../demo.html');
 const css = read('../../src/site.css');
 
 const text = (fragment: string): string =>
@@ -30,13 +30,14 @@ function rulesFor(selector: string): string {
 }
 
 describe('how it works in three steps (REQ-394)', () => {
-  it('REQ-394: three steps in order, Build, Test, Run with approvals, after the measured write-ups', () => {
+  it('REQ-394: three steps in order, Build, Test, Run with approvals, on the demo page after the recorded runs', () => {
     expect(html).toMatch(/<h2 id="how-title">How it works in three steps<\/h2>/);
     const headings = steps().map((s) => text(/<h3>([\s\S]*?)<\/h3>/.exec(s.body)?.[1] ?? ''));
     expect(headings).toEqual(['1 Build', '2 Test', '3 Run with approvals']);
-    expect(html.indexOf('id="measured-title"')).toBeGreaterThan(0);
-    expect(html.indexOf('id="how-title"')).toBeGreaterThan(html.indexOf('id="measured-title"'));
-    expect(html.indexOf('id="how-title"')).toBeLessThan(html.indexOf('id="audiences-title"'));
+    expect(html.indexOf('id="demo-title"')).toBeGreaterThan(0);
+    expect(html.indexOf('id="how-title"')).toBeGreaterThan(html.indexOf('id="demo-title"'));
+    // Off the landing page since D-3055.
+    expect(read('../../index.html')).not.toContain('id="how-title"');
   });
 
   it('REQ-394: each clip draws its console screen and describes it in text', () => {

@@ -14,6 +14,7 @@ const siteDir = fileURLToPath(new URL('../..', import.meta.url));
 const repoDir = join(siteDir, '../..');
 const outDir = mkdtempSync(join(tmpdir(), 'relay-site-'));
 let html = '';
+let templatesPage = '';
 let assets: string[] = [];
 
 beforeAll(async () => {
@@ -25,6 +26,7 @@ beforeAll(async () => {
     build: { ...siteConfig.build, outDir, emptyOutDir: true },
   });
   html = readFileSync(join(outDir, 'index.html'), 'utf8');
+  templatesPage = readFileSync(join(outDir, 'templates.html'), 'utf8');
   assets = readdirSync(join(outDir, 'assets'));
 }, 120_000);
 
@@ -43,9 +45,12 @@ describe('site app (REQ-390)', () => {
     // The one script is the demo's (REQ-392): an external module, so deferred and CSP-safe.
     const scripts = [...html.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]);
     expect(scripts).toHaveLength(1);
-    expect(scripts[0]).toMatch(
-      /^<script type="module" crossorigin src="\/assets\/index-[\w-]+\.js">$/,
-    );
+    expect(scripts[0]).toMatch(/^<script type="module" crossorigin src="\/assets\/[\w-]+\.js">$/);
+    // The pages moved off the landing page share that one file (D-3055).
+    for (const page of ['demo.html', 'templates.html', 'proof.html']) {
+      const tags = readFileSync(join(outDir, page), 'utf8').match(/<script\b[^>]*>/g);
+      expect(tags, page).toEqual(scripts);
+    }
     expect(html).not.toMatch(/<script\b[^>]*>[^<]+<\/script>/);
     expect(html).not.toMatch(/<style\b/);
     expect(html).not.toMatch(/\sstyle=/);
@@ -84,7 +89,7 @@ describe('site app (REQ-390)', () => {
   });
 
   it('REQ-395: every template card’s thumbnail ships beside the page', () => {
-    const images = [...html.matchAll(/\ssrc="\/templates\/([a-z0-9_-]+)\.svg"/g)].map(
+    const images = [...templatesPage.matchAll(/\ssrc="\/templates\/([a-z0-9_-]+)\.svg"/g)].map(
       (m) => m[1] ?? '',
     );
     expect(images.length).toBeGreaterThan(20);
