@@ -45,32 +45,114 @@ main:focus {
   background: var(--surface);
 }
 
-.bar,
 .foot,
 main {
-  max-width: 64rem;
+  max-width: 76rem;
   margin: 0 auto;
-  padding: 1rem;
+  padding: 1rem 1.75rem;
+}
+
+/*
+ * The landing page's look follows the approved App Preview landing (D-3040): hairline cards,
+ * mono labels, a dot grid and one ultraviolet glow, with brand C's tokens only.
+ */
+.label,
+.hero-label {
+  margin: 0;
+  font:
+    500 0.6875rem/1rem 'IBM Plex Mono',
+    ui-monospace,
+    monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-subtle);
+}
+
+.dots,
+.hero-bg {
+  background-image: radial-gradient(var(--border) 1px, transparent 1.2px);
+  background-size: 16px 16px;
+}
+
+/* A 2 px bar that fills as the page scrolls; it needs no script (D-3041). */
+.progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 30;
+  height: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
 }
 
 .bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: color-mix(in srgb, var(--bg) 84%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--dur-base) var(--ease);
+}
+
+.bar.stuck {
+  border-bottom-color: var(--border);
+}
+
+.bar-inner {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--border);
+  gap: 1.25rem;
+  max-width: 76rem;
+  height: 3.75rem;
+  margin: 0 auto;
+  padding: 0 1.75rem;
 }
 
 .bar nav {
   display: flex;
-  gap: 1rem;
+  align-items: center;
+  gap: 1.375rem;
+  margin-left: auto;
+  font-size: 0.875rem;
+}
+
+.bar nav a {
+  color: var(--fg-muted);
+  text-decoration: none;
+}
+
+.bar nav a:hover {
+  color: var(--fg);
+}
+
+/* Sign in and Sign up (REQ-486) read as buttons, as in the demo's header. */
+.bar nav .nav-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 2.125rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  color: var(--fg);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.bar nav .nav-btn.primary {
+  color: var(--on-primary);
+  background: var(--primary);
+  border-color: var(--primary);
 }
 
 .wordmark {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
-  font-weight: 500;
+  gap: 0.625rem;
+  font:
+    500 1.0625rem 'IBM Plex Mono',
+    ui-monospace,
+    monospace;
   color: var(--fg);
   text-decoration: none;
 }
@@ -87,24 +169,432 @@ main {
   stroke: none;
 }
 
+.wordmark svg .end {
+  stroke: var(--accent);
+}
+
+/* The cursor blinks five times, then stays lit (WCAG 2.2.2: nothing blinks past 5 s). */
+.cursor {
+  display: inline-block;
+  width: 7px;
+  height: 15px;
+  margin-left: 2px;
+  background: var(--accent);
+  animation: blink 1.1s steps(1) 5;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/*
+ * The hero runs edge to edge: its dot grid and glow fill the viewport width while the copy and
+ * the run card keep to the page's column.
+ */
 .hero {
-  padding: 4rem 0;
+  position: relative;
+  display: grid;
+  gap: 3.5rem;
+  align-items: center;
+  margin: -1rem calc(50% - 50vw) 0;
+  padding: 5rem max(1.75rem, calc(50vw - 36.25rem)) 6.875rem;
+  overflow: hidden;
   view-timeline-name: --hero;
 }
 
+.hero-bg {
+  position: absolute;
+  inset: -7.5rem 0;
+}
+
+.hero-glow {
+  position: absolute;
+  top: -12.5rem;
+  left: 50%;
+  width: 51.25rem;
+  height: 51.25rem;
+  margin-left: -6.25rem;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--accent) 26%, transparent),
+    transparent 62%
+  );
+}
+
+.hero-copy,
+.hero-stage {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
 .hero h1 {
-  margin: 0 0 1rem;
-  font-size: clamp(2rem, 6vw, 3.5rem);
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
+  margin: 0.875rem 0 0;
+  font-size: clamp(2.5rem, 6vw, 4.5rem);
+  font-weight: 500;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+}
+
+.hero h1 em {
+  font-style: normal;
+  color: var(--accent);
+}
+
+.hero h1 .w {
+  display: inline-block;
 }
 
 .lead {
-  max-width: 36rem;
-  margin: 0;
-  font-size: 1.125rem;
+  max-width: 32.5rem;
+  margin: 1.375rem 0 0;
+  font-size: 1.1875rem;
+  line-height: 1.55;
   color: var(--fg-muted);
+}
+
+.hero .cta {
+  margin-top: 1.875rem;
+}
+
+.hero .claim-proof-line {
+  margin: 0.75rem 0 0;
+  font-size: 0.8125rem;
+}
+
+.hero-figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, max-content));
+  gap: 1.5rem 2rem;
+  margin: 2.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 40rem) {
+  .hero-figures {
+    grid-template-columns: repeat(3, minmax(0, max-content));
+  }
+}
+
+.hero-figures b {
+  display: block;
+  font:
+    500 1.75rem/1.1 'IBM Plex Mono',
+    ui-monospace,
+    monospace;
+  letter-spacing: -0.02em;
+}
+
+.hero-figures li > span {
+  display: block;
+  max-width: 11rem;
+  margin-top: 0.25rem;
+  font:
+    500 0.6875rem/1rem 'IBM Plex Mono',
+    ui-monospace,
+    monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-subtle);
+}
+
+/* The run card and its chips: decoration that echoes the story below (D-3040). */
+.hero-stage {
+  height: 28.75rem;
+}
+
+.layer {
+  position: absolute;
+  margin: 0;
+  translate: calc(var(--px, 0) * var(--depth, 0) * 1px) calc(var(--py, 0) * var(--depth, 0) * 1px);
+}
+
+.run-card,
+.chip {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  box-shadow:
+    0 1px 0 var(--border),
+    0 30px 60px -20px rgb(10 11 14 / 0.28);
+}
+
+.run-card {
+  --depth: 6;
+  inset: 3rem 1.875rem auto 0;
+  display: grid;
+  gap: 0.6875rem;
+  padding: 1.125rem;
+}
+
+.run-card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 0 0.25rem;
+  font:
+    500 0.6875rem/1rem 'IBM Plex Mono',
+    ui-monospace,
+    monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-subtle);
+}
+
+.run-card-head .ok {
+  color: var(--status-succeeded-fg);
+}
+
+.run-rows {
+  display: grid;
+  gap: 0.6875rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.run-rows li {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr 2.875rem;
+  gap: 0.625rem;
+  align-items: center;
+  font-size: 0.78125rem;
+}
+
+.run-rows b {
+  display: block;
+  font:
+    500 0.625rem 'IBM Plex Mono',
+    ui-monospace,
+    monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fg-subtle);
+}
+
+.run-rows li > span:last-child {
+  font:
+    0.6875rem 'IBM Plex Mono',
+    ui-monospace,
+    monospace;
+  color: var(--fg-subtle);
+  text-align: right;
+}
+
+/* Each bar sits where its step ran on the run's timeline; no style attributes (CSP). */
+.run-rows i {
+  position: relative;
+  height: 8px;
+}
+
+.run-rows i::before {
+  position: absolute;
+  inset: 0 auto 0 var(--x);
+  width: var(--w);
+  background: var(--fg);
+  transform-origin: left;
+  content: '';
+}
+
+.r-trigger {
+  --x: 0%;
+  --w: 4%;
+}
+
+.r-ai {
+  --x: 4%;
+  --w: 8%;
+}
+
+.r-cond {
+  --x: 12%;
+  --w: 2%;
+}
+
+.r-wait {
+  --x: 14%;
+  --w: 46%;
+}
+
+.r-send {
+  --x: 60%;
+  --w: 32%;
+}
+
+.r-mail {
+  --x: 92%;
+  --w: 8%;
+}
+
+.r-wait i::before {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--status-waiting-approval-dot) 0 3px,
+    transparent 3px 6px
+  );
+  outline: 1px solid var(--status-waiting-approval-dot);
+}
+
+.chip {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.5625rem 0.8125rem;
+  font:
+    500 0.75rem 'IBM Plex Mono',
+    ui-monospace,
+    monospace;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.chip::before {
+  width: 8px;
+  height: 8px;
+  background: var(--status-succeeded-dot);
+  content: '';
+}
+
+.chip-ok {
+  --depth: 12;
+  top: 0;
+  right: 0;
+}
+
+.chip-bad {
+  --depth: 9;
+  bottom: 3.75rem;
+  left: -1.5rem;
+}
+
+.chip-bad::before {
+  background: var(--status-failed-dot);
+}
+
+.chip-re {
+  --depth: 12;
+  right: 0.625rem;
+  bottom: 0.25rem;
+}
+
+.chip-re::before {
+  background: var(--accent);
+}
+
+@media (min-width: 56.25rem) {
+  .hero {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    min-height: 88vh;
+  }
+}
+
+@media (max-width: 56.24rem) {
+  .bar nav a:not(.nav-btn) {
+    display: none;
+  }
+
+  .hero-stage {
+    height: 22.5rem;
+  }
+
+  .run-rows li {
+    grid-template-columns: 6rem 1fr 2.5rem;
+  }
+}
+
+/*
+ * The integrations strip. Without the script it is one wrapped row; the script starts the loop
+ * and shows a pause button, so the movement can always be stopped (WCAG 2.2.2).
+ */
+.marquee {
+  position: relative;
+  display: flex;
+  margin: 0 calc(50% - 50vw);
+  padding: 1.125rem 0;
+  overflow: hidden;
+  background: var(--subtle);
+  border-block: 1px solid var(--border);
+}
+
+.marquee-row {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem 2.5rem;
+  width: 100%;
+  margin: 0;
+  padding: 0 1.25rem;
+  list-style: none;
+}
+
+.marquee-row li {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  font:
+    500 0.875rem 'IBM Plex Mono',
+    ui-monospace,
+    monospace;
+  color: var(--fg-subtle);
+}
+
+.marquee-row li::before {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--accent);
+  content: '';
+}
+
+.marquee-copy,
+.marquee-pause {
+  display: none;
+}
+
+.marquee.playing .marquee-row {
+  flex-wrap: nowrap;
+  gap: 3.5rem;
+  width: max-content;
+  padding: 0 1.75rem 0 0;
+  animation: marquee 38s linear infinite;
+}
+
+.marquee.playing .marquee-copy {
+  display: flex;
+}
+
+.marquee.playing .marquee-pause {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  display: block;
+  padding: 0.25rem 0.5rem;
+  translate: 0 -50%;
+  font:
+    500 0.6875rem 'IBM Plex Mono',
+    ui-monospace,
+    monospace;
+  color: var(--fg-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.marquee.playing:hover .marquee-row,
+.marquee.playing:focus-within .marquee-row,
+.marquee.paused .marquee-row {
+  animation-play-state: paused;
+}
+
+@keyframes marquee {
+  to {
+    transform: translateX(-100%);
+  }
 }
 
 .foot {
@@ -657,17 +1147,29 @@ code {
 }
 
 .btn-link {
-  display: inline-block;
-  padding: 0.5rem 1rem;
+  display: inline-flex;
+  align-items: center;
+  height: 2.75rem;
+  padding: 0 1.125rem;
   border: 1px solid var(--border-strong);
   border-radius: 2px;
   color: var(--fg);
+  background: var(--surface);
+  font-size: 0.9375rem;
+  font-weight: 500;
   text-decoration: none;
-  transition: background-color var(--dur-fast) var(--ease);
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
 
 .btn-link:hover {
   background: var(--hover);
+}
+
+.btn-link:active {
+  transform: scale(0.97);
 }
 
 .btn-link.primary {
@@ -681,62 +1183,130 @@ code {
 }
 
 /*
- * The Trace mark plots itself once, in eight steps like a pen (ADR-0005 --ease-progress), then
- * stays still. Under reduced motion it is simply drawn.
+ * The hero's entrance and parallax (ADR-0013, D-3041), stylesheet only: the headline's words
+ * rise in turn, the run card and chips fade in, the step bars draw, and as the hero scrolls away
+ * its layers drift apart by at most 12 px. Reduced motion, from the system or the page's own
+ * setting, shows everything in place.
  */
-.trace {
-  display: block;
-  margin-bottom: 1.5rem;
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='reduce']) .hero h1 .w {
+    animation: rise var(--dur-slow) var(--ease-enter, cubic-bezier(0.2, 0.8, 0.2, 1)) both;
+    animation-delay: calc(100ms + var(--i, 0) * 60ms);
+  }
+
+  :root:not([data-motion='reduce']) .hero-stage .layer {
+    animation: appear 600ms var(--ease) both;
+    animation-delay: calc(300ms + var(--i, 0) * 150ms);
+  }
+
+  :root:not([data-motion='reduce']) .run-rows i::before {
+    animation: draw 500ms cubic-bezier(0.65, 0, 0.35, 1) both;
+    animation-delay: calc(600ms + var(--i, 0) * 280ms);
+  }
 }
 
-.trace-frame {
-  fill: none;
-  stroke: var(--fg);
-  stroke-width: 3;
+.hero h1 > .w:nth-of-type(2),
+.chip-ok,
+.r-ai {
+  --i: 1;
 }
 
-.trace-step {
-  fill: var(--fg);
+.hero h1 > .w:nth-of-type(3),
+.chip-bad,
+.r-cond {
+  --i: 2;
 }
 
-.trace path {
-  fill: none;
-  stroke: var(--fg);
-  stroke-width: 3;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0;
-  animation: plot calc(var(--dur-watch) * 4) var(--ease-progress) 1 both;
+.hero h1 > .w:nth-of-type(4),
+.chip-re,
+.r-wait {
+  --i: 3;
 }
 
-.trace-end {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 3;
-  animation: arrive var(--dur-fast) var(--ease) calc(var(--dur-watch) * 4) 1 both;
+.hero h1 em .w:nth-of-type(1),
+.r-send {
+  --i: 4;
 }
 
-@keyframes plot {
+.hero h1 em .w:nth-of-type(2),
+.r-mail {
+  --i: 5;
+}
+
+.hero h1 em .w:nth-of-type(3) {
+  --i: 6;
+}
+
+.hero h1 em .w:nth-of-type(4) {
+  --i: 7;
+}
+
+@keyframes rise {
   from {
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
+    opacity: 0;
+    transform: translateY(28px);
   }
 }
 
-@keyframes arrive {
+@keyframes appear {
   from {
     opacity: 0;
   }
-  to {
-    opacity: 1;
+}
+
+@keyframes draw {
+  from {
+    transform: scaleX(0);
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .trace path,
-  .trace-end {
-    animation: none;
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-motion='reduce']) .progress {
+      animation: fill linear both;
+      animation-timeline: scroll(root);
+    }
+
+    :root:not([data-motion='reduce']) .hero-bg,
+    :root:not([data-motion='reduce']) .hero-glow,
+    :root:not([data-motion='reduce']) .hero-copy {
+      animation: drift linear both;
+      animation-timeline: --hero;
+      animation-range: exit 0% exit 100%;
+    }
+
+    :root:not([data-motion='reduce']) .hero-glow {
+      animation-name: drift-far;
+    }
+
+    :root:not([data-motion='reduce']) .hero-copy {
+      animation-name: drift-near;
+    }
+  }
+}
+
+@keyframes fill {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* The background trails the scroll, the glow trails it more, the copy leads: 12 px at most. */
+@keyframes drift {
+  to {
+    transform: translateY(6px);
+  }
+}
+
+@keyframes drift-far {
+  to {
+    transform: translateY(12px);
+  }
+}
+
+@keyframes drift-near {
+  to {
+    transform: translateY(-8px);
   }
 }
 
@@ -875,17 +1445,6 @@ code {
       animation-timeline: --clip;
     }
 
-    /*
-     * Parallax (ADR-0013, D-2158): as the hero leaves, the Trace mark drifts up against the
-     * scroll by at most 12 px, so the words and the mark part slightly. Scroll-linked, so it
-     * never plays by itself; transform only.
-     */
-    .hero .trace {
-      animation: drift linear both;
-      animation-timeline: --hero;
-      animation-range: exit 0% exit 100%;
-    }
-
     .clip .f1 {
       animation-range: entry 40% cover 30%;
     }
@@ -901,15 +1460,6 @@ code {
     .clip .f4 {
       animation-range: cover 35% cover 45%;
     }
-  }
-}
-
-@keyframes drift {
-  from {
-    transform: none;
-  }
-  to {
-    transform: translateY(-12px);
   }
 }
 

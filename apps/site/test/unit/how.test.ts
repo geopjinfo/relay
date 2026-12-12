@@ -94,7 +94,10 @@ describe('how it works in three steps (REQ-394)', () => {
     const settle = /@keyframes settle\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
     const props = [...settle.matchAll(/([a-z-]+):/g)].map((m) => m[1]);
     expect(new Set(props)).toEqual(new Set(['opacity', 'transform']));
-    expect(css).not.toMatch(/animation-iteration-count|infinite/);
+    // The only loop on the page is the integrations strip, which has a pause button (D-3041).
+    const loops = [...css.matchAll(/^\s*([^{}\n]+)\{[^}]*\binfinite\b/gm)].map((m) => m[1]?.trim());
+    expect(loops).toEqual(['.marquee.playing .marquee-row']);
+    expect(css).not.toMatch(/animation-iteration-count/);
   });
 
   it('REQ-394: the motion sits behind scroll-timeline support and no-preference, so reduced motion shows the final frame', () => {

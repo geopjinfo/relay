@@ -2188,9 +2188,12 @@ Decisions D-1266 onward. Builds on REQ-368's preview and REQ-480's badge.
 - `docker compose --profile site up` runs it on `127.0.0.1:8085` under the same read-only, no-capability settings as the other images; core `docker compose up` doesn't start it.
 
 ### REQ-391 Hero (v2 Must, G7h)
-- The hero leads with the promise "Every run finishes, and you can show how." as the page's only `h1`, then one sentence on who it is for.
-- Two calls to action: "See it run" (to the live demo, REQ-392) and "Read the docs".
-- The Trace mark plots itself once as a stepped line (`--ease-progress`, four `--dur-watch` long), its end node fades in, and then it stays still. Under reduced motion it is drawn with no animation. It is decoration, hidden from assistive tech, and animates only `stroke-dashoffset` and `opacity` from the stylesheet, so it needs no script.
+- Since D-3040 the landing page follows the approved App Preview landing and speaks about the product. The hero's only `h1` is "Automate the work that can't go wrong twice.", with "can't go wrong twice." in the accent. Above it, a mono label: "Open source · self-hosted · Apache-2.0". Below it, one lead paragraph that starts "Relay runs AI workflows for" and names resume after a crash, approvals and AI that only chooses from your options.
+- Calls to action: "See it run" (to the live demo, REQ-392) and "Read the docs", with "Try it" between them when the build names a trial (REQ-486). The promise keeps its Proof link.
+- Three figures under the calls to action, each either a `measured` result from `measured.json` whose figure contains the number shown, or the count of template cards. No sample numbers.
+- Beside the copy, a run card (an example refund run, six steps with timed bars) and three chips: approved, worker stopped, another worker resumes with the same key. It is decoration, hidden from assistive tech, drawn with classes and custom properties only (no `style=`, CSP).
+- Motion (ADR-0013, D-3041): the headline's words rise in turn, the card and chips fade in, the bars draw; the dot grid, glow and copy drift apart by at most 12 px as the hero scrolls away; the card and chips follow the pointer by at most 12 px. The header gains a hairline once scrolled and a 2 px bar fills with the page's scroll. Keyframes move only `transform` and `opacity`. Under reduced motion, from the system or `data-motion="reduce"`, nothing moves.
+- An integrations strip follows the hero, naming only services Relay connects to. Without the script it is one wrapped row; the script loops it with a Pause button (WCAG 2.2.2), and it pauses on hover and focus. The loop's copy is `aria-hidden`.
 
 ### REQ-392 Live run demo with no server (v2 Must, G7h)
 - Since REQ-508 the demo plays the three showcase recordings in tabs; the rules below hold for each tab with a Restart worker moment. As first built, "See it run" led to a demo of a recorded run of the seeded Expense approval template: a $125 expense goes through `is_large`, waits at the `finance_gate` approval, is approved, and `approved_notice` emails the employee. The not-taken `auto_ok` branch is drawn greyed.

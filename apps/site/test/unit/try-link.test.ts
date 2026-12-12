@@ -40,6 +40,8 @@ describe('"Try it" in the hero (REQ-486)', () => {
       m[1],
     ]);
     expect(links).toEqual([
+      ['How it works', '#story'],
+      ['Questions', '#faq-title'],
       ['Docs', 'https://github.com/geopjinfo/relay-capstone#readme'],
       ['Source', 'https://github.com/geopjinfo/relay-capstone'],
       ['Sign in', 'https://demo.relay.example/console/'],

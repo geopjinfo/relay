@@ -50,7 +50,7 @@ export function withTryLink(html: string, url: string | null): string {
       ACCOUNT_MARKER,
       consoleUrl === null
         ? ''
-        : `<a href="${escape(consoleUrl)}">Sign in</a>\n        <a href="${escape(consoleUrl)}#/signup">Sign up</a>`,
+        : `<a class="nav-btn" href="${escape(consoleUrl)}">Sign in</a>\n          <a class="nav-btn primary" href="${escape(consoleUrl)}#/signup">Sign up</a>`,
     );
 }
 

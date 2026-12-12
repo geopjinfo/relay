@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Relay: workflows that finish, with approvals and AI you can check</title>
+    <title>Relay: AI workflows for the work that can&apos;t go wrong twice</title>
     <meta
       name="description"
-      content="Relay runs your workflows to the end, survives restarts without sending a step twice where the service honours its key, waits for human approval, and keeps the AI to the options you set."
+      content="Open-source AI workflow automation for refunds, payouts, deploys and onboarding: runs resume after a crash, people approve what matters, and the AI picks from your options."
     />
     <link rel="icon" href="./src/brand/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" href="./src/brand/favicon.svg" type="image/svg+xml" />
@@ -14,61 +14,150 @@
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
+    <div class="progress" aria-hidden="true"></div>
     <header class="bar">
-      <a class="wordmark" href="/" aria-label="Relay home"
-        ><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true" focusable="false">
-          <rect x="4" y="4" width="40" height="40" rx="2" />
-          <path d="M12 32H24V24H36V21" />
-          <rect class="fill" x="8.5" y="28.5" width="7" height="7" />
-          <rect class="fill" x="20.5" y="20.5" width="7" height="7" />
-          <rect x="32.5" y="12.5" width="7" height="7" /></svg
-        >relay</a
-      >
-      <nav aria-label="Site">
-        <a href="https://github.com/geopjinfo/relay-capstone#readme" data-cta="nav-docs">Docs</a>
-        <a href="https://github.com/geopjinfo/relay-capstone" data-cta="nav-source">Source</a>
-        <!-- account-links -->
-      </nav>
+      <div class="bar-inner">
+        <a class="wordmark" href="/" aria-label="Relay home"
+          ><svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true" focusable="false">
+            <rect x="4" y="4" width="40" height="40" rx="2" />
+            <path d="M12 32H24V24H36V21" />
+            <rect class="fill" x="8.5" y="28.5" width="7" height="7" />
+            <rect class="fill" x="20.5" y="20.5" width="7" height="7" />
+            <rect class="end" x="32.5" y="12.5" width="7" height="7" /></svg
+          >relay<span class="cursor" aria-hidden="true"></span
+        ></a>
+        <nav aria-label="Site">
+          <a class="nav-section" href="#story">How it works</a>
+          <a class="nav-section" href="#faq-title">Questions</a>
+          <a href="https://github.com/geopjinfo/relay-capstone#readme" data-cta="nav-docs">Docs</a>
+          <a href="https://github.com/geopjinfo/relay-capstone" data-cta="nav-source">Source</a>
+          <!-- account-links -->
+        </nav>
+      </div>
     </header>
     <main id="main" tabindex="-1">
       <section class="hero" aria-labelledby="promise">
-        <svg
-          class="trace"
-          viewBox="0 0 48 48"
-          width="88"
-          height="88"
-          aria-hidden="true"
-          focusable="false"
-        >
-          <rect class="trace-frame" x="4" y="4" width="40" height="40" rx="2" />
-          <path pathLength="1" d="M12 32H24V24H36V21" />
-          <rect class="trace-step" x="8.5" y="28.5" width="7" height="7" />
-          <rect class="trace-step" x="20.5" y="20.5" width="7" height="7" />
-          <rect class="trace-end" x="32.5" y="12.5" width="7" height="7" />
-        </svg>
-        <h1 id="promise">Every run finishes, and you can show how.</h1>
-        <p class="claim-proof-line">
-          <a
-            class="claim-proof"
-            data-claim="promise"
-            aria-label="Proof: Every run finishes, and you can show how"
-            href="/proof.html#claim-promise"
-            >Proof</a
-          >
-        </p>
-        <p class="lead">
-          For operations teams who want AI to do real work without losing control of it.
-        </p>
-        <p class="cta">
-          <a class="btn-link primary" href="#demo-title" data-cta="hero-see-it-run">See it run</a>
-          <!-- try-link -->
-          <a
-            class="btn-link"
-            href="https://github.com/geopjinfo/relay-capstone#readme"
-            data-cta="hero-docs"
-            >Read the docs</a
-          >
-        </p>
+        <div class="hero-bg" aria-hidden="true"></div>
+        <div class="hero-glow" aria-hidden="true"></div>
+        <div class="hero-copy">
+          <p class="hero-label">Open source · self-hosted · Apache-2.0</p>
+          <h1 id="promise">
+            <span class="w">Automate</span> <span class="w">the</span> <span class="w">work</span>
+            <span class="w">that</span>
+            <em
+              ><span class="w">can&apos;t</span> <span class="w">go</span>
+              <span class="w">wrong</span> <span class="w">twice.</span></em
+            >
+          </h1>
+          <p class="lead">
+            Relay runs AI workflows for refunds, payouts, deploys and onboarding. Every step is
+            saved as it runs, so a crash picks up where it stopped. People approve what matters, the
+            AI only chooses from the options you allow, and every run leaves a record you can
+            replay.
+          </p>
+          <p class="cta">
+            <a class="btn-link primary" href="#demo-title" data-cta="hero-see-it-run">See it run</a>
+            <!-- try-link -->
+            <a
+              class="btn-link"
+              href="https://github.com/geopjinfo/relay-capstone#readme"
+              data-cta="hero-docs"
+              >Read the docs</a
+            >
+          </p>
+          <p class="claim-proof-line">
+            <a
+              class="claim-proof"
+              data-claim="promise"
+              aria-label="Proof: Automate the work that can't go wrong twice"
+              href="/proof.html#claim-promise"
+              >Proof</a
+            >
+          </p>
+          <ul class="hero-figures">
+            <li data-measured="drill-stripe">
+              <b>0 of 10</b><span>Charged twice in Stripe test-mode crash drills</span>
+            </li>
+            <li data-measured="throughput-ten-workers">
+              <b><span class="count" data-count="19726">19,726</span></b
+              ><span>Runs at 10 workers, 0 duplicates</span>
+            </li>
+            <li data-templates>
+              <b><span class="count" data-count="26">26</span></b
+              ><span>Templates to start from</span>
+            </li>
+          </ul>
+        </div>
+        <div class="hero-stage" aria-hidden="true">
+          <div class="layer run-card">
+            <p class="run-card-head">
+              <span>Example run · refund $340.00</span><span class="ok">Succeeded</span>
+            </p>
+            <ol class="run-rows">
+              <li class="r-trigger">
+                <span><b>Trigger</b>Webhook</span><i></i><span>0.2 s</span>
+              </li>
+              <li class="r-ai">
+                <span><b>AI</b>check_policy</span><i></i><span>1.1 s</span>
+              </li>
+              <li class="r-cond">
+                <span><b>Condition</b>over_limit</span><i></i><span>0 s</span>
+              </li>
+              <li class="r-wait">
+                <span><b>Approval</b>manager_gate</span><i></i><span>42 s</span>
+              </li>
+              <li class="r-send">
+                <span><b>Refund</b>issue_refund</span><i></i><span>9.6 s</span>
+              </li>
+              <li class="r-mail">
+                <span><b>Email</b>email_customer</span><i></i><span>0.4 s</span>
+              </li>
+            </ol>
+          </div>
+          <p class="layer chip chip-ok">Approved · manager</p>
+          <p class="layer chip chip-bad">Worker stopped at issue_refund</p>
+          <p class="layer chip chip-re">Another worker resumes · same key</p>
+        </div>
+      </section>
+
+      <section class="marquee" aria-label="Works with">
+        <ul class="marquee-row">
+          <li>Stripe</li>
+          <li>Slack</li>
+          <li>Microsoft Teams</li>
+          <li>Email</li>
+          <li>Google Sheets</li>
+          <li>GitHub</li>
+          <li>Zendesk</li>
+          <li>Intercom</li>
+          <li>OpenAI</li>
+          <li>Anthropic</li>
+          <li>OpenRouter</li>
+          <li>Any REST API</li>
+          <li>MCP</li>
+          <li>Webhooks</li>
+          <li>Schedules</li>
+          <li>Postgres</li>
+        </ul>
+        <ul class="marquee-row marquee-copy" aria-hidden="true">
+          <li>Stripe</li>
+          <li>Slack</li>
+          <li>Microsoft Teams</li>
+          <li>Email</li>
+          <li>Google Sheets</li>
+          <li>GitHub</li>
+          <li>Zendesk</li>
+          <li>Intercom</li>
+          <li>OpenAI</li>
+          <li>Anthropic</li>
+          <li>OpenRouter</li>
+          <li>Any REST API</li>
+          <li>MCP</li>
+          <li>Webhooks</li>
+          <li>Schedules</li>
+          <li>Postgres</li>
+        </ul>
+        <button class="marquee-pause" type="button" aria-pressed="false">Pause</button>
       </section>
 
       <section class="demo" id="demo" aria-labelledby="demo-title">

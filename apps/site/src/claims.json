@@ -3,8 +3,8 @@
     {
       "id": "promise",
       "where": "site",
-      "claim": "Every run finishes, and you can show how.",
-      "proofs": ["tests-durable", "tests-trace", "gate-duplicates"]
+      "claim": "Automate the work that can't go wrong twice.",
+      "proofs": ["tests-durable", "tests-step-key", "gate-duplicates", "drill-stripe"]
     },
     {
       "id": "finishes",
