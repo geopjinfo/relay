@@ -9252,3 +9252,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the sampler's read runs inside `acrossWorkspaces`, as the queue depth and due-or-leased gauges do.
 - **Why:** the read counts every org's due jobs, which is what `*` is for: claims, sweeps and queue gauges. The try lock and the read stay one short transaction, and nothing it runs writes.
 - **Trade-off:** none found. The new integration test composes a multi-mode worker as a relay_worker login and failed before the change.
+
+## D-3001 The multi compose override passes RELAY_SMTP_REQUIRE_TLS, default true (REQ-782)
+- **Date:** 2026-12-12
+- **Context:** the VPS demo-org stack has no real mail sender yet, so it runs Mailpit as a sink on the stack's network. Mailpit has no STARTTLS, and `compose.multi.yaml` never passed `RELAY_SMTP_REQUIRE_TLS`, so the worker kept its default `true` and every sign-up and invite mail failed.
+- **Decision:** the worker gets `RELAY_SMTP_REQUIRE_TLS: ${RELAY_SMTP_REQUIRE_TLS:-true}`. The env file example lists it, commented out, for a sink with no user.
+- **Why:** an unset value keeps today's behaviour, and the worker already refuses `false` when the URL names a user, so the SMTP password can't go out in clear (REQ-627). Only a userless sink can turn it off.
+- **Trade-off:** an operator can point a real relay at port 25 with no user and `false`, and mail then goes without TLS. That is the same choice single mode already allows, and the RUNBOOK says to keep it `true` anywhere real.
