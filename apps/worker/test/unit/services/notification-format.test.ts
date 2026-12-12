@@ -1,5 +1,10 @@
+import { loadEmailTemplates } from '@relay/clients';
 import { describe, expect, it } from 'vitest';
-import { notificationText, renderBody } from '../../../src/services/notification-format.js';
+import {
+  notificationEmail,
+  notificationText,
+  renderBody,
+} from '../../../src/services/notification-format.js';
 
 const event = (data: Record<string, unknown>, type = 'run.failed') => ({
   type,
@@ -430,5 +435,86 @@ describe('notification text', () => {
     expect(slack).toMatchObject({
       text: 'Reminder 1: Run run_9 of workflow wf_pay is waiting for approval at step gate.',
     });
+  });
+});
+
+describe('notification email', () => {
+  const templates = loadEmailTemplates(new URL('../../../../../', import.meta.url));
+  const links = {
+    approve: 'https://relay.example.com/console/#/approvals/confirm?t=a.b',
+    reject: 'https://relay.example.com/console/#/approvals/confirm?t=c.d',
+    to: 'ops@example.com',
+    expiresAt: '2026-12-08T00:00:00.000Z',
+  };
+  const hrefs = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1] ?? '');
+  // The html as a browser reads it: runs of whitespace are one space.
+  const flat = (html: string) => html.replace(/\s+/g, ' ');
+  const waiting = event(
+    { to_status: 'waiting_approval', current_node_id: 'gate' },
+    'run.waiting_approval',
+  );
+
+  it('REQ-464: a pending approval gets Approve, Reject and Open run buttons on the configured console URL, and the text part is unchanged', () => {
+    const mail = notificationEmail(waiting, {
+      templates,
+      consoleUrl: 'https://relay.example.com',
+      links,
+    });
+    const line = 'Run run_9 of workflow wf_pay is waiting for approval at step gate.';
+    expect(mail.html).toContain(line);
+    expect(hrefs(mail.html)).toEqual([
+      links.approve,
+      links.reject,
+      'https://relay.example.com/console/#/runs/run_9',
+    ]);
+    expect(flat(mail.html)).toContain('opening it alone decides nothing');
+    expect(flat(mail.html)).toContain('max-width: 600px');
+    for (const src of mail.html.matchAll(/src="([^"]*)"/g)) expect(src[1]).toMatch(/^data:/);
+    expect(mail.text).toBe(
+      `${line}\n\nOpen a link, sign in and confirm; opening it alone decides nothing.` +
+        `\nApprove: ${links.approve}\nReject: ${links.reject}` +
+        '\nThe links work only for ops@example.com and expire 2026-12-08T00:00:00.000Z.',
+    );
+  });
+
+  it('REQ-463: a hostile workflow or run id is text in the html, and with no console URL there are no buttons', () => {
+    const mail = notificationEmail(
+      event({
+        to_status: 'failed',
+        run_id: '"><img src=https://evil.example/p.gif>',
+        workflow_id: '<script>alert(1)</script>',
+      }),
+      { templates, consoleUrl: null, links: null },
+    );
+    expect(mail.html).not.toMatch(/<script>|<img src=https/i);
+    expect(mail.html).not.toMatch(/src="https?:/i);
+    expect(hrefs(mail.html)).toEqual([]);
+    expect(flat(mail.html)).toContain('workflow _script_alert_1___script_');
+    expect(flat(mail.html)).toMatch(/notification channel of a Relay workspace/);
+    expect(mail.text).toBe(
+      notificationText(
+        event({
+          to_status: 'failed',
+          run_id: '"><img src=https://evil.example/p.gif>',
+          workflow_id: '<script>alert(1)</script>',
+        }),
+      ),
+    );
+  });
+
+  it('REQ-463: a failed run gets an Open run button when the console URL is known; a test notification has none', () => {
+    const run = notificationEmail(event({ to_status: 'failed' }), {
+      templates,
+      consoleUrl: 'https://relay.example.com',
+      links: null,
+    });
+    expect(hrefs(run.html)).toEqual(['https://relay.example.com/console/#/runs/run_9']);
+    expect(run.text).toBe('Run run_9 of workflow wf_pay failed.');
+    const test = notificationEmail(
+      { type: 'notification.test', data: {} },
+      { templates, consoleUrl: 'https://relay.example.com', links: null },
+    );
+    expect(flat(test.html)).toContain('Test notification from Relay: this channel is connected.');
+    expect(hrefs(test.html)).toEqual([]);
   });
 });

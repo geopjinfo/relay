@@ -23,6 +23,7 @@ import {
   ResendTransport,
   SmtpTransport,
   createErrorReporter,
+  loadEmailTemplates,
   type ErrorReporter,
 } from '@relay/clients';
 import { EVAL_SUITE_LIMITS, flagOn } from '@relay/contract';
@@ -906,6 +907,7 @@ export function composeWorker(config: WorkerConfig, opts: ComposeOptions = {}): 
     from: config.email.from,
     credential: config.email.channelCredential,
     allowedDomains: config.email.allowedDomains,
+    templates: loadEmailTemplates(new URL('../../../', import.meta.url)),
     // SMTP's whole-send deadline is three waits; both stay inside the 60 s delivery lease.
     timeoutMs: Math.min(
       config.email.transport === 'smtp' ? config.email.smtp.timeoutMs * 3 : WEBHOOK_TIMEOUT_MS,
