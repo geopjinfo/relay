@@ -9182,3 +9182,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** a test helper, `shellSettled()`, waits for the Notifications region, and the org switcher test calls it before its whole-page axe check. The axe rules stay as they were.
 - **Why:** the region is the last body child the shell adds, so after it the paths axe records stay put. It is a real rendered state, not a delay. Loaded runs (the console component tests at 8 workers beside 4 busy CPU loops) failed 4 of 4 before the change and passed 3 of 3 after.
 - **Trade-off:** other whole-page axe checks taken right after a page heading can hit the same race. They haven't failed yet, and each can call the helper when it does.
+
+## D-3002 The org due sampler reads under the cross-workspace scope (REQ-745)
+- **Date:** 2026-12-12
+- **Context:** the VPS multi stack's worker logged `UnscopedWorkerError: no workspace scope` from the org due sampler every 30 s. REQ-714 part two makes every worker transaction name a workspace or `*`, and the sampler's read, added later for REQ-745, named neither, so each pass failed, cleared the gauge and `relay_org_jobs_due` never had a value.
+- **Decision:** the sampler's read runs inside `acrossWorkspaces`, as the queue depth and due-or-leased gauges do.
+- **Why:** the read counts every org's due jobs, which is what `*` is for: claims, sweeps and queue gauges. The try lock and the read stay one short transaction, and nothing it runs writes.
+- **Trade-off:** none found. The new integration test composes a multi-mode worker as a relay_worker login and failed before the change.

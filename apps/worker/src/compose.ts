@@ -932,14 +932,17 @@ export function composeWorker(config: WorkerConfig, opts: ComposeOptions = {}): 
   const orgDue =
     orgDueTopN > 0
       ? startOrgDueSampler(ORG_DUE_SAMPLE_MS, {
+          // Like the queue gauges, the read counts every org's jobs, so it spans workspaces.
           read: async () =>
             (
-              await uow.transaction(async (repos) => ({
-                ok: true,
-                due: (await repos.jobs.tryLockOrgDueRead())
-                  ? await suspendedReads.dueByOrg(repos.jobs, orgDueTopN)
-                  : null,
-              }))
+              await acrossWorkspaces(() =>
+                uow.transaction(async (repos) => ({
+                  ok: true,
+                  due: (await repos.jobs.tryLockOrgDueRead())
+                    ? await suspendedReads.dueByOrg(repos.jobs, orgDueTopN)
+                    : null,
+                })),
+              )
             ).due,
           publish: (due) => {
             metrics.orgDue(due);
