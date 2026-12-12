@@ -92,6 +92,29 @@ describe('console serving', () => {
       });
       expect(res.statusCode).toBe(404);
     }
+    for (const url of [
+      '/console/assets/app-1a2b.js.map.br',
+      '/console/assets/app-1a2b.js.map.gz',
+    ]) {
+      const res = await api.inject({ method: 'GET', url });
+      expect(res.statusCode, url).toBe(404);
+      expect(res.body, url).not.toContain('MAP');
+    }
+  });
+
+  it('REQ-244: a file with no compressed sibling is sent as it is to a client that accepts br', async () => {
+    const api = build(dist);
+    const headers = { 'accept-encoding': 'br, gzip' };
+    const icon = await api.inject({ method: 'GET', url: '/console/favicon.svg', headers });
+    expect(icon.statusCode).toBe(200);
+    expect(icon.headers['content-encoding']).toBeUndefined();
+    expect(icon.body).toBe('<svg/>');
+    expect(String(icon.headers['vary']).toLowerCase()).toContain('accept-encoding');
+    const index = await api.inject({ method: 'GET', url: '/console/', headers });
+    expect(index.statusCode).toBe(200);
+    expect(index.headers['content-encoding']).toBeUndefined();
+    expect(index.body).toContain('<title>Relay</title>');
+    expect(index.headers['cache-control']).toBe('no-cache');
   });
 
   it('REQ-048, REQ-083: /console/ serves the build without auth, with the console CSP', async () => {
