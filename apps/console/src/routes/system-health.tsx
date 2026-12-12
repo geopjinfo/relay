@@ -14,7 +14,7 @@ import { Panel } from '../components/panel.js';
 import { Loading } from '../components/loading.js';
 import { Time } from '../components/time.js';
 
-const RUNBOOK = 'https://github.com/geopjinfo/relay-capstone/blob/main/docs/RUNBOOK.md';
+const RUNBOOK = 'https://github.com/geopjinfo/relay/blob/main/docs/RUNBOOK.md';
 
 const CHECKS: Readonly<Record<HealthCheckName, { label: string; fix: string }>> = {
   clock: { label: 'Clock', fix: 'system-health-production' },

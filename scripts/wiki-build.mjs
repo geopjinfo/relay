@@ -187,7 +187,7 @@ export function sadMap(sad, repo) {
 }
 
 /** Every page, as name -> Markdown. */
-export function buildWiki(root, repo = 'geopjinfo/relay-capstone') {
+export function buildWiki(root, repo = 'geopjinfo/relay') {
   const read = (p) => stripMarkers(readFileSync(join(root, p), 'utf8'));
   const readme = sections(read('README.md'));
   const mapped = new Set([

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ABUSE_ADDRESS } from '../../src/legal.js';
 
 const html = readFileSync(fileURLToPath(new URL('../../index.html', import.meta.url)), 'utf8');
-const repo = 'https://github.com/geopjinfo/relay-capstone';
+const repo = 'https://github.com/geopjinfo/relay';
 
 function text(fragment: string): string {
   return fragment

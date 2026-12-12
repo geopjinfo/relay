@@ -1,10 +1,10 @@
-<!-- doc: vetted 2026-12-12 -->
+<!-- doc: vetted 2026-12-13 -->
 <p align="center">
   <img alt="Relay: durable AI workflows that survive kill -9" src="docs/assets/banner.svg" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/geopjinfo/relay-capstone/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/geopjinfo/relay-capstone/actions/workflows/ci.yml/badge.svg?event=pull_request"></a>
+  <a href="https://github.com/geopjinfo/relay/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/geopjinfo/relay/actions/workflows/ci.yml/badge.svg?event=pull_request"></a>
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-7a4ecf?style=flat-square&labelColor=16171a"></a>
   <img alt="TypeScript 6.0 strict" src="https://img.shields.io/badge/TypeScript-6.0%20strict-3e4043?style=flat-square&labelColor=16171a&logo=typescript&logoColor=white">
   <img alt="Node.js 26.15" src="https://img.shields.io/badge/Node.js-26.15-3e4043?style=flat-square&labelColor=16171a&logo=nodedotjs&logoColor=white">
@@ -423,11 +423,11 @@ The numbers the [landing page](apps/site/index.html) publishes, each with the da
 
 | What | Result | Date | Commit | Command | Record |
 |---|---|---|---|---|---|
-| Runs finished a second when every run makes one 200 ms outside call | 50 runs/s sustained, 53.1 runs/s peak | 2026-12-01 | [`3d0098ef`](https://github.com/geopjinfo/relay-capstone/commit/3d0098ef) | `RELAY_DEMO_TOKEN=... pnpm load --scenario 5 --url http://127.0.0.1:8080,http://127.0.0.1:8081 --stages 20,35,50,65 --stage-seconds 30 --latency-ms 200` | [E-013](EXPERIMENTS.md#e-013-saturation-with-injected-upstream-latency-where-throughput-stops-growing) |
-| Runs finished a second at 10 workers, same 200 ms outside call | 81 to 85 runs/s peak, 0 duplicates in 19,726 runs | 2026-12-07 | [`77d63678`](https://github.com/geopjinfo/relay-capstone/commit/77d63678) | `pnpm bench:scale --streams 0` | [E-024](EXPERIMENTS.md#e-024-scale-benchmark-postgres-against-redis-adapters-at-1-3-and-10-workers-req-588) |
-| Duplicate side effects in the graded gate: smoke test, a live kill -9 and two workers | 0 duplicates in 32 sends | 2026-12-08 | [`bac8fe3b`](https://github.com/geopjinfo/relay-capstone/commit/bac8fe3b) | `pnpm gate:graded --skip-suite` | [Verification report, section 11](docs/verification-report.md#11-published-proof-gate-run-req-484) |
-| Repeats after kill -9 against a receiver that ignores Idempotency-Key | 10 repeats from 10 kills | 2026-12-08 | [`bac8fe3b`](https://github.com/geopjinfo/relay-capstone/commit/bac8fe3b) | `STRIPE_DRILL_TARGET=stand-in RELAY_DRILL_ROUNDS=10 pnpm drill:real-api` | [E-025](EXPERIMENTS.md#e-025-duplicates-after-kill--9-against-real-targets-req-483) |
-| Repeats after kill -9 against Stripe test mode, which honours Idempotency-Key | 0 repeats from 10 kills | 2026-12-09 | [`72b2e58f`](https://github.com/geopjinfo/relay-capstone/commit/72b2e58f) | `STRIPE_TEST_SECRET_KEY=sk_test_... RELAY_DRILL_ROUNDS=10 pnpm drill:real-api` | [E-025](EXPERIMENTS.md#e-025-duplicates-after-kill--9-against-real-targets-req-483) |
+| Runs finished a second when every run makes one 200 ms outside call | 50 runs/s sustained, 53.1 runs/s peak | 2026-12-01 | [`3d0098ef`](https://github.com/geopjinfo/relay/commit/3d0098ef) | `RELAY_DEMO_TOKEN=... pnpm load --scenario 5 --url http://127.0.0.1:8080,http://127.0.0.1:8081 --stages 20,35,50,65 --stage-seconds 30 --latency-ms 200` | [E-013](EXPERIMENTS.md#e-013-saturation-with-injected-upstream-latency-where-throughput-stops-growing) |
+| Runs finished a second at 10 workers, same 200 ms outside call | 81 to 85 runs/s peak, 0 duplicates in 19,726 runs | 2026-12-07 | [`77d63678`](https://github.com/geopjinfo/relay/commit/77d63678) | `pnpm bench:scale --streams 0` | [E-024](EXPERIMENTS.md#e-024-scale-benchmark-postgres-against-redis-adapters-at-1-3-and-10-workers-req-588) |
+| Duplicate side effects in the graded gate: smoke test, a live kill -9 and two workers | 0 duplicates in 32 sends | 2026-12-08 | [`bac8fe3b`](https://github.com/geopjinfo/relay/commit/bac8fe3b) | `pnpm gate:graded --skip-suite` | [Verification report, section 11](docs/verification-report.md#11-published-proof-gate-run-req-484) |
+| Repeats after kill -9 against a receiver that ignores Idempotency-Key | 10 repeats from 10 kills | 2026-12-08 | [`bac8fe3b`](https://github.com/geopjinfo/relay/commit/bac8fe3b) | `STRIPE_DRILL_TARGET=stand-in RELAY_DRILL_ROUNDS=10 pnpm drill:real-api` | [E-025](EXPERIMENTS.md#e-025-duplicates-after-kill--9-against-real-targets-req-483) |
+| Repeats after kill -9 against Stripe test mode, which honours Idempotency-Key | 0 repeats from 10 kills | 2026-12-09 | [`72b2e58f`](https://github.com/geopjinfo/relay/commit/72b2e58f) | `STRIPE_TEST_SECRET_KEY=sk_test_... RELAY_DRILL_ROUNDS=10 pnpm drill:real-api` | [E-025](EXPERIMENTS.md#e-025-duplicates-after-kill--9-against-real-targets-req-483) |
 
 What each one doesn't show:
 

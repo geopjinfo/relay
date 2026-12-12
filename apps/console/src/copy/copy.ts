@@ -153,7 +153,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
 ];
 
 /** Where the empty states' "learn more" links point: the README sections on the repo. */
-const README = 'https://github.com/geopjinfo/relay-capstone/blob/main/README.md';
+const README = 'https://github.com/geopjinfo/relay/blob/main/README.md';
 
 /** The glossary entry for a term; a missing one is a copy bug, so it throws. */
 export function glossaryEntry(term: string): GlossaryEntry {

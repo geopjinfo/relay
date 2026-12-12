@@ -1,9 +1,12 @@
-<!-- doc: vetted 2026-12-12 -->
+<!-- doc: vetted 2026-12-13 -->
 # Changelog
 
 All notable changes are listed here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
+
+### Changed
+- The repository is now `geopjinfo/relay` (D-3061): every link in the console, CLI, site, docs, Helm chart, image labels and example workflows points at the new name. GitHub redirects the old `relay-capstone` URLs and git remotes.
 
 ### Added
 - Route test for the worker step ceiling on `GET /ops/flags` (REQ-373, D-2982, #1376): fresh worker presence rows with a lower ceiling lower `step_ceiling` end to end, while stale rows, higher ceilings and workers without one leave the api's. The REQ-501 test that checks the pass-rate change now says it is the difference of the two rates as shown; its pinned single-mode id (REQ-702) moves with it.

@@ -7,8 +7,8 @@ appVersion: "0.0.0"
 kubeVersion: ">=1.30.0-0"
 annotations:
   artifacthub.io/license: Apache-2.0
-home: https://github.com/geopjinfo/relay-capstone
+home: https://github.com/geopjinfo/relay
 sources:
-  - https://github.com/geopjinfo/relay-capstone
+  - https://github.com/geopjinfo/relay
 maintainers:
   - name: George Joseph

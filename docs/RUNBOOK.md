@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-12 -->
+<!-- doc: vetted 2026-12-13 -->
 # Relay runbook
 
 What to check and what to do when Relay misbehaves. One entry per symptom: what you see, what to check, what to do. It doubles as the recovery notes for the demo.
@@ -954,9 +954,9 @@ A `v*` tag runs `.github/workflows/release.yml` (REQ-271, D-1705). It pushes `gh
 
 - **Digest.** `docker buildx imagetools inspect ghcr.io/geopjinfo/relay-api:v2.0.0` prints it. Pin `image@sha256:...` in compose or Helm, never the tag alone.
 - **First release.** GHCR creates each package private. After the first tag, set `relay-api`, `relay-worker` and `relay-prism-lite` to public under the package settings, or `docker login ghcr.io` with a token that can read packages before pulling or verifying.
-- **Signature.** With cosign 3 or later (older clients don't read the bundle format the workflow signs with): `cosign verify ghcr.io/geopjinfo/relay-api@sha256:<digest> --certificate-identity-regexp '^https://github\.com/geopjinfo/relay-capstone/\.github/workflows/release\.yml@refs/tags/v' --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-github-workflow-trigger push`. Anything other than a verified signature from that workflow on a tag means the image didn't come from a release. Don't deploy it.
+- **Signature.** With cosign 3 or later (older clients don't read the bundle format the workflow signs with): `cosign verify ghcr.io/geopjinfo/relay-api@sha256:<digest> --certificate-identity-regexp '^https://github\.com/geopjinfo/relay/\.github/workflows/release\.yml@refs/tags/v' --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-github-workflow-trigger push`. Anything other than a verified signature from that workflow on a tag means the image didn't come from a release. Don't deploy it.
 - **Commit on main.** The verified certificate names the commit it was built from (`githubWorkflowSha` in `cosign verify --output json`). `git merge-base --is-ancestor <sha> origin/main` must succeed. The workflow refuses a tag off main before pushing, but anyone who can push a tag could also change the workflow on that commit, so check it here too.
-- **Attestation.** `gh attestation verify oci://ghcr.io/geopjinfo/relay-api@sha256:<digest> --repo geopjinfo/relay-capstone` shows the commit and workflow run that built it.
+- **Attestation.** `gh attestation verify oci://ghcr.io/geopjinfo/relay-api@sha256:<digest> --repo geopjinfo/relay` shows the commit and workflow run that built it.
 - **SBOM.** `docker buildx imagetools inspect ghcr.io/geopjinfo/relay-api@sha256:<digest> --format '{{ json .SBOM }}'` prints the SPDX document of what is in the image.
 - **Before tagging.** Run the workflow by hand (Actions, release, Run workflow). A manual run builds all three images and pushes nothing. Tags are George's call (PLAYBOOK section 11). The tag must look like `v2.1.0` or `v2.1.0-rc.1` and point at a commit on main, or the job stops before pushing.
 - **A failed push or signature.** The version tag is pushed before signing, so a job that failed at signing or attesting leaves an image under that tag that is unsigned or unattested, and one of the three images can fail while the others ship. Verification before deploying is the gate, never the tag. Re-run the failed job: the build isn't reproducible, so it pushes a new digest, moves the tags to it and signs that one; the earlier digest stays in the registry, unsigned or orphaned.
@@ -2178,7 +2178,7 @@ The lookups read everything since 5 s before the round began, so the drill's cha
 ```json
 {
   "command": "node",
-  "args": ["/path/to/relay-capstone/apps/mcp-server/dist/main.js"],
+  "args": ["/path/to/relay/apps/mcp-server/dist/main.js"],
   "env": {
     "RELAY_API_URL": "https://relay.example.com",
     "RELAY_API_KEY": "rly_live_...",

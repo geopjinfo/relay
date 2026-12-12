@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-09 -->
+<!-- doc: vetted 2026-12-13 -->
 # Relay verification report
 
 Results of the pack's verification, in the order [EVALUATION_GUIDE.md](../pack/docs/EVALUATION_GUIDE.md) "What to Include in Your Verification Report" lists them. The REQs each part proves are in [traceability.md section 4](traceability.md#4-reverse-map-what-gets-graded-or-checked-and-which-reqs-it-proves).
@@ -593,7 +593,7 @@ gate:graded passed
 
 ## 12. Final deliverable run (2026-12-09)
 
-Everything the brief grades, run again on `main` at [`72b2e58f`](https://github.com/geopjinfo/relay-capstone/commit/72b2e58f) on 2026-12-09, from a fresh `git clone` of the public repository on a 4 vCPU Linux container with Docker 29.9.3, Node 26.14.0 and an empty build cache. Core compose, graded profile, the pack's mocks.
+Everything the brief grades, run again on `main` at [`72b2e58f`](https://github.com/geopjinfo/relay/commit/72b2e58f) on 2026-12-09, from a fresh `git clone` of the public repository on a 4 vCPU Linux container with Docker 29.9.3, Node 26.14.0 and an empty build cache. Core compose, graded profile, the pack's mocks.
 
 | Check | Result |
 |---|---|

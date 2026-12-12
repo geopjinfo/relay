@@ -17,7 +17,7 @@ const WITHIN_RUN: Readonly<Record<NonNullable<ImpactStep['badge']>['support'], s
 };
 
 const CHECK_BEFORE_SEND =
-  'https://github.com/geopjinfo/relay-capstone/blob/main/docs/integrations.md#6-re-run-without-repeating-a-send';
+  'https://github.com/geopjinfo/relay/blob/main/docs/integrations.md#6-re-run-without-repeating-a-send';
 
 /** Why recovery is refused, in words; an api code this console doesn't know is shown as sent. */
 const REFUSALS: Readonly<Record<string, string>> = {

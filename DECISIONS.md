@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-12 -->
+<!-- doc: vetted 2026-12-13 -->
 # Decisions
 
 Short entries, newest last. Larger choices get an ADR in `docs/adr/` and a one-line entry here. An entry is never edited after it's accepted. Supersede it with a new one.
@@ -9308,3 +9308,11 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** `bundle-budget.ts` gains a `graph` group with `carvedFrom: { group: 'builder', entries: [graph-view, run-playback] }`. The builder group's Rolldown `name` function sends each of its modules that the entries reach through static imports (Rolldown's own module graph, `importedIds`) to the `graph` chunk; the rest stay in `builder`. `check:bundle` treats `graph` as a lazy group with a 120 KB budget. A build test walks the manifest from the run page, the workflow page and the workflow operations panel and expects the graph chunk and never the builder chunk.
 - **Why:** reachability comes from the bundler's graph, so the split follows the code as it changes: a canvas file the graph starts importing moves to the graph chunk by itself, and nothing the graph imports can end up in the builder chunk, so the graph chunk never imports it. Measured on the audit stack (200-step run, no compression): the run page fetches 1,697 KB instead of 1,972 KB; graph chunk 313.7 KB raw, 99.5 KB gzipped; builder chunk now 247.4 KB raw, 74.9 KB gzipped. Mobile TBT on that page 1,484 to 1,354 ms (3 runs each).
 - **Trade-off:** the builder page now fetches two chunks instead of one, the same bytes in total. Paths alone no longer name a module's chunk for the carved part, so `lazyGroupOf` still answers `builder` for canvas files; the built chunk names are what the checks read.
+
+## D-3061 The repository is named relay (REQ-797)
+- **Date:** 2026-12-13
+- **Context:** the repository was `geopjinfo/relay-capstone`, the last place outside the docs where the product's name carried a course label. Every console help link, the CLI licence link, the site, the Helm chart and the image source label used it.
+- **Decision:** rename it to `geopjinfo/relay` and point every link at the new name in one change. The upstream starter `airtribe-projects/relay-capstone` keeps its real name where it is cited. Image names don't change: they are `ghcr.io/<owner>/relay-*` and never used the repository's name.
+- **Why:** the name is the first thing a visitor reads on GitHub and in every link the product shows.
+- **Trade-off:** GitHub redirects the old web URLs and git remotes, so nothing breaks, but the redirect ends if a new repository ever takes the old name. Clones should run `git remote set-url origin https://github.com/geopjinfo/relay.git`.
+
