@@ -7,6 +7,9 @@
 \set ON_ERROR_STOP on
 -- pg_get_indexdef qualifies names as 0027's check reads them.
 SET search_path = pg_catalog;
+-- Each build waits for older transactions; past this it fails into deploy.sh's message, and the
+-- next run drops the invalid index it left and builds again.
+SET lock_timeout = '5min';
 SELECT to_regclass('prism.pgmigrations') IS NOT NULL
    AND to_regclass('prism.requests') IS NOT NULL AS prism_log \gset
 \if :prism_log
