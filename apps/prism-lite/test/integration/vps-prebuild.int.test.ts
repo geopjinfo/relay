@@ -15,8 +15,8 @@ const SQL = readFileSync(
 );
 const PSQL_IMAGE = 'pgvector/pgvector:0.8.7-pg16';
 
-function prebuild(db: TestDatabase): void {
-  execFileSync(
+function prebuild(db: TestDatabase): string {
+  return execFileSync(
     'docker',
     ['run', '--rm', '-i', '--network', 'host', PSQL_IMAGE, 'psql', '-q', '-X', db.url],
     { input: SQL, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] },
@@ -43,13 +43,21 @@ async function before0027(): Promise<TestDatabase> {
 }
 
 describe('REQ-419: the VPS prebuild of prism migration 0027', () => {
+  it("REQ-419: runs psql from the trial Postgres's own image", () => {
+    const compose = readFileSync(
+      fileURLToPath(new URL('../../../../compose.yaml', import.meta.url)),
+      'utf8',
+    );
+    expect(compose).toContain(`image: ${PSQL_IMAGE}@sha256:`);
+  });
+
   it('REQ-419: builds both partial indexes and drops the full ones, so a production migrate takes 0027 while gateway writes hold the log', async () => {
     const db = await before0027();
     try {
       await expect(migratePrism({ databaseUrl: db.url, profile: 'production' })).rejects.toThrow(
         /0027_partial_search_indexes would build/,
       );
-      prebuild(db);
+      expect(prebuild(db)).toContain("Prebuilding Prism-lite migration 0027's indexes");
       expect(await indexes(db)).toEqual([
         { name: 'requests_step_key_partial', valid: true },
         { name: 'requests_trace_partial', valid: true },
@@ -110,10 +118,22 @@ describe('REQ-419: the VPS prebuild of prism migration 0027', () => {
     }
   }, 60_000);
 
+  it('REQ-419: leaves the indexes alone while 0008 is pending, whose check wants the full ones', async () => {
+    const db = await before0027();
+    try {
+      await db.pool.query(`DELETE FROM prism.pgmigrations WHERE name = '0008_request_search'`);
+      const before = await indexes(db);
+      expect(prebuild(db)).toBe('');
+      expect(await indexes(db)).toEqual(before);
+    } finally {
+      await db.drop();
+    }
+  }, 60_000);
+
   it('REQ-419: does nothing on a database with no request log, or once 0027 is applied', async () => {
     const empty = await createTestDatabase({ empty: true });
     try {
-      prebuild(empty);
+      expect(prebuild(empty)).toBe('');
       expect(await indexes(empty)).toEqual([]);
     } finally {
       await empty.drop();
@@ -122,7 +142,7 @@ describe('REQ-419: the VPS prebuild of prism migration 0027', () => {
     try {
       await migratePrism({ databaseUrl: current.url });
       const before = await indexes(current);
-      prebuild(current);
+      expect(prebuild(current)).toBe('');
       expect(await indexes(current)).toEqual(before);
     } finally {
       await current.drop();

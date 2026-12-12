@@ -2,7 +2,8 @@
 -- prism-migrate runs (RUNBOOK "Indexes on a large table", D-3000). Under the production profile
 -- prism-migrate refuses 0027 until they exist, are valid and match it exactly (D-2678). deploy.sh
 -- pipes this to psql as the owner on every up with the demo account on; once 0027 is applied it
--- does nothing.
+-- does nothing, as it does while 0008 is pending: that migration's own check wants the full
+-- indexes, and refuses by name until they are built (RUNBOOK).
 \set ON_ERROR_STOP on
 -- pg_get_indexdef qualifies names as 0027's check reads them.
 SET search_path = pg_catalog;
@@ -14,6 +15,8 @@ SELECT NOT EXISTS (SELECT FROM prism.pgmigrations WHERE name = '0027_partial_sea
        EXISTS (SELECT FROM prism.pgmigrations WHERE name = '0008_request_search')
        AS prism_0008_done \gset
 \if :prism_0027_pending
+\if :prism_0008_done
+\echo 'Prebuilding Prism-lite migration 0027''s indexes; each build waits for open transactions on prism.requests.'
 -- A build cut short leaves an invalid index that IF NOT EXISTS would keep; build it again.
 SELECT format('DROP INDEX CONCURRENTLY %s', i.indexrelid::regclass)
   FROM pg_index i
@@ -25,8 +28,7 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS requests_step_key_partial ON prism.reque
 CREATE INDEX CONCURRENTLY IF NOT EXISTS requests_trace_partial ON prism.requests (trace_id)
   WHERE trace_id IS NOT NULL;
 -- Then 0027 takes no lock on the log: drop the full ones once both partial ones check out as
--- 0027 wants them, and only after 0008, whose own check wants the full ones.
-\if :prism_0008_done
+-- 0027 wants them.
 SELECT format('DROP INDEX CONCURRENTLY IF EXISTS %s', name)
   FROM unnest(ARRAY['prism.requests_step_key', 'prism.requests_trace']) AS name
  WHERE (SELECT count(*) FROM pg_index i

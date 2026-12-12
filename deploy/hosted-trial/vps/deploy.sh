@@ -254,7 +254,7 @@ ensure_gateway_login() {
 # Prism-lite's pending index builds on its request log, done CONCURRENTLY before prism-migrate:
 # under production it refuses migration 0027 until they exist (D-2678, D-3000). A no-op after.
 prebuild_prism_indexes() {
-  compose exec -T postgres psql -q -X -U relay -d relay <deploy/hosted-trial/vps/prism-prebuild.sql >/dev/null ||
+  compose exec -T postgres psql -q -X -U relay -d relay <deploy/hosted-trial/vps/prism-prebuild.sql ||
     die "couldn't prebuild Prism-lite's indexes; see RUNBOOK, Indexes on a large table"
 }
 
