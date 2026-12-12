@@ -908,3 +908,26 @@ describe('console runs table at desktop width', () => {
     30_000,
   );
 });
+
+describe('console runs filters on a phone', () => {
+  it('REQ-246: at 390 CSS px the runs list starts on the first screen and the filters open from one button', async () => {
+    if (browser === undefined) throw new Error('browser not started');
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await open(page, { path: '/runs', heading: 'Runs', ready: 'tbody a' }, 'light');
+      const toggle = page.getByRole('button', { name: /^Filters/ });
+      expect(await toggle.getAttribute('aria-expanded')).toBe('false');
+      const status = page.getByRole('group', { name: 'Status' });
+      expect(await status.isVisible()).toBe(false);
+      const firstRun = await page.locator('tbody a').first().boundingBox();
+      expect(firstRun).not.toBeNull();
+      expect(firstRun?.y ?? Infinity).toBeLessThan(844);
+      await toggle.click();
+      expect(await toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(await status.isVisible()).toBe(true);
+      expect(await axeViolations(page)).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  }, 30_000);
+});

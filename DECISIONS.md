@@ -9182,3 +9182,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** a test helper, `shellSettled()`, waits for the Notifications region, and the org switcher test calls it before its whole-page axe check. The axe rules stay as they were.
 - **Why:** the region is the last body child the shell adds, so after it the paths axe records stay put. It is a real rendered state, not a delay. Loaded runs (the console component tests at 8 workers beside 4 busy CPU loops) failed 4 of 4 before the change and passed 3 of 3 after.
 - **Trade-off:** other whole-page axe checks taken right after a page heading can hit the same race. They haven't failed yet, and each can call the helper when it does.
+
+## D-3026 Runs folds its filters behind one button on a narrow page (REQ-246)
+- **Date:** 2026-12-12
+- **Context:** on a 390x844 phone the Runs views row, three facet rows, the counts line and the saved views form filled the first screen; the first run started at about 810 px.
+- **Decision:** below 42rem of page width (a container query, so a tablet beside the sidebar folds too) the facets, counts line and saved views sit behind a Filters button with `aria-expanded`. Its name counts the filters that are on ("Filters, 2 on"). The fold is CSS only, so from 42rem the button is hidden and the facets show as before. The views row and the list's own search stay in view.
+- **Why:** the views cover the common filters in one tap and the list is what a phone visit is for; the count keeps a filtered list from looking unfiltered.
+- **Trade-off:** a facet on a phone is one tap further away, and the fold state is not kept across visits.
