@@ -5443,10 +5443,10 @@ apps/site/test/unit/demo-run.test.ts > showcase switcher fixtures (REQ-508) > RE
 apps/site/test/unit/faq.test.ts > FAQ and footer (REQ-402) > REQ-402: answers the four questions people ask first, in order
 apps/site/test/unit/faq.test.ts > FAQ and footer (REQ-402) > REQ-402: each answer leads with the plain answer and stays inside what Relay does
 apps/site/test/unit/faq.test.ts > FAQ and footer (REQ-402) > REQ-402: the footer links docs, changelog, security and licence
-apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: leads with the promise and one sentence on who it is for
-apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: offers two calls to action, See it run and Read the docs
-apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: only colour, opacity and dash offset move (ADR-0005 rule 3)
-apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: the Trace mark plots once in steps, then stays still, and is decoration
+apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: leads with the product promise, accented, and one paragraph on what Relay does
+apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: offers See it run and Read the docs, with Try it between them on the trial
+apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: the entrance and parallax animate transform and opacity only, and stop under reduced motion
+apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: the run card and chips are decoration, built from classes with no inline style
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > Nothing is sent
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: clips follow the scroll, play once, and only move opacity and transform
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: each clip description passes the brand claims check
