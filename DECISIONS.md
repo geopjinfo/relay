@@ -9323,3 +9323,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** one page serves two readers. Someone evaluating the product needs the pitch and a way to run it; a reviewer needs a list of links, which now sits one screen down instead of being the pitch.
 - **Trade-off:** the quickstart repeats three lines of Setup, so a change to the compose steps has to touch both; a test pins that the quickstart's commands appear in Setup.
 
+## D-3063 The console calls the graded profile "core" and showcases "featured" (REQ-797)
+- **Date:** 2026-12-13
+- **Context:** the console said "Admin is read-only in the graded profile", "Graded and production" on the Features page, a "Showcases" group in Templates and "Start with a showcase" in the first-run wizard. Those words describe how the project is assessed, not what a person running Relay gets.
+- **Decision:** on screen the graded profile is "the core profile", the Features availability reads "Core and production", the Templates group and the new-workflow list say "Featured", and the wizard offers "Start with a featured workflow". `RELAY_PROFILE=graded`, the `showcase` manifest field and the `#/showcases/support` route keep their names, and the RELAY_PROFILE row in Admin says that graded is the core engine. A source scan fails on console text that says graded profile, showcase, capstone, assignment, mock world or the pack.
+- **Why:** an operator reads "core" as the smaller deployment and "featured" as where to start, which is what each one is. Renaming the env value would touch every compose file, test and gate script for no change in behaviour.
+- **Trade-off:** the screen and the env file now use two words for one profile; the Admin row and the Features page name both.
+
