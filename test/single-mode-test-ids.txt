@@ -5444,7 +5444,7 @@ apps/site/test/unit/faq.test.ts > FAQ and footer (REQ-402) > REQ-402: answers th
 apps/site/test/unit/faq.test.ts > FAQ and footer (REQ-402) > REQ-402: each answer leads with the plain answer and stays inside what Relay does
 apps/site/test/unit/faq.test.ts > FAQ and footer (REQ-402) > REQ-402: the footer links docs, changelog, security and licence
 apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: leads with the product promise, accented, and one paragraph on what Relay does
-apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: offers See it run and Read the docs, with Try it between them on the trial
+apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: offers See it run and Read the docs, with See it live between them on a hosted console
 apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: the entrance and parallax animate transform and opacity only, and stop under reduced motion
 apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: the run card and chips are decoration, built from classes with no inline style
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > Nothing is sent
@@ -5491,10 +5491,10 @@ apps/site/test/unit/templates.test.ts > template showcase (REQ-395) > REQ-395: t
 apps/site/test/unit/trust.test.ts > trust and security (REQ-397) > REQ-397: each line links to the doc that proves it, and the anchor exists
 apps/site/test/unit/trust.test.ts > trust and security (REQ-397) > REQ-397: names the audit log, roles, secrets, the SSRF guard, self-hosting and Postgres
 apps/site/test/unit/trust.test.ts > trust and security (REQ-397) > REQ-397: says which protections need the production profile
-apps/site/test/unit/try-link.test.ts > \"Try it\" in the hero (REQ-486) > REQ-486: refuses an address that is not an https #/try page
-apps/site/test/unit/try-link.test.ts > \"Try it\" in the hero (REQ-486) > REQ-486: the build reads RELAY_SITE_TRY_URL, and the image takes it as a build argument
-apps/site/test/unit/try-link.test.ts > \"Try it\" in the hero (REQ-486) > REQ-486: with a trial named, the hero links to its #/try page after See it run
-apps/site/test/unit/try-link.test.ts > \"Try it\" in the hero (REQ-486) > REQ-486: with no trial named, the hero keeps its two calls to action and no marker
+apps/site/test/unit/try-link.test.ts > links into a hosted console (REQ-486) > REQ-486: refuses a console address that is not a plain https page ending in a slash
+apps/site/test/unit/try-link.test.ts > links into a hosted console (REQ-486) > REQ-486: the build reads the console address, and the image takes both as build arguments
+apps/site/test/unit/try-link.test.ts > links into a hosted console (REQ-486) > REQ-486: with a console named, the hero links See it live to its sign-in page, and never to a try page
+apps/site/test/unit/try-link.test.ts > links into a hosted console (REQ-486) > REQ-486: with no console named, the hero keeps its two calls to action and no marker
 apps/trustdesk/test/integration/desk-http.int.test.ts > escalations > REQ-544: U+0000, which Postgres text refuses, is a 400 and not a 500
 apps/trustdesk/test/integration/desk-http.int.test.ts > escalations > REQ-544: an empty or null note is no note, so a templated note never fails the step
 apps/trustdesk/test/integration/desk-http.int.test.ts > escalations > REQ-544: every desk route takes a bearer token

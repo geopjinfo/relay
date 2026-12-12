@@ -9322,3 +9322,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the word reveal, fade-ins, bar draws, scroll parallax and progress bar are CSS keyframes (scroll timelines where supported), under `prefers-reduced-motion: no-preference` and not `data-motion="reduce"`. `src/hero/hero.ts`, in the page's one script, sets the header hairline, the pointer parallax custom properties, and starts the integrations loop with a Pause button. Parallax stays within ADR-0013's 12 px; the preview used up to 40 px.
 - **Why:** nothing extra to download, the CSP holds, and with no script the hero still reads finished.
 - **Trade-off:** browsers without scroll timelines (Firefox, older Safari) get the entrance but no scroll parallax and no progress bar. The progress bar is state, so it still fills under reduced motion. The loop is the page's one infinite animation, allowed because it can be paused and stops under reduced motion.
+
+## D-3042 The landing page links the console's sign-in, not the anonymous trial page (REQ-486, REQ-391)
+- **Date:** 2026-12-12
+- **Context:** George took the anonymous Try page off the hosted trial. The hero's "Try it" pointed at `#/try`, and the header's Sign in and Sign up were derived from that address.
+- **Decision:** the site takes `RELAY_SITE_CONSOLE_URL`, the console's https address ending in `/`. The hero shows "See it live" to it, and the header Sign in to it and Sign up to it plus `#/signup`. An older build that sets only `RELAY_SITE_TRY_URL` gets the console its try page belongs to. The page never shows the trial's shared login.
+- **Why:** the trial's console is the live product, so the link a visitor follows should land there. Keeping the older variable means a Render or VPS env file set up before this still builds.
+- **Trade-off:** "See it live" lands on a sign-in screen, not on a running workflow; a visitor without an account goes on to Sign up.
+
+## D-3043 trial-images builds the site from RELAY_TRIAL_SITE_URL alone (REQ-486)
+- **Date:** 2026-12-12
+- **Context:** `trial-images` built the site image only when both `RELAY_TRIAL_SITE_URL` and `RELAY_TRIAL_TRY_URL` were set, and passed the try page in. With the try page gone, a third repository variable for the console address would need George's OK.
+- **Decision:** the workflow builds the site when `RELAY_TRIAL_SITE_URL` is set and passes `RELAY_SITE_CONSOLE_URL` as that origin plus `/console/`. `RELAY_TRIAL_TRY_URL` is no longer read and can be removed. This is a CI change.
+- **Why:** the console sits at `/console/` on the trial's origin on every layout the runbook describes, so the address follows from the one variable already approved.
+- **Trade-off:** a trial whose console lives on another origin can't be described by the variables alone; it would need a build by hand with the argument set.

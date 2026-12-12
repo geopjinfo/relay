@@ -58,7 +58,7 @@ describe('hero (REQ-391)', () => {
     expect(lead).toMatch(/only chooses from the options you allow/);
   });
 
-  it('REQ-391: offers See it run and Read the docs, with Try it between them on the trial', () => {
+  it('REQ-391: offers See it run and Read the docs, with See it live between them on a hosted console', () => {
     const links = [
       ...hero.matchAll(
         /<a\s+class="btn-link[^"]*"\s+href="([^"]+)"(?:\s+data-cta="[^"]*")?\s*>([^<]+)<\/a\s*>/g,
@@ -69,12 +69,12 @@ describe('hero (REQ-391)', () => {
     expect(links[0]?.[1]).toBe('#demo-title');
     expect(html).toContain('id="demo-title"');
     expect(links[1]?.[1]).toBe('https://github.com/geopjinfo/relay-capstone#readme');
-    // With a trial named, Try it lands between the two (REQ-486).
-    const built = withTryLink(html, 'https://demo.relay.example/#/try');
+    // With a console named, See it live lands between the two (REQ-486).
+    const built = withTryLink(html, 'https://demo.relay.example/console/');
     const cta = /<p class="cta">([\s\S]*?)<\/p>/.exec(built)?.[1] ?? '';
     expect([...cta.matchAll(/>([^<>]+)<\/a\s*>/g)].map((m) => (m[1] ?? '').trim())).toEqual([
       'See it run',
-      'Try it',
+      'See it live',
       'Read the docs',
     ]);
   });

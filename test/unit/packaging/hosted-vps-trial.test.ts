@@ -521,4 +521,13 @@ describe('REQ-486: the trial-images workflow (D-1845)', () => {
       'GITHUB_TOKEN',
     ]);
   });
+
+  it('REQ-486: builds the site from RELAY_TRIAL_SITE_URL alone, with the console at its /console/ (D-3043)', () => {
+    expect(workflow).not.toContain('RELAY_TRIAL_TRY_URL');
+    expect(workflow).not.toContain('RELAY_SITE_TRY_URL');
+    expect(workflow).toMatch(/if \[ "\$\{APP\}" = site \] && \[ -z "\$\{SITE_URL\}" \]; then/);
+    expect(workflow).toContain('echo "console=${SITE_URL%/}/console/" >> "$GITHUB_OUTPUT"');
+    expect(workflow).toContain("format('RELAY_SITE_CONSOLE_URL={0}', steps.want.outputs.console)");
+    expect(workflow).toContain("SITE: ${{ vars.RELAY_TRIAL_SITE_URL != '' }}");
+  });
 });
