@@ -9274,14 +9274,49 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** deploy.sh is the operator on the VPS, and the steps are the RUNBOOK's, so the migration's refusal stays as it is for every other deploy. psql meta-commands (`\if`, `\gexec`) keep the conditions in one file the deploy and an integration test both run, since `CREATE INDEX CONCURRENTLY` can't sit in a `DO` block.
 - **Trade-off:** the first up after 0027 lands waits for the builds, which on the trial's small log take seconds; a build that waits over 5 minutes on open transactions fails the up, and the next one rebuilds it. A log from before 0008 still stops at 0008's own check, whose full indexes are built by hand first, and only the up after that one prebuilds 0027's. A partial index of another shape is left alone, with the full ones kept, and the migration still refuses it by name. Two deploys at once could race on the same build; deploy.sh is run by hand, one at a time.
 
-## D-3061 The repository is named relay (REQ-797)
+## D-3025 The workflows list waits for the projects read (REQ-451)
+- **Date:** 2026-12-12
+- **Context:** with `RELAY_WORKSPACE_PROJECTS` on, the workflows list painted before `GET /projects` answered. The projects column then took 13rem beside it on a wide screen, or stacked above it on a phone, and moved the painted list: cumulative layout shift 0.111 on desktop and 0.076 on a phone (over 0.1 is poor).
+- **Decision:** the list column shows its content once the boot flags are read and, where projects are on, the projects read has answered or failed. Until then the table skeleton holds the place. The column is keyed on that state, so the skeleton's column is replaced rather than moved. No query or request changes.
+- **Why:** the column and the list then arrive together; a failed projects read counts as settled, so the list never waits forever.
+- **Trade-off:** with projects on, the list shows a beat later when the projects read is slower than the list read. Measured after (12-12 audit stack, 125 workflows): 0.005 on desktop, 0.032 on a phone, all of it the phone top bar that D-3022 fixes.
+
+## D-3026 Runs folds its filters behind one button on a narrow page (REQ-246)
+- **Date:** 2026-12-12
+- **Context:** on a 390x844 phone the Runs views row, three facet rows, the counts line and the saved views form filled the first screen; the first run started at about 810 px.
+- **Decision:** below 42rem of page width (a container query, so a tablet beside the sidebar folds too) the facets, counts line and saved views sit behind a Filters button with `aria-expanded`. Its name counts the filters that are on ("Filters, 2 on"). The fold is CSS only, so from 42rem the button is hidden and the facets show as before. The views row and the list's own search stay in view.
+- **Why:** the views cover the common filters in one tap and the list is what a phone visit is for; the count keeps a filtered list from looking unfiltered.
+- **Trade-off:** a facet on a phone is one tap further away, and the fold state is not kept across visits.
+
+## D-3027 A long run's timeline and graph draw only what is near the screen (REQ-245)
+- **Date:** 2026-12-12
+- **Context:** a 200-step run's page held 10,430 elements: about 5,000 in the step timeline (every row, with its chip, icon and bar), 4,000 in the read-only graph (every card, though only about 20 sit in its view at 20%), and blocking time of 1.4 s on the phone profile.
+- **Decision:** past 60 rows the timeline draws the rows near the screen plus 15 either side, from the drawn rows' average height, with a spacer row above and below for the rest. The row height is measured once (again after a resize), so spacers don't shift as rows of other heights come and go. It re-reads the window on any scroll (captured, so a scrolling ancestor counts), on a change in the table body's size, and at once when focus lands on a row, so Tab from the last drawn step reaches the next one. The table carries `aria-rowcount` and every row its `aria-rowindex`. Without layout (a test DOM) every row is drawn. The read-only graph uses React Flow's visible-only drawing from 80 cards, as the editing canvas already did (D-1241).
+- **Why:** a reader sees a screen of rows at a time; the rest cost layout and paint on every poll. A windowed table keeps table semantics, which a list of divs would lose.
+- **Trade-off:** the browser's find in page only finds drawn rows, and rows of very different heights (attempt sub-rows) make the spacers an estimate. The open step is not kept drawn when it is far off screen; the inspector beside the table shows it. Measured after (12-12 audit stack): 1,807 elements; blocking time 54 ms desktop, 983 ms phone profile.
+
+## D-3028 The builder's title row never wraps in the shell's bar from md (REQ-241)
+- **Date:** 2026-12-12
+- **Context:** after D-3024 the console's top bar stays one row from 768 to 1279 px, but in the builder at 768 px the title row (back link, "Workflows /" crumb, name, issue count, Publish) still wrapped, putting Publish under the name and the bar at two rows.
+- **Decision:** in the shell's bar, from md the title row is `flex-nowrap`; the name is the part that gives way (`truncate`, with its full text in `title`), the actions don't shrink, and between md and lg the "Workflows /" crumb is hidden. The back link to the workflow stays, and from lg the crumb is back. The builder's own bar outside the shell and the phone layout are unchanged.
+- **Why:** Publish is the builder's main action; a long name is the one thing on the row that can be read elsewhere (the page title, the hover text, the workflow page).
+- **Trade-off:** at 768 to 1023 px the list of workflows is one step further away (through the workflow page), and a long name shows cut short.
+
+## D-3029 Read-only graph gets its own lazy chunk, carved from the builder group
+- **Date:** 2026-12-12
+- **Context:** Console performance audit (2026-12-12). The run page's graph (`src/graph/run-playback.tsx`) and the workflow page's (`src/graph/graph-view.tsx`) lazy-load the builder group's one chunk, 559 KB raw and 177 KB gzipped. It carries the editor, the Simulation panel and croner, which a read-only graph never runs. Of the 70 console files the run graph reaches, 34 live in `src/builder/` or `src/simulator/` (the canvas, cards, layout, frames), so moving files by folder would not split it.
+- **Decision:** `bundle-budget.ts` gains a `graph` group with `carvedFrom: { group: 'builder', entries: [graph-view, run-playback] }`. The builder group's Rolldown `name` function sends each of its modules that the entries reach through static imports (Rolldown's own module graph, `importedIds`) to the `graph` chunk; the rest stay in `builder`. `check:bundle` treats `graph` as a lazy group with a 120 KB budget. A build test walks the manifest from the run page, the workflow page and the workflow operations panel and expects the graph chunk and never the builder chunk.
+- **Why:** reachability comes from the bundler's graph, so the split follows the code as it changes: a canvas file the graph starts importing moves to the graph chunk by itself, and nothing the graph imports can end up in the builder chunk, so the graph chunk never imports it. Measured on the audit stack (200-step run, no compression): the run page fetches 1,697 KB instead of 1,972 KB; graph chunk 313.7 KB raw, 99.5 KB gzipped; builder chunk now 247.4 KB raw, 74.9 KB gzipped. Mobile TBT on that page 1,484 to 1,354 ms (3 runs each).
+- **Trade-off:** the builder page now fetches two chunks instead of one, the same bytes in total. Paths alone no longer name a module's chunk for the carved part, so `lazyGroupOf` still answers `builder` for canvas files; the built chunk names are what the checks read.
+
+## D-3070 The repository is named relay (REQ-797)
 - **Date:** 2026-12-13
 - **Context:** the repository was `geopjinfo/relay-capstone`, the last place outside the docs where the product's name carried a course label. Every console help link, the CLI licence link, the site, the Helm chart and the image source label used it.
 - **Decision:** rename it to `geopjinfo/relay` and point every link at the new name in one change. The upstream starter `airtribe-projects/relay-capstone` keeps its real name where it is cited. Image names don't change: they are `ghcr.io/<owner>/relay-*` and never used the repository's name.
 - **Why:** the name is the first thing a visitor reads on GitHub and in every link the product shows.
 - **Trade-off:** GitHub redirects the old web URLs and git remotes, so nothing breaks, but the redirect ends if a new repository ever takes the old name. Clones should run `git remote set-url origin https://github.com/geopjinfo/relay.git`.
 
-## D-3062 The README leads with the product and gives reviewers their own path (REQ-797)
+## D-3071 The README leads with the product and gives reviewers their own path (REQ-797)
 - **Date:** 2026-12-13
 - **Context:** the README opened with "survive kill -9", the graded core's package list, the provided pack and a stats card about pack smoke checks and Must Have counts. A visitor learned how the project was graded before learning what Relay does.
 - **Decision:** the top is now the headline, what Relay does in plain words, open source and free to self-host, a three-command quickstart and a nine-item feature list. A "For reviewers" section right after links every graded section, the verification report, the demo script and `pnpm gate:graded`, and keeps the package list, the pack note and the stats card. The graded sections themselves are untouched, and the three README claims keep their markers and proof links.

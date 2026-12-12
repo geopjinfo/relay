@@ -89,6 +89,27 @@ describe('runs list v2', () => {
     expect(bodyRows()[1]).toHaveTextContent('max_steps_exceeded');
   });
 
+  it('REQ-246: on a narrow page the facets fold behind a Filters button that counts what is on', async () => {
+    const user = userEvent.setup();
+    renderSignedIn({
+      hash: '#/runs?status=failed&trigger=webhook',
+      routes: {
+        'GET /runs?status=failed&trigger=webhook': () => json(200, page([slow])),
+      },
+    });
+    await screen.findByRole('table');
+    const toggle = within(filters()).getByRole('button', { name: 'Filters, 2 on' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    // The fold is CSS only (a narrow container), so the facets stay in the page for wide screens.
+    const body = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
+    expect(body).toContainElement(within(filters()).getByRole('group', { name: 'Status' }));
+    expect(body).toHaveClass('@max-2xl:hidden');
+    expect(toggle).toHaveClass('@2xl:hidden');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(body).not.toHaveClass('@max-2xl:hidden');
+  });
+
   it('REQ-246: a token tab keeps the v1 list, with no facets and no counts call', async () => {
     const { calls } = renderConsole({
       hash: '#/runs',
