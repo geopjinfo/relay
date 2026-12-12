@@ -6,6 +6,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Changed
+- The README opens with the product (REQ-797, D-3062): headline, what Relay does, a three-command quickstart and the feature list, then a "For reviewers" section linking every graded section, the verification report and the demo script. The graded sections are unchanged.
 - The repository is now `geopjinfo/relay` (D-3061): every link in the console, CLI, site, docs, Helm chart, image labels and example workflows points at the new name. GitHub redirects the old `relay-capstone` URLs and git remotes.
 
 ### Added
