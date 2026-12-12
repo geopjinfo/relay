@@ -908,3 +908,31 @@ describe('console runs table at desktop width', () => {
     30_000,
   );
 });
+
+describe('console tables at tablet widths', () => {
+  it.each(themes)(
+    'REQ-256: at 768 and 1024 CSS px the runs list and a run page never scroll sideways in %s',
+    async (theme) => {
+      if (browser === undefined) throw new Error('browser not started');
+      // Beside the sidebar the content column is narrower than md, so the tables keep their
+      // desktop layout and scroll in their own region. Nothing inside may widen the page.
+      for (const width of [768, 1024]) {
+        for (const screen of [
+          { path: '/runs', heading: 'Runs', ready: 'tbody a' },
+          { path: '/runs/:run', heading: /^Run /, ready: 'main table, main ol' },
+        ]) {
+          const page = await browser.newPage({ viewport: { width, height: 900 } });
+          try {
+            await open(page, screen, theme);
+            expect(await reflowProblems(page), `${screen.path} at ${String(width)} CSS px`).toEqual(
+              [],
+            );
+          } finally {
+            await page.close();
+          }
+        }
+      }
+    },
+    60_000,
+  );
+});

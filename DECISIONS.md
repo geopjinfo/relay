@@ -9182,3 +9182,11 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** a test helper, `shellSettled()`, waits for the Notifications region, and the org switcher test calls it before its whole-page axe check. The axe rules stay as they were.
 - **Why:** the region is the last body child the shell adds, so after it the paths axe records stay put. It is a real rendered state, not a delay. Loaded runs (the console component tests at 8 workers beside 4 busy CPU loops) failed 4 of 4 before the change and passed 3 of 3 after.
 - **Trade-off:** other whole-page axe checks taken right after a page heading can hit the same race. They haven't failed yet, and each can call the helper when it does.
+
+## D-3020 Table scroll regions contain their screen-reader-only text (REQ-256)
+- **Date:** 2026-12-12
+- **Context:** the 2026-12-12 responsive audit found the runs list scrolling the whole page sideways by 286 px at 768 CSS px and 30 px at 1024, and a run page by 8 px at 768. Beside the 14.5rem sidebar the content column is narrower than `md`, so the tables keep their desktop layout and scroll inside `.table-scroll`. Their `visually-hidden` spans are `position: absolute`, and their containing block was `main` (`relative`), outside the scroll box, so they escaped its overflow clip and set the page's scroll width.
+- **Decision:** `.table-scroll` is `position: relative`. A browser test checks the runs list and a run page at 768 and 1024 CSS px in both themes for page-level sideways scroll, with the same reflow check the 320 px test uses.
+- **Why:** one line fixes every table region at once; moving the hidden spans or switching the card layout to a container query would each touch many tables.
+- **Trade-off:** an absolutely positioned popover inside a table region would now be clipped by it. None exists today; menus and tooltips portal to the body.
+

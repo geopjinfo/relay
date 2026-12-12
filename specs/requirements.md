@@ -1347,6 +1347,7 @@ Decision D-1421. Met by the builder REQs under ADR-0004 (REQ-310 to REQ-332).
 - Playwright and axe-core report zero WCAG 2.2 A and AA violations, including colour contrast, on every console route in Chromium in light and dark at desktop width and at 320 CSS px.
 - Every route reflows at 320 CSS px in both themes without page-level horizontal scrolling or clipped controls. Content that needs two dimensions, such as data tables and graphs, stays within its own viewport. Horizontally scrolling tables have named, keyboard-focusable scroll regions.
 - At 400% browser zoom from a 1280 CSS px desktop viewport, every route keeps its content and controls available through the same reflow in both themes.
+- At 768 and 1024 CSS px, where the sidebar leaves a content column narrower than the card layout's breakpoint, the runs list and a run page never scroll the page sideways; a wide table scrolls only inside its own region, screen-reader-only text included (D-3020).
 - The 400% zoom check still sets the zoom after Chromium stops its extension service worker: it wakes the worker before evaluating anything in it, so a stopped worker never stalls the check (#1305).
 
 ### REQ-253a Live updates by polling (v2 Must, G4b)
