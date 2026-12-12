@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defaultClientConditions, defineConfig, type Plugin, type UserConfig } from 'vite';
@@ -51,12 +54,49 @@ export function preloadSansFont(): Plugin {
   };
 }
 
+const COMPRESSIBLE = /\.(js|css|svg|html|json)$/;
+const COMPRESS_MIN_BYTES = 1024;
+
+/**
+ * Writes a `.br` and a `.gz` next to each text asset of at least 1 KB, for the api's
+ * `preCompressed` static serving (REQ-244). Source maps aren't served, and woff2 and images are
+ * already compressed, so none of those get one.
+ */
+export function precompressAssets(): Plugin {
+  let outDir = '';
+  return {
+    name: 'relay-precompress',
+    apply: 'build',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      for (const rel of readdirSync(outDir, { recursive: true, encoding: 'utf8' })) {
+        if (!COMPRESSIBLE.test(rel)) continue;
+        const file = join(outDir, rel);
+        const bytes = readFileSync(file);
+        if (bytes.length < COMPRESS_MIN_BYTES) continue;
+        writeFileSync(
+          `${file}.br`,
+          brotliCompressSync(bytes, {
+            params: {
+              [zlibConstants.BROTLI_PARAM_QUALITY]: 11,
+              [zlibConstants.BROTLI_PARAM_SIZE_HINT]: bytes.length,
+            },
+          }),
+        );
+        writeFileSync(`${file}.gz`, gzipSync(bytes, { level: 9 }));
+      }
+    },
+  };
+}
+
 export const consoleConfig: UserConfig = {
   // The api serves the build under /console/ (SAD 5.9, REQ-048); dev uses the same base.
   base: BASE,
   resolve: { conditions: ['@relay/source', ...defaultClientConditions] },
   // Tailwind runs at build time only and emits a static stylesheet (REQ-240, ADR-0002).
-  plugins: [react(), tailwindcss(), preloadSansFont()],
+  plugins: [react(), tailwindcss(), preloadSansFont(), precompressAssets()],
   server: {
     port: 5173,
     strictPort: true,

@@ -9190,3 +9190,9 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** one line fixes every table region at once; moving the hidden spans or switching the card layout to a container query would each touch many tables.
 - **Trade-off:** an absolutely positioned popover inside a table region would now be clipped by it. None exists today; menus and tooltips portal to the body.
 
+## D-3021 The console ships precompressed assets (REQ-244)
+- **Date:** 2026-12-12
+- **Context:** the api served `apps/console/dist` uncompressed and no Caddyfile in `deploy/` has `encode`. Measured 2026-12-12: the index chunk is 289 KB raw and 89 KB gzipped, an overview load transfers 1.1 MB, and first paint on a throttled phone profile (4x CPU, 150 ms RTT, 1.6 Mbps) is 4.4 s on every screen.
+- **Decision:** `vite build` writes a `.br` (brotli, quality 11) and a `.gz` (gzip level 9) beside each `.js`, `.css`, `.svg`, `.html` and `.json` file of at least 1 KB, using `node:zlib` in a small plugin in `apps/console/vite.config.ts`. Never for `.map` files or already-compressed files. The api registers `@fastify/static` with `preCompressed: true`, so the client's `Accept-Encoding` picks the file. `pnpm check:bundle` is unchanged and ignores the new files.
+- **Why:** doing it in the build and the api means helm, compose and VPS deployments all get it, with no new dependency and no proxy setting to remember.
+- **Trade-off:** the build is a bit slower and `dist` is larger on disk. A reverse proxy that also compresses is fine, since the api already answers with `content-encoding` and the proxy passes that through.

@@ -1204,6 +1204,9 @@ Depends on REQ-237. Decision D-1140.
 - A route whose page needs a lazy group loads it with `lazyRouteComponent` and shows the skeleton while it loads. The v1 pages stay in the first load, because they render on the first paint.
 - The signed-in user menu (Base UI's menu and its positioning code) is a lazy chunk. While it loads, the header shows the person's name in the button's place, so nothing moves when the menu arrives (D-872).
 - Raising a budget needs a D-entry with the measurements.
+- `vite build` of the console writes a `.br` (brotli, quality 11) and a `.gz` (gzip level 9) next to every emitted `.js`, `.css`, `.svg`, `.html` and `.json` file of at least 1 KB, never for `.map` files or already-compressed files such as `.woff2` and images (D-3021).
+- The api serves the console with `preCompressed`: a client sending `Accept-Encoding: br` gets the `.br` with `content-encoding: br`, `gzip` gets the `.gz`, none gets the raw file, and responses carry `Vary: accept-encoding`. The cache-control rule and the CSP header apply to compressed responses, and a source map stays a 404 in every encoding.
+- `pnpm check:bundle` counts the same files as before: the `.br` and `.gz` files are not assets for the budget.
 
 ## v2 G4b console screens
 

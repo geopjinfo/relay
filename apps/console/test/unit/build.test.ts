@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import type { ProxyOptions } from 'vite';
 import * as z from '@relay/contract/browser-zod';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -59,6 +60,28 @@ describe('console build', () => {
     expect(html).toMatch(/<script type="module"[^>]+src="\/console\/assets\/[^"]+\.js"/);
     expect(existsSync(join(outDir, 'assets'))).toBe(true);
   }, 60_000);
+
+  it('REQ-244: every text asset of 1 KB or more has br and gzip siblings that decompress to it, smaller ones none', () => {
+    const files = readdirSync(outDir, { recursive: true, encoding: 'utf8' });
+    const text = files.filter((f) => /\.(js|css|svg|html|json)$/.test(f));
+    const big = text.filter((f) => readFileSync(join(outDir, f)).length >= 1024);
+    expect(big.some((f) => f.endsWith('.js'))).toBe(true);
+    expect(big.some((f) => f.endsWith('.css'))).toBe(true);
+    expect(big).toContain('index.html');
+    for (const f of big) {
+      const original = readFileSync(join(outDir, f));
+      const br = readFileSync(join(outDir, `${f}.br`));
+      expect(brotliDecompressSync(br).equals(original), f).toBe(true);
+      const gz = readFileSync(join(outDir, `${f}.gz`));
+      expect(gunzipSync(gz).equals(original), f).toBe(true);
+    }
+    for (const f of text.filter((name) => !big.includes(name))) {
+      expect(existsSync(join(outDir, `${f}.br`)), f).toBe(false);
+    }
+    expect(files.filter((f) => /\.(map|woff2|png|jpe?g|webp)\.(br|gz)$/.test(f))).toEqual([]);
+    // The budget counts .js files only, so the siblings leave its numbers as they were.
+    expect(checkBundle(outDir).failures).toEqual([]);
+  });
 
   it('REQ-548: the support desk production chunk is absent from the initial load', () => {
     const files = readdirSync(join(outDir, 'assets'));
