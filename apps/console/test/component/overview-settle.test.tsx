@@ -110,4 +110,25 @@ describe('overview layout stability (REQ-248)', () => {
     expect(document.querySelector('[data-lead-slot]')).not.toBeNull();
     expect(document.querySelector('[data-lead]')).toBeNull();
   });
+
+  it('REQ-248: a tile keeps its change line before the prior window answers', async () => {
+    renderSignedIn({
+      hash: '',
+      routes: routes({
+        // Every other stats read (the prior window) never answers.
+        'GET /stats': () => new Promise<Response>(() => undefined),
+      }),
+    });
+    await waitFor(() => {
+      expect(document.querySelector('[data-lead]')).not.toBeNull();
+    });
+    const lines = document.querySelectorAll('dd[data-change-line]');
+    // Runs, Success rate and Failed each hold one, empty until the prior numbers arrive.
+    expect(lines).toHaveLength(3);
+    for (const line of lines) {
+      expect(line.textContent).toBe('');
+      // jsdom has no layout: the class is what holds the line's height in the browser.
+      expect(line.className).toMatch(/\bmin-h-4\b/);
+    }
+  });
 });

@@ -105,8 +105,12 @@ function Tile(props: {
         {props.children}
       </dd>
       {updated && <dd className="m-0 text-xs text-fg-muted">updated</dd>}
+      {/* One line held from the first paint, so the tile doesn't grow when the prior window's
+          numbers arrive after its own (D-3022). */}
       {props.change !== undefined && props.change !== null && (
-        <dd className="m-0 truncate font-mono text-xs text-fg-muted">{props.change}</dd>
+        <dd data-change-line="" className="m-0 min-h-4 truncate font-mono text-xs text-fg-muted">
+          {props.change}
+        </dd>
       )}
       {props.detail !== undefined && <dd className="m-0 text-xs text-fg-muted">{props.detail}</dd>}
       {props.spark !== undefined && <dd className="m-0">{props.spark}</dd>}
@@ -772,9 +776,11 @@ export function OverviewPage(props: { range: OverviewRange }): JSX.Element {
       {known !== undefined ? (
         <Lead stats={known.stats} range={shownRange} />
       ) : (
-        // Holds one line of the Lead's height while the stats are out, so the tiles stay put;
+        // Holds the Lead's usual height (two lines on a phone, one from sm) while the stats are out, so the tiles stay put;
         // a failed read collapses it, the status line below says why.
-        stats.isPending && <div data-lead-slot="" aria-hidden="true" className="-mt-2 min-h-7" />
+        stats.isPending && (
+          <div data-lead-slot="" aria-hidden="true" className="-mt-2 min-h-14 sm:min-h-7" />
+        )
       )}
       {/* Mounted from the start, so a screen reader announces the text when it appears. */}
       <p role="status" className="m-0 text-sm text-fg-muted empty:hidden">

@@ -115,7 +115,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Proof page leads with the graded gate's duplicate count, command, date, commit and record link (REQ-594, D-2385).
 
 ### Fixed
-- The overview no longer jumps while it loads (REQ-248, D-3022): its cumulative layout shift was 0.46 on desktop and 0.16 on mobile. Getting started, AI spend and Recent runs now mount once the stats and the Needs attention reads have answered or failed, the headline's line and the chart's height are held while they load.
+- The overview no longer jumps while it loads (REQ-248, D-3022): its cumulative layout shift was 0.46 on desktop and 0.16 on mobile. Getting started, AI spend and Recent runs now mount once the stats and the Needs attention reads have answered or failed, the headline's space, the chart's height and each tile's change line are held while they load, and the phone top bar keeps the height it reaches once the environment badge arrives. Measured after: 0.03 on desktop, 0.07 on the phone profile.
 - Base images move to Node 26.15.0 (bundled OpenSSL 3.5.10) and the rebuilt `python:3.12.16-slim` digest, clearing the OpenSSL HIGH findings from the 2026-12-09 image scan (#899, D-2665).
 - The REQ-731 org switcher axe check no longer fails under load (D-2986, #1358): it waits for the toast region, which the shell mounts on body from a later chunk, because a body child added mid-run moved the CSS paths axe matches headings by.
 - AI drift sweep wiring check (REQ-376, D-2956, #1359): an integration test now drives the wired `RELAY_AI_DRIFT` sweep on the real clock against data seeded from the database's own date, and expects one flag for the day the sweep judged, whichever side of UTC midnight the run lands on.
