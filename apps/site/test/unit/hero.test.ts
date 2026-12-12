@@ -88,7 +88,9 @@ describe('hero (REQ-391)', () => {
       // The headline number appears in the recorded figure.
       const big = (li.querySelector('b')?.textContent ?? '').trim();
       const figure = result?.figure ?? '';
-      expect(figure.replace(/,/g, ''), big).toContain(big.replace(/,/g, ''));
+      // The number shown is a whole number in the recorded figure, not part of a longer one.
+      const exact = new RegExp(`(?<![\\d,.])${big.replace(/,/g, ',?')}(?![\\d,.])`);
+      expect(figure, big).toMatch(exact);
     }
     const tpl = doc.querySelector('.hero-figures li[data-templates] b')?.textContent.trim();
     const cards = (/<section class="templates"[\s\S]*?<\/section>/.exec(html)?.[0] ?? '').match(
@@ -167,10 +169,22 @@ describe('hero (REQ-391)', () => {
     expect(css).toMatch(/\.progress \{[^}]*height: 2px;/);
   });
 
-  it('REQ-391: the marquee pauses on hover and keyboard focus', () => {
-    expect(css).toMatch(
-      /\.marquee\.playing:hover \.marquee-row,\s*\.marquee\.playing:focus-within \.marquee-row,\s*\.marquee\.paused \.marquee-row \{\s*animation-play-state: paused;/,
-    );
+  it('REQ-391: the marquee pauses on hover, keyboard focus and the button', () => {
+    // Same block and prefix as the running rule, so the pause outranks the shorthand.
+    const gate = ":root:not([data-motion='reduce'])";
+    const block =
+      [...css.matchAll(/@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/g)]
+        .map((m) => m[1] ?? '')
+        .find((b) => b.includes('animation: marquee')) ?? '';
+    for (const state of [
+      '.marquee.playing:hover',
+      '.marquee.playing:focus-within',
+      '.marquee.paused',
+    ]) {
+      expect(block).toContain(`${gate} ${state} .marquee-row`);
+    }
+    expect(block).toMatch(/animation-play-state: paused;/);
+    expect(css).toMatch(/\.marquee-pause\[aria-pressed='true'\] \{/);
   });
 });
 

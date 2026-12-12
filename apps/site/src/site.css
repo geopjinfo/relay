@@ -506,7 +506,11 @@ main {
 }
 
 @media (max-width: 56.24rem) {
-  .bar nav .nav-section,
+  .bar nav .nav-section {
+    display: none;
+  }
+
+  /* With Sign in and Sign up there is room for nothing else; Source is also in the footer. */
   .bar nav:has(.nav-btn) a:not(.nav-btn) {
     display: none;
   }
@@ -576,10 +580,19 @@ main {
   padding: 0 3.5rem 0 0;
 }
 
-/* The script only starts the loop with motion on; the stylesheet also stops it if that changes. */
+/*
+ * The script only starts the loop with motion on; the stylesheet also stops it if that changes.
+ * The pause rules sit in the same block so they outrank the shorthand's running state.
+ */
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion='reduce']) .marquee.playing .marquee-row {
     animation: marquee 38s linear infinite;
+  }
+
+  :root:not([data-motion='reduce']) .marquee.playing:hover .marquee-row,
+  :root:not([data-motion='reduce']) .marquee.playing:focus-within .marquee-row,
+  :root:not([data-motion='reduce']) .marquee.paused .marquee-row {
+    animation-play-state: paused;
   }
 }
 
@@ -605,10 +618,10 @@ main {
   cursor: pointer;
 }
 
-.marquee.playing:hover .marquee-row,
-.marquee.playing:focus-within .marquee-row,
-.marquee.paused .marquee-row {
-  animation-play-state: paused;
+.marquee.playing .marquee-pause[aria-pressed='true'] {
+  color: var(--on-primary);
+  background: var(--primary);
+  border-color: var(--primary);
 }
 
 @keyframes marquee {
