@@ -42,7 +42,8 @@ describe('landing motion (REQ-399)', () => {
   it('REQ-399: under reduced motion everything is shown as it is', async () => {
     const page = await open('reduce');
     expect(await opacity(page, '#faq-self-host')).toBe(1);
-    expect(await opacity(page, '#proof-show')).toBe(1);
+    expect(await opacity(page, '#features .feature:last-child')).toBe(1);
+    expect(await opacity(page, '#shot-run')).toBe(1);
     await page.close();
   }, 60_000);
 

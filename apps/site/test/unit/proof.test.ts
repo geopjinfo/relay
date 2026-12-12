@@ -42,7 +42,7 @@ describe('proof points (REQ-393)', () => {
 
   it('REQ-393: each cell says its product fact in the words the claim uses', () => {
     const recovers = text(cell('Recovers on its own'));
-    expect(recovers).toContain('picks the run up at the step it reached');
+    expect(recovers).toContain('picks the run up at the step it reached and retries what failed');
     expect(recovers).toContain('{run_id}:{step_seq}');
     expect(recovers).toMatch(/a service that honours the key acts on it at most once/i);
     expect(text(cell('Approvals where people are'))).toContain(

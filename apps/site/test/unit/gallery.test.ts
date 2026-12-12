@@ -34,6 +34,28 @@ describe('the console gallery (REQ-398, D-3046)', () => {
     expect(section).not.toMatch(/<(a|button|input|select|textarea)\b|tabindex|\sstyle=/);
   });
 
+  it('REQ-398: each screen has a caption naming it and a description with the product fact', () => {
+    const cards = [...section.matchAll(/<li class="shot-card" id="([^"]+)">([\s\S]*?)<\/li>/g)].map(
+      (m) => m[2] ?? '',
+    );
+    expect(
+      cards.map((c) => text(/<figcaption>([\s\S]*?)<\/figcaption>/.exec(c)?.[1] ?? '')),
+    ).toEqual([
+      'The run timeline',
+      'The step inspector',
+      'The approval card',
+      'The AI step',
+      'The run page',
+    ]);
+    const alts = cards.map((c) => /\salt="([^"]+)"/.exec(c)?.[1] ?? '');
+    for (const alt of alts) expect(alt.length, alt).toBeGreaterThan(40);
+    const [timeline, inspector, approval, ai] = alts;
+    expect(timeline).toContain('HTTP 503 on attempt 1 and HTTP 200 on attempt 2');
+    expect(inspector).toContain('succeeded on attempt 2, with the idempotency key');
+    expect(approval).toContain('with Reject and Approve buttons');
+    expect(ai).toContain('not one of the allowed values refund_request, complaint and question');
+  });
+
   it('REQ-399: the gallery pins and slides only with scroll timelines, full motion and a large window, and is a grid otherwise', () => {
     const block = /@supports \(animation-timeline: view\(\)\) \{[\s\S]*?\n\}/.exec(css)?.[0] ?? '';
     const pinned =

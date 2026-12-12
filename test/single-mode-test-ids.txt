@@ -5455,7 +5455,7 @@ apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-39
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: the motion sits behind scroll-timeline support and no-preference, so reduced motion shows the final frame
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: the phone card asks twice, as the console does: Approve, then Confirm approve
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: the simulator clip says what would happen, never what did
-apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: three steps in order, Build, Test, Run with approvals, after the proof points
+apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: three steps in order, Build, Test, Run with approvals, after the measured write-ups
 apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: each cell says its product fact in the words the claim uses
 apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: every sentence on the page passes the brand claims check
 apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: says where the screens come from, and shows nothing the product lacks

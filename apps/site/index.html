@@ -321,7 +321,8 @@
             <h3>Recovers on its own</h3>
             <p>
               Each step is saved as it runs. If a worker stops, another one picks the run up at the
-              step it reached. A step that changes something carries its key,
+              step it reached and retries what failed. A step that changes something carries its
+              key,
               <code>{run_id}:{step_seq}</code>, on every try, so a service that honours the key acts
               on it at most once. A recovery preview shows what will run again.
             </p>

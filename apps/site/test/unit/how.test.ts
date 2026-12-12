@@ -30,11 +30,12 @@ function rulesFor(selector: string): string {
 }
 
 describe('how it works in three steps (REQ-394)', () => {
-  it('REQ-394: three steps in order, Build, Test, Run with approvals, after the proof points', () => {
+  it('REQ-394: three steps in order, Build, Test, Run with approvals, after the measured write-ups', () => {
     expect(html).toMatch(/<h2 id="how-title">How it works in three steps<\/h2>/);
     const headings = steps().map((s) => text(/<h3>([\s\S]*?)<\/h3>/.exec(s.body)?.[1] ?? ''));
     expect(headings).toEqual(['1 Build', '2 Test', '3 Run with approvals']);
-    expect(html.indexOf('id="how-title"')).toBeGreaterThan(html.indexOf('id="proof-title"'));
+    expect(html.indexOf('id="measured-title"')).toBeGreaterThan(0);
+    expect(html.indexOf('id="how-title"')).toBeGreaterThan(html.indexOf('id="measured-title"'));
     expect(html.indexOf('id="how-title"')).toBeLessThan(html.indexOf('id="audiences-title"'));
   });
 
