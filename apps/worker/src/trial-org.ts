@@ -1,13 +1,14 @@
 // The hosted trial's demo org on a multi-mode stack (REQ-719, RUNBOOK "Demo account as an org"):
-//   DATABASE_URL=<owner login> node dist/trial-org.js [--org org_trial] [--workspace ws_trial] [--name "Relay demo"]
-// Run it after migrate, as often as you like: it adds only what is missing.
+//   DATABASE_URL=<owner login> node dist/trial-org.js [--org org_trial] [--workspace ws_trial] [--name "Relay demo"] [--ai-route demo]
+// Run it after migrate, as often as you like: it adds only what is missing. --ai-route puts every
+// seeded ai step on that gateway route, so the demo runs on the workspace's own provider key.
 import { parseArgs } from 'node:util';
 import {
   ConfigError,
   loadMigrateConfigFromProcess,
   loadShowcaseConfigFromProcess,
 } from './config.js';
-import { provisionTrialOrg } from './setup/trial-org.js';
+import { AI_ROUTE_NAME, provisionTrialOrg } from './setup/trial-org.js';
 
 // Same depth from src/ and dist/, as migrate.ts reads them.
 const PACK_DATA = new URL('../../../pack/data/', import.meta.url);
@@ -21,12 +22,17 @@ const line = (record: Record<string, unknown>): void => {
 
 let databaseUrl: string;
 let githubUrl: string;
-let args: { org?: string; workspace?: string; name?: string };
+let args: { org?: string; workspace?: string; name?: string; 'ai-route'?: string };
 try {
   ({ databaseUrl } = loadMigrateConfigFromProcess());
   ({ githubUrl } = loadShowcaseConfigFromProcess());
   ({ values: args } = parseArgs({
-    options: { org: { type: 'string' }, workspace: { type: 'string' }, name: { type: 'string' } },
+    options: {
+      org: { type: 'string' },
+      workspace: { type: 'string' },
+      name: { type: 'string' },
+      'ai-route': { type: 'string' },
+    },
     strict: true,
   }));
 } catch (err) {
@@ -36,10 +42,11 @@ try {
 if (
   (args.org !== undefined && !ORG_ID.test(args.org)) ||
   (args.workspace !== undefined && !WORKSPACE_ID.test(args.workspace)) ||
-  (args.name !== undefined && (args.name.trim() === '' || args.name.length > 100))
+  (args.name !== undefined && (args.name.trim() === '' || args.name.length > 100)) ||
+  (args['ai-route'] !== undefined && !AI_ROUTE_NAME.test(args['ai-route']))
 ) {
   process.stderr.write(
-    'usage: trial-org [--org org_<a-z0-9_>] [--workspace ws_<a-z0-9_>] [--name <1 to 100 characters>]\n',
+    'usage: trial-org [--org org_<a-z0-9_>] [--workspace ws_<a-z0-9_>] [--name <1 to 100 characters>] [--ai-route <route name>]\n',
   );
   process.exit(2);
 }
@@ -49,6 +56,7 @@ try {
     ...(args.org === undefined ? {} : { orgId: args.org }),
     ...(args.workspace === undefined ? {} : { workspaceId: args.workspace }),
     ...(args.name === undefined ? {} : { name: args.name.trim() }),
+    ...(args['ai-route'] === undefined ? {} : { aiRoute: args['ai-route'] }),
     packDataDir: PACK_DATA,
     templatesDir: TEMPLATES,
     demoGithubUrl: githubUrl,

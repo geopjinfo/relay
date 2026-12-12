@@ -191,4 +191,102 @@ describe('the hosted trial demo org (REQ-719)', () => {
     const org = await db.pool.query(`SELECT id FROM organizations WHERE id = 'org_other_trial'`);
     expect(org.rows).toEqual([]);
   });
+
+  type Versioned = {
+    slug: string;
+    published_version: number;
+    definition: { nodes: { id: string; type: string }[]; ai_routes?: Record<string, string> };
+  };
+  const serving = async (workspaceId: string) =>
+    (
+      await db.pool.query<Versioned>(
+        `SELECT w.slug, w.published_version, v.definition
+           FROM workflows w
+           JOIN workflow_versions v
+             ON v.workflow_id = w.id AND v.version = w.published_version
+          WHERE w.workspace_id = $1
+          ORDER BY w.slug`,
+        [workspaceId],
+      )
+    ).rows;
+  const aiNodes = (row: Versioned) =>
+    row.definition.nodes.filter((n) => n.type === 'ai').map((n) => n.id);
+
+  it('REQ-719: --ai-route moves the seeded ai steps onto that route as one new version, once', async () => {
+    const draftSlug = 'wf_support_triage';
+    // A grader's unpublished edit: that workflow keeps its draft and its serving version.
+    await db.pool.query(
+      `UPDATE workflows SET definition = jsonb_set(definition, '{name}', '"edited"')
+        WHERE workspace_id = $1 AND slug = $2`,
+      [TRIAL_WORKSPACE_ID, draftSlug],
+    );
+    const before = await serving(TRIAL_WORKSPACE_ID);
+    const routed = await provisionTrialOrg({
+      databaseUrl: db.url,
+      packDataDir: PACK_DATA,
+      templatesDir: TEMPLATES,
+      aiRoute: 'demo',
+      log: () => undefined,
+    });
+    expect(routed.inserted).toEqual([]);
+    const expected = before
+      .filter((r) => r.slug !== draftSlug && aiNodes(r).length > 0)
+      .map((r) => r.slug);
+    expect(expected.length).toBeGreaterThan(0);
+    expect([...routed.routed].sort()).toEqual(expected);
+    for (const row of await serving(TRIAL_WORKSPACE_ID)) {
+      const was = before.find((r) => r.slug === row.slug);
+      if (expected.includes(row.slug)) {
+        expect(row.published_version).toBe((was?.published_version ?? 0) + 1);
+        expect(row.definition.ai_routes).toEqual(
+          Object.fromEntries(aiNodes(row).map((id) => [id, 'demo'])),
+        );
+      } else {
+        expect(row).toEqual(was);
+      }
+    }
+    const again = await provisionTrialOrg({
+      databaseUrl: db.url,
+      packDataDir: PACK_DATA,
+      templatesDir: TEMPLATES,
+      aiRoute: 'demo',
+      log: () => undefined,
+    });
+    expect(again.routed).toEqual([]);
+  });
+
+  it('REQ-719: a new demo org with --ai-route seeds its ai steps on the route from version 1', async () => {
+    const result = await provisionTrialOrg({
+      databaseUrl: db.url,
+      orgId: 'org_routed_trial',
+      workspaceId: 'ws_routed_trial',
+      packDataDir: PACK_DATA,
+      templatesDir: TEMPLATES,
+      aiRoute: 'demo',
+      log: () => undefined,
+    });
+    expect([...result.inserted].sort()).toEqual(SEED_IDS);
+    expect(result.routed).toEqual([]);
+    const rows = await serving('ws_routed_trial');
+    expect(rows.some((r) => aiNodes(r).length > 0)).toBe(true);
+    for (const row of rows) {
+      expect(row.published_version).toBe(1);
+      const ids = aiNodes(row);
+      expect(row.definition.ai_routes).toEqual(
+        ids.length === 0 ? undefined : Object.fromEntries(ids.map((id) => [id, 'demo'])),
+      );
+    }
+  });
+
+  it('REQ-719: refuses a route name the gateway would refuse', async () => {
+    await expect(
+      provisionTrialOrg({
+        databaseUrl: db.url,
+        packDataDir: PACK_DATA,
+        templatesDir: TEMPLATES,
+        aiRoute: 'Demo/Route',
+        log: () => undefined,
+      }),
+    ).rejects.toThrow(/isn't a gateway route name/);
+  });
 });

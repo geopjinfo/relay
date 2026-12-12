@@ -50,6 +50,9 @@
       "path": "../apps/api"
     },
     {
+      "path": "../apps/prism-lite"
+    },
+    {
       "path": "../packages/nl-compiler"
     },
     {
