@@ -25,6 +25,28 @@ describe('"Try it" in the hero (REQ-486)', () => {
     expect(hero).toContain(`<a class="btn-link" href="${TRY}">Try it</a>`);
   });
 
+  it('REQ-486: with no trial named, the header has no Sign in or Sign up and no marker', () => {
+    const out = withTryLink(html, null);
+    expect(out).not.toContain('account-links');
+    expect(out).not.toContain('Sign in');
+    expect(out).not.toContain('Sign up');
+  });
+
+  it("REQ-486: with a trial named, the header's Sign in and Sign up open that trial's console", () => {
+    const out = withTryLink(html, tryUrl({ RELAY_SITE_TRY_URL: TRY }));
+    const nav = /<nav aria-label="Site">([\s\S]*?)<\/nav>/.exec(out)?.[1] ?? '';
+    const links = [...nav.matchAll(/<a[^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [
+      (m[2] ?? '').trim(),
+      m[1],
+    ]);
+    expect(links).toEqual([
+      ['Docs', 'https://github.com/geopjinfo/relay-capstone#readme'],
+      ['Source', 'https://github.com/geopjinfo/relay-capstone'],
+      ['Sign in', 'https://demo.relay.example/console/'],
+      ['Sign up', 'https://demo.relay.example/console/#/signup'],
+    ]);
+  });
+
   it('REQ-486: refuses an address that is not an https #/try page', () => {
     for (const bad of [
       'http://demo.relay.example/console/#/try',

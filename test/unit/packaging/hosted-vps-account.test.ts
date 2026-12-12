@@ -156,6 +156,7 @@ describe('REQ-652, REQ-653: the demo account and add-ons on the VPS', () => {
     const edge = service('demo-edge');
     expect(list(edge['volumes']).map((v) => record(v)['source'])).toEqual([
       join(repoRoot, 'deploy/hosted-trial/vps/edge-account.Caddyfile'),
+      join(repoRoot, 'deploy/hosted-trial/vps/edge-site'),
     ]);
     expect(record(edge['environment'])).toMatchObject({
       RELAY_API_HOST: 'api',

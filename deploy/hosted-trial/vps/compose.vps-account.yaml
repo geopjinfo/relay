@@ -256,7 +256,9 @@ services:
   demo-edge:
     environment:
       RELAY_ACCOUNT_HOST: account-api
-    volumes: !override ["./deploy/hosted-trial/vps/edge-account.Caddyfile:/etc/caddy/Caddyfile:ro"]
+    volumes: !override
+      - ./deploy/hosted-trial/vps/edge-account.Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/hosted-trial/vps/edge-site:/etc/caddy/site:ro
     networks: [default, account]
     depends_on:
       account-api: { condition: service_healthy }

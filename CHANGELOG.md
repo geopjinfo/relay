@@ -6,6 +6,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- Landing page at the hosted trial's root (REQ-486): with `RELAY_VPS_SITE_AT_ROOT=true` the VPS edge serves the site's own files at `/` beside the console and the api, and the page's header links Sign in and Sign up to the trial's console.
 - Workflow publish refuses a cron that never fires (REQ-233, D-2979, #639): a schedule trigger such as `0 0 30 2 *` with no next occurrence is 422 `invalid_cron` at `trigger.cron`, paused or not, instead of saving a schedule that never runs. Rows already saved are not rewritten.
 - Run replay follow-ups (REQ-354, D-2977, #665): any playback control press, and a step total change while playing, refreshes the status line to the current "Step k of N"; opening a step in replay moves the replay to it; the playback controls are a `role="group"` instead of a toolbar.
 - Describe-it Discard regression tests (REQ-562, D-2971, #1335): an edit in the same batch the draft lands is what Discard returns to, a Discard after Keep doesn't bring back the first draft's history, and undo or redo after Discard never reach a draft state. The suspected stale `beforeDraft` copy did not reproduce.
