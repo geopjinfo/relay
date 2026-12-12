@@ -57,14 +57,19 @@ function useRowWindow(count: number, body: RefObject<HTMLTableSectionElement | n
   useLayoutEffect(() => {
     if (!on) return;
     let frame = 0;
+    // Held between window moves: an average re-taken on every move would shift the spacers under
+    // the reader as rows of other heights come and go. A resize can change it, so it measures again.
+    let height = 0;
     const update = (): void => {
       frame = 0;
       const el = body.current;
       if (el === null) return;
-      const drawn = el.querySelectorAll('tr[aria-rowindex]');
-      let sum = 0;
-      for (const row of drawn) sum += row.getBoundingClientRect().height;
-      const height = drawn.length === 0 ? 0 : sum / drawn.length;
+      if (height === 0) {
+        const drawn = el.querySelectorAll('tr[aria-rowindex]');
+        let sum = 0;
+        for (const row of drawn) sum += row.getBoundingClientRect().height;
+        height = drawn.length === 0 ? 0 : sum / drawn.length;
+      }
       const next =
         height === 0
           ? { first: 0, last: count, rowHeight: 0 }
@@ -78,9 +83,7 @@ function useRowWindow(count: number, body: RefObject<HTMLTableSectionElement | n
               return { first, last, rowHeight: height };
             })();
       setWin((was) =>
-        was.first === next.first &&
-        was.last === next.last &&
-        Math.abs(was.rowHeight - next.rowHeight) < 0.5
+        was.first === next.first && was.last === next.last && was.rowHeight === next.rowHeight
           ? was
           : next,
       );
@@ -88,14 +91,27 @@ function useRowWindow(count: number, body: RefObject<HTMLTableSectionElement | n
     const schedule = (): void => {
       if (frame === 0) frame = requestAnimationFrame(update);
     };
+    const resized = (): void => {
+      height = 0;
+      schedule();
+    };
     update();
     // Capture, so a scrolling ancestor counts as well as the window.
     document.addEventListener('scroll', schedule, { capture: true, passive: true });
-    window.addEventListener('resize', schedule);
+    // Focus on a row scrolls it into view; drawing its neighbours now, not a frame later, means
+    // the next Tab finds the next step rather than leaving the table.
+    const focused = body.current;
+    focused?.addEventListener('focusin', update);
+    window.addEventListener('resize', resized);
+    // A row that grows (a retry's attempt lines) moves the rows below it without a scroll.
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+    if (body.current !== null) watch?.observe(body.current);
     return () => {
       cancelAnimationFrame(frame);
+      watch?.disconnect();
+      focused?.removeEventListener('focusin', update);
       document.removeEventListener('scroll', schedule, { capture: true });
-      window.removeEventListener('resize', schedule);
+      window.removeEventListener('resize', resized);
     };
   }, [on, count, body]);
   return on ? { ...win, last: Math.min(win.last, count) } : { first: 0, last: count, rowHeight: 0 };

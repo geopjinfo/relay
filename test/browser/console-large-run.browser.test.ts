@@ -144,6 +144,15 @@ describe('a 200-step run page (REQ-245)', () => {
           .getByRole('region', { name: 'Run steps' })
           .getByRole('link', { name: /^Step ?200$/ });
         expect(await last.count()).toBe(0);
+        // Tab from the last drawn step goes on to the next step, not out of the table.
+        const region = page.getByRole('region', { name: 'Run steps' });
+        const edge = region.getByRole('link').last();
+        const seq = Number((await edge.textContent())?.replace(/\D/g, ''));
+        await edge.focus();
+        await page.keyboard.press('Tab');
+        await expect
+          .poll(() => page.evaluate(() => document.activeElement?.textContent ?? ''))
+          .toMatch(new RegExp(`^Step ?${String(seq + 1)}$`));
         // Down the page in screen-sized steps, as a reader scrolls.
         await expect
           .poll(
