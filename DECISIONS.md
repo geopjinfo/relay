@@ -9280,3 +9280,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the list column shows its content once the boot flags are read and, where projects are on, the projects read has answered or failed. Until then the table skeleton holds the place. The column is keyed on that state, so the skeleton's column is replaced rather than moved. No query or request changes.
 - **Why:** the column and the list then arrive together; a failed projects read counts as settled, so the list never waits forever.
 - **Trade-off:** with projects on, the list shows a beat later when the projects read is slower than the list read. Measured after (12-12 audit stack, 125 workflows): 0.005 on desktop, 0.032 on a phone, all of it the phone top bar that D-3022 fixes.
+
+## D-3026 Runs folds its filters behind one button on a narrow page (REQ-246)
+- **Date:** 2026-12-12
+- **Context:** on a 390x844 phone the Runs views row, three facet rows, the counts line and the saved views form filled the first screen; the first run started at about 810 px.
+- **Decision:** below 42rem of page width (a container query, so a tablet beside the sidebar folds too) the facets, counts line and saved views sit behind a Filters button with `aria-expanded`. Its name counts the filters that are on ("Filters, 2 on"). The fold is CSS only, so from 42rem the button is hidden and the facets show as before. The views row and the list's own search stay in view.
+- **Why:** the views cover the common filters in one tap and the list is what a phone visit is for; the count keeps a filtered list from looking unfiltered.
+- **Trade-off:** a facet on a phone is one tap further away, and the fold state is not kept across visits.
