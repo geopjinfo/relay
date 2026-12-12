@@ -250,3 +250,46 @@ describe('REQ-494: imported operation narration', () => {
     expect(stepSentence(step)).toBe('Calls (no operation) on git hub.');
   });
 });
+
+describe('REQ-359: narrator in plain words', () => {
+  const words = {
+    step: (id: string) => (id === 'finance_gate' ? 'Finance approval' : `Step ${id}`),
+    field: (key: string) => key.toUpperCase(),
+  };
+
+  it('REQ-359: names steps and fields through the words it is given', () => {
+    expect(narrationText(narrate(seed('wf_support_triage'), {}, words))).toContain(
+      '- route: Checks whether Step classify\'s CATEGORY is "refund_request".',
+    );
+    expect(narrationText(narrate(seed('wf_expense_approval'), {}, words))).toContain(
+      "- is_large: Checks whether the input's AMOUNT_USD is more than 100.",
+    );
+  });
+
+  it('REQ-359: says where a path goes by the step name', () => {
+    const loop = draft([wait('a', 'b'), wait('b', 'a'), wait('lost', 'nowhere')]);
+    const text = narrationText(narrate(loop, {}, words));
+    expect(text).toContain('Goes back to Step a.');
+    expect(text).toContain('Never runs: Step lost.');
+    const gone = draft([wait('a', 'nowhere')]);
+    expect(narrationText(narrate(gone, {}, words))).toContain(
+      "Goes to Step nowhere, a step that doesn't exist.",
+    );
+  });
+
+  it('REQ-359: keeps a nested field path in words, one part at a time', () => {
+    const node = {
+      id: 'n',
+      type: 'notify',
+      params: { channel: 'email', to: '{{trigger.body.customer.email_address}}' },
+      next: null,
+    };
+    expect(stepSentence(node, {}, words)).toBe("Emails the input's CUSTOMER EMAIL_ADDRESS.");
+  });
+
+  it('REQ-359: leaves the narration as it was without words', () => {
+    expect(narrationText(narrate(seed('wf_expense_approval')))).toContain(
+      "- is_large: Checks whether the input's amount_usd is more than 100.",
+    );
+  });
+});

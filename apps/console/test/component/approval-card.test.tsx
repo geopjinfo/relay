@@ -371,6 +371,14 @@ describe('approval card in the Simple view (REQ-359)', () => {
     expect(live()).toHaveTextContent('Approved. The run carries on in a moment.');
   });
 
+  it('REQ-359: the gate fact names the step in words', async () => {
+    savePreference('view', 'simple');
+    await openCard('apr_1', world([a1, a2]));
+    const facts = await screen.findByRole('list', { name: 'Key facts' });
+    expect(facts).toHaveTextContent('GateFinance gate');
+    expect(facts).not.toHaveTextContent('finance_gate');
+  });
+
   it('REQ-359: the reject step asks for a reason without the approval id', async () => {
     const user = userEvent.setup();
     savePreference('view', 'simple');

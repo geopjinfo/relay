@@ -8,7 +8,12 @@ import {
   type MouseEvent,
 } from 'react';
 import type { StepCategory, WorkflowDefinition } from '@relay/contract';
-import { plainText, stepSentence, type StepNames } from '@relay/contract/narrate';
+import {
+  plainText,
+  stepSentence,
+  type NarrateWords,
+  type StepNames,
+} from '@relay/contract/narrate';
 import { useStableHandler } from '../hooks/use-stable-handler.js';
 import { IntegrationMark } from '../components/integration-mark.js';
 import { stepVendor } from '../components/integration-vendor.js';
@@ -40,9 +45,12 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y (Cmd on a Mac)', 'Undo and redo'],
 ];
 
-function waysText(ways: readonly WayOutRow[]): string {
+function waysText(ways: readonly WayOutRow[], words?: NarrateWords): string {
   return ways
-    .map((w) => `${w.label}: ${w.target === null ? 'End' : plainText(w.target)}`)
+    .map(
+      (w) =>
+        `${w.label}: ${w.target === null ? 'End' : plainText(words?.step(w.target) ?? w.target)}`,
+    )
     .join(', ');
 }
 
@@ -58,6 +66,8 @@ export function StepsList(props: {
   definition: WorkflowDefinition;
   names: Readonly<Record<string, string>>;
   typeNames: StepNames;
+  /** The Simple view's words (D-3011): rows then show names only, and summaries say fields in words. */
+  words?: NarrateWords;
   trigger: string;
   selected: ReadonlySet<string>;
   onSelect: (ids: readonly string[]) => void;
@@ -149,6 +159,7 @@ export function StepsList(props: {
               neverHeading={i === firstNever}
               titleId={titleId}
               typeNames={props.typeNames}
+              words={props.words}
               category={categoryOf?.(row.type) ?? null}
               onChoose={onChoose}
               onAdd={onAdd}
@@ -187,6 +198,7 @@ interface RowProps {
   readonly neverHeading: boolean;
   readonly titleId: string;
   readonly typeNames: StepNames;
+  readonly words: NarrateWords | undefined;
   readonly category: StepCategory | null;
   readonly onChoose: (row: StepRow, toggle: boolean) => void;
   readonly onAdd: (edge: EdgeRef) => void;
@@ -201,6 +213,7 @@ const sameRowProps = (a: RowProps, b: RowProps): boolean =>
   a.neverHeading === b.neverHeading &&
   a.titleId === b.titleId &&
   a.typeNames === b.typeNames &&
+  a.words === b.words &&
   a.category === b.category &&
   a.onChoose === b.onChoose &&
   a.onAdd === b.onAdd &&
@@ -220,7 +233,8 @@ const StepRowItem = memo(function StepRowItem(props: RowProps): JSX.Element {
   // Built once: the pane clamps it to two lines and the title holds the whole of it.
   const said = row.repeated
     ? ''
-    : `${node === undefined ? '' : stepSentence(node, props.typeNames)} ${waysText(row.ways)}.`;
+    : `${node === undefined ? '' : stepSentence(node, props.typeNames, props.words)} ${waysText(row.ways, props.words)}.`;
+  const plain = props.words !== undefined;
   return (
     <li className={`grid gap-1 ${INDENT[Math.min(row.depth, INDENT.length - 1)] ?? ''}`}>
       {props.neverHeading && <h3 className="m-0 mt-1 text-sm">Never runs</h3>}
@@ -259,12 +273,14 @@ const StepRowItem = memo(function StepRowItem(props: RowProps): JSX.Element {
                 {name !== undefined && name !== '' && (
                   <span className="truncate font-medium">{plainText(name)}</span>
                 )}
-                <code className="truncate font-mono">{id}</code>
+                {!plain && <code className="truncate font-mono">{id}</code>}
               </span>
-              <span className="row-start-2 truncate text-xs text-fg-muted">
-                <span aria-hidden="true">· </span>
-                {plainText(row.type)}
-              </span>
+              {!plain && (
+                <span className="row-start-2 truncate text-xs text-fg-muted">
+                  <span aria-hidden="true">· </span>
+                  {plainText(row.type)}
+                </span>
+              )}
             </span>
           </button>
           {/* Two lines in the pane; the full sentence is the button's description either way. */}

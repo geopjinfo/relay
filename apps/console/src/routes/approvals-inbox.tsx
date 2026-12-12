@@ -9,6 +9,7 @@ import {
 } from '../app/approval-filter.js';
 import { stringifySearch } from '../app/search.js';
 import { useView } from '../app/view.js';
+import { plainStepName } from '../components/plain-names.js';
 import { ApprovalDetail } from '../components/approval-detail.js';
 import { Button, buttonClass } from '../components/button.js';
 import { DecisionDialog, type DecisionRequest } from '../components/decision-dialog.js';
@@ -71,6 +72,7 @@ function ApprovalRow(props: {
   due: { at: string; now: number } | null;
 }): JSX.Element {
   const { approval, now } = props;
+  const simple = useView() === 'simple';
   return (
     <li>
       <a
@@ -102,11 +104,15 @@ function ApprovalRow(props: {
         <span className="line-clamp-2 leading-snug font-medium break-words">
           {approval.message}
         </span>
-        <span className="flex flex-wrap items-center gap-x-2 font-mono text-xs text-fg-subtle">
-          <span>{approval.node_id}</span>
-          <span aria-hidden="true">·</span>
-          <span className="min-w-0 truncate">{approval.run_id}</span>
-        </span>
+        {simple ? (
+          <span className="text-xs text-fg-subtle">{plainStepName(approval.node_id)}</span>
+        ) : (
+          <span className="flex flex-wrap items-center gap-x-2 font-mono text-xs text-fg-subtle">
+            <span>{approval.node_id}</span>
+            <span aria-hidden="true">·</span>
+            <span className="min-w-0 truncate">{approval.run_id}</span>
+          </span>
+        )}
       </a>
     </li>
   );

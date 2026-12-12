@@ -500,6 +500,15 @@ describe('approval confirm in the Simple view (REQ-359)', () => {
     delete document.documentElement.dataset.view;
   });
 
+  it('REQ-359: a list row names the gate in words, without its id or the run id', async () => {
+    savePreference('view', 'simple');
+    renderSignedIn({ hash: '#/approvals', routes: inbox([a1, a2]) });
+    await screen.findAllByRole('link', { name: /Expense of \$250/ });
+    const link = within(list()).getAllByRole('link')[0];
+    expect(link).toHaveTextContent('Finance gate');
+    expect(link).not.toHaveTextContent(/finance_gate|run_apr_1/);
+  });
+
   it('REQ-359: the confirm names the request, not its ids, and the status line says when', async () => {
     const user = userEvent.setup();
     savePreference('view', 'simple');

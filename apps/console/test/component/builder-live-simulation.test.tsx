@@ -61,7 +61,7 @@ async function openBuilder(options: { liveFlag?: boolean; role?: string } = {}) 
     },
   });
   const canvas = await screen.findByRole('group', { name: 'Builder canvas' });
-  await within(canvas).findByText('refund_gate');
+  await within(canvas).findByText(/^(refund_gate|Refund gate)$/);
   const panel = screen.getByRole('region', { name: 'Simulation' });
   return { ...view, panel, user: userEvent.setup() };
 }
