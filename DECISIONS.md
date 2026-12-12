@@ -9343,3 +9343,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the `/demo/*` and `/chaos/*` handles move to `edge-try/on.caddy`; the Caddyfile imports `on` or `off` by `RELAY_EDGE_TRY`, which `compose.vps-org.yaml` sets from `RELAY_VPS_TRY_ROUTES` (default on). deploy.sh accepts only `off` or empty, and only with the demo org on.
 - **Why:** the same pattern as the landing page switch (D-3004's `edge-site`), checked with the real Caddy in both states; emptying the value reopens it. The trial stack keeps running, so nothing else changes.
 - **Trade-off:** the trial's api and controller still run with no route to them until a later change removes them. `#/try` stays in the console and says the trial isn't open here.
+
+## D-3073 The multi-tenant api purges as relay_purge, through DATABASE_PURGE_URL (REQ-218, REQ-782)
+- **Date:** 2026-12-13
+- **Context:** `compose.multi.yaml` gave the api and worker their own role logins, but no purge login, so the api logged "run retention is on but DATABASE_PURGE_URL is not set" and nothing was purged or erased. The single-org VPS compose sets the variable; the multi file did not.
+- **Decision:** the multi api sets `DATABASE_PURGE_URL` to the same database with `options=-c%20role%3Drelay_purge`, the role migration 0005 creates. The api login is never given that role, as config.ts already requires.
+- **Why:** retention and erasure have to run in multi mode, and the purge role is the only one allowed to delete. A test pins the role on the api.
+- **Trade-off:** the api now holds a second connection string, with the purge role, in its environment. The file stays with no secret values, like the other two logins.

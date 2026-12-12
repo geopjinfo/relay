@@ -59,6 +59,7 @@ describe('REQ-782: multi-mode compose override', () => {
   it('REQ-782: the api and worker connect as roles row-level security holds', () => {
     expect(envOf(svc['api'])['DATABASE_URL']).toMatch(/options=-c%20role%3Drelay_api$/);
     expect(envOf(svc['worker'])['DATABASE_URL']).toMatch(/options=-c%20role%3Drelay_worker$/);
+    expect(envOf(svc['api'])['DATABASE_PURGE_URL']).toMatch(/options=-c%20role%3Drelay_purge$/);
   });
 
   it('REQ-782: no shared tokens on the api', () => {
