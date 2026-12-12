@@ -100,7 +100,7 @@ export function UserMenu(props: {
       >
         <Avatar name={props.name} />
         {/* On a phone a long name ends in "…"; the button's name stays whole. */}
-        <span className="min-w-0 max-sm:truncate">{props.name}</span>
+        <span className="min-w-0 max-sm:truncate sm:max-xl:sr-only">{props.name}</span>
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={4} className="z-20">

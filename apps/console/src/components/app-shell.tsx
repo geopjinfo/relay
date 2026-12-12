@@ -42,7 +42,7 @@ export function EnvironmentBadge(props: { profile: RelayProfile }): JSX.Element 
 }
 
 /** The top bar's search box: opens the command palette, as Ctrl+K does (D-2282). */
-function SearchBox(): JSX.Element {
+function SearchBox(props: { compact: boolean }): JSX.Element {
   return (
     <button
       type="button"
@@ -50,7 +50,7 @@ function SearchBox(): JSX.Element {
       onClick={(event) => {
         openPalette(event.currentTarget);
       }}
-      className="hidden h-8 w-72 cursor-pointer items-center gap-2 rounded-control border border-border bg-bg px-2.5 text-left text-sm text-fg-subtle hover:border-border-strong lg:flex"
+      className={`hidden h-8 w-52 cursor-pointer items-center gap-2 rounded-control border border-border bg-bg px-2.5 text-left text-sm text-fg-subtle hover:border-border-strong xl:w-72 ${props.compact ? '2xl:flex' : 'lg:flex'}`}
     >
       <Search {...ICON} size={16} className="shrink-0" />
       <span className="flex-1">Search or jump to…</span>
@@ -195,7 +195,8 @@ export function AppShell(props: {
             </span>
           )}
           <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 max-sm:gap-x-2">
-            {props.title !== undefined && <SearchBox />}
+            {/* The builder's title row needs the room below 2xl; Ctrl K still opens the palette. */}
+            {props.title !== undefined && <SearchBox compact={focus} />}
             {props.environment}
             {props.user}
           </div>

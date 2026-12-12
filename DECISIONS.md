@@ -9182,3 +9182,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** a test helper, `shellSettled()`, waits for the Notifications region, and the org switcher test calls it before its whole-page axe check. The axe rules stay as they were.
 - **Why:** the region is the last body child the shell adds, so after it the paths axe records stay put. It is a real rendered state, not a delay. Loaded runs (the console component tests at 8 workers beside 4 busy CPU loops) failed 4 of 4 before the change and passed 3 of 3 after.
 - **Trade-off:** other whole-page axe checks taken right after a page heading can hit the same race. They haven't failed yet, and each can call the helper when it does.
+
+## D-3024 The top bar compacts below xl (REQ-241)
+- **Date:** 2026-12-12
+- **Context:** measured on main with an admin session, the top bar wrapped to two rows from 768 to 1279 px, so the page h1 started at y=161-163 instead of 100, and in the builder Publish dropped under the title even at 1280 px. The sidebar takes 14.5rem, leaving 536 px of bar at 768 and 792 px at 1024.
+- **Decision:** below xl, Help shows as its icon, Live's "Updated" line goes to screen readers while live (a problem stays in view), the user button shows only the initials square, and the search box is w-52 instead of w-72. Each keeps its accessible name. The builder, which has no sidebar but carries the title row in the bar, also shows its search box from 2xl, not lg. At xl and up other pages are unchanged, and the phone rules are as they were. A browser test holds one row at 768 and 1024 and Publish beside the title at 1024 and 1280.
+- **Why:** the phone already trades these labels for room with names kept, so the same trade works for the middle widths and keeps the page title where it was.
+- **Trade-off:** between 768 and 1279 px the freshness text and the person's name are no longer on screen; screen readers still read them, and the name is in the account menu. In the builder the search box is gone below 2xl; Ctrl K still opens the palette.

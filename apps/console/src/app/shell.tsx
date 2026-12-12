@@ -276,7 +276,7 @@ export function Shell(): JSX.Element {
             fallback={
               <span className={buttonClass('secondary', 'gap-1.5')}>
                 <CircleQuestionMark {...ICON} size={16} />
-                <span className="max-sm:sr-only">Help</span>
+                <span className="max-xl:sr-only">Help</span>
               </span>
             }
           >
@@ -288,7 +288,7 @@ export function Shell(): JSX.Element {
             <span
               className={buttonClass('secondary', 'max-w-60 break-all text-left max-sm:max-w-28')}
             >
-              <span className="min-w-0 max-sm:truncate">{userName}</span>
+              <span className="min-w-0 max-sm:truncate sm:max-xl:sr-only">{userName}</span>
             </span>
           }
         >

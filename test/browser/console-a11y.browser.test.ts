@@ -852,6 +852,50 @@ describe('approval card tap targets', () => {
   }, 30_000);
 });
 
+describe('top bar below xl', () => {
+  it('REQ-241: below xl the top bar keeps one row at 768 and 1024 CSS px', async () => {
+    if (browser === undefined) throw new Error('browser not started');
+    const rows: string[] = [];
+    for (const width of [768, 1024]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      try {
+        await open(page, { path: '/', heading: 'Overview' }, 'light');
+        const box = await page.locator('header').first().boundingBox();
+        if (box === null) throw new Error('the top bar has no box');
+        if (box.height > 64)
+          rows.push(`${String(width)} px: top bar ${String(box.height)} px tall`);
+      } finally {
+        await page.close();
+      }
+    }
+    for (const width of [1024, 1280]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      try {
+        await open(
+          page,
+          {
+            path: `/workflows/${workflow}/builder`,
+            heading: /^Builder:/,
+            ready: '.react-flow__node',
+          },
+          'light',
+        );
+        const title = await page.locator('#builder-title').boundingBox();
+        const publish = await page.getByRole('button', { name: 'Publish…' }).boundingBox();
+        if (title === null || publish === null) throw new Error('the title row has no box');
+        if (Math.abs(publish.y - title.y) > 8) {
+          rows.push(
+            `${String(width)} px: Publish at ${String(publish.y)}, title at ${String(title.y)}`,
+          );
+        }
+      } finally {
+        await page.close();
+      }
+    }
+    expect(rows).toEqual([]);
+  }, 60_000);
+});
+
 describe('console 400 percent zoom extension worker', () => {
   it('REQ-256: wakes the zoom worker after Chromium stops it', async () => {
     const context = await zoomContext();

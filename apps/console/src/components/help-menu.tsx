@@ -30,8 +30,8 @@ export function HelpMenu(): JSX.Element {
       <Menu.Root modal={false}>
         <Menu.Trigger ref={trigger} className={buttonClass('secondary', 'gap-1.5')}>
           <CircleQuestionMark {...ICON} size={16} />
-          {/* The word goes to screen readers only on a phone, so the header stays one row. */}
-          <span className="max-sm:sr-only">Help</span>
+          {/* The word goes to screen readers only below xl, so the header stays one row. */}
+          <span className="max-xl:sr-only">Help</span>
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Positioner align="end" sideOffset={4} className="z-20">
