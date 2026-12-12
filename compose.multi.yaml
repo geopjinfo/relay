@@ -41,5 +41,7 @@ services:
       RELAY_EMAIL_TRANSPORT: smtp
       # smtp[s]://user@host:port with no password; the password is the channel credential.
       RELAY_SMTP_URL: ${RELAY_SMTP_URL:?set RELAY_SMTP_URL for multi mode}
+      # false only for a sink with no user in RELAY_SMTP_URL (Mailpit); the worker refuses it with one.
+      RELAY_SMTP_REQUIRE_TLS: ${RELAY_SMTP_REQUIRE_TLS:-true}
       RELAY_EMAIL_CHANNEL_CREDENTIAL: ${RELAY_EMAIL_CHANNEL_CREDENTIAL:?set RELAY_EMAIL_CHANNEL_CREDENTIAL for multi mode}
       RELAY_EMAIL_FROM: ${RELAY_EMAIL_FROM:?set RELAY_EMAIL_FROM for multi mode}

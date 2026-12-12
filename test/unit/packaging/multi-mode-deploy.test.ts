@@ -83,6 +83,18 @@ describe('REQ-782: multi-mode compose override', () => {
     expect(worker['RELAY_EMAIL_FROM']).toBe(MULTI_ENV.RELAY_EMAIL_FROM);
   });
 
+  it('REQ-782: the worker keeps STARTTLS required unless the env file turns it off for a plain sink', () => {
+    expect(envOf(svc['worker'])['RELAY_SMTP_REQUIRE_TLS']).toBe('true');
+    const sink = composeConfig({
+      ...MULTI_ENV,
+      RELAY_SMTP_URL: 'smtp://mailpit:1025',
+      RELAY_SMTP_REQUIRE_TLS: 'false',
+    });
+    if (sink.status !== 0) throw new Error(sink.stderr);
+    const worker = envOf(record(record(record(JSON.parse(sink.stdout)).services)['worker']));
+    expect(worker['RELAY_SMTP_REQUIRE_TLS']).toBe('false');
+  });
+
   it('REQ-782: secrets are required placeholders, never values in the file', () => {
     const file = read('compose.multi.yaml');
     for (const name of [
