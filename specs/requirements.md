@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-12 -->
+<!-- doc: vetted 2026-12-13 -->
 # Requirements
 
 Each requirement has an id, a source, and acceptance criteria. Tests name the id they cover (`it('REQ-012: …')`). `pnpm req:coverage` lists ids with no test.
@@ -6445,3 +6445,11 @@ Decisions D-2600 onward. The console's parallel lanes rebuilt the same frames, f
 - Type scale and size: `text-2xs` is the 11/16 brand caption as a utility; arbitrary font sizes (`text-[11px]`) may only go down (`ARBITRARY_SIZE_CEILING`). A console source file stays under 700 lines unless it is on the named debt list, and the list fails once a named file drops under the cap.
 
 - Badges, meters and in-panel empties: tone labels use `Badge` (`src/components/badge.tsx`), quota and time-left bars use `Meter` (`src/components/meter.tsx`, a native `<meter>`), and an in-panel "nothing yet" line is `EmptyState` with `compact`. `<meter>` appears nowhere else and no other file keeps a tone map.
+
+### REQ-797 Product voice outside the landing page (v2 Should, G7)
+Decisions D-3070 onward. Relay is open source and free to self-host, with a hosted demo; every surface outside the landing site says what Relay does and for whom, not how the project is graded.
+- The README opens with the headline, what Relay does, a quickstart of three commands and the feature list, then a "For reviewers" section that links every graded section, the verification report and the demo script. The graded sections follow, unchanged, and the `readme-intro`, `readme-features` and `readme-stats` claims keep their proof links.
+- The console shows the graded profile as "Core" on screen; the `RELAY_PROFILE` value stays `graded`.
+- Empty states, the first-run wizard and Templates say "featured" where they said "showcase".
+- Every link points at the repository `geopjinfo/relay`.
+

@@ -54,7 +54,7 @@ describe('integrations catalog', () => {
     for (const { admin, docs } of INTEGRATIONS) {
       if (admin !== null) expect(isAdminSection(admin)).toBe(true);
       const [page, anchor] = docs.split('#');
-      expect(page).toBe('https://github.com/geopjinfo/relay-capstone/blob/main/docs/RUNBOOK.md');
+      expect(page).toBe('https://github.com/geopjinfo/relay/blob/main/docs/RUNBOOK.md');
       expect(sections, docs).toContain(anchor);
     }
   });

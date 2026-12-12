@@ -80,7 +80,7 @@ it('REQ-441: Data navigation shows the current setting and saves days or keeps r
 });
 
 it.each([
-  ['graded', false, true, 'The graded profile keeps finished runs indefinitely.'],
+  ['graded', false, true, 'The core profile keeps finished runs indefinitely.'],
   [
     'production',
     true,

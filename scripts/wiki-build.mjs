@@ -24,7 +24,7 @@ export const README_PAGES = {
   Glossary: ['Glossary'],
 };
 /** README sections that go on Home, after the intro and before the page table. */
-const HOME_SECTIONS = ['What it does', 'How a run moves'];
+const HOME_SECTIONS = ['Quickstart', 'Features', 'For reviewers', 'How a run moves'];
 /** README sections that close Home: the repo docs index and the licence. */
 const HOME_FOOTER = ['Docs', 'License'];
 
@@ -187,7 +187,7 @@ export function sadMap(sad, repo) {
 }
 
 /** Every page, as name -> Markdown. */
-export function buildWiki(root, repo = 'geopjinfo/relay-capstone') {
+export function buildWiki(root, repo = 'geopjinfo/relay') {
   const read = (p) => stripMarkers(readFileSync(join(root, p), 'utf8'));
   const readme = sections(read('README.md'));
   const mapped = new Set([
