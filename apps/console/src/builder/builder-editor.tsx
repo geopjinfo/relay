@@ -29,6 +29,7 @@ import { TestRunCard, TestRunContext } from './test-run-overlay.js';
 import { TestPanel, type SimulationResult } from '../simulator/test-panel.js';
 import type { CodeStepEvent } from './code-editor.js';
 import { useView } from '../app/view.js';
+import { usePageTop } from './use-page-top.js';
 import { DefinitionJsonPanel, useJsonViewPreference } from './definition-json-panel.js';
 import type { AnswerRename } from './ask-ai-composer.js';
 import { Canvas, type CardMove } from './canvas.js';
@@ -388,6 +389,8 @@ export function BuilderEditor(props: {
   const [simBusy, setSimBusy] = useState(false);
   const [simAskFailed, setSimAskFailed] = useState(false);
   const view = useView();
+  const panes = useRef<HTMLDivElement>(null);
+  usePageTop(panes);
   const [jsonOpen, setJsonOpen] = useJsonViewPreference();
   const overlay = useMemo(
     () =>
@@ -1121,7 +1124,11 @@ export function BuilderEditor(props: {
        * edge at the window's height, split by hairlines, each scrolling on its own (D-2355).
        */}
       <div className="@container min-[72rem]:-mx-7">
-        <div className="grid gap-3 @6xl:h-[calc(100dvh-7.5rem)] @6xl:min-h-[34rem] @6xl:grid-cols-[minmax(0,1fr)_17rem_24rem] @6xl:grid-rows-[minmax(0,1fr)_auto] @6xl:gap-0 @6xl:border-y @6xl:bg-surface">
+        <div
+          ref={panes}
+          // Measured, not a fixed budget: a tip or notice above would push the canvas off-screen.
+          className="grid gap-3 @6xl:h-[calc(100dvh-var(--page-top,7.5rem))] @6xl:min-h-[34rem] @6xl:grid-cols-[minmax(0,1fr)_17rem_24rem] @6xl:grid-rows-[minmax(0,1fr)_auto] @6xl:gap-0 @6xl:border-y @6xl:bg-surface"
+        >
           <InsertContext.Provider value={insertHere}>
             <div
               className="grid gap-3 md:grid-cols-[minmax(0,1fr)_22rem] @6xl:contents"
