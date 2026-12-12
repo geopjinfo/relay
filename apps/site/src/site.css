@@ -1247,6 +1247,11 @@ code {
   color: var(--on-primary);
 }
 
+/* The theme's focus colour is too close to the band in the dark theme, so the ring takes the text's. */
+.band a:focus-visible {
+  outline-color: currentColor;
+}
+
 .band-list a,
 .band-list code {
   color: inherit;
@@ -1758,8 +1763,8 @@ code {
       }
     }
 
-    .feature,
-    .band-list li,
+    :root:not([data-motion='reduce']) .feature,
+    :root:not([data-motion='reduce']) .band-list li,
     .proof-item,
     .audience,
     .trust-list li,

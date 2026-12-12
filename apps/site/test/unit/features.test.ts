@@ -72,12 +72,30 @@ describe('the feature grid and the measured band (REQ-393, D-3045)', () => {
       expect(html).toContain(`id="measured-${id}"`);
     }
     const rest = figures.filter((f) => !f.attrs.includes('data-measured'));
-    expect(rest.map((f) => text(f.body))).toEqual(['1 Command to start it: docker compose up']);
+    expect(rest.map((f) => text(f.body))).toEqual([
+      '1 Command to start it once a token is set: docker compose up',
+    ]);
+    // Each caption says what its number is.
+    expect(
+      figures.map((f) => text(/<span>([^<]*)<\/span\s*>\s*<a/.exec(f.body)?.[1] ?? '')),
+    ).toEqual([
+      'Duplicates in 32 sends through a live kill -9 and two workers',
+      'Runs a second at peak on 10 workers, Postgres alone',
+      'Runs a second sustained, each with a 200 ms outside call',
+      '',
+    ]);
+    // Every sentence in the grid and the band passes the claims check.
+    for (const sentence of text(grid + band).split(/(?<=[.:])\s+/)) {
+      expect(claimProblems(sentence), sentence).toEqual([]);
+    }
   });
 
   it('REQ-399: cells settle in with the scroll, the hover rule moves only transform, and the band counts up', () => {
     const block = /@supports \(animation-timeline: view\(\)\) \{[\s\S]*?\n\}/.exec(css)?.[0] ?? '';
-    expect(block).toMatch(/\.feature,[\s\S]*?\{\s*animation: settle linear both;/);
+    expect(block).toMatch(
+      /:root:not\(\[data-motion='reduce'\]\) \.feature,\s*:root:not\(\[data-motion='reduce'\]\) \.band-list li,[\s\S]*?\{\s*animation: settle linear both;/,
+    );
+    expect(css).toMatch(/\.band a:focus-visible \{[^}]*outline-color: currentColor;/);
     const hover = /\.feature::before \{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(hover).toContain('transform: scaleX(0)');
     expect(css).toMatch(/\.feature:hover::before \{[^}]*transform: scaleX\(1\);/);
