@@ -34,7 +34,7 @@ function filesUnder(dir: string): string[] {
 beforeAll(async () => {
   // The site as the VPS builds it: with its own origin, so og.png, robots.txt and the sitemap ship.
   process.env.RELAY_SITE_URL = 'https://relay.example.com';
-  process.env.RELAY_SITE_TRY_URL = 'https://relay.example.com/console/#/try';
+  process.env.RELAY_SITE_CONSOLE_URL = 'https://relay.example.com/console/';
   const { siteConfig } = await import('../../vite.config.js');
   await build({
     ...siteConfig,

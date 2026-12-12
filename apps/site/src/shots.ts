@@ -1,10 +1,10 @@
-/** The console screens the proof points show (REQ-398), in page order. */
+/** The console screens the gallery shows (REQ-398, D-3046), in page order. */
 export const SHOTS = [
-  { id: 'timeline', proof: 'proof-finishes' },
-  { id: 'inspector', proof: 'proof-once' },
-  { id: 'approval', proof: 'proof-decide' },
-  { id: 'ai', proof: 'proof-ai' },
-  { id: 'run', proof: 'proof-show' },
+  { id: 'timeline', card: 'shot-timeline' },
+  { id: 'inspector', card: 'shot-inspector' },
+  { id: 'approval', card: 'shot-approval' },
+  { id: 'ai', card: 'shot-ai' },
+  { id: 'run', card: 'shot-run' },
 ] as const;
 
 export type ShotId = (typeof SHOTS)[number]['id'];

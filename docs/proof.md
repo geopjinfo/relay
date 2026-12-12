@@ -9,17 +9,19 @@ Each claim on the landing page and in the README, with what backs it: the tests 
 
 <a id="claim-promise"></a>
 
-### Every run finishes, and you can show how.
+### Automate the work that can't go wrong twice.
 
 Landing page.
 
 | Proof | Last result | Date | Commit | Command | Record |
 |---|---|---|---|---|---|
 | Kill, reclaim and resume tests (REQ-007, REQ-008) | 150 of 150 tests passed in 8 files | 2026-12-12 | [`a7abe9a0`](https://github.com/geopjinfo/relay/commit/a7abe9a0) | `pnpm vitest run apps/worker/test/integration/kill-and-reclaim.int.test.ts apps/worker/test/integration/step-service.int.test.ts apps/worker/test/integration/two-workers.int.test.ts apps/worker/test/unit/runner/heartbeat.test.ts apps/worker/test/unit/runner/poll-loop.test.ts packages/db/test/integration/repositories/job-repository.int.test.ts packages/db/test/integration/repositories/step-repository.int.test.ts test/e2e/mock-world-drills.e2e.test.ts` | [docs/traceability.md](https://github.com/geopjinfo/relay/blob/main/docs/traceability.md) |
-| Run trace tests (REQ-022, REQ-031) | 28 of 28 tests passed in 2 files | 2026-12-12 | [`a7abe9a0`](https://github.com/geopjinfo/relay/commit/a7abe9a0) | `pnpm vitest run apps/api/test/integration/routes/run-routes.int.test.ts apps/console/test/component/run-detail.test.tsx` | [docs/traceability.md](https://github.com/geopjinfo/relay/blob/main/docs/traceability.md) |
+| Step key and replay tests (REQ-009) | 90 of 90 tests passed in 8 files | 2026-12-12 | [`a7abe9a0`](https://github.com/geopjinfo/relay/commit/a7abe9a0) | `pnpm vitest run packages/clients/test/unit/side-effect-client.test.ts packages/engine/test/unit/executors/approval-order.test.ts packages/engine/test/unit/executors/notify-http.test.ts packages/engine/test/unit/idempotency/key-for.test.ts packages/engine/test/unit/planner/plan-next-step.test.ts packages/engine/test/unit/property/engine-properties.test.ts test/e2e/mock-world-drills.e2e.test.ts test/e2e/refund-approval.e2e.test.ts` | [docs/traceability.md](https://github.com/geopjinfo/relay/blob/main/docs/traceability.md) |
 | Duplicate side effects in the graded gate: smoke test, a live kill -9 and two workers | 0 duplicates in 32 sends | 2026-12-08 | [`bac8fe3b`](https://github.com/geopjinfo/relay/commit/bac8fe3b) | `pnpm gate:graded --skip-suite` | [Verification report, section 11](https://github.com/geopjinfo/relay/blob/main/docs/verification-report.md#11-published-proof-gate-run-req-484) |
+| Repeats after kill -9 against Stripe test mode, which honours Idempotency-Key | 0 repeats from 10 kills | 2026-12-09 | [`72b2e58f`](https://github.com/geopjinfo/relay/commit/72b2e58f) | `STRIPE_TEST_SECRET_KEY=sk_test_... RELAY_DRILL_ROUNDS=10 pnpm drill:real-api` | [E-025](https://github.com/geopjinfo/relay/blob/main/EXPERIMENTS.md#e-025-duplicates-after-kill--9-against-real-targets-req-483) |
 
 - **0 duplicates in 32 sends.** The kill comes while a run waits on a delay, with no call in flight; the drill below and the verification report cover that window. The mock world honours the step key, so this shows what Relay sends, not what a service that ignores the key does with it.
+- **0 repeats from 10 kills.** Stripe test mode, one customer per round, run in a Linux container (native Windows can't send a real SIGKILL). The same run's receiver that ignores the key gave 10 repeats from 10 kills.
 
 <a id="claim-finishes"></a>
 

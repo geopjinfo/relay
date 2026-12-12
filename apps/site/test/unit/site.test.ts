@@ -34,7 +34,12 @@ afterAll(() => {
 
 describe('site app (REQ-390)', () => {
   it('REQ-390: builds static HTML and one stylesheet, with only the demo script', () => {
-    expect(html).toMatch(/<h1[^>]*>Every run finishes, and you can show how\.<\/h1>/);
+    expect(
+      html
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&apos;/g, "'")
+        .replace(/\s+/g, ' '),
+    ).toContain("Automate the work that can't go wrong twice.");
     // The one script is the demo's (REQ-392): an external module, so deferred and CSP-safe.
     const scripts = [...html.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]);
     expect(scripts).toHaveLength(1);

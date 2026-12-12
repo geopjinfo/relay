@@ -1,15 +1,17 @@
 import type { Plugin } from 'vite';
 
 /*
- * "Try it" in the hero (REQ-486): a link to a hosted trial's `#/try` page, only when the build
- * names one with RELAY_SITE_TRY_URL. Without it the page keeps its two calls to action, so a
- * build never links to a trial that doesn't exist.
+ * The links into a hosted console (REQ-486, D-3042): the hero's "See it live" and the header's
+ * Sign in and Sign up, only when the build names a console. RELAY_SITE_CONSOLE_URL names it; a
+ * build that still sets the older RELAY_SITE_TRY_URL gets the console that try page belongs to.
+ * Without either the page keeps its two calls to action, so a build never links to a console
+ * that doesn't exist.
  */
 
 const MARKER = '<!-- try-link -->';
 const ACCOUNT_MARKER = '<!-- account-links -->';
 
-/** The trial page's address from RELAY_SITE_TRY_URL, or null when unset or empty. */
+/** The older trial page's address from RELAY_SITE_TRY_URL, or null when unset or empty. */
 export function tryUrl(env: NodeJS.ProcessEnv = process.env): string | null {
   const value = env.RELAY_SITE_TRY_URL?.trim() ?? '';
   if (value === '') return null;
@@ -34,33 +36,62 @@ export function consoleUrlOf(tryPage: string): string {
   return url.href;
 }
 
+/**
+ * The console's sign-in page from RELAY_SITE_CONSOLE_URL, else from RELAY_SITE_TRY_URL, else
+ * null. It must be an https page with no credentials, query or fragment, ending in a slash.
+ */
+export function consoleUrl(env: NodeJS.ProcessEnv = process.env): string | null {
+  const value = env.RELAY_SITE_CONSOLE_URL?.trim() ?? '';
+  if (value === '') {
+    const tryPage = tryUrl(env);
+    return tryPage === null ? null : consoleUrlOf(tryPage);
+  }
+  const url = URL.canParse(value) ? new URL(value) : undefined;
+  const ok =
+    url !== undefined &&
+    url.protocol === 'https:' &&
+    url.username === '' &&
+    url.password === '' &&
+    url.search === '' &&
+    url.hash === '' &&
+    url.pathname.endsWith('/');
+  if (!ok) {
+    throw new Error(
+      `RELAY_SITE_CONSOLE_URL must be an https URL ending in /, with no query or fragment, got "${value}"`,
+    );
+  }
+  return url.href;
+}
+
 const escape = (v: string): string => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
 /**
- * The hero's "Try it" and the header's Sign in and Sign up, each marker replaced by its links or
- * removed when there is no trial. The two account links open the trial's own console.
+ * The hero's "See it live" and the header's Sign in and Sign up, each marker replaced by its
+ * links or removed when there is no console. All three open the console's own pages.
  */
-export function withTryLink(html: string, url: string | null): string {
+export function withTryLink(html: string, target: string | null): string {
   if (!html.includes(MARKER)) throw new Error('index.html has no try-link marker');
   if (!html.includes(ACCOUNT_MARKER)) throw new Error('index.html has no account-links marker');
-  const consoleUrl = url === null ? null : consoleUrlOf(url);
   return html
-    .replace(MARKER, url === null ? '' : `<a class="btn-link" href="${escape(url)}">Try it</a>`)
+    .replace(
+      MARKER,
+      target === null ? '' : `<a class="btn-link" href="${escape(target)}">See it live</a>`,
+    )
     .replace(
       ACCOUNT_MARKER,
-      consoleUrl === null
+      target === null
         ? ''
-        : `<a href="${escape(consoleUrl)}">Sign in</a>\n        <a href="${escape(consoleUrl)}#/signup">Sign up</a>`,
+        : `<a class="nav-btn" href="${escape(target)}">Sign in</a>\n          <a class="nav-btn primary" href="${escape(target)}#/signup">Sign up</a>`,
     );
 }
 
-export function tryLink(url: string | null): Plugin {
+export function tryLink(target: string | null): Plugin {
   return {
     name: 'relay-site-try-link',
-    // Only the landing page carries the "Try it" marker; the proof page has none (REQ-594).
+    // Only the landing page carries the markers; the proof page has none (REQ-594).
     transformIndexHtml: {
       order: 'pre',
-      handler: (html, ctx) => (ctx.path === '/index.html' ? withTryLink(html, url) : html),
+      handler: (html, ctx) => (ctx.path === '/index.html' ? withTryLink(html, target) : html),
     },
   };
 }

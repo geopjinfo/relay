@@ -56,6 +56,7 @@ describe('FAQ and footer (REQ-402)', () => {
     ]);
     expect(Object.fromEntries(links)).toEqual({
       Docs: `${repo}#readme`,
+      Source: repo,
       Changelog: `${repo}/blob/main/CHANGELOG.md`,
       Security: `${repo}/security`,
       Licence: `${repo}/blob/main/LICENSE`,

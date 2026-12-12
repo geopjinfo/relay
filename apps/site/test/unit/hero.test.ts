@@ -1,36 +1,64 @@
+// @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { mountHero, pointerShift, type HeroHost } from '../../src/hero/hero.js';
+import { parseClaimsData } from '../../src/proof/claims.js';
+import { withTryLink } from '../../plugins/try-link.js';
 
 const read = (path: string): string =>
   readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 const html = read('../../index.html');
 const css = read('../../src/site.css');
+const { measured } = parseClaimsData(
+  JSON.parse(read('../../src/claims.json')),
+  JSON.parse(read('../../src/measured.json')),
+);
 const hero = /<section class="hero"[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
 
 function text(fragment: string): string {
   return fragment
     .replace(/<[^>]+>/g, ' ')
+    .replace(/&apos;/g, "'")
     .replace(/\s+/g, ' ')
+    .replace(/ ([.,])/g, '$1')
     .trim();
 }
 
-function rule(selector: string, source = css): string {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`(?:^|\\n)${escaped} \\{([^}]*)\\}`).exec(source)?.[1] ?? '';
+function page(): Document {
+  return new DOMParser().parseFromString(html, 'text/html');
+}
+
+function host(over: Partial<HeroHost> = {}): HeroHost {
+  return {
+    reduced: () => false,
+    scrollY: () => 0,
+    size: () => ({ width: 1000, height: 800 }),
+    frame: (cb) => {
+      cb();
+      return 1;
+    },
+    ...over,
+  };
 }
 
 describe('hero (REQ-391)', () => {
-  it('REQ-391: leads with the promise and one sentence on who it is for', () => {
-    expect(text(/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(hero)?.[1] ?? '')).toBe(
-      'Every run finishes, and you can show how.',
+  it('REQ-391: leads with the product promise, accented, and one paragraph on what Relay does', () => {
+    const h1 = /<h1[^>]*>([\s\S]*?)<\/h1>/.exec(hero)?.[1] ?? '';
+    expect(text(h1)).toBe("Automate the work that can't go wrong twice.");
+    expect(text(/<em[^>]*>([\s\S]*?)<\/em/.exec(h1)?.[1] ?? '')).toBe("can't go wrong twice.");
+    expect(text(/<p class="hero-label">([\s\S]*?)<\/p>/.exec(hero)?.[1] ?? '')).toBe(
+      'Open source · self-hosted · Apache-2.0',
     );
     const lead = text(/<p class="lead">([\s\S]*?)<\/p>/.exec(hero)?.[1] ?? '');
-    expect(lead.split(/(?<=\.)\s/)).toHaveLength(1);
-    expect(lead).toMatch(/^For /);
+    expect(lead).toMatch(/^Relay runs AI workflows for /);
+    // The lead names the three things behind "twice": resume, approvals and bounded AI.
+    expect(lead).toMatch(/picks up where it stopped/);
+    expect(lead).toMatch(/approve/);
+    expect(lead).toMatch(/only chooses from the options you allow/);
   });
 
-  it('REQ-391: offers two calls to action, See it run and Read the docs', () => {
+  it('REQ-391: offers See it run and Read the docs, with See it live between them on a hosted console', () => {
     const links = [
       ...hero.matchAll(
         /<a\s+class="btn-link[^"]*"\s+href="([^"]+)"(?:\s+data-cta="[^"]*")?\s*>([^<]+)<\/a\s*>/g,
@@ -41,31 +69,180 @@ describe('hero (REQ-391)', () => {
     expect(links[0]?.[1]).toBe('#demo-title');
     expect(html).toContain('id="demo-title"');
     expect(links[1]?.[1]).toBe('https://github.com/geopjinfo/relay#readme');
+    // With a console named, See it live lands between the two (REQ-486).
+    const built = withTryLink(html, 'https://demo.relay.example/console/');
+    const cta = /<p class="cta">([\s\S]*?)<\/p>/.exec(built)?.[1] ?? '';
+    expect([...cta.matchAll(/>([^<>]+)<\/a\s*>/g)].map((m) => (m[1] ?? '').trim())).toEqual([
+      'See it run',
+      'See it live',
+      'Read the docs',
+    ]);
   });
 
-  it('REQ-391: the Trace mark plots once in steps, then stays still, and is decoration', () => {
-    expect(hero).toMatch(/<svg\s+class="trace"[^>]*aria-hidden="true"/);
-    const path = rule('.trace path');
-    expect(path).toMatch(
-      /animation: plot calc\(var\(--dur-watch\) \* 4\) var\(--ease-progress\) 1 both;/,
+  it('REQ-391: each hero figure is a measured result or the template count, never sample data', () => {
+    const doc = page();
+    const items = [...doc.querySelectorAll('.hero-figures li')];
+    expect(items).toHaveLength(3);
+    for (const li of items.filter((el) => el.hasAttribute('data-measured'))) {
+      const result = measured.find((r) => r.id === li.getAttribute('data-measured'));
+      expect(result?.status, li.textContent).toBe('measured');
+      // The headline number appears in the recorded figure.
+      const big = (li.querySelector('b')?.textContent ?? '').trim();
+      const figure = result?.figure ?? '';
+      // The number shown is a whole number in the recorded figure, not part of a longer one.
+      const exact = new RegExp(`(?<![\\d,.])${big.replace(/,/g, ',?')}(?![\\d,.])`);
+      expect(figure, big).toMatch(exact);
+    }
+    const tpl = doc.querySelector('.hero-figures li[data-templates] b')?.textContent.trim();
+    const cards = (/<section class="templates"[\s\S]*?<\/section>/.exec(html)?.[0] ?? '').match(
+      /class="template-card"/g,
     );
-    expect(path).toMatch(/stroke-dashoffset: 0;/);
-    expect(css).not.toMatch(/infinite/);
-    // Under the 5 s loop cap even though it runs once: 4 x 240 ms plus the end node's fade.
-    const reduced =
-      /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
-    expect(reduced).toMatch(/\.trace path,\s*\.trace-end \{\s*animation: none;/);
+    expect(Number(tpl)).toBe(cards?.length ?? 0);
   });
 
-  it('REQ-391: only colour, opacity and dash offset move (ADR-0005 rule 3)', () => {
-    const frames = [...css.matchAll(/@keyframes [\w-]+ \{([\s\S]*?)\n\}/g)].map((m) => m[1] ?? '');
-    expect(frames.length).toBeGreaterThan(0);
-    for (const body of frames) {
+  it('REQ-391: the run card and chips are decoration, built from classes with no inline style', () => {
+    const doc = page();
+    const stage = doc.querySelector('.hero-stage');
+    expect(stage?.getAttribute('aria-hidden')).toBe('true');
+    expect([...doc.querySelectorAll('.run-rows li')].map((li) => li.className)).toEqual([
+      'r-trigger',
+      'r-ai',
+      'r-cond',
+      'r-wait',
+      'r-send',
+      'r-mail',
+    ]);
+    expect(doc.querySelectorAll('.hero-stage .chip')).toHaveLength(3);
+    // The card says it is an example, so its timings are never read as a measurement.
+    expect(stage?.querySelector('.run-card-head')?.textContent.trim()).toMatch(/^Example run/);
+    expect(hero).not.toMatch(/\sstyle=/);
+  });
+
+  it('REQ-391: the entrance and parallax animate transform and opacity only, and stop under reduced motion', () => {
+    const frames = [...css.matchAll(/@keyframes ([\w-]+) \{([\s\S]*?)\n\}/g)];
+    for (const name of ['rise', 'appear', 'draw', 'drift', 'drift-far', 'drift-near', 'fill']) {
+      const body = frames.find((m) => m[1] === name)?.[2] ?? '';
+      expect(body, name).not.toBe('');
       for (const prop of body.matchAll(/([a-z-]+):/g)) {
-        expect(['stroke-dashoffset', 'opacity', 'transform', 'background-color']).toContain(
-          prop[1],
-        );
+        expect(['opacity', 'transform']).toContain(prop[1]);
       }
     }
+    // Every rise and drift stays inside ADR-0013's 12 px.
+    for (const name of ['rise', 'drift', 'drift-far', 'drift-near']) {
+      const body = frames.find((m) => m[1] === name)?.[2] ?? '';
+      const px = Number(/translateY\((-?\d+)px\)/.exec(body)?.[1]);
+      expect(Math.abs(px), name).toBeLessThanOrEqual(12);
+    }
+    for (const name of ['drift', 'drift-far', 'drift-near']) {
+      const body = frames.find((m) => m[1] === name)?.[2] ?? '';
+      const px = Number(/translateY\((-?\d+)px\)/.exec(body)?.[1]);
+      expect(Math.abs(px)).toBeLessThanOrEqual(12);
+    }
+    // The hero's animations only run inside the no-preference query, never at the top level.
+    const motion = [
+      ...css.matchAll(/@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/g),
+    ]
+      .map((m) => m[1] ?? '')
+      .join('\n');
+    expect(motion).toMatch(/\.hero h1 \.w \{\s*animation: rise/);
+    // The cursor blinks five times, and only with motion on.
+    expect(css).not.toMatch(/\n\.cursor \{[^}]*animation/);
+    expect(css).toMatch(
+      /:root:not\(\[data-motion='reduce'\]\) \.cursor \{\s*animation: blink 1\.1s steps\(1\) 5;/,
+    );
+    // Every hero and marquee animation sits behind the page's own reduce switch as well.
+    for (const sel of ['.hero h1 .w', '.hero-stage .layer', '.run-rows i::before']) {
+      expect(css).toContain(`:root:not([data-motion='reduce']) ${sel} {`);
+    }
+    expect(css).toMatch(
+      /:root:not\(\[data-motion='reduce'\]\) \.marquee\.playing \.marquee-row \{\s*animation: marquee/,
+    );
+  });
+
+  it('REQ-391: a 2 px bar shows how far the page has scrolled, under reduced motion too', () => {
+    expect(html).toMatch(/<div class="progress" aria-hidden="true"><\/div>/);
+    const supports =
+      /@supports \(animation-timeline: scroll\(\)\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    // The bar's rule comes before the motion query, so reduced motion keeps it.
+    const bar = supports.indexOf('.progress {');
+    expect(bar).toBeGreaterThan(-1);
+    expect(bar).toBeLessThan(supports.indexOf('prefers-reduced-motion'));
+    expect(css).toMatch(/\.progress \{[^}]*height: 2px;/);
+  });
+
+  it('REQ-391: the marquee pauses on hover, keyboard focus and the button', () => {
+    // Same block and prefix as the running rule, so the pause outranks the shorthand.
+    const gate = ":root:not([data-motion='reduce'])";
+    const block =
+      [...css.matchAll(/@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/g)]
+        .map((m) => m[1] ?? '')
+        .find((b) => b.includes('animation: marquee')) ?? '';
+    for (const state of [
+      '.marquee.playing:hover',
+      '.marquee.playing:focus-within',
+      '.marquee.paused',
+    ]) {
+      expect(block).toContain(`${gate} ${state} .marquee-row`);
+    }
+    expect(block).toMatch(/animation-play-state: paused;/);
+    expect(css).toMatch(/\.marquee-pause\[aria-pressed='true'\] \{/);
+  });
+});
+
+describe('hero script (REQ-391)', () => {
+  it('REQ-391: the header gains its hairline once the page scrolls', () => {
+    // The live document, since a parsed one has no window to scroll.
+    document.documentElement.innerHTML = page().documentElement.innerHTML;
+    const doc = document;
+    let y = 0;
+    mountHero(doc, host({ scrollY: () => y }));
+    const bar = doc.querySelector('.bar');
+    expect(bar?.classList.contains('stuck')).toBe(false);
+    y = 40;
+    doc.defaultView?.dispatchEvent(new Event('scroll'));
+    expect(bar?.classList.contains('stuck')).toBe(true);
+  });
+
+  it('REQ-391: pointer parallax keeps every layer within 12 px', () => {
+    const size = { width: 1000, height: 800 };
+    for (const [x, y] of [
+      [0, 0],
+      [1000, 800],
+      [-500, 5000],
+      [500, 400],
+    ] as const) {
+      const { px, py } = pointerShift(x, y, size);
+      // The deepest layer has depth 12.
+      expect(Math.abs(px * 12)).toBeLessThanOrEqual(12);
+      expect(Math.abs(py * 12)).toBeLessThanOrEqual(12);
+    }
+    expect(pointerShift(500, 400, size)).toEqual({ px: 0, py: 0 });
+  });
+
+  it('REQ-391: the marquee loops with a pause button, and stays a still list under reduced motion', () => {
+    const doc = page();
+    mountHero(doc, host());
+    const marquee = doc.querySelector('.marquee');
+    const pause = doc.querySelector<HTMLButtonElement>('.marquee-pause');
+    expect(marquee?.classList.contains('playing')).toBe(true);
+    pause?.click();
+    expect(marquee?.classList.contains('paused')).toBe(true);
+    expect(pause?.getAttribute('aria-pressed')).toBe('true');
+    expect(pause?.textContent).toBe('Pause');
+
+    const still = page();
+    const frame = vi.fn(() => 1);
+    mountHero(still, host({ reduced: () => true, frame }));
+    expect(still.querySelector('.marquee')?.classList.contains('playing')).toBe(false);
+    still.defaultView?.dispatchEvent(new Event('pointermove'));
+    expect(frame).not.toHaveBeenCalled();
+  });
+
+  it('REQ-391: the marquee copy is hidden from assistive tech, so each name is read once', () => {
+    const doc = page();
+    const rows = [...doc.querySelectorAll('.marquee-row')];
+    expect(rows).toHaveLength(2);
+    expect(rows[1]?.getAttribute('aria-hidden')).toBe('true');
+    expect(rows[0]?.textContent).toBe(rows[1]?.textContent);
   });
 });

@@ -9309,6 +9309,62 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** reachability comes from the bundler's graph, so the split follows the code as it changes: a canvas file the graph starts importing moves to the graph chunk by itself, and nothing the graph imports can end up in the builder chunk, so the graph chunk never imports it. Measured on the audit stack (200-step run, no compression): the run page fetches 1,697 KB instead of 1,972 KB; graph chunk 313.7 KB raw, 99.5 KB gzipped; builder chunk now 247.4 KB raw, 74.9 KB gzipped. Mobile TBT on that page 1,484 to 1,354 ms (3 runs each).
 - **Trade-off:** the builder page now fetches two chunks instead of one, the same bytes in total. Paths alone no longer name a module's chunk for the carved part, so `lazyGroupOf` still answers `builder` for canvas files; the built chunk names are what the checks read.
 
+## D-3040 The landing page follows the App Preview landing and speaks about the product (REQ-391)
+- **Date:** 2026-12-12
+- **Context:** the live landing page was the first G7h build: text first, and written to argue the brief's promises one by one. George approved a different landing in the App Preview (parallax hero, marquee, pinned story, feature grid, gallery, counter band, accordions, closing CTA) and asked for product wording: what Relay does, for whom, and what makes it different.
+- **Decision:** rebuild the page section by section to the App Preview landing, in brand C tokens. The hero's promise becomes "Automate the work that can't go wrong twice." The figures shown are measured results or counts from the page, never the preview's sample numbers. The drill write-ups, the full template list and the recorded-run player move to their own pages as later parts land.
+- **Why:** the preview is the approved design, and a visitor decides in the first screen. The claims check and proof links still back every claim, so the product voice doesn't loosen what the page promises.
+- **Trade-off:** the headline names a promise ("twice") that holds only where the service honours the step key; the lead, the Proof link and the FAQ carry that condition instead of the headline.
+
+## D-3041 Hero motion is stylesheet first, with a small script for the pointer and the loop (REQ-391)
+- **Date:** 2026-12-12
+- **Context:** the preview animates with the full `motion` bundle from a CDN and inline styles, which the site's CSP and 30 KB script cap rule out.
+- **Decision:** the word reveal, fade-ins, bar draws, scroll parallax and progress bar are CSS keyframes (scroll timelines where supported), under `prefers-reduced-motion: no-preference` and not `data-motion="reduce"`. `src/hero/hero.ts`, in the page's one script, sets the header hairline, the pointer parallax custom properties, and starts the integrations loop with a Pause button. Parallax stays within ADR-0013's 12 px; the preview used up to 40 px.
+- **Why:** nothing extra to download, the CSP holds, and with no script the hero still reads finished.
+- **Trade-off:** browsers without scroll timelines (Firefox, older Safari) get the entrance but no scroll parallax and no progress bar. The progress bar is state, so it still fills under reduced motion. The loop is the page's one infinite animation, allowed because it can be paused and stops under reduced motion.
+
+## D-3042 The landing page links the console's sign-in, not the anonymous trial page (REQ-486, REQ-391)
+- **Date:** 2026-12-12
+- **Context:** George took the anonymous Try page off the hosted trial. The hero's "Try it" pointed at `#/try`, and the header's Sign in and Sign up were derived from that address.
+- **Decision:** the site takes `RELAY_SITE_CONSOLE_URL`, the console's https address ending in `/`. The hero shows "See it live" to it, and the header Sign in to it and Sign up to it plus `#/signup`. An older build that sets only `RELAY_SITE_TRY_URL` gets the console its try page belongs to. The page never shows the trial's shared login.
+- **Why:** the trial's console is the live product, so the link a visitor follows should land there. Keeping the older variable means a Render or VPS env file set up before this still builds.
+- **Trade-off:** "See it live" lands on a sign-in screen, not on a running workflow; a visitor without an account goes on to Sign up.
+
+## D-3043 trial-images builds the site from RELAY_TRIAL_SITE_URL alone (REQ-486)
+- **Date:** 2026-12-12
+- **Context:** `trial-images` built the site image only when both `RELAY_TRIAL_SITE_URL` and `RELAY_TRIAL_TRY_URL` were set, and passed the try page in. With the try page gone, a third repository variable for the console address would need George's OK.
+- **Decision:** the workflow builds the site when `RELAY_TRIAL_SITE_URL` is set and passes `RELAY_SITE_CONSOLE_URL` as that origin plus `/console/`. `RELAY_TRIAL_TRY_URL` is no longer read and can be removed. This is a CI change.
+- **Why:** the console sits at `/console/` on the trial's origin on every layout the runbook describes, so the address follows from the one variable already approved.
+- **Trade-off:** a trial whose console lives on another origin can't be described by the variables alone; it would need a build by hand with the argument set.
+
+## D-3044 The crash story pins in the App Preview's two columns, right after the integrations strip (REQ-399)
+- **Date:** 2026-12-13
+- **Context:** the approved App Preview landing tells the crash story straight after the hero: five steps on the left, one lit at a time, and a trace on the right that draws, flashes red at the kill and ends on a result row. The live page put a three-tab recorded demo first and drew a lighter trace with every step lit.
+- **Decision:** move the story ahead of the recorded demo. While it pins, each step's heading comes up from 60 % opacity in its own slice of the scroll, timed to the trace's bars; the paragraphs stay as they are. The trace gets the preview's head, kill rule, red flash, a shake of at most 6 px and a result row. All of it is stylesheet only, under `prefers-reduced-motion: no-preference`, and off under `data-motion="reduce"`. It pins only on windows at least 75rem wide and 47rem tall, where all five steps were measured to fit under the header; smaller windows read the plain list.
+- **Why:** the story is the product's main idea, so it should come first, as it does in the preview. The preview expands the current step's paragraph with `max-height`, which ADR-0013 rules out, so every paragraph stays in place and dimming the headings does the job. The preview dims whole steps to 38 %, which drops the muted paragraph text under 4.5:1; 60 % on the headings only keeps every line readable.
+- **Trade-off:** the pinned section is now about five screens tall, so a visitor heading for the FAQ scrolls further; the header's Questions link jumps straight there. The lit step reads less sharply than in the preview, and a 1366 x 768 laptop with browser chrome gets the plain list.
+
+## D-3045 A nine-cell feature grid and a measured band follow the story (REQ-393)
+- **Date:** 2026-12-13
+- **Context:** the App Preview landing follows the story with a six-cell "Promises" grid and an ink band of four counters. George asked for product wording that says what Relay does and what makes it different. The preview's counters are sample numbers.
+- **Decision:** a nine-cell grid of product features (build, test, approvals, AI bounds, keys and spend, recovery, connections, teams, traces), each a glyph, a heading and a plain sentence. The band shows three measured results (0 duplicates in 32 sends, 81 runs a second at peak on 10 workers on Postgres alone, 50 a second sustained with a 200 ms outside call), each linked to its write-up, and the one command that starts it once a token is set. The grid's lead says which features are part of the production profile, since a plain local start runs the graded profile. The five proof points with screenshots stay for now; their screens move into the console gallery in a later part.
+- **Why:** nine cells cover what a buyer compares tools on, not just the five promises, and every number in the band comes from `measured.json`, so the claims check still holds.
+- **Trade-off:** the grid's sentences carry no Proof links yet: the five promise claims keep theirs on the proof points until those move. The band shows the Postgres-only arm's 81, not the Redis arm's 85, to match "on Postgres alone".
+
+## D-3046 The proof points become feature cells and a console gallery (REQ-393, REQ-398)
+- **Date:** 2026-12-13
+- **Context:** the App Preview landing has no list of promises with screenshots; it has a feature grid and a horizontal gallery of console screens. The live page still had the five proof points, each a long block with a screenshot, between the grid and the band.
+- **Decision:** move each promise's Proof link onto the feature cell that states it (recovery carries two), reword those cells in the claims' own words, and show the five screens as cards in a gallery that pins and slides sideways on large windows with motion on. Elsewhere the gallery is a plain wrapping grid.
+- **Why:** it matches the approved design and keeps every claim one click from its proof. The screens are still the recorded console shots (REQ-398), so nothing on the page is a mock-up.
+- **Trade-off:** the gallery shows the run screens the shot recorder already takes; the builder, simulator and AI usage screens the preview shows need the recorder extended first. The cards hold no links, since a card can slide out of view while it has focus. Three REQ-393 tests about the old list go with it; their REQ-702 pins are replaced by the two tests that check the claims on the cells, and one pin is dropped.
+
+## D-3047 Three use-case cards sit between the gallery and the band (REQ-395)
+- **Date:** 2026-12-13
+- **Context:** the App Preview landing groups the product by the teams that use it before it shows numbers. The live page went from the console gallery straight to the measured band, and the template list was the only place a reader could see what Relay is for.
+- **Decision:** add a "Use cases" section with three cards, Finance, Support, and IT and platform, each with one line on the work and three template names taken from the manifests, plus a link to the full template list.
+- **Why:** a reader sees their own team's work before the numbers, and every name on a card is a template that ships, so the cards make no promise the repo can't back.
+- **Trade-off:** the cards repeat names from the template list, and their links point at the list on this page until it moves to its own page; the test ties each name to a manifest so a rename shows up at once.
+
 ## D-3070 The repository is named relay (REQ-797)
 - **Date:** 2026-12-13
 - **Context:** the repository was `geopjinfo/relay-capstone`, the last place outside the docs where the product's name carried a course label. Every console help link, the CLI licence link, the site, the Helm chart and the image source label used it.

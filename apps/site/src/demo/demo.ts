@@ -1,5 +1,6 @@
 import { animate } from 'motion/mini';
 import { mountCounters } from '../counters/count-up.js';
+import { mountHero } from '../hero/hero.js';
 import { mountTemplateFilter } from '../templates/filter.js';
 import { CAPTIONS, HINTS } from './copy.js';
 import { drawGraph } from './graph.js';
@@ -300,3 +301,10 @@ if (templates !== null) mountTemplateFilter(templates);
 // And the measured numbers' count-up (D-2160).
 const measured = document.querySelector('.measured');
 if (measured !== null) mountCounters(measured);
+// And the hero: header hairline, pointer parallax and the integrations loop (D-3041).
+mountHero(document);
+const hero = document.querySelector('.hero');
+if (hero !== null) mountCounters(hero);
+// And the measured band under the feature grid (D-3045).
+const band = document.querySelector('.band');
+if (band !== null) mountCounters(band);

@@ -7,6 +7,7 @@ import { build } from 'vite';
 import { CONSOLE_CSP_STRICT } from '../../../apps/api/src/console.js';
 import { analytics } from '../../../apps/site/plugins/analytics.js';
 import { seo } from '../../../apps/site/plugins/seo.js';
+import { templateShowcase } from '../../../apps/site/plugins/templates.js';
 import { siteConfig } from '../../../apps/site/vite.config.js';
 
 const SITE = fileURLToPath(new URL('../../../apps/site/', import.meta.url));
@@ -19,6 +20,7 @@ const TYPES: Record<string, string> = {
   '.png': 'image/png',
   '.avif': 'image/avif',
   '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
 };
 
 export interface SiteServer {
@@ -33,7 +35,8 @@ export async function serveSite(options: { analytics?: boolean } = {}): Promise<
   const outDir = mkdtempSync(join(tmpdir(), 'relay-site-'));
   await build({
     ...siteConfig,
-    plugins: [seo('http://127.0.0.1'), analytics(options.analytics ?? false)],
+    // The template thumbnails ship as files, as in the real build, so nothing 404s.
+    plugins: [templateShowcase(), seo('http://127.0.0.1'), analytics(options.analytics ?? false)],
     root: SITE,
     configFile: false,
     logLevel: 'silent',

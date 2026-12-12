@@ -5443,10 +5443,10 @@ apps/site/test/unit/demo-run.test.ts > showcase switcher fixtures (REQ-508) > RE
 apps/site/test/unit/faq.test.ts > FAQ and footer (REQ-402) > REQ-402: answers the four questions people ask first, in order
 apps/site/test/unit/faq.test.ts > FAQ and footer (REQ-402) > REQ-402: each answer leads with the plain answer and stays inside what Relay does
 apps/site/test/unit/faq.test.ts > FAQ and footer (REQ-402) > REQ-402: the footer links docs, changelog, security and licence
-apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: leads with the promise and one sentence on who it is for
-apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: offers two calls to action, See it run and Read the docs
-apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: only colour, opacity and dash offset move (ADR-0005 rule 3)
-apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: the Trace mark plots once in steps, then stays still, and is decoration
+apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: leads with the product promise, accented, and one paragraph on what Relay does
+apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: offers See it run and Read the docs, with See it live between them on a hosted console
+apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: the entrance and parallax animate transform and opacity only, and stop under reduced motion
+apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: the run card and chips are decoration, built from classes with no inline style
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > Nothing is sent
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: clips follow the scroll, play once, and only move opacity and transform
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: each clip description passes the brand claims check
@@ -5455,19 +5455,18 @@ apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-39
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: the motion sits behind scroll-timeline support and no-preference, so reduced motion shows the final frame
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: the phone card asks twice, as the console does: Approve, then Confirm approve
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: the simulator clip says what would happen, never what did
-apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: three steps in order, Build, Test, Run with approvals, after the proof points
-apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: each part names the product screen that proves it, with a text description
-apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: each screen shows the product fact in the console words
+apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: three steps in order, Build, Test, Run with approvals, after the measured write-ups
+apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: each cell says its product fact in the words the claim uses
 apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: every sentence on the page passes the brand claims check
 apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: says where the screens come from, and shows nothing the product lacks
-apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: the five parts of the promise appear in the brand order
+apps/site/test/unit/proof.test.ts > proof points (REQ-393) > REQ-393: the five parts of the promise sit on the feature cells that state them, each with its Proof link (D-3046)
 apps/site/test/unit/seo.test.ts > performance and SEO (REQ-400) > REQ-400: RELAY_SITE_URL must be a bare http(s) origin
 apps/site/test/unit/seo.test.ts > performance and SEO (REQ-400) > REQ-400: robots allows everything and points at a sitemap of the one page
 apps/site/test/unit/seo.test.ts > performance and SEO (REQ-400) > REQ-400: the Open Graph image is a 1200x630 PNG built at compile time
 apps/site/test/unit/seo.test.ts > performance and SEO (REQ-400) > REQ-400: the hero face is preloaded, and the page weighs under 400 KB besides the demo script
 apps/site/test/unit/seo.test.ts > performance and SEO (REQ-400) > REQ-400: title, description, canonical and Open Graph tags use the absolute origin
 apps/site/test/unit/seo.test.ts > performance and SEO (REQ-400) > REQ-486: an empty RELAY_SITE_URL builds with the local origin, as a host sends unset build arguments
-apps/site/test/unit/shots.test.ts > console screenshots on the landing page (REQ-398) > REQ-398: each proof point shows its console screenshot as AVIF or WebP, light or dark
+apps/site/test/unit/shots.test.ts > console screenshots on the landing page (REQ-398) > REQ-398: each gallery card shows its console screenshot as AVIF or WebP, light or dark
 apps/site/test/unit/shots.test.ts > console screenshots on the landing page (REQ-398) > REQ-398: every image is checked in, and the page gives each its size so nothing shifts
 apps/site/test/unit/site.test.ts > site app (REQ-390) > REQ-390: Caddy sends the console strict CSP, sets no cookie and serves only the build
 apps/site/test/unit/site.test.ts > site app (REQ-390) > REQ-390: builds static HTML and one stylesheet, with only the demo script
@@ -5491,10 +5490,10 @@ apps/site/test/unit/templates.test.ts > template showcase (REQ-395) > REQ-395: t
 apps/site/test/unit/trust.test.ts > trust and security (REQ-397) > REQ-397: each line links to the doc that proves it, and the anchor exists
 apps/site/test/unit/trust.test.ts > trust and security (REQ-397) > REQ-397: names the audit log, roles, secrets, the SSRF guard, self-hosting and Postgres
 apps/site/test/unit/trust.test.ts > trust and security (REQ-397) > REQ-397: says which protections need the production profile
-apps/site/test/unit/try-link.test.ts > \"Try it\" in the hero (REQ-486) > REQ-486: refuses an address that is not an https #/try page
-apps/site/test/unit/try-link.test.ts > \"Try it\" in the hero (REQ-486) > REQ-486: the build reads RELAY_SITE_TRY_URL, and the image takes it as a build argument
-apps/site/test/unit/try-link.test.ts > \"Try it\" in the hero (REQ-486) > REQ-486: with a trial named, the hero links to its #/try page after See it run
-apps/site/test/unit/try-link.test.ts > \"Try it\" in the hero (REQ-486) > REQ-486: with no trial named, the hero keeps its two calls to action and no marker
+apps/site/test/unit/try-link.test.ts > links into a hosted console (REQ-486) > REQ-486: refuses a console address that is not a plain https page ending in a slash
+apps/site/test/unit/try-link.test.ts > links into a hosted console (REQ-486) > REQ-486: the build reads the console address, and the image takes both as build arguments
+apps/site/test/unit/try-link.test.ts > links into a hosted console (REQ-486) > REQ-486: with a console named, the hero links See it live to its sign-in page, and never to a try page
+apps/site/test/unit/try-link.test.ts > links into a hosted console (REQ-486) > REQ-486: with no console named, the hero keeps its two calls to action and no marker
 apps/trustdesk/test/integration/desk-http.int.test.ts > escalations > REQ-544: U+0000, which Postgres text refuses, is a 400 and not a 500
 apps/trustdesk/test/integration/desk-http.int.test.ts > escalations > REQ-544: an empty or null note is no note, so a templated note never fails the step
 apps/trustdesk/test/integration/desk-http.int.test.ts > escalations > REQ-544: every desk route takes a bearer token
