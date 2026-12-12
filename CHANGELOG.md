@@ -6,6 +6,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- The hosted trial reads as a product (REQ-797, D-3060): before joining, `#/try` lists what you can try (refund once, triage safely, roll back a deploy, break it on purpose), the eyebrow reads "Live demo · Sample data", Your runs names runs by workflow, and the counters panel is "What the services saw".
 - Landing page at the hosted trial's root (REQ-486): with `RELAY_VPS_SITE_AT_ROOT=true` the VPS edge serves the site's own files at `/` beside the console and the api, and the page's header links Sign in and Sign up to the trial's console.
 - In the Simple view a step setting that only reads data shows that data in words (REQ-359, D-3012, #1376): the expense condition's value reads "Input › Amount usd" instead of `{{trigger.body.amount_usd}}`, with "Change the data" and "Type a value" to edit it. Mixed text, data with a warning, JSON and the Developer view keep the text field.
 - The Simple view names steps in words (REQ-359, D-3011, #1376): builder cards, Steps rows, the selected step's heading, step summaries, "What this workflow does", the run graph and the approvals list and card show a step's name, or its id humanised (`is_large` reads "Is large"), and summaries say data fields in words ("the input's Amount USD"). The Developer view is unchanged.

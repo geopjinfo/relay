@@ -77,13 +77,13 @@ function WorkerTiles(props: { stats: ChaosStats }): JSX.Element | null {
  */
 export function ChaosCounters(props: { stats: ChaosStats }): JSX.Element {
   const headingId = useId();
-  // A deployment with no kill switch shows what the mock services did, without the crash test.
+  // A deployment with no kill switch shows what the services saw, without the crash test.
   if (props.stats.kill_available === false)
     return (
-      <Panel titleId={headingId} title="What the mock services did">
+      <Panel titleId={headingId} title="What the services saw">
         <p className="m-0 text-sm text-fg-muted">
           Relay sends each side effect with a key made of the run and the step. A repeat of the same
-          call, after a retry or a recovery, is answered from the mock services&apos; record instead
+          call, after a retry or a recovery, is answered from the service&apos;s own record instead
           of acting twice.
         </p>
         <CounterTiles stats={props.stats} counters={COUNTERS.filter((c) => c.key !== 'kills')} />
@@ -98,8 +98,8 @@ export function ChaosCounters(props: { stats: ChaosStats }): JSX.Element {
         Start Slow order fulfillment, then press Kill worker while it sends an email or creates the
         shipment. Relay sends each of those with a key made of the run and the step. When a worker
         dies mid-call, the other worker takes the run over about 10 seconds later and sends the same
-        call again with the same key, and the mock services answer from their record instead of
-        acting twice.
+        call again with the same key, and the service answers from its own record instead of acting
+        twice.
       </p>
       <CounterTiles stats={props.stats} counters={COUNTERS} />
       <WorkerTiles stats={props.stats} />

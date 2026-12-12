@@ -105,7 +105,7 @@ describe('#/try chaos demo (REQ-490)', () => {
       'GET /chaos/demo/stats': () => json(200, { ...STATS, kills: 0, kill_available: false }),
       [`GET /demo/runs/${RUN_ID}`]: () => json(200, runAs('running')),
     });
-    const counters = await screen.findByRole('region', { name: 'What the mock services did' });
+    const counters = await screen.findByRole('region', { name: 'What the services saw' });
     expect(counters).toHaveTextContent('Side effects carried out twice0');
     expect(counters).not.toHaveTextContent('Workers killed');
     expect(screen.queryByRole('region', { name: 'Crash test' })).not.toBeInTheDocument();

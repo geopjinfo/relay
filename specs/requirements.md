@@ -6438,3 +6438,11 @@ Decisions D-2600 onward. The console's parallel lanes rebuilt the same frames, f
 - Type scale and size: `text-2xs` is the 11/16 brand caption as a utility; arbitrary font sizes (`text-[11px]`) may only go down (`ARBITRARY_SIZE_CEILING`). A console source file stays under 700 lines unless it is on the named debt list, and the list fails once a named file drops under the cap.
 
 - Badges, meters and in-panel empties: tone labels use `Badge` (`src/components/badge.tsx`), quota and time-left bars use `Meter` (`src/components/meter.tsx`, a native `<meter>`), and an in-panel "nothing yet" line is `EmptyState` with `compact`. `<meter>` appears nowhere else and no other file keeps a tone map.
+
+### REQ-797 Product voice outside the landing page (v2 Should, G7)
+Decisions D-3060 onward. Relay is open source and free to self-host, with a free hosted trial; every surface outside the landing site says what it does and for whom, not how the project is graded.
+- The hosted trial (`#/try`) shows, before a visitor joins, four scenarios under "What you can try": refund a customer once, triage tickets without being talked into a refund, roll back a bad deploy, break it on purpose. Its eyebrow reads "Live demo · Sample data", Your runs names each run by its workflow's name, and no visible text says showcase, mock, pack, graded, capstone or drill.
+- The console shows the graded profile as "Core" on screen; the `RELAY_PROFILE` value stays `graded`.
+- Empty states, the first-run wizard and Templates say "featured" where they said "showcase".
+- The README opens with what Relay does, a quickstart and the feature list; the graded sections follow, unchanged.
+- The GitHub About line, topics and wiki Home each say what Relay is in one sentence matching the landing headline.

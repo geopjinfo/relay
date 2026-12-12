@@ -14,6 +14,7 @@ import { StatusChip } from '../../components/status-chip.js';
 import { AddonsPanel } from '../addons/addons-panel.js';
 import { ChaosCounters, EmailOutage, KillWorker } from './chaos-panel.js';
 import { TrialRecover } from './trial-recover.js';
+import { TryScenarios } from './try-scenarios.js';
 import {
   useChaosStats,
   useDecideDemoRun,
@@ -194,8 +195,8 @@ function StartForm(props: {
       {showcase !== undefined && (
         <>
           <p className="m-0 text-xs text-fg-muted">
-            AI steps here run on a scripted demo model: it replays this showcase&apos;s sample
-            answers, so only the sample inputs get an answer. Any other input fails the AI step.
+            The AI in this demo is a scripted demo model that knows the answers to the samples
+            below, so no real model or key is needed. Other input stops at the AI step.
           </p>
           <label htmlFor={sampleId} className="label-caps text-fg-muted">
             Sample
@@ -339,13 +340,16 @@ function RunList(props: {
   onSelect: (runId: string) => void;
 }): JSX.Element {
   const runs = useDemoRuns(props.client);
+  // Same query as the start forms, so naming a run by its workflow costs no extra call.
+  const workflows = useDemoWorkflows(props.client);
+  const names = new Map(workflows.data?.workflows.map((w) => [w.workflow_id, w.name]));
   if (runs.isPending) return <Loading />;
   if (runs.isError) return <ErrorBanner error={runs.error} onRetry={() => void runs.refetch()} />;
   if (runs.data.runs.length === 0)
     return (
       <div className="px-4">
         <EmptyState title="No runs yet">
-          Start one of the sample workflows and it shows here, step by step.
+          Start a workflow and each step shows here as it runs.
         </EmptyState>
       </div>
     );
@@ -364,7 +368,8 @@ function RunList(props: {
               props.onSelect(r.run_id);
             }}
           >
-            {r.workflow_id} · <span className="font-mono">{r.run_id}</span>
+            {names.get(r.workflow_id) ?? r.workflow_id} ·{' '}
+            <span className="font-mono">{r.run_id}</span>
           </Button>{' '}
           <StatusChip status={r.status} labelled />
         </li>
@@ -478,16 +483,18 @@ export function TryPage(props: { client: ApiClient; visitors: VisitorStore }): J
   const closed = join.error instanceof ApiError && join.error.status === 404;
   return (
     <main className="mx-auto grid max-w-7xl content-start gap-4 p-4 sm:p-6">
-      <PageHeader titleId={titleId} title="Try Relay" eyebrow="Showcase · Demo instance" />
+      <PageHeader titleId={titleId} title="Try Relay" eyebrow="Live demo · Sample data" />
       <p className="m-0 -mt-4 max-w-prose text-sm text-fg-muted">
-        Start one of the sample workflows, watch it run step by step, and approve or reject it when
-        it stops for a decision. Everything runs on sample data with a simulated AI, and you only
-        see the runs you started.
+        Run real Relay workflows in your browser. Watch every step save as it runs, make the call
+        when one stops for approval, and knock a service over to see the run finish anyway. The data
+        is sample data, the AI is scripted, and only you see the runs you start. Relay is open
+        source and free to self-host.
       </p>
       {closed ? (
         <p role="alert">The trial isn&apos;t open on this server.</p>
       ) : token === null ? (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-4">
+          <TryScenarios />
           {join.isError &&
             (limitMessage(join.error) !== null ? (
               <p role="alert">{limitMessage(join.error)}</p>

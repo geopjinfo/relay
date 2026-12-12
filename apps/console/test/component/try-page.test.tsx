@@ -146,7 +146,7 @@ describe('#/try (hosted trial)', () => {
       },
       { stored: true },
     );
-    expect(await screen.findByText('Showcase · Demo instance')).toBeInTheDocument();
+    expect(await screen.findByText('Live demo · Sample data')).toBeInTheDocument();
     expect(await screen.findByRole('region', { name: 'Start a run' })).toBeInTheDocument();
     const yours = screen.getByRole('region', { name: 'Your runs' });
     expect(await within(yours).findByRole('region', { name: 'No runs yet' })).toBeInTheDocument();
@@ -247,7 +247,7 @@ describe('#/try (hosted trial)', () => {
       },
       { stored: true },
     );
-    const open = await screen.findByRole('button', { name: new RegExp(`${EXPENSE} · run_t1`) });
+    const open = await screen.findByRole('button', { name: /Expense approval · run_t1/ });
     // jsdom applies no stylesheet, so check the classes: the bare button rule is ink on white text.
     for (const cls of BUTTON_VARIANTS.link.split(' ')) expect(open).toHaveClass(cls);
   });
