@@ -1079,6 +1079,14 @@ code {
   background: var(--status-succeeded-dot);
 }
 
+@media (forced-colors: active) {
+  .story-kill,
+  .story-dot,
+  .story-bar {
+    forced-color-adjust: none;
+  }
+}
+
 /* The red flash at the kill; it only ever shows in the scroll-driven version. */
 .story-flash {
   position: absolute;
@@ -1425,7 +1433,7 @@ code {
      * and the step rails and the trace follow how far the section has been scrolled through.
      * Wide and tall enough screens only; a phone or a short window reads it as the plain list.
      */
-    @media (min-width: 48rem) and (min-height: 40rem) {
+    @media (min-width: 75rem) and (min-height: 47rem) {
       :root:not([data-motion='reduce']) .story {
         height: 520vh;
         padding: 0;
@@ -1434,17 +1442,41 @@ code {
       :root:not([data-motion='reduce']) .story-pin {
         position: sticky;
         top: 4.5rem;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 3rem;
         min-height: calc(100vh - 4.5rem);
         align-content: center;
       }
 
-      /* Only the current step is lit; the others wait at 38 % (D-3044). */
+      /* Tighter while pinned, so all five steps fit under the header on a 1200 x 752 window. */
+      :root:not([data-motion='reduce']) .story h2 {
+        margin-bottom: 0.75rem;
+        font-size: 2rem;
+      }
+
       :root:not([data-motion='reduce']) .story-step {
+        padding: 0.25rem 1rem;
+      }
+
+      :root:not([data-motion='reduce']) .story-step p {
+        font-size: 0.8125rem;
+        line-height: 1.4;
+      }
+
+      /*
+       * Only the current step's heading is lit; the others wait at 60 %, which keeps them above
+       * 4.5:1. The paragraphs never dim, since they are already the muted colour (D-3044).
+       */
+      :root:not([data-motion='reduce']) .story-step h3 {
         animation: lit linear both;
         animation-timeline: --story;
       }
 
-      :root:not([data-motion='reduce']) .story-step-5 {
+      :root:not([data-motion='reduce']) .story-step-1 h3 {
+        animation-name: lit-first;
+      }
+
+      :root:not([data-motion='reduce']) .story-step-5 h3 {
         animation-name: lit-last;
       }
 
@@ -1460,27 +1492,27 @@ code {
         animation-timeline: --story;
       }
 
-      :root:not([data-motion='reduce']) .story-step-1,
+      :root:not([data-motion='reduce']) .story-step-1 h3,
       :root:not([data-motion='reduce']) .story-step-1::before {
         animation-range: contain 0% contain 11%;
       }
 
-      :root:not([data-motion='reduce']) .story-step-2,
+      :root:not([data-motion='reduce']) .story-step-2 h3,
       :root:not([data-motion='reduce']) .story-step-2::before {
         animation-range: contain 11% contain 24%;
       }
 
-      :root:not([data-motion='reduce']) .story-step-3,
+      :root:not([data-motion='reduce']) .story-step-3 h3,
       :root:not([data-motion='reduce']) .story-step-3::before {
         animation-range: contain 24% contain 46%;
       }
 
-      :root:not([data-motion='reduce']) .story-step-4,
+      :root:not([data-motion='reduce']) .story-step-4 h3,
       :root:not([data-motion='reduce']) .story-step-4::before {
         animation-range: contain 46% contain 68%;
       }
 
-      :root:not([data-motion='reduce']) .story-step-5 {
+      :root:not([data-motion='reduce']) .story-step-5 h3 {
         animation-range: contain 68% contain 100%;
       }
 
@@ -1625,10 +1657,20 @@ code {
   }
 }
 
+@keyframes lit-first {
+  0%,
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.6;
+  }
+}
+
 @keyframes lit {
   0%,
   100% {
-    opacity: 0.38;
+    opacity: 0.6;
   }
   10%,
   90% {
@@ -1638,7 +1680,7 @@ code {
 
 @keyframes lit-last {
   0% {
-    opacity: 0.38;
+    opacity: 0.6;
   }
   10%,
   100% {

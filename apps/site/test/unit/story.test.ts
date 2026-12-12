@@ -14,7 +14,7 @@ const text = (fragment: string): string =>
     .trim();
 const section = /<section class="story"[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
 
-describe('the crash story (REQ-399, D-2159)', () => {
+describe('the crash story (REQ-399, D-2159, D-3044)', () => {
   it('REQ-399: five steps in order, trigger to resume, after the integrations strip and before the demo', () => {
     const labels = [...section.matchAll(/<h3>([\s\S]*?)<\/h3>/g)].map((m) => text(m[1] ?? ''));
     expect(labels).toEqual([
@@ -70,12 +70,12 @@ describe('the crash story (REQ-399, D-2159)', () => {
     for (const n of ['1', '2', '3', '4', '5']) {
       expect(block).toMatch(
         new RegExp(
-          `\\.story-step-${n}(,[^{]*)? \\{[^}]*animation-range: contain \\d+% contain \\d+%;`,
+          `\\.story-step-${n}( h3)?(,[^{]*)? \\{[^}]*animation-range: contain \\d+% contain \\d+%;`,
         ),
       );
     }
-    expect(block).toMatch(/\.story-step \{[^}]*animation: (lit|lit-last) linear both;/);
-    for (const name of ['lit', 'lit-last', 'flash', 'shake']) {
+    expect(block).toMatch(/\.story-step h3 \{[^}]*animation: lit linear both;/);
+    for (const name of ['lit', 'lit-first', 'lit-last', 'flash', 'shake']) {
       const frames = new RegExp(`@keyframes ${name} \\{([\\s\\S]*?)\\n\\}`).exec(css)?.[1] ?? '';
       expect(frames, name).not.toBe('');
       const props = [...frames.matchAll(/([a-z-]+):/g)].map((m) => m[1]);
@@ -84,10 +84,21 @@ describe('the crash story (REQ-399, D-2159)', () => {
         `${name}: ${props.join()}`,
       ).toBe(true);
     }
-    // The shake stays inside ADR-0013's 12 px.
+    // The shake stays at 6 px, inside ADR-0013's 12 px.
     const shake = /@keyframes shake \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
-    for (const px of [...shake.matchAll(/(-?\d+)px/g)].map((m) => Math.abs(Number(m[1])))) {
-      expect(px).toBeLessThanOrEqual(12);
+    const moves = [...shake.matchAll(/(-?\d+)px/g)].map((m) => Math.abs(Number(m[1])));
+    expect(moves.length).toBeGreaterThan(0);
+    for (const px of moves) expect(px).toBeLessThanOrEqual(6);
+    // Unlit headings wait at 60 %, which keeps them above 4.5:1; paragraphs never dim.
+    for (const name of ['lit', 'lit-first', 'lit-last']) {
+      const frames = new RegExp(`@keyframes ${name} \\{([\\s\\S]*?)\\n\\}`).exec(css)?.[1] ?? '';
+      const values = [...frames.matchAll(/opacity: ([\d.]+)/g)].map((m) => Number(m[1]));
+      expect(Math.min(...values), name).toBe(0.6);
+    }
+    expect(block).not.toMatch(/\.story-step p \{[^}]*animation/);
+    // Every crash effect is off under the saved reduce setting.
+    for (const sel of ['.story-step h3', '.story-kill', '.story-flash', '.story-trace']) {
+      expect(block).toContain(`:root:not([data-motion='reduce']) ${sel} {`);
     }
   });
 });
