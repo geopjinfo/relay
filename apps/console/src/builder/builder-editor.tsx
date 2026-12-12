@@ -1227,6 +1227,8 @@ export function BuilderEditor(props: {
             <h2
               id="step-actions"
               ref={heading}
+              // The Simple view names the step in words; the id stays readable for checks.
+              data-step-id={picked.length === 1 ? picked[0] : undefined}
               tabIndex={-1}
               className="-mx-3 my-0 flex min-h-12 items-center border-b px-3 py-2.5 text-sm font-semibold @6xl:-mx-4 @6xl:px-4"
             >

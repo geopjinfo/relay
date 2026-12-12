@@ -173,9 +173,10 @@ async function addStep(page: Page, opener: RegExp, filter: string): Promise<stri
   await press(page, 'ArrowDown');
   await press(page, 'Enter');
   await picker.waitFor({ state: 'hidden' });
-  await expect.poll(() => focused(page)).toMatch(/^heading "Step \S+" \[level=2\]/);
-  const id = /^heading "Step (\S+)"/.exec(await focused(page))?.[1];
-  if (id === undefined) throw new Error('no step heading');
+  // The Simple view names the new step in words, so the id comes from the heading's data.
+  await expect.poll(() => focused(page)).toMatch(/^heading "Step .+" \[level=2\]/);
+  const id = await page.locator('h2#step-actions').getAttribute('data-step-id');
+  if (id === null) throw new Error('no step heading');
   return id;
 }
 
@@ -467,7 +468,8 @@ describe('the builder under its CSP while editing on the canvas (REQ-332, G7b)',
       await page.getByRole('button', { name: 'Tidy' }).click();
       await expect.poll(async () => (await card('s2').boundingBox())?.x).not.toBe(dragged?.x);
 
-      await page.getByRole('button', { name: /^App or API s1 notify/ }).click();
+      // The Simple view's Steps row names s1 in words, without its id and type.
+      await page.getByRole('button', { name: 'App or API S1', exact: true }).click();
       await page.keyboard.press('ControlOrMeta+C');
       await page.getByText(/^Copied 1 step\.$/).waitFor();
       await page.keyboard.press('ControlOrMeta+V');
