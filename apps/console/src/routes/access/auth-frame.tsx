@@ -1,25 +1,54 @@
 import type { JSX, ReactNode, Ref } from 'react';
+import type { ServiceStatus } from '../../api/service-status.js';
+import { useServiceStatus } from '../../hooks/use-access.js';
 import { TraceMark } from '../../components/trace-mark.js';
-import { AuthArt } from './auth-art.js';
+import { AuthArt, type AuthArtKind } from './auth-art.js';
+import './auth.css';
 
 function AuthBrand(): JSX.Element {
   return (
     <a href="#/sign-in" className="inline-flex items-center gap-2.5 text-fg no-underline">
-      <TraceMark size={28} />
-      <span className="text-lg font-semibold tracking-tight">relay</span>
-      <span aria-hidden="true" className="inline-block h-3.5 w-[7px] bg-accent" />
+      <TraceMark size={28} plot />
+      <span className="flex items-center font-mono text-lg leading-none font-medium tracking-[-0.02em]">
+        relay
+        <span
+          aria-hidden="true"
+          className="auth-cursor ml-[3px] inline-block h-[15px] w-[7px] bg-accent"
+        />
+      </span>
     </a>
   );
 }
 
+const STATUS_TEXT: Record<ServiceStatus, string> = {
+  ready: 'Status: all systems normal',
+  degraded: "Status: Relay can't reach its database",
+};
+
 /**
- * The app preview's signed-out frame (D-2484): the brand and a narrow form column on the left,
- * and a decorative trace on a dot grid on the right from `lg` up. Sign-in and the access pages
- * both draw it, so the two never drift.
+ * The footer under the form: on sign-in, as in the preview, whether the api is ready to sign
+ * anyone in. The preview's version and build aren't shown: one build serves every environment
+ * (REQ-038) and the api's version is only readable signed in. Nothing shows when unknown.
+ */
+function AuthFooter(): JSX.Element {
+  const status = useServiceStatus();
+  return (
+    <footer className="flex flex-wrap gap-4 text-xs text-fg-subtle">
+      {status !== null && <span>{STATUS_TEXT[status]}</span>}
+    </footer>
+  );
+}
+
+/**
+ * The app preview's signed-out frame (D-2484, D-3180): the brand, a narrow form column and the
+ * footer on the left, and the page's art on the right from `lg` up. On a phone the sign-in
+ * trace sits in a band above the form. Sign-in and the access pages both draw it.
  */
 export function AuthFrame(props: {
   shell: string;
-  signupArt?: boolean;
+  art: AuthArtKind;
+  /** Changes when a step swaps the form, so the new one rises in. */
+  step?: string;
   children: ReactNode;
 }): JSX.Element {
   return (
@@ -27,13 +56,18 @@ export function AuthFrame(props: {
       data-auth-shell={props.shell}
       className="grid min-h-dvh bg-bg text-fg lg:grid-cols-[minmax(360px,1fr)_minmax(0,1.25fr)]"
     >
-      <section className="flex min-h-dvh flex-col bg-surface px-8 py-8 sm:px-[clamp(1.5rem,5vw,4.5rem)]">
+      <section className="flex flex-col bg-surface px-6 py-8 sm:px-[clamp(1.5rem,5vw,4.5rem)] lg:min-h-dvh">
         <AuthBrand />
-        <div data-auth-content className="my-auto grid w-full max-w-[23.75rem] gap-[18px] py-8">
+        <div
+          key={props.step}
+          data-auth-content
+          className="auth-enter my-auto grid w-full max-w-[23.75rem] gap-[18px] py-8"
+        >
           {props.children}
         </div>
+        {props.art === 'sign-in' && <AuthFooter />}
       </section>
-      <AuthArt signup={props.signupArt === true} />
+      <AuthArt kind={props.art} />
     </main>
   );
 }
@@ -50,7 +84,7 @@ export function AuthTitle({
     <h1
       ref={headingRef}
       tabIndex={-1}
-      className="m-0 text-2xl font-semibold tracking-tight outline-none"
+      className="m-0 text-auth font-semibold tracking-tight outline-none"
     >
       {children}
     </h1>

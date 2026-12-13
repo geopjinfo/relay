@@ -104,18 +104,15 @@ describe('inline help and glossary (REQ-364)', () => {
     });
   });
 
-  it('REQ-364: the Help menu opens the keyboard shortcuts and links the API reference and README', async () => {
+  it('REQ-364: the Help menu opens the keyboard shortcuts and links the API reference and the docs wiki', async () => {
     const { user } = await openWorkflows();
     let menu = await openHelpMenu(user);
     const api = within(menu).getByRole('menuitem', { name: /^API reference/ });
     expect(api).toHaveAttribute('href', '/docs');
     expect(api).toHaveAttribute('target', '_blank');
-    const readme = within(menu).getByRole('menuitem', { name: /^How Relay works/ });
-    expect(readme).toHaveAttribute(
-      'href',
-      'https://github.com/geopjinfo/relay/blob/main/README.md',
-    );
-    expect(readme).toHaveAttribute('target', '_blank');
+    const docs = within(menu).getByRole('menuitem', { name: /^Docs/ });
+    expect(docs).toHaveAttribute('href', 'https://github.com/geopjinfo/relay/wiki');
+    expect(docs).toHaveAttribute('target', '_blank');
     await user.keyboard('{Escape}');
     menu = await openHelpMenu(user);
     await user.click(within(menu).getByRole('menuitem', { name: 'Keyboard shortcuts' }));
