@@ -36,9 +36,9 @@ const PRODUCTION = {
 const SECTIONS = [
   ['', 'Admin'],
   ['/members', 'Members and roles'],
-  ['/security', 'Security'],
+  ['/security', 'Sign-in and security'],
   ['/data', 'Data and retention'],
-  ['/limits', 'Runtime limits'],
+  ['/limits', 'Limits'],
   ['/system', 'System'],
   ['/features', 'Features'],
   ['/addons', 'Add-ons'],
@@ -92,9 +92,10 @@ const LOADED: Record<SectionTitle, (page: Page) => Locator> = {
       .getByRole('region', { name: 'Workspace roster' })
       .getByRole('row')
       .filter({ hasText: ADMIN }),
-  Security: (page) => page.getByRole('article', { name: 'Require TOTP for admins and owners' }),
+  'Sign-in and security': (page) =>
+    page.getByRole('article', { name: 'Require TOTP for admins and owners' }),
   'Data and retention': (page) => page.getByLabel('Retention days'),
-  'Runtime limits': (page) => page.getByRole('article', { name: 'Hooks per workflow' }),
+  Limits: (page) => page.getByRole('article', { name: 'Hooks per workflow' }),
   System: (page) => page.getByRole('list', { name: 'Checks' }),
   Features: (page) => page.getByRole('article', { name: 'RELAY_RETENTION' }),
   'Add-ons': (page) => page.getByRole('region', { name: 'TrustDesk support triage' }),
@@ -275,8 +276,8 @@ describe('admin area in a real browser (REQ-447)', () => {
       });
 
       for (const [path, title, setting, value] of [
-        ['/limits', 'Runtime limits', 'Requests per API key', '450'],
-        ['/security', 'Security', 'Session idle timeout (minutes)', '45'],
+        ['/limits', 'Limits', 'Requests per API key', '450'],
+        ['/security', 'Sign-in and security', 'Session idle timeout (minutes)', '45'],
       ] as const) {
         await page
           .getByRole('navigation', { name: 'Admin' })
@@ -312,7 +313,7 @@ describe('admin area in a real browser (REQ-447)', () => {
       await heading(page, 'Admin');
       await page.getByText('Your workspace access is read-only here.').waitFor();
       const nav = page.getByRole('navigation', { name: 'Admin' });
-      for (const hidden of ['API keys', 'Secrets', 'Outbound webhooks', 'Security'])
+      for (const hidden of ['API keys', 'Secrets', 'Outbound webhooks', 'Sign-in and security'])
         expect(await nav.getByRole('link', { name: hidden, exact: true }).count()).toBe(0);
       for (const [path, title, refusal] of [
         ['/members', 'Members and roles', 'Only admins and owners can manage members.'],
@@ -321,8 +322,8 @@ describe('admin area in a real browser (REQ-447)', () => {
           'Data and retention',
           'Only admins and owners can view or manage run retention and erasure.',
         ],
-        ['/limits', 'Runtime limits', 'Only admins and owners can view runtime settings.'],
-        ['/security', 'Security', 'Only admins and owners can view security settings.'],
+        ['/limits', 'Limits', 'Only admins and owners can view runtime settings.'],
+        ['/security', 'Sign-in and security', 'Only admins and owners can view security settings.'],
         ['/system', 'System', 'Only admins and owners can see system health.'],
       ] as const) {
         await page.goto(`${prod().origin}/console/#/settings/admin${path}`);
@@ -598,7 +599,7 @@ describe('admin area in a real browser (REQ-447)', () => {
 
     const page = await open(prod(), adminToken, '/settings/admin/limits');
     try {
-      await heading(page, 'Runtime limits');
+      await heading(page, 'Limits');
       const card = page.getByRole('article', { name: 'Hooks per workflow' });
       await card.getByLabel('New value').fill('77');
       await card.getByRole('button', { name: 'Save' }).click();
@@ -623,13 +624,13 @@ describe('admin area in a real browser (REQ-447)', () => {
       // A dry run writes nothing: the trail and the stored value are as the console left them.
       expect(await auditRows('setting_changed')).toHaveLength(changed);
       await page.reload();
-      await heading(page, 'Runtime limits');
+      await heading(page, 'Limits');
       await card.getByText('77', { exact: true }).waitFor();
       const applied = await importDoc({ document, apply: true, versions: plan.versions });
       expect(applied.statusCode, applied.body).toBe(200);
 
       await page.reload();
-      await heading(page, 'Runtime limits');
+      await heading(page, 'Limits');
       // Wait for the card's own read, so the check sees the stored value and not the loading state.
       await card.getByText(String(before ?? 600), { exact: true }).waitFor();
       expect(await card.getByText('77', { exact: true }).count()).toBe(0);
