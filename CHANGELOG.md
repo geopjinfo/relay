@@ -19,6 +19,8 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The multi-tenant api gets a purge login (REQ-218, REQ-782, D-3073, no issue): `compose.multi.yaml` sets `DATABASE_PURGE_URL` to the relay login in the `relay_purge` role, so retention and erasure run instead of logging "run retention is on but DATABASE_PURGE_URL is not set".
 
 ### Changed
+- The run page's head follows the app preview (REQ-245, D-3203): "run b73e0c21" in mono with a copy button for the whole id, the crumb "Runs / b73e0c21" in the top bar (Developer view), the workflow's name and version as an accent eyebrow, Cancel run as a danger-text outline, and the approval callout's Approve and Reject as the inbox's success and danger-outline pair on one line.
+- The run page's fact strip reads Started, Duration, Steps, Trigger, then AI tokens, as in the preview (REQ-245, D-3204); a running run's duration counts up "so far" and Steps reads `3 / 20`.
 - The README follows the landing page's order (REQ-797, D-3156): Use cases, Built for both sides, Security you can check, Price and Questions now sit where the landing has them, the intro says "plus a free hosted trial", and the Features leads match the landing's card titles.
 - The wiki gets Use cases, Security and Questions pages, Home carries the price, and Verification and limitations becomes Limits with a stub at the old name (REQ-578, D-3157); For reviewers, Verification and Published proof stay in the README only.
 - The REQ-486 snippet test checks the stored hash against `deploy.sh`'s own `snippets_hash`, run through bash, instead of a TypeScript copy of it (#1424).

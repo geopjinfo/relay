@@ -162,7 +162,7 @@ describe('run detail v2', () => {
       '#/workflows/wf_slow_fulfillment',
     );
     expect(screen.getByText('Steps', { selector: 'dt' }).nextElementSibling).toHaveTextContent(
-      `3 of ${String(failed.max_steps)}`,
+      `3 / ${String(failed.max_steps)}`,
     );
     const error = screen.getByRole('note', { name: 'Run error' });
     expect(error).toHaveTextContent('upstream_http: order_action answered 503');
@@ -204,7 +204,11 @@ describe('run detail v2', () => {
     const eyebrow = header.querySelector('[data-eyebrow]');
     if (!(eyebrow instanceof HTMLElement)) throw new Error('no eyebrow');
     expect(within(eyebrow).getByRole('link', { name: failed.workflow_name })).toBeVisible();
-    expect(await within(eyebrow).findByText('Ran on v3')).toBeVisible();
+    // "NAME · V3" in accent caps, as the preview's eyebrow (D-3203).
+    await waitFor(() => {
+      expect(eyebrow).toHaveTextContent(`${failed.workflow_name}· ran on v3`);
+    });
+    expect(eyebrow.firstElementChild).toHaveClass('text-accent-text');
     expect(within(header).getByText('Failed')).toBeVisible();
     for (const name of ['What happened', 'Timeline', 'Trigger input', 'Graph']) {
       const heading = screen.getByRole('heading', { level: 2, name });
