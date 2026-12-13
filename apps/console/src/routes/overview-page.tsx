@@ -807,7 +807,7 @@ export function OverviewPage(props: { range: OverviewRange }): JSX.Element {
         {/* The preview's second row (D-3198, D-3199): Recent runs beside Queue and workers for
             admins in production; everyone else gets Recent runs full width. */}
         <div
-          className={`grid items-start gap-4 ${operates ? 'xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]' : ''}`}
+          className={`grid grid-cols-1 items-start gap-4 ${operates ? 'xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]' : ''}`}
         >
           <RecentRuns />
           {operates && <QueueAndWorkers />}

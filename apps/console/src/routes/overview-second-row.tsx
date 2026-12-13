@@ -69,7 +69,7 @@ export function RecentRuns(): JSX.Element {
         </div>
       )}
       {rows.length > 0 && (
-        <div className="table-scroll">
+        <div className="table-scroll" role="region" aria-label="Recent runs table" tabIndex={0}>
           <table className="w-full text-sm">
             <thead className="border-b border-border">
               <tr>
