@@ -195,11 +195,11 @@ The screenshots below come from the console running the seeds against the mock w
 
 | A run parked on its approval gate | Deciding the approval |
 |---|---|
-| [![Run page for wf_support_triage waiting at refund_gate](docs/images/console-run-waiting.png)](docs/images/console-run-waiting.png) | [![Approvals inbox open on the oldest waiting approval, with Approve and Reject](docs/images/console-approvals.png)](docs/images/console-approvals.png) |
-| **A run the step cap stopped** | **Runs and the builder** |
-| [![Run page for wf_runaway failed with max_steps_exceeded](docs/images/console-run-failed.png)](docs/images/console-run-failed.png) | [![Runs list](docs/images/console-runs.png)](docs/images/console-runs.png) [![Builder open on wf_support_triage](docs/images/console-builder.png)](docs/images/console-builder.png) |
+| [![Run page for wf_support_triage waiting at refund_gate](docs/images/console-run-waiting.png)](docs/images/console-run-waiting.png) | [![Approvals inbox open on the oldest waiting approval](docs/images/console-approvals.png)](docs/images/console-approvals.png) |
+| **A step that ran out of retries** | **Runs and the builder** |
+| [![Run page for wf_runaway failed after six attempts of check_order on one step key](docs/images/console-run-failed.png)](docs/images/console-run-failed.png) | [![Runs list](docs/images/console-runs.png)](docs/images/console-runs.png) [![Builder open on wf_support_triage](docs/images/console-builder.png)](docs/images/console-builder.png) |
 
-The failed run is `wf_runaway`, a polling loop that never ends by design: the step cap stops it at 12 steps and fails the run with `max_steps_exceeded`, instead of letting it run forever.
+The failed run shows the recovery model at work: `wf_runaway` polls an order service that isn't there, so `check_order` tries six times, every try with the same step key, and then fails the run. A service that honours the key acts on it at most once, however many tries reach it.
 
 ## Demo workflows
 

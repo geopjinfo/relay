@@ -578,7 +578,7 @@ it(
         shots.set(key, png);
       }
       if (RECORD_DOCS) {
-        // A polling loop the step cap stops: a failed run with its reason, next to the finished one.
+        // Its poll goes to an address the mock world doesn't serve: six tries on one key, then failed.
         const runaway = await h.app.inject({
           method: 'POST',
           url: '/workflows/wf_runaway/trigger',
@@ -587,7 +587,7 @@ it(
         });
         expect(runaway.statusCode, runaway.body).toBe(202);
         const failedRunId = TriggerResponse.parse(runaway.json()).run_id;
-        // The cap or the workflow's own 120 s timeout fails it, whichever comes first.
+        // Six tries with backoff take about 90 s.
         await waitForStatus(h, failedRunId, 'failed', 130_000);
         await recordDocs(browser, origin, token, { ...ids, failedRunId }, [
           'run-failed',
