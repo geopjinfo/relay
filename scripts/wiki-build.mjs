@@ -1,7 +1,8 @@
 // Builds the GitHub wiki pages from the repo docs (REQ-578), run at each gate exit:
 //   node scripts/wiki-build.mjs --out <dir> [--diff <wiki-clone>] [--repo owner/name]
-// The wiki is a reading copy: README sections become pages, RUNBOOK, DEMO and the verification
-// report are copied whole, and the Architecture page ends with a map of the SAD's sections.
+// The wiki is a reading copy: README sections become pages (the README-only ones are left out),
+// RUNBOOK, DEMO and the verification report are copied whole, and the Architecture page ends with
+// a map of the SAD's sections.
 // Repo-relative links become blob/tree URLs, links between pages stay wiki links. With --diff it
 // prints which pages differ from a checkout of the wiki, so the output is read before it's posted.
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -10,21 +11,40 @@ import { pathToFileURL } from 'node:url';
 
 /** README H2 sections per wiki page, in order; the first heading is the page's own. */
 export const README_PAGES = {
+  'Use-cases': ['Use cases', 'Built for both sides'],
+  Security: ['Security you can check'],
   Setup: ['Setup', 'Console', 'Demo workflows'],
   API: ['API documentation'],
   Architecture: ['Architecture', 'Deployment view'],
   'Design-decisions': ['Design decisions'],
   'Run-state-machine-and-recovery': ['Run state machine', 'Exactly-once recovery approach'],
-  'Verification-and-limitations': [
-    'Verification',
-    'Published proof',
-    'Throughput and capacity',
-    'Known limitations',
-  ],
+  Limits: ['Throughput and capacity', 'Known limitations'],
+  Questions: ['Questions'],
   Glossary: ['Glossary'],
 };
 /** README sections that go on Home, after the intro and before the page table. */
-const HOME_SECTIONS = ['Quickstart', 'Features', 'For reviewers', 'How a run moves'];
+const HOME_SECTIONS = ['Quickstart', 'Features', 'Price', 'How a run moves'];
+/** README sections kept off the wiki: they carry the review checks and requirement test commands. */
+export const README_ONLY = ['For reviewers', 'Verification', 'Published proof'];
+/** Old page names kept as one-line stubs, so links to them still land. */
+const MOVED = { 'Verification-and-limitations': 'Limits' };
+/** Home's page table and the sidebar follow the landing's order. */
+const ORDER = [
+  'Use-cases',
+  'Security',
+  'Setup',
+  'API',
+  'Architecture',
+  'Design-decisions',
+  'Run-state-machine-and-recovery',
+  'Limits',
+  'Questions',
+  'Glossary',
+  'Runbook',
+  'Demo',
+  'Verification-report',
+  'Throughput-and-capacity',
+];
 /** README sections that close Home: the repo docs index and the licence. */
 const HOME_FOOTER = ['Docs', 'License'];
 
@@ -37,6 +57,11 @@ export const DOC_PAGES = {
 };
 
 const TITLES = {
+  'Use-cases': [
+    'Use cases',
+    'Finance, support and IT work to start from, and what ops teams and developers each get',
+  ],
+  Security: ['Security', 'Audit log, roles, secrets, the SSRF guard and where your data lives'],
   Setup: ['Setup', 'Install, run, the checks, the console and the seeded demo workflows'],
   API: ['API', 'Routes, auth and a first request'],
   Architecture: [
@@ -48,10 +73,8 @@ const TITLES = {
     'Run state machine and recovery',
     'Run states, and the exactly-once recovery approach',
   ],
-  'Verification-and-limitations': [
-    'Verification and limitations',
-    "What's been proved, and what Relay doesn't do yet",
-  ],
+  Limits: ['Limits', "Throughput, capacity and what Relay doesn't do yet"],
+  Questions: ['Questions', 'Crashes, the AI, your data and hosting it yourself'],
   'Verification-report': ['Verification report', 'Every check and drill with its numbers'],
   'Throughput-and-capacity': [
     'Throughput and capacity',
@@ -194,6 +217,7 @@ export function buildWiki(root, repo = 'geopjinfo/relay') {
     ...Object.values(README_PAGES).flat(),
     ...HOME_SECTIONS,
     ...HOME_FOOTER,
+    ...README_ONLY,
     '__intro__',
   ]);
   const unmapped = [...readme.keys()].filter((k) => !mapped.has(k));
@@ -220,7 +244,11 @@ export function buildWiki(root, repo = 'geopjinfo/relay') {
     pages.set(page, rewriteLinks(text, doc, repo).trimEnd() + '\n');
   }
 
-  const order = [...Object.keys(README_PAGES), ...Object.values(DOC_PAGES)];
+  const order = ORDER.filter((p) => pages.has(p));
+  const unordered = [...pages.keys()].filter((p) => !order.includes(p));
+  if (unordered.length > 0) throw new Error(`pages missing from ORDER: ${unordered.join(', ')}`);
+  for (const [from, to] of Object.entries(MOVED))
+    pages.set(from, `This page moved to [${TITLES[to]?.[0] ?? to}](${to}).\n`);
   const table = order.map((p) => `| [${TITLES[p]?.[0] ?? p}](${p}) | ${TITLES[p]?.[1] ?? ''} |`);
   const intro = rewriteLinks(readme.get('__intro__') ?? '', 'README.md', repo)
     .replace(/^# .*\n/m, '')

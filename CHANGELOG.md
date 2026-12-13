@@ -18,6 +18,8 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ### Changed
 - The approvals inbox opens the oldest waiting approval on arrival, as the app preview does (REQ-247, D-3190), without moving focus or changing the address. The page head counts the approvals waiting, Pending drops the Close link, and the card link reads Phone view.
+- The README follows the landing page's order (REQ-797, D-3156): Use cases, Built for both sides, Security you can check, Price and Questions now sit where the landing has them, the intro says "plus a free hosted trial", and the Features leads match the landing's card titles.
+- The wiki gets Use cases, Security and Questions pages, Home carries the price, and Verification and limitations becomes Limits with a stub at the old name (REQ-578, D-3157); For reviewers, Verification and Published proof stay in the README only.
 - The REQ-486 snippet test checks the stored hash against `deploy.sh`'s own `snippets_hash`, run through bash, instead of a TypeScript copy of it (#1424).
 - The REQ-486 snippet test edits a temp copy of the edge snippet folders, through the new `RELAY_VPS_SNIPPETS_DIR` in `deploy.sh` (D-3116, #1426), and checks the checkout's snippet folders are unchanged, so a killed run no longer leaves a stray snippet behind.
 - The REQ-486 snippet test's failing `sha256sum` stand-in logs its calls, so the test checks it ran and that the early hash came before the build (#1426).
