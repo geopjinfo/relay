@@ -3,7 +3,7 @@ import type { JSX } from 'react';
 /** The preview's envelope above "Check your inbox"; its flap draws in once (cut by Reduced motion). */
 export function Envelope(): JSX.Element {
   return (
-    <svg width="72" height="56" viewBox="0 0 72 56" aria-hidden="true" className="auth-envelope">
+    <svg width="72" height="56" viewBox="0 0 72 56" aria-hidden="true">
       <rect
         x="1"
         y="1"

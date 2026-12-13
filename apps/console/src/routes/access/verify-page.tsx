@@ -11,10 +11,16 @@ import { AccessLayout, failureText, forgetToken } from './access-shared.js';
 export const RESEND_COOLDOWN_S = 60;
 
 /** `#/verify?email=…`: after sign-up, "check your inbox" with a resend on a cooldown. */
-export function CheckInboxPage(props: { email: string | null; fromInvite?: boolean }): JSX.Element {
+export function CheckInboxPage(props: {
+  email: string | null;
+  fromInvite?: boolean;
+  justSent?: boolean;
+}): JSX.Element {
   const actions = useAccessActions();
-  // The api lets a resend through after 60 s, so the countdown starts as the page opens.
-  const [wait, setWait] = useState(props.email === null ? 0 : RESEND_COOLDOWN_S);
+  // The api lets a resend through 60 s after a send, so only a page opened by one counts down.
+  const [wait, setWait] = useState(
+    props.email !== null && props.justSent === true ? RESEND_COOLDOWN_S : 0,
+  );
   const [status, setStatus] = useState('');
 
   useEffect(() => {
@@ -47,11 +53,19 @@ export function CheckInboxPage(props: { email: string | null; fromInvite?: boole
       art="verify"
       mark={<Envelope />}
       lead={
-        <>
-          We sent a link to{' '}
-          <b className="font-medium text-fg">{props.email ?? 'your email address'}</b>. Open it on
-          this device to finish.
-        </>
+        props.justSent === true ? (
+          <>
+            We sent a link to{' '}
+            <b className="font-medium text-fg">{props.email ?? 'your email address'}</b>. Open it on
+            this device to finish.
+          </>
+        ) : (
+          <>
+            Open the link we sent to{' '}
+            <b className="font-medium text-fg">{props.email ?? 'your email address'}</b>, or send a
+            new one.
+          </>
+        )
       }
     >
       <ol className="m-0 grid list-none gap-2.5 border-l border-border py-0 pr-0 pl-3.5 text-sm text-fg-subtle">
@@ -90,7 +104,7 @@ export function CheckInboxPage(props: { email: string | null; fromInvite?: boole
         <a className="underline underline-offset-2" href="#/signup">
           Change it
         </a>
-        . Nothing after 5 minutes? Check spam, or ask your admin to allow mail from Relay.
+        . Nothing after 5 minutes? Check spam.
       </p>
     </AccessLayout>
   );

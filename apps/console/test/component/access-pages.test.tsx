@@ -7,6 +7,7 @@ import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clearFreshSignIn } from '../../src/app/fresh-sign-in.js';
 import { takePendingInvite } from '../../src/app/pending-invite.js';
+import { expiresIn } from '../../src/routes/access/invite-page.js';
 import { RESEND_COOLDOWN_S } from '../../src/routes/access/verify-page.js';
 import { axeViolations } from '../support/axe.js';
 import { apiError, json, type Responder } from '../support/fake-api.js';
@@ -79,7 +80,7 @@ describe('v3 sign-up (REQ-720)', () => {
     expect(art).toHaveTextContent('Your first run · about 3 minutes');
     expect(art).toHaveTextContent('SUCCEEDED · charged once');
     expect(art).toHaveTextContent('Idempotency key 9f2c:5');
-    expect(screen.getByText('Free for one workspace. No card needed.')).toBeInTheDocument();
+    expect(screen.getByText('One account for every organization you join.')).toBeInTheDocument();
   });
 
   it('REQ-720: signs up with email and password, sends the terms version and shows check your inbox', async () => {
@@ -348,6 +349,11 @@ describe('v3 sign-up (REQ-720)', () => {
     expect(
       screen.getByText('After verifying, open the invite link from your email again to join.'),
     ).toBeInTheDocument();
+    // The first link just went out, so the resend waits out the api's cooldown.
+    expect(screen.getByText(/We sent a link to/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: `Resend in ${String(RESEND_COOLDOWN_S)} s` }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -437,20 +443,26 @@ describe('v3 email verification (REQ-721)', () => {
       const view = await open('#/verify?email=ada%40example.com', {
         'POST /signup/resend': () => json(202, null),
       });
-      // The first link just went out, so the countdown runs from the moment the page opens.
-      const waiting = await screen.findByRole('button', {
+      // Opened from a link (an invite's "Send it again"), nothing was just sent: resend is ready.
+      const ready = await screen.findByRole('button', { name: 'Resend email' });
+      expect(screen.getByText(/Open the link we sent to/)).toBeInTheDocument();
+      expect(screen.queryByText(/We sent a link/)).not.toBeInTheDocument();
+      await user.click(ready);
+      await screen.findByText(/Sent\./);
+      const waiting = screen.getByRole('button', {
         name: `Resend in ${String(RESEND_COOLDOWN_S)} s`,
       });
       await user.click(waiting);
-      expect(view.calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+      expect(view.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
       for (let s = 0; s < RESEND_COOLDOWN_S; s += 1) {
         act(() => {
           vi.advanceTimersByTime(1000);
         });
       }
       await user.click(await screen.findByRole('button', { name: 'Resend email' }));
-      await screen.findByText(/Sent\./);
-      expect(view.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+      await waitFor(() => {
+        expect(view.calls.filter((c) => c.method === 'POST')).toHaveLength(2);
+      });
       expect(body(view.calls.find((c) => c.method === 'POST'))).toEqual({
         email: 'ada@example.com',
       });
@@ -806,5 +818,32 @@ describe('v3 additions to sign-in (REQ-720, REQ-723)', () => {
       expect(screen.queryByRole('link', { name: 'Create an account' })).not.toBeInTheDocument();
     });
     expect(screen.queryByRole('link', { name: 'Forgot it?' })).not.toBeInTheDocument();
+  });
+});
+
+describe('access pages follow the preview (D-3181)', () => {
+  it('REQ-732: the invite expiry counts hours on its last day and never says tomorrow early', () => {
+    const now = Date.parse('2026-12-13T10:00:00.000Z');
+    const at = (hours: number): string => new Date(now + hours * 3_600_000).toISOString();
+    expect(expiresIn(at(6 * 24), now)).toBe('expires in 6 days');
+    expect(expiresIn(at(25), now)).toBe('expires in 2 days');
+    expect(expiresIn(at(2), now)).toBe('expires in 2 h');
+    expect(expiresIn(at(0.5), now)).toBe('expires within the hour');
+    expect(expiresIn(at(-1), now)).toBe('expired');
+  });
+
+  it('REQ-720: the password field has a show/hide eye and the meter asks for 12 characters before typing', async () => {
+    const user = userEvent.setup();
+    await open('#/signup', { 'GET /auth/options': () => json(200, OPTIONS) });
+    const password = await screen.findByLabelText('Password');
+    expect(screen.getByText('Use 12 or more characters')).toBeInTheDocument();
+    const eye = screen.getByRole('button', { name: 'Show password' });
+    expect(eye).toHaveAttribute('aria-pressed', 'false');
+    expect(password).toHaveAttribute('type', 'password');
+    await user.click(eye);
+    expect(eye).toHaveAttribute('aria-pressed', 'true');
+    expect(password).toHaveAttribute('type', 'text');
+    await user.click(eye);
+    expect(password).toHaveAttribute('type', 'password');
   });
 });

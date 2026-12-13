@@ -43,11 +43,15 @@ function roleExplainer(workspaces: readonly { role: WorkspaceRole }[]): string {
   return [...roles.map((role) => ROLE_WORDS[role]), 'An admin can change this later.'].join(' ');
 }
 
-/** "expires in 6 days", counted in whole days from now; "expires today" on the last one. */
+/** "expires in 6 days" in whole days; under a day it counts hours, so 2 h never reads "tomorrow". */
 export function expiresIn(at: string, now = Date.now()): string {
-  const days = Math.ceil((Date.parse(at) - now) / 86_400_000);
-  if (days <= 1) return days <= 0 ? 'expires today' : 'expires tomorrow';
-  return `expires in ${String(days)} days`;
+  const ms = Date.parse(at) - now;
+  if (ms <= 0) return 'expired';
+  if (ms < 86_400_000) {
+    const hours = Math.ceil(ms / 3_600_000);
+    return hours === 1 ? 'expires within the hour' : `expires in ${String(hours)} h`;
+  }
+  return `expires in ${String(Math.ceil(ms / 86_400_000))} days`;
 }
 
 function RoleRow(props: { name: string; value: string }): JSX.Element {
@@ -84,9 +88,7 @@ export function InvitePage(props: { token: string }): JSX.Element {
   const signedIn = useSignedIn();
   const preview = useInvitePreview(props.token);
   const detailsTitleId = useId();
-  const [state, setState] = useState<'idle' | 'busy' | 'joined' | 'needs_sign_in' | 'member'>(
-    'idle',
-  );
+  const [state, setState] = useState<'idle' | 'busy' | 'joined' | 'member'>('idle');
   const [failure, setFailure] = useState<AcceptFailure | null>(null);
   const joinedEntrance = useEntrance();
 
@@ -135,7 +137,7 @@ export function InvitePage(props: { token: string }): JSX.Element {
         if (error instanceof ApiError && error.status === 401) {
           // Not signed in: sign-in opens this invite again once it succeeds (REQ-732).
           rememberInvite(props.token);
-          setState('needs_sign_in');
+          setState('idle');
           window.location.hash = '#/sign-in';
           return;
         }
@@ -228,11 +230,6 @@ export function InvitePage(props: { token: string }): JSX.Element {
             Sign in
           </a>{' '}
           as that address to accept it.
-        </p>
-      )}
-      {state === 'needs_sign_in' && (
-        <p role="alert">
-          Sign in as {invite.email} first. After signing in, this invite opens again.
         </p>
       )}
       {/* The preview doesn't say whether the email has an account, so both ways are offered. */}

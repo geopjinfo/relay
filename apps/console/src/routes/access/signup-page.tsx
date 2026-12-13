@@ -134,7 +134,7 @@ export function SignupPage(props: {
       art="signup"
       lead={
         props.inviteToken === null
-          ? 'Free for one workspace. No card needed.'
+          ? 'One account for every organization you join.'
           : "You're joining from an invite, so no new organization is made for you."
       }
     >

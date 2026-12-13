@@ -28,7 +28,7 @@ const CHIP_SPOTS = ['right-[9%] top-[16%]', 'left-[8%] bottom-[22%]', 'right-[12
 function Chip(props: { spot: number; icon: ReactNode; children: string }): JSX.Element {
   return (
     <div
-      className={`${ART_CARD} auth-chip absolute flex items-center gap-2 px-3.5 py-2.5 font-mono text-xs font-medium whitespace-nowrap text-fg max-lg:hidden ${CHIP_SPOTS[props.spot] ?? ''}`}
+      className={`${ART_CARD} absolute flex items-center gap-2 px-3.5 py-2.5 font-mono text-xs font-medium whitespace-nowrap text-fg max-lg:hidden ${CHIP_SPOTS[props.spot] ?? ''}`}
     >
       <span className="text-accent">{props.icon}</span>
       {props.children}
@@ -192,8 +192,9 @@ export function AccessCards(props: { kind: AccessArtKind; invite?: InviteArt }):
           {props.kind === 'signup' && <SignupCard />}
           {props.kind === 'verify' && <VerifyCard />}
           {props.kind === 'reset' && <ResetCard />}
-          {props.kind === 'invite' && props.invite !== undefined && (
-            <InviteCard invite={props.invite} />
+          {/* No invite read yet (missing or dead link): a generic org card, never an empty one. */}
+          {props.kind === 'invite' && (
+            <InviteCard invite={props.invite ?? { org: 'Your team', roles: [] }} />
           )}
         </div>
         {chips.map(([icon, text], index) => (

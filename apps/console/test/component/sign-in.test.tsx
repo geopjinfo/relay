@@ -466,7 +466,12 @@ describe('console sign-in', () => {
       password: 'correct horse battery staple',
       code: '123456',
     });
-    await user.click(await screen.findByRole('button', { name: 'Accept invite' }));
+    // Signed in, there's no account to create: one primary Accept (D-3181).
+    const accept = await screen.findByRole('button', { name: 'Accept invite' });
+    expect(
+      screen.queryByRole('link', { name: 'Accept and create my account' }),
+    ).not.toBeInTheDocument();
+    await user.click(accept);
     expect(await screen.findByRole('heading', { name: 'You joined Acme' })).toBeInTheDocument();
     expect(calls.some((c) => c.method === 'POST' && c.path === `/invites/${invite}/accept`)).toBe(
       true,
