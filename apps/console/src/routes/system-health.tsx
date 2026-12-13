@@ -224,9 +224,17 @@ function detail(health: SystemHealth, check: HealthCheckName, key: string): numb
   return typeof value === 'number' ? value : null;
 }
 
-function pendingCount(health: SystemHealth): number | null {
-  const pending: unknown = health.checks.find((c) => c.name === 'migrations')?.details['pending'];
-  return Array.isArray(pending) ? pending.length : null;
+/** The length of a list in a check's loose `details`, or null when the api didn't send one. */
+function listLength(health: SystemHealth, check: HealthCheckName, key: string): number | null {
+  const list: unknown = health.checks.find((c) => c.name === check)?.details[key];
+  return Array.isArray(list) ? list.length : null;
+}
+
+function migrationsNote(pending: number | null, unknown: number | null): string {
+  if (pending === null) return 'not reported';
+  if (pending > 0) return `${String(pending)} pending`;
+  if (unknown !== null && unknown > 0) return `${String(unknown)} unknown to this api`;
+  return 'up to date';
 }
 
 /** The preview's five tiles over the checks (D-3220), each read from the same report. */
@@ -234,30 +242,32 @@ function Tiles({ health }: { health: SystemHealth }): JSX.Element {
   const { instance } = health;
   const backup = lastBackup(health);
   const applied = detail(health, 'migrations', 'applied');
-  const pending = pendingCount(health);
+  const pending = listLength(health, 'migrations', 'pending');
+  const unknown = listLength(health, 'migrations', 'unknown');
   const live = detail(health, 'workers', 'live');
   const due = detail(health, 'queue', 'due');
+  // The workers check warns for several reasons (none live, versions or features differ, one
+  // never announced): the tile names the status and the check below says which.
   const workersStatus = health.checks.find((c) => c.name === 'workers')?.status;
+  const workersNote =
+    workersStatus === undefined || workersStatus === 'ok' || !Object.hasOwn(STATUS, workersStatus)
+      ? 'live'
+      : `live, ${STATUS[workersStatus].label.toLowerCase()}`;
   const tiles: { label: string; value: JSX.Element | string; note: string }[] = [
     {
       label: 'Version',
-      value: instance === undefined ? 'Unknown' : (instance.version ?? 'Not set'),
-      note: instance === undefined ? 'api before REQ-433' : `${instance.profile} profile`,
+      value: instance === undefined ? 'Unknown' : (instance.version ?? 'Not set (RELAY_VERSION)'),
+      note: instance === undefined ? 'not reported by this api' : `${instance.profile} profile`,
     },
     {
       label: 'Migrations',
       value: applied === null ? '—' : String(applied),
-      note:
-        pending === null
-          ? 'not reported'
-          : pending === 0
-            ? 'up to date'
-            : `${String(pending)} pending`,
+      note: migrationsNote(pending, unknown),
     },
     {
       label: 'Workers',
       value: live === null ? '—' : String(live),
-      note: workersStatus === 'warn' ? 'live, versions differ' : 'live',
+      note: workersNote,
     },
     {
       label: 'Queue depth',
@@ -376,7 +386,7 @@ function Report({ health }: { health: SystemHealth }): JSX.Element {
 }
 
 /**
- * The System section's health report (REQ-433) over `GET /ops/health` (REQ-375). Read once per
+ * The settings landing's health report (REQ-433, D-3220) over `GET /ops/health` (REQ-375). Read once per
  * visit and on Check again, never polled: each read counts the queue and leases in the database.
  */
 export function SystemHealthPanel(): JSX.Element {

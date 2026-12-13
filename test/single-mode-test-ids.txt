@@ -2526,7 +2526,7 @@ apps/console/test/component/admin.test.tsx > REQ-432: reopening Admin in the sam
 apps/console/test/component/admin.test.tsx > REQ-432: the legacy %s URL redirects under Admin without adding a history entry
 apps/console/test/component/admin.test.tsx > REQ-434: $profile without management access makes no runtime settings calls
 apps/console/test/component/admin.test.tsx > REQ-434: Limits shows effective values, provenance and read-only env and boot settings
-apps/console/test/component/admin.test.tsx > REQ-434: Workspace overview shows the provisioned workspace identity without an API call
+apps/console/test/component/admin.test.tsx > REQ-434: the System health landing shows the provisioned workspace identity without a workspace call (D-3220)
 apps/console/test/component/admin.test.tsx > REQ-434: a 409 reloads the current version before a fresh save
 apps/console/test/component/admin.test.tsx > REQ-434: a demo-token tab makes no calls when opened directly at Runtime limits
 apps/console/test/component/admin.test.tsx > REQ-434: a failed conflict reload hides editors until a fresh read succeeds

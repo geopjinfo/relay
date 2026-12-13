@@ -432,12 +432,13 @@ function AdminSettingsPage({ page }: { page: AdminPageId }): JSX.Element {
       case 'admin':
         // The preview's landing is System health (D-3220). It reads the deployment's own health,
         // which only a production api serves and only an owner or admin may see (REQ-433).
+        if (verified === undefined) return null;
         return (
           <>
-            {verified?.boot.profile !== 'production' ? (
+            {verified.boot.profile !== 'production' ? (
               <p className="m-0">
                 System health shows in production only: this deployment runs the{' '}
-                {verified?.boot.profile ?? 'unknown'} profile, which doesn&apos;t serve /ops/health.
+                {verified.boot.profile} profile, which doesn&apos;t serve /ops/health.
               </p>
             ) : writable ? (
               <SystemHealthPanel />

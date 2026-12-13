@@ -78,6 +78,33 @@ const healthCalls = (calls: { path: string }[]) =>
   calls.filter((c) => c.path === '/ops/health').length;
 
 describe('REQ-433: System health in Admin > System', () => {
+  it('REQ-433: a warning tile names the status and leaves the reason to the check (D-3220)', async () => {
+    const base = report();
+    const checks = base.checks.map((c) => {
+      if (c.name === 'workers')
+        return { ...c, summary: 'No live worker', details: { live: 0, workers: [] } };
+      if (c.name === 'migrations')
+        return {
+          ...c,
+          status: 'warn' as const,
+          details: { applied: 55, pending: [], unknown: ['0099'] },
+        };
+      return c;
+    });
+    renderSignedIn({ hash: SYSTEM, routes: health({ ...base, checks }) });
+    const tiles = within(await screen.findByRole('list', { name: 'At a glance' }));
+    const read = (label: string) => tiles.getByText(label).closest('li')?.textContent ?? '';
+    expect(read('Workers')).toBe('Workers0live, warning');
+    expect(read('Migrations')).toBe('Migrations551 unknown to this api');
+  });
+
+  it('REQ-433: in production, System shows the profile and flags and reads no health (D-3220)', async () => {
+    const { calls } = renderSignedIn({ hash: '#/settings/admin/system', routes: health() });
+    expect(await screen.findByText('RELAY_PROFILE')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Health' })).not.toBeInTheDocument();
+    expect(healthCalls(calls)).toBe(0);
+  });
+
   it('REQ-433: the settings landing is System health, with the preview tiles over the checks (D-3220)', async () => {
     renderSignedIn({ hash: SYSTEM, routes: health() });
     expect(
@@ -87,7 +114,7 @@ describe('REQ-433: System health in Admin > System', () => {
     const read = (label: string) => tiles.getByText(label).closest('li')?.textContent ?? '';
     expect(read('Version')).toBe('Versionv2.1.0production profile');
     expect(read('Migrations')).toBe('Migrations54up to date');
-    expect(read('Workers')).toBe('Workers2live, versions differ');
+    expect(read('Workers')).toBe('Workers2live, warning');
     expect(read('Queue depth')).toBe('Queue depth4jobs due now');
     expect(read('Last backup')).toBe('Last backupNot recordednone seen by Relay');
   });

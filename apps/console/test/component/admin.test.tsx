@@ -684,12 +684,18 @@ it('REQ-450: Limits names an organization value and says when a workspace cannot
   expect(open.getByRole('spinbutton')).toBeEnabled();
 });
 
-it('REQ-434: Workspace overview shows the provisioned workspace identity without an API call', async () => {
+it('REQ-434: the System health landing shows the provisioned workspace identity without a workspace call (D-3220)', async () => {
   const { calls } = renderSignedIn({ hash: '#/settings/admin' });
   const overview = within(await screen.findByRole('region', { name: 'System health' }));
   expect(await overview.findByText('Default workspace')).toBeInTheDocument();
   expect(overview.getByText('ws_default')).toBeInTheDocument();
   expect(overview.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(
+    await overview.findByText(
+      (_, el) => el?.tagName === 'P' && /^Overall: OK, checked/.test(el.textContent),
+    ),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(calls.some(({ path }) => path.startsWith('/workspace') || path === runtimePath)).toBe(
     false,
   );
