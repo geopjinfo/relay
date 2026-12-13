@@ -249,8 +249,14 @@ describe('v3 organization members (REQ-732, REQ-733)', () => {
     expect(await screen.findByText(/2 are used/)).toBeInTheDocument();
     await user.type(form.getByLabelText('Email'), 'x');
     expect(screen.queryByText(/2 are used/)).not.toBeInTheDocument();
+    // A change of role is an edit too.
+    await user.click(form.getByRole('button', { name: 'Send invite' }));
+    expect(await screen.findByText(/2 are used/)).toBeInTheDocument();
+    await user.selectOptions(form.getByLabelText('Organization role'), 'admin');
+    expect(screen.queryByText(/2 are used/)).not.toBeInTheDocument();
   });
 
+  // Guards: a retry already replaced the error, and the reset must stay scoped to invites.
   it("REQ-732: a refused invite's error clears when a retry is taken (D-3258)", async () => {
     const user = userEvent.setup();
     let refuse = true;

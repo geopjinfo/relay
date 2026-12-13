@@ -9784,7 +9784,7 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 
 ## D-3258 A refused invite's error clears when the invite form is edited (REQ-732)
 - **Date:** 2026-12-13
-- **Context:** the live button pass refused an invite with 409 `plan_limit_reached` on Organization members and then saw the same error still showing on the next try at the same address. The error is the page's inline banner for its one member mutation, not a toast; it stayed because nothing on the page changed, so nothing cleared it until another mutation ran.
+- **Context:** the live button pass refused an invite with 409 `plan_limit_reached` on Organization members and the error stayed up while the form was being edited for the next try. The error is the page's inline banner for its one member mutation, not a toast; it stayed because nothing on the page changed, so nothing cleared it until another mutation ran.
 - **Decision:** any edit to the invite form resets the mutation's error when that error came from an invite. A retry clears it as before, since a new mutation replaces the old state. A refused role change, removal or ownership handover keeps its error while the invite form is edited.
 - **Why:** an invite error is about what was typed; once the person starts fixing it, the old words describe input that is no longer there. Scoping the reset to invite errors keeps a typed email from wiping another action's refusal.
 - **Rejected:** closing error toasts on every path change. The only error toasts are the org switcher's and an Undo failure, and an Undo failure is meant to outlive the page it came from (REQ-362).
