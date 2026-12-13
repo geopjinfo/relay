@@ -67,6 +67,8 @@ export function titleFor(route: Route): string {
       return `${route.orgId} · Operator · ${PRODUCT}`;
     case 'settings':
       return `${SETTINGS_PAGES[route.page]} · ${PRODUCT}`;
+    case 'two_step':
+      return `Set up two-step sign-in · ${PRODUCT}`;
     case 'not_found':
       return `Page not found · ${PRODUCT}`;
   }
@@ -122,6 +124,7 @@ export function sectionOf(route: Route): NavSection | null {
       return 'operator';
     case 'slack_link':
     case 'teams_link':
+    case 'two_step':
     case 'support_desk':
     case 'settings':
     case 'not_found':
