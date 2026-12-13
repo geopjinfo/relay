@@ -81,6 +81,8 @@ export function AppShell(props: {
   environment?: ReactNode;
   /** The workspace card under the brand row (D-3135); a session's only. */
   workspace?: ReactNode;
+  /** The queue footer at the sidebar's foot (D-3131); an owner's or admin's only. */
+  footer?: ReactNode;
   user: ReactNode;
   /** The page's name for the top bar; absent on a token tab, which keeps v1's bar. */
   title?: string | undefined;
@@ -202,6 +204,7 @@ export function AppShell(props: {
             );
           })}
         </nav>
+        {props.footer}
       </div>
       <div className="order-1 contents md:order-none md:flex md:min-w-0 md:flex-col">
         {/* A full-bleed page draws its own bar; the shell's would be a second one (D-3207). */}

@@ -19,6 +19,7 @@ import { probeSession } from '../api/session-probe.js';
 import type { SessionStore } from '../api/session-store.js';
 import { AppShell, EnvironmentBadge } from '../components/app-shell.js';
 import { WorkspaceCard } from '../components/workspace-card.js';
+import { QueueFooter } from '../components/queue-footer.js';
 import { usePendingApprovalCount } from '../hooks/use-pending-approvals.js';
 import { CircleQuestionMark, ICON } from '../components/icons.js';
 import { Button, buttonClass } from '../components/button.js';
@@ -360,6 +361,15 @@ export function Shell(): JSX.Element {
     ) : null;
 
   const section = sectionOf(route);
+  // Health is an owner's or admin's on production (REQ-433); single mode's member holds every
+  // right. The builder hides the sidebar, so it doesn't mount there either (D-3131).
+  const showQueue =
+    signedIn &&
+    cachedBoot?.profile === 'production' &&
+    (role === undefined || role === 'admin' || role === 'owner') &&
+    route.name !== 'builder' &&
+    // Admin > System shows the whole report and reads it itself (REQ-433).
+    !(route.name === 'settings' && route.page === 'system');
   const nav = mainNav({ signedIn, route, section, boot: cachedBoot, role, operator: operatorNav });
 
   // Keyed by route, so moving to another page clears a caught error.
@@ -383,6 +393,7 @@ export function Shell(): JSX.Element {
       }
       user={user}
       workspace={signedIn ? <WorkspaceCard /> : null}
+      footer={showQueue ? <QueueFooter /> : null}
       // The top bar names the page for a session; a token tab keeps v1's bar (D-2282).
       title={signedIn ? barTitleFor(route) : undefined}
       // Only a session gets the builder; a token tab's notice keeps the frame (REQ-315).
