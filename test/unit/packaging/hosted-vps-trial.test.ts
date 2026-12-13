@@ -416,16 +416,29 @@ describe('REQ-486: deploy.sh', () => {
       rmSync(join(dir, 'fail-recreate'), { force: true });
     }
     expect(readFileSync(stored, 'utf8')).toBe(stale);
+    const sha256sum = execFileSync('bash', ['-c', 'command -v sha256sum'], {
+      encoding: 'utf8',
+      env: { PATH: String(process.env.PATH) },
+    }).trim();
     try {
-      // sha256sum starts failing once the build has run, so only the hash after it fails.
-      writeFileSync(
-        join(dir, 'on-build'),
-        `printf '#!/bin/sh\\nexit 1\\n' > '${dir}/sha256sum'; chmod +x '${dir}/sha256sum'\n`,
+      // A sha256sum that logs to the call log, so its order against the build shows, and that
+      // starts failing once the build has run, so only the hash after it fails.
+      fake(
+        'sha256sum',
+        `echo sha256sum >> "${dir}/docker.log"\nif [ -f "${dir}/fail-hash" ]; then exit 1; fi\nexec "${sha256sum}" "$@"`,
       );
+      writeFileSync(join(dir, 'on-build'), `touch '${dir}/fail-hash'\n`);
       expect(() => up()).toThrow(/couldn't hash the edge's snippets/);
-      expect(readFileSync(join(dir, 'docker.log'), 'utf8')).not.toContain(recreate);
+      const calls = readFileSync(join(dir, 'docker.log'), 'utf8').trim().split('\n');
+      const build = calls.findIndex((c) => c.endsWith(' build'));
+      expect(build).toBeGreaterThan(-1);
+      // The early hash ran through the stand-in before the build, and the late one after it.
+      expect(calls.slice(0, build)).toContain('sha256sum');
+      expect(calls.slice(build + 1)).toContain('sha256sum');
+      expect(calls).not.toContain(recreate);
     } finally {
       rmSync(join(dir, 'sha256sum'), { force: true });
+      rmSync(join(dir, 'fail-hash'), { force: true });
     }
     expect(readFileSync(stored, 'utf8')).toBe(stale);
     expect(up().at(-1)).toBe(recreate);
