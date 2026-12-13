@@ -410,10 +410,9 @@
   }
 
   /*
-   * The overview's runs chart (REQ-248, D-412). Failed runs carry a hatch as well as their
-   * colour, so the two series differ without colour too: the legend's swatch draws it with a
-   * gradient, the chart's SVG with a pattern whose parts use these fills. Forced colours keep
-   * both series in system ink, still told apart by the hatch.
+   * The overview's runs chart (REQ-248, D-412, D-3197). Every series is a solid fill, as in the
+   * app preview; the chart's failed segment is still a pattern, whose gap is transparent until
+   * forced colours, where every series is system ink and only the hatch tells failed apart.
    */
   /* An empty bucket's baseline tick (D-1988): structure, so the hairline colour, not a series. */
   .chart-empty {
@@ -436,11 +435,7 @@
   }
 
   .chart-failed {
-    background: repeating-linear-gradient(
-      135deg,
-      var(--chart-failed) 0 5px,
-      var(--surface) 5px 7px
-    );
+    background: var(--chart-failed);
   }
 
   .chart-failed-ink {
@@ -448,7 +443,7 @@
   }
 
   .chart-hatch-gap {
-    stroke: var(--surface);
+    stroke: transparent;
   }
 
   @media (forced-colors: active) {

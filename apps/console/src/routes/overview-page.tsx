@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import type { Approval, RunSummary, Stats } from '@relay/contract';
+import type { RunSummary, Stats } from '@relay/contract';
 import {
   fillColumns,
   OVERVIEW_RANGE_KEYS,
@@ -21,7 +21,9 @@ import { ErrorBanner } from '../components/error-banner.js';
 import { Loading } from '../components/loading.js';
 import { RelativeTime } from '../components/relative-time.js';
 import { STATUS_ICONS, StatusChip } from '../components/status-chip.js';
-import { CircleDot, ICON, Plus } from '../components/icons.js';
+import { Check, CircleDot, CircleX, Hand, ICON, Plus, TriangleAlert } from '../components/icons.js';
+import { AttentionRow } from '../components/attention-row.js';
+import { Badge } from '../components/badge.js';
 import {
   useAcknowledgeRun,
   useAttentionRuns,
@@ -40,9 +42,7 @@ import { useOpenSpendAnomalies } from './spend-anomaly-panel.js';
 import { PageHeader } from '../components/page-header.js';
 import { Spark } from '../components/spark.js';
 import { Panel, PANEL_LIST, PANEL_PAD, PANEL_ROW } from '../components/panel.js';
-
-/** A sub-list's heading inside a flush panel. */
-const SUBHEAD = 'm-0 px-4 pt-3 pb-1 label-caps text-fg-muted';
+import { RunsLegend } from '../charts/runs-legend.js';
 
 // The chart is the charts chunk (REQ-244): only this page loads it.
 const RunsChart = lazy(async () => {
@@ -51,6 +51,10 @@ const RunsChart = lazy(async () => {
 });
 
 const COUNT = new Intl.NumberFormat();
+
+/** The preview's danger callout: a hairline box, a 2 px rule on the leading edge, a tint. */
+const CALLOUT_DANGER =
+  'rounded-control border border-border border-l-2 border-l-danger-solid bg-danger-subtle px-3.5 py-3 text-danger-text';
 
 /** How many rows each list on the page shows; each links on to its full list. */
 const ATTENTION_ROWS = 5;
@@ -504,73 +508,34 @@ function ListRow(props: {
   );
 }
 
-function ApprovalItem(props: { approval: Approval; now: number }): JSX.Element {
-  const { approval, now } = props;
-  const context = approval.message || approval.id;
+/** A run's id, error and age, the muted line under its name. */
+function RunSub(props: { run: RunSummary; now: number }): JSX.Element {
+  const { run, now } = props;
+  const simple = useView() === 'simple';
   return (
-    <ListRow
-      status="waiting_approval"
-      title={
-        <a href={approvalHref(approval.id)}>
-          {approval.message === '' ? approval.id : approval.message}
-        </a>
-      }
-      sub={
-        <>
-          {approval.workflow_id}, waiting since{' '}
-          <RelativeTime value={approval.created_at} now={now} />. Approve or reject to let the run
-          go on.
-        </>
-      }
-      action={
-        <a href={approvalHref(approval.id)} className={buttonClass('secondary', 'text-sm')}>
-          Review<span className="visually-hidden"> {context}</span>
-        </a>
-      }
-    />
+    <>
+      <span className="font-mono">{run.run_id}</span>
+      {' · '}
+      {/* The engine's message can read "limits.max_steps (12)", so Simple gives the plain title. */}
+      {run.error === null
+        ? null
+        : simple
+          ? explainRunError(run.error.code).title
+          : run.error.message}
+      {run.error !== null && ', '}
+      <RelativeTime value={run.created_at} now={now} />
+    </>
   );
 }
 
-function RunItem(props: {
-  run: RunSummary;
-  now: number;
-  openAction?: boolean;
-  children?: ReactNode;
-}): JSX.Element {
+function RunItem(props: { run: RunSummary; now: number }): JSX.Element {
   const { run, now } = props;
-  const simple = useView() === 'simple';
   const href = hrefFor({ name: 'run', runId: run.run_id });
-  const action =
-    props.children !== undefined && props.children !== false && props.children !== null ? (
-      props.children
-    ) : props.openAction === true ? (
-      <a href={href} className={buttonClass('secondary', 'text-sm')}>
-        Open run
-        <span className="visually-hidden">
-          {' '}
-          {run.workflow_name}, run {run.run_id}
-        </span>
-      </a>
-    ) : undefined;
   return (
     <ListRow
       status={run.status}
       title={<a href={href}>{run.workflow_name}</a>}
-      sub={
-        <>
-          <span className="font-mono">{run.run_id}</span>
-          {' · '}
-          {/* The engine's message can read "limits.max_steps (12)", so Simple gives the plain title. */}
-          {run.error === null
-            ? null
-            : simple
-              ? explainRunError(run.error.code).title
-              : run.error.message}
-          {run.error !== null && ', '}
-          <RelativeTime value={run.created_at} now={now} />
-        </>
-      }
-      action={action}
+      sub={<RunSub run={run} now={now} />}
     />
   );
 }
@@ -624,6 +589,7 @@ function Attention(props: { range: OverviewRange }): JSX.Element {
     });
   }
 
+  const shown = waiting.length + ended.length;
   return (
     <Panel
       titleId="attention-title"
@@ -631,66 +597,70 @@ function Attention(props: { range: OverviewRange }): JSX.Element {
       titleRef={title}
       flush
       actions={
-        waiting.length + ended.length > 0 && (
-          <span className="font-mono text-xs text-fg-muted tabular-nums">
-            {waiting.length + ended.length}
+        shown > 0 && (
+          <Badge
+            tone="none"
+            size="none"
+            className="min-w-5 bg-status-waiting-approval-bg px-1.5 text-center font-mono text-xs text-status-waiting-approval-fg tabular-nums"
+          >
+            {shown}
             <span className="visually-hidden"> shown</span>
-          </span>
+          </Badge>
         )
       }
     >
-      {approvals.error !== null && <ErrorBanner error={approvals.error} />}
-      {runs.error !== null && <ErrorBanner error={runs.error} />}
-      {acknowledge.error !== null && <ErrorBanner error={acknowledge.error} />}
+      {approvals.error !== null && <ErrorBanner error={approvals.error} look="callout" />}
+      {runs.error !== null && <ErrorBanner error={runs.error} look="callout" />}
+      {acknowledge.error !== null && <ErrorBanner error={acknowledge.error} look="callout" />}
       {loading && (
         <div className={PANEL_PAD}>
           <Loading />
         </div>
       )}
       {/* Only when both lists answered: a failed one is not an all-clear. */}
-      {approvals.isSuccess &&
-        runs.isSuccess &&
-        anomalies.clear &&
-        waiting.length === 0 &&
-        ended.length === 0 && (
-          <p className={`m-0 text-sm text-fg-muted ${PANEL_PAD}`}>
-            {acknowledgeable === true
-              ? 'Nothing needs attention: no approval is waiting and every failed or cancelled run has been acknowledged.'
-              : `Nothing needs attention: no approval is waiting and no run failed or was cancelled in the last ${OVERVIEW_RANGES[props.range].label}.`}
-          </p>
-        )}
-      {waiting.length > 0 && (
-        <>
-          <h3 className={SUBHEAD}>Approvals waiting, oldest first</h3>
-          <ul className={PANEL_LIST}>
-            {waiting.map((a) => (
-              <ApprovalItem key={a.id} approval={a} now={approvals.dataUpdatedAt} />
-            ))}
-          </ul>
-          <a href={hrefFor({ name: 'approvals' })} className={`block text-sm ${PANEL_PAD}`}>
-            All approvals waiting
-          </a>
-        </>
+      {approvals.isSuccess && runs.isSuccess && anomalies.clear && shown === 0 && (
+        <p className={`m-0 text-sm text-fg-muted ${PANEL_PAD}`}>
+          {acknowledgeable === true
+            ? 'Nothing needs attention: no approval is waiting and every failed or cancelled run has been acknowledged.'
+            : `Nothing needs attention: no approval is waiting and no run failed or was cancelled in the last ${OVERVIEW_RANGES[props.range].label}.`}
+        </p>
       )}
-      {ended.length > 0 && (
-        <>
-          <h3 className={SUBHEAD}>
-            {acknowledgeable === true
-              ? 'Failed or cancelled, not yet acknowledged, newest first'
-              : 'Failed or cancelled, newest first'}
-          </h3>
-          <ul className={PANEL_LIST}>
-            {ended.map((r) => (
-              <RunItem
-                key={r.run_id}
-                run={r}
-                now={runs.dataUpdatedAt}
-                openAction={acknowledgeable !== true}
-              >
-                {acknowledgeable === true && (
+      {/* One list, as in the preview (D-3197): approvals oldest first, then ended runs newest first. */}
+      {shown > 0 && (
+        <ul className={PANEL_LIST}>
+          {waiting.map((a) => (
+            <AttentionRow
+              key={a.id}
+              tone="waiting"
+              icon={Hand}
+              href={approvalHref(a.id)}
+              title={a.message === '' ? a.id : a.message}
+              sub={
+                <>
+                  {a.workflow_id} · waiting since{' '}
+                  <RelativeTime value={a.created_at} now={approvals.dataUpdatedAt} />
+                </>
+              }
+              chip={<StatusChip status="waiting_approval" labelled />}
+            />
+          ))}
+          {ended.map((r) => (
+            <AttentionRow
+              key={r.run_id}
+              tone="failed"
+              icon={r.status === 'failed' ? TriangleAlert : CircleX}
+              href={hrefFor({ name: 'run', runId: r.run_id })}
+              title={r.workflow_name}
+              sub={<RunSub run={r} now={runs.dataUpdatedAt} />}
+              chip={<StatusChip status={r.status} labelled />}
+              action={
+                acknowledgeable === true && (
+                  // The console's own Acknowledge (REQ-372), kept as a ghost icon button.
                   <Button
                     variant="ghost"
-                    className="text-sm"
+                    className="size-7 px-0"
+                    title="Acknowledge"
+                    aria-label={`Acknowledge ${r.workflow_name}, run ${r.run_id}`}
                     ref={(el) => {
                       if (el === null) buttons.current.delete(r.run_id);
                       else buttons.current.set(r.run_id, el);
@@ -700,20 +670,21 @@ function Attention(props: { range: OverviewRange }): JSX.Element {
                       onAcknowledge(r);
                     }}
                   >
-                    Acknowledge
-                    <span className="visually-hidden">{` ${r.workflow_name}, run ${r.run_id}`}</span>
+                    <Check {...ICON} size={16} />
                   </Button>
-                )}
-              </RunItem>
-            ))}
-          </ul>
-          <a
-            href={runsHref(props.range, 'failed,cancelled')}
-            className={`block text-sm ${PANEL_PAD}`}
-          >
-            All failed or cancelled runs
-          </a>
-        </>
+                )
+              }
+            />
+          ))}
+        </ul>
+      )}
+      {shown > 0 && (
+        <p className={`m-0 flex flex-wrap gap-x-4 border-t border-border text-sm ${PANEL_PAD}`}>
+          {waiting.length > 0 && <a href={hrefFor({ name: 'approvals' })}>All approvals waiting</a>}
+          {ended.length > 0 && (
+            <a href={runsHref(props.range, 'failed,cancelled')}>All failed or cancelled runs</a>
+          )}
+        </p>
       )}
       {anomalies.view}
     </Panel>
@@ -860,7 +831,8 @@ export function OverviewPage(props: { range: OverviewRange }): JSX.Element {
         }
       />
       {/* Mounted from the start, so a screen reader announces the text when it appears. */}
-      <p role="status" className="m-0 text-sm text-fg-muted empty:hidden">
+      {/* The preview's callout, in the danger tone (D-3197), only while it has something to say. */}
+      <p role="status" className={`m-0 text-sm empty:hidden ${CALLOUT_DANGER}`}>
         {stats.isError
           ? 'The numbers for this range couldn’t load, so the tiles and chart are blank. The lists below still work.'
           : null}
@@ -880,7 +852,11 @@ export function OverviewPage(props: { range: OverviewRange }): JSX.Element {
       {/* The chart and what needs attention side by side on a wide screen (D-2164): the list
           says which runs the chart's failures are. */}
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <div className="grid min-w-0 gap-4 rounded-control border border-border bg-surface p-4">
+        <Panel
+          titleId="runs-chart-title"
+          title={`Runs by status, per ${bucket}`}
+          actions={<RunsLegend />}
+        >
           {known === undefined ? (
             stats.isPending && (
               <div className={CHART_HEIGHT}>
@@ -904,7 +880,7 @@ export function OverviewPage(props: { range: OverviewRange }): JSX.Element {
               />
             </Suspense>
           )}
-        </div>
+        </Panel>
         <Attention range={range} />
       </div>
       {/* Below the numbers, so a returning team sees its runs first (D-2164). Mounted from the
