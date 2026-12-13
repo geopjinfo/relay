@@ -170,6 +170,12 @@ function RunRow(props: {
         <span className="block max-w-70 truncate font-medium" title={run.workflow_name}>
           {run.workflow_name}
         </span>
+        {/* The Developer view keeps the workflow id (REQ-359); the preview's name-only is Simple. */}
+        {!simple && (
+          <span className="block font-mono text-xs text-fg-muted md:whitespace-nowrap">
+            {run.workflow_id}
+          </span>
+        )}
       </td>
       {/* How long ago, the exact time on hover (REQ-242). */}
       <td
