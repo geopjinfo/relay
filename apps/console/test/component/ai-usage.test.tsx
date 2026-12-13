@@ -412,7 +412,7 @@ describe('REQ-418: AI usage page', () => {
       expect(chart.querySelector('[data-forecast]')).not.toBeNull();
     });
     expect(chart.querySelector('[data-budget]')).not.toBeNull();
-    expect(chart).toHaveTextContent('ActualForecast rangeBudget');
+    expect(chart).toHaveTextContent('ActualForecastForecast rangeBudget');
     // The line ends at the window's total, and the rule is labelled with the budget.
     expect(chart).toHaveTextContent('$3.00 so far');
     expect(chart).toHaveTextContent('budget $20');
@@ -428,7 +428,7 @@ describe('REQ-418: AI usage page', () => {
     });
     expect(week.querySelector('[data-forecast]')).toBeNull();
     expect(week.querySelector('[data-budget]')).toBeNull();
-    expect(week).not.toHaveTextContent('Forecast range');
+    expect(week).not.toHaveTextContent('Forecast');
     expect(week).toHaveTextContent('Actual');
   });
 
