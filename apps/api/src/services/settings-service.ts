@@ -35,6 +35,7 @@ import { apiKeyLimit, type OrgRateLimits } from '../lib/org-rate-plans.js';
 import { can, type Actor } from '../lib/permissions.js';
 import type { Logger } from '../observability/logger.js';
 import { recordAudit } from './audit.js';
+import { leavesSettingAsIs } from './setting-unchanged.js';
 import { fail, ok, type Result } from './result.js';
 import { workspaceOf, type WorkspaceRef } from '../tenancy/request-tenant.js';
 
@@ -274,11 +275,6 @@ export function createSettingsService(deps: {
       readonly imported?: true;
     };
     /**
-     * A PUT that would leave the setting as it is stores and audits nothing (D-3256). Rollbacks and
-     * imports leave it off: they restore stored values exactly, a pinned one included.
-     */
-    readonly skipUnchanged?: true;
-    /**
      * A section rollback checks the session pair and cleans up once, against the final values,
      * so a valid restore isn't refused for a halfway state (REQ-444).
      */
@@ -343,13 +339,9 @@ export function createSettingsService(deps: {
   /**
    * One setting write inside the caller's transaction: the session-policy lock and expiry cleanup
    * (REQ-436), the org binding (REQ-450), the versioned put and its audit row. A PUT and every
-   * rollback (REQ-444) come through here, so none can skip a check. Answers false when the write
-   * would change nothing (D-3256), so it stores no row and records no audit entry.
+   * rollback (REQ-444) come through here, so none can skip a check.
    */
-  async function applyIn(
-    { settings, audit, sessions }: Repos,
-    c: Change,
-  ): Promise<Result<boolean>> {
+  async function applyIn({ settings, audit, sessions }: Repos, c: Change): Promise<Result<void>> {
     const { level, key, version, after } = c;
     const def = RUNTIME_SETTINGS[key];
     // A rolled-back value was valid when written; check it against today's bounds anyway.
@@ -377,9 +369,7 @@ export function createSettingsService(deps: {
         );
       }
     }
-    const own = rows[level].find((row) => row.key === key);
-    if (c.skipUnchanged === true && (own?.version ?? 0) === version && unchanged(c, own, rows))
-      return ok(false);
+    if (c.note === undefined && leavesSettingAsIs(c, rows)) return ok(undefined); // PUTs (D-3256)
     let expiryPolicy: ReturnType<typeof sessionLimits> | undefined;
     if (changesLimits && c.policyChecked !== true) {
       if ((rows[level].find((row) => row.key === key)?.version ?? 0) !== version) return conflict();
@@ -426,26 +416,7 @@ export function createSettingsService(deps: {
         expiryPolicy.absoluteSeconds,
       );
     }
-    return ok(true);
-  }
-
-  /**
-   * True when a write leaves the setting as it is (D-3256): its level's value sent back, a clear of
-   * a level with nothing set, or, for a workspace with nothing set, the value it inherits anyway
-   * (which would only pin it). A stored value the bounds now refuse counts as set, so it can still
-   * be repaired. An org value is never a mere pin: where workspaces can't override, it binds them.
-   * Env overrides don't count, as a stored value waits underneath them.
-   */
-  function unchanged(c: Change, own: StoredSetting | undefined, rows: SettingRows): boolean {
-    const def = RUNTIME_SETTINGS[c.key];
-    const set = own !== undefined && own.value !== null;
-    const now = def.schema.safeParse(own?.value).data;
-    if (set && now === undefined) return false;
-    if (c.after === null) return !set;
-    if (set) return now === c.after;
-    if (c.level !== 'workspace') return false;
-    const org = def.schema.safeParse(rows.org.find((row) => row.key === c.key)?.value).data;
-    return c.after === resolveSetting(def, org === undefined ? {} : { org }).value;
+    return ok(undefined);
   }
 
   async function write(
@@ -469,24 +440,13 @@ export function createSettingsService(deps: {
     }
     const after = value?.data ?? null;
     const source = auditSourceOf(actor, trail.requestId, trail.traceId);
-    const result = await uow.transaction(
-      async (repos): Promise<Result<{ rows: SettingRows; changed: boolean }>> => {
-        const applied = await applyIn(repos, {
-          level,
-          key,
-          version,
-          after,
-          actor,
-          source,
-          skipUnchanged: true,
-        });
-        if (!applied.ok) return applied;
-        return ok({ rows: await repos.settings.listLevels(), changed: applied.value });
-      },
-    );
+    const result = await uow.transaction(async (repos): Promise<Result<SettingRows>> => {
+      const applied = await applyIn(repos, { level, key, version, after, actor, source });
+      return applied.ok ? ok(await repos.settings.listLevels()) : applied;
+    });
     if (!result.ok) return result;
-    const setting = effective(key, result.value.rows);
-    if (!result.value.changed) return ok(setting);
+    const setting = effective(key, result.value);
+    if ((level === 'org' ? setting.org_version : setting.version) === version) return ok(setting);
     cache.invalidate(workspaceId());
     log.info(
       {
