@@ -381,9 +381,16 @@ export function RunWaterfall(props: {
           </th>
           <td className="max-w-60 whitespace-nowrap">
             <span className="flex min-w-0 items-center gap-2">
-              <NodeTypeIcon type={step.type} tile />
+              {/* A phone keeps the bar and drops the tile and the id, as the preview does (D-3206). */}
+              <span className="contents max-md:hidden">
+                <NodeTypeIcon type={step.type} tile />
+              </span>
               <span className="min-w-0 truncate">{stepLabel(step.node_id)}</span>
-              {!simple && <span className="font-mono text-xs text-fg-subtle">{step.node_id}</span>}
+              {!simple && (
+                <span className="font-mono text-xs text-fg-subtle max-md:hidden">
+                  {step.node_id}
+                </span>
+              )}
               {/* The bar's colour never says how it went alone, and a poll's change morphs here (REQ-352). */}
               <LiveStatusChip status={step.status} labelled />
               {step.attempt > 1 && (
@@ -391,7 +398,7 @@ export function RunWaterfall(props: {
               )}
             </span>
           </td>
-          <td aria-hidden="true" className="waterfall-track max-md:hidden">
+          <td aria-hidden="true" className="waterfall-track max-md:min-w-24">
             <svg
               key={replays}
               className={`block w-full overflow-visible ${hatch === undefined ? 'h-1.5' : 'h-2'} ${replays > 0 ? 'waterfall-replay' : ''}`}
@@ -441,7 +448,7 @@ export function RunWaterfall(props: {
             <th scope="col" colSpan={2}>
               Step
             </th>
-            <th scope="col" className="w-3/5 align-bottom max-md:hidden">
+            <th scope="col" className="w-3/5 align-bottom max-md:min-w-24">
               <span className="visually-hidden">Timeline</span>
               {/* The marks repeat each row's duration in the timeline's terms, so AT skips them. */}
               <svg
