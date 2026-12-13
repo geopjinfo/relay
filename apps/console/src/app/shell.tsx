@@ -40,6 +40,7 @@ import { LiveIndicator } from '../components/live-indicator.js';
 import { AnnouncerProvider } from './announcer.js';
 import { useCurrentRoute } from './current-route.js';
 import { mainNav } from './main-nav.js';
+import { useSidebarCollapsed } from './sidebar-state.js';
 import { hrefFor } from './router.js';
 import { KeyboardShortcuts } from './keyboard-shortcuts.js';
 import { SectionBoundary } from '../components/section-boundary.js';
@@ -157,6 +158,8 @@ export function Shell(): JSX.Element {
   const operatorNav = useOperatorNav(signedIn);
   const role =
     token === null && session.status === 'signed_in' ? session.session.workspace_role : undefined;
+  // Read while rendering, before the first paint, so the rail never flashes (D-3133).
+  const [collapsed, setCollapsed] = useSidebarCollapsed(signedIn ? session.session.user.id : null);
   // Before paint, so a viewer's first page never flashes in the Developer view. A token tab has
   // no role and stays on the brand default (REQ-359).
   useLayoutEffect(() => {
@@ -396,6 +399,9 @@ export function Shell(): JSX.Element {
       user={user}
       workspace={signedIn ? <WorkspaceCard /> : null}
       footer={showQueue ? <QueueFooter /> : null}
+      // A session's choice, saved per user; a token tab keeps the full sidebar (D-3133).
+      collapsed={signedIn && collapsed}
+      onCollapsedChange={signedIn ? setCollapsed : undefined}
       // The top bar names the page for a session; a token tab keeps v1's bar (D-2282).
       title={signedIn ? barTitleFor(route, view) : undefined}
       // Only a session gets the builder; a token tab's notice keeps the frame (REQ-315).
