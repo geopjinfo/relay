@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useMemo, useRef, type JSX, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useRef, type JSX, type ReactNode } from 'react';
 import type { RelayProfile } from '@relay/contract';
 import { animate } from '../motion/animate.js';
 import { openPalette } from '../app/shortcut-help.js';
@@ -85,8 +85,6 @@ export function AppShell(props: {
   const main = useRef<HTMLElement>(null);
   const nav = useRef<HTMLElement>(null);
   useSlidingMark(nav, props.nav.find((item) => item.current)?.href ?? null);
-  const { environment, user } = props;
-  const chrome = useMemo(() => ({ environment, user }), [environment, user]);
   const brand = (
     <>
       <TraceMark plot />
@@ -201,7 +199,11 @@ export function AppShell(props: {
           tabIndex={-1}
           className={`relative order-3 w-full min-w-0 flex-1 px-4 py-4 wrap-anywhere md:px-7 md:py-6 ${focus ? '' : 'max-w-[90rem]'}`}
         >
-          <ShellChromeContext value={focus ? chrome : null}>{props.children}</ShellChromeContext>
+          <ShellChromeContext
+            value={focus ? { environment: props.environment, user: props.user } : null}
+          >
+            {props.children}
+          </ShellChromeContext>
         </main>
       </div>
     </div>

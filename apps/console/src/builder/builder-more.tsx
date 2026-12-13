@@ -1,5 +1,6 @@
 import { Popover } from '@base-ui/react/popover';
 import type { JSX } from 'react';
+import { useLive } from '../app/live.js';
 import { buttonClass } from '../components/button.js';
 import { POPOVER } from '../components/card.js';
 import { Ellipsis, ICON } from '../components/icons.js';
@@ -11,8 +12,18 @@ import type { ShellChrome } from '../components/shell-slot.js';
  * drawn like the preview's ghost icon buttons.
  */
 export function BuilderMore(props: { chrome: ShellChrome }): JSX.Element {
+  const live = useLive();
   return (
     <Popover.Root modal={false}>
+      {/* Paused is said in the bar too, so it never hides behind a closed menu (WCAG 2.2.2). */}
+      {live?.paused === true && (
+        <span
+          data-live-paused=""
+          className="inline-flex h-6 shrink-0 items-center rounded-control bg-warning-subtle px-2 text-xs font-medium text-warning-text"
+        >
+          Live updates paused
+        </span>
+      )}
       <Popover.Trigger
         aria-label="More"
         title="More: workspace, live updates and account"
@@ -20,7 +31,8 @@ export function BuilderMore(props: { chrome: ShellChrome }): JSX.Element {
       >
         <Ellipsis {...ICON} size={16} />
       </Popover.Trigger>
-      <Popover.Portal>
+      {/* Kept mounted, so the live line keeps announcing a lost connection while it is closed. */}
+      <Popover.Portal keepMounted>
         <Popover.Positioner side="bottom" align="end" sideOffset={4} className="z-20">
           <Popover.Popup
             data-builder-more=""

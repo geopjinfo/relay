@@ -120,6 +120,37 @@ describe('builder canvas', () => {
     expect(screen.getByRole('main')).toHaveClass('max-w-[90rem]');
   });
 
+  it('REQ-253a: in the builder the live pause and the account menu are reached by keyboard through More', async () => {
+    const user = userEvent.setup();
+    renderSignedIn({
+      hash: `#/workflows/${WF}/builder`,
+      routes: { [`GET /workflows/${WF}`]: () => json(200, workflowFor(WF)) },
+    });
+    await screen.findByRole('heading', { level: 1, name: `Builder: ${workflowFor(WF).name}` });
+    const bar = element(document.body, '[data-builder-bar]');
+    const more = within(bar).getByRole('button', { name: 'More' });
+    more.focus();
+    await user.keyboard('{Enter}');
+    const live = await screen.findByRole('button', { name: 'Live updates' });
+    expect(live).toHaveAttribute('aria-pressed', 'true');
+    // The open More panel itself passes axe.
+    expect(await axeViolations(element(document.body, '[data-builder-more]'))).toEqual([]);
+    live.focus();
+    await user.keyboard('{Enter}');
+    expect(live).toHaveAttribute('aria-pressed', 'false');
+    // Paused shows in the bar itself, so it never hides behind the closed menu (D-3207).
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(more).toHaveFocus();
+    });
+    expect(within(bar).getByText('Live updates paused')).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+    const account = await screen.findByRole('button', { name: 'Ops' });
+    account.focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('menuitem', { name: /Sign out/ })).toBeInTheDocument();
+  });
+
   it('REQ-315: a token tab gets no builder and makes no call for it', async () => {
     const { calls } = renderConsole({ hash: `#/workflows/${WF}/builder` });
     expect(
