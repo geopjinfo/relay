@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import '../support/dom.js';
 import { screen, waitFor, within } from '@testing-library/react';
+import { QueryObserver } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import type { AccessPolicy, MyOrgs, OrgUsage } from '@relay/contract';
 import { describe, expect, it } from 'vitest';
+import { queryKeys } from '../../src/hooks/query-keys.js';
 import { parseDomains } from '../../src/routes/org/access-policy-page.js';
 import { formatUsage } from '../../src/routes/org/usage-page.js';
 import { axeViolations } from '../support/axe.js';
@@ -306,6 +308,35 @@ describe('v3 sign-in and access policy (REQ-729)', () => {
     await user.click(await screen.findByRole('radio', { name: /^Anyone/ }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Setting saved.')).toHaveAttribute('role', 'status');
+  });
+
+  it('REQ-729: Setting saved. shows at once, without waiting for an open audit log to reload (D-3257)', async () => {
+    const user = userEvent.setup();
+    const view = open('access', {
+      'GET /settings/access': () => json(200, POLICY),
+      'PUT /settings/access': () => json(200, { ...POLICY, mode: 'anyone' }),
+    });
+    // An audit list somewhere in the app whose reload never answers.
+    const audit = new QueryObserver(view.queryClient, {
+      queryKey: [...queryKeys.audit(), 'list', 'slow'],
+      queryFn: () => new Promise<never>(() => undefined),
+    });
+    const stop = audit.subscribe(() => undefined);
+    await user.click(await screen.findByRole('radio', { name: /^Anyone/ }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Setting saved.')).toBeInTheDocument();
+    stop();
+  });
+
+  it('REQ-729: a refused save is said in an alert, not the polite status line (D-3257)', async () => {
+    const user = userEvent.setup();
+    open('access', {
+      'GET /settings/access': () => json(200, POLICY),
+      'PUT /settings/access': () => apiError(403, 'forbidden', 'Set from the environment'),
+    });
+    await user.click(await screen.findByRole('radio', { name: /^Anyone/ }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn't save/);
   });
 
   it('REQ-729: the join modes are cards and allowed domains show as chips', async () => {

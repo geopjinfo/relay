@@ -114,9 +114,12 @@ function PolicyForm(props: {
   // What's wrong with the domains, tied to the field; the live line is only for the save.
   const [problem, setProblem] = useState<string | null>(null);
   const [status, setStatus] = useState('');
+  // A refused save is an alert, apart from the polite line that confirms one (D-3257).
+  const [failure, setFailure] = useState('');
   const locked = props.policy.locked_by_env || !props.writable;
   const edited = (): void => {
     setStatus('');
+    setFailure('');
   };
 
   const domainsPreview =
@@ -139,12 +142,13 @@ function PolicyForm(props: {
     }
     const write: AccessPolicyWrite = { mode, domains: parsed.domains, default_role: role };
     setStatus('');
+    setFailure('');
     save.mutate(write, {
       onSuccess: () => {
         setStatus('Setting saved.');
       },
       onError: (error) => {
-        setStatus(`Couldn't save. ${refusal(error, 'Check your connection and try again.')}`);
+        setFailure(`Couldn't save. ${refusal(error, 'Check your connection and try again.')}`);
       },
     });
   };
@@ -271,6 +275,9 @@ function PolicyForm(props: {
       {/* The same status line the other settings pages confirm a save with (D-3257). */}
       <p role="status" className="m-0">
         {status}
+      </p>
+      <p role="alert" className="m-0 empty:hidden">
+        {failure}
       </p>
     </form>
   );
