@@ -20,6 +20,9 @@
 <p align="center">
   <a href="#quickstart"><b>Quickstart</b></a> ·
   <a href="#features"><b>Features</b></a> ·
+  <a href="#use-cases"><b>Use cases</b></a> ·
+  <a href="#security-you-can-check"><b>Security</b></a> ·
+  <a href="#price"><b>Price</b></a> ·
   <a href="#for-reviewers"><b>For reviewers</b></a> ·
   <a href="#api-documentation"><b>API</b></a> ·
   <a href="#architecture"><b>Architecture</b></a> ·
@@ -34,7 +37,7 @@
 <!-- claim: readme-intro -->
 Relay runs AI workflows for refunds, payouts, deploys, onboarding and support. You build a workflow from typed steps, start it from a webhook, a schedule or a button, and Relay saves every step as it runs. If a server dies mid-run, another worker picks up where it stopped and sends the same step key, so a service that honours it acts once. People approve what matters, and the engine won't run a gated step without that approval. AI steps can only pick from the options you define, and their answers are checked before anything uses them. [Proof](docs/proof.md#claim-readme-intro)
 
-Relay is open source (Apache-2.0) and free to self-host. It needs Postgres and nothing else: no broker, no separate scheduler. See it at [relay.georgepj.me](https://relay.georgepj.me).
+Relay is open source and free to self-host, plus a free hosted trial. It needs Postgres and nothing else: no broker, no separate scheduler. See it at [relay.georgepj.me](https://relay.georgepj.me).
 
 ## Quickstart
 
@@ -51,7 +54,7 @@ That starts Postgres, the api, a worker and offline stand-ins for the outside se
 ## Features
 
 - **Build without code.** A visual builder with a plain-language Simple view and a Developer view, or describe the workflow in English and edit the draft.
-- **Test before it's live.** Run a workflow in the simulator on sample data and see every step's input and output before you publish.
+- **Test before it goes live.** Run a workflow in the simulator on sample data and see every step's input and output before you publish.
 - **Approvals where people are.** One inbox, a phone-sized approval card, Slack and Teams buttons, with policies, forms and expiry on each gate.
 - **AI that stays in bounds.** Output is checked against your schema and enums, gets one repair try, then fails the step. Injection tests run against the support workflow, and the agent loop has a hard step budget.
 - **Your keys, your spend.** An AI gateway with your own provider keys, budgets, routing and the cost of every run.
@@ -69,6 +72,58 @@ The core engine runs fully offline with `docker compose up`. The production prof
 </picture>
 
 [Proof](docs/proof.md#claim-readme-features)
+
+## Use cases
+
+Start from the work your team already does.
+
+- **Finance.** Money moves only after the checks you set, and each payout or refund carries its key. Templates: Refund with AI risk check, Stripe dispute review, Invoice approval with AI extraction.
+- **Support.** Tickets get read and sorted, the AI answers inside its limits, and a person takes anything risky. Templates: Support triage with injection defence, AI support agent with guardrails, Wait for the customer's photo.
+- **IT and platform.** New hires, deploys and incidents follow one path, with an approval where it counts. Templates: Onboarding with sub-workflows, Deploy approval gate, Incident to rollback.
+
+All 26 templates: [relay.georgepj.me/templates.html](https://relay.georgepj.me/templates.html)
+
+## Built for both sides
+
+The people who run the work and the people who build it, on the same workflows and runs.
+
+**For ops teams** (Simple view)
+
+- The Simple view shows plain words, like "Waiting for approval" and "Retrying in 30 s", with ids and JSON tucked under Technical details.
+- Approve or reject from one inbox, and every decision is recorded with who made it.
+- When a run fails, the page says what happened, what is safe and what to do next.
+
+[Proof](https://relay.georgepj.me/proof.html#claim-audience-ops)
+
+**For developers** (Developer view)
+
+- A REST API with an OpenAPI document, and a typed TypeScript client for the production profile.
+- A CLI to validate, publish and trigger workflows and tail their runs.
+- Webhook triggers with a shared secret, or, under the production profile, signed with HMAC-SHA256 to the Standard Webhooks format.
+- OpenTelemetry traces and Prometheus metrics for every run and step.
+- Postgres is the only thing it needs: the queue, the locks and every run live there.
+
+[Proof](https://relay.georgepj.me/proof.html#claim-audience-dev)
+
+## Security you can check
+
+| | What it does | Read more |
+|---|---|---|
+| **Audit log** | Sign-ins, publishes, approval decisions, keys and secret changes are written to an audit log that no role can edit, sealed per workspace in a hash chain you can verify. | [How the audit log works](docs/architecture/SAD.md#11-security) · [Proof](https://relay.georgepj.me/proof.html#claim-trust-audit) |
+| **Roles** | Owners, admins, editors, approvers and viewers each get only their rights, checked on every request; a worker can open an approval but never pass one. | [How roles are checked](docs/architecture/SAD.md#11-security) · [Proof](https://relay.georgepj.me/proof.html#claim-trust-roles) |
+| **Secrets** | Values in the secrets store are never kept in plain text: each one is sealed with AES-256-GCM under a wrapped workspace key, and logs redact credentials. | [How secrets are stored](docs/architecture/SAD.md#11-security) · [Proof](https://relay.georgepj.me/proof.html#claim-trust-secrets) |
+| **SSRF guard** | Outbound calls go through a guard that refuses private, loopback and cloud metadata addresses before a byte is sent. | [How the SSRF guard works](docs/architecture/SAD.md#11-security) · [Proof](https://relay.georgepj.me/proof.html#claim-trust-ssrf) |
+| **Self-hosted** | You host it: Relay runs with Docker Compose on your own servers. | [Setup](#setup) · [Proof](https://relay.georgepj.me/proof.html#claim-trust-self-hosted) |
+| **Your Postgres** | Your data stays in your Postgres: runs, approvals, traces and the audit log, with no other store. | [Architecture](#architecture) · [Proof](https://relay.georgepj.me/proof.html#claim-trust-postgres) |
+
+Sign-in, roles, the audit log, the secrets store and the SSRF guard are part of the production profile. The [threat model](docs/architecture/threat-model.md) lists what each one stops and what it doesn't.
+
+## Price
+
+**Open source and free to self-host, plus a free hosted trial**
+
+- **Self-host, free.** Apache-2.0: use it, change it and run it yourself. Runs with Docker Compose on your own servers, on Postgres alone. No licence key and no seat count. [Set it up](#setup).
+- **Hosted trial, free.** Runs the showcase workflows against stand-in services, with nothing to install. Shows an email outage and Recover; the kill drill stays on your own machine. The trial console is at [relay.georgepj.me/console](https://relay.georgepj.me/console/); sign-in is shared on request.
 
 ## For reviewers
 
@@ -508,6 +563,36 @@ On one shared 4 vCPU box, Relay sustained 50 runs a second with 3 workers × 4 s
 - The OpenAPI importer skips an operation whose required request body isn't JSON and drops optional non-JSON bodies with a warning, since HTTP steps send JSON only. Stripe's form-encoded API imports 510 operations and skips 102 (REQ-496). A YAML spec is limited to 5 MB; convert a larger one to JSON, which can be up to 16 MB. <!-- v2: Stays (by design); REQ-496 -->
 - Under `production` with `RELAY_SUBWORKFLOWS` on, a `call_workflow` step starts its child, and gets its result, up to a second after the event, since the api's router polls. Calls nest at most 3 deep, and the simulator plays a called run from a fixture rather than running it (REQ-285). <!-- v2: Stays (by design); REQ-285 -->
 - Under `production` with `RELAY_MCP_CLIENT` on, an agent can call tools on an MCP server only over Streamable HTTP; stdio servers aren't supported. Every call to a tool the connection's admin hasn't marked read-only waits for a person, and a read-only tool's answer can still steer the model's next choice. Each call opens its own exchange and lists the server's tools first, so one call is up to five HTTP requests on a server that still uses sessions (handshake, list, call, close) (REQ-470). <!-- v2: Stays (by design); REQ-470 -->
+
+## Questions
+
+<details>
+<summary><b>What happens if a server crashes in the middle of a run?</b></summary>
+
+The run picks up where it stopped. Each step is saved before and after it runs, and another worker takes the run over once the first one's lease runs out. A step that was mid-send goes again with the same step key, so a service that honours the key acted on it at most once. [Proof](https://relay.georgepj.me/proof.html#claim-faq-crash)
+
+</details>
+
+<details>
+<summary><b>Can the AI go off script?</b></summary>
+
+It can only choose from the options you set. Relay checks each answer against the step's schema; a bad answer gets one more try with the problems listed, and then the step fails rather than acting on it. Text that arrives in a webhook can't add an option or skip an approval step. [Proof](https://relay.georgepj.me/proof.html#claim-faq-ai)
+
+</details>
+
+<details>
+<summary><b>Who sees my data?</b></summary>
+
+You do. Relay runs on your own servers and keeps runs, approvals and traces in your own Postgres. It sends data only to the services your steps call and to the AI provider you configure. [Proof](https://relay.georgepj.me/proof.html#claim-faq-data)
+
+</details>
+
+<details>
+<summary><b>How do you host it yourself?</b></summary>
+
+Clone the repository, put a strong `RELAY_DEMO_TOKEN` in `.env` and run `docker compose up`. That starts Postgres, the api, the worker and the console with a mock AI provider, so nothing leaves your machine. [Setup](#setup) has each command. [Proof](https://relay.georgepj.me/proof.html#claim-faq-self-host)
+
+</details>
 
 ## Glossary
 
