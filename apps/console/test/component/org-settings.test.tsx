@@ -284,7 +284,7 @@ describe('v3 sign-in and access policy (REQ-729)', () => {
     await user.type(screen.getByLabelText('Domains'), 'Acme.io, acme.co.uk');
     await user.selectOptions(screen.getByLabelText('Role for people who join this way'), 'editor');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('Saved.')).toBeInTheDocument();
+    expect(await screen.findByText('Setting saved.')).toBeInTheDocument();
     expect(body(view.calls, 'PUT')).toEqual({
       mode: 'allowed_domains',
       domains: ['acme.io', 'acme.co.uk'],
@@ -294,6 +294,18 @@ describe('v3 sign-in and access policy (REQ-729)', () => {
       'https://id.acme.io',
     );
     expect(await axeViolations(document.body)).toEqual([]);
+  });
+
+  it('REQ-729: a save is confirmed in a status line that says Setting saved., as on the other settings pages (D-3257)', async () => {
+    const user = userEvent.setup();
+    open('access', {
+      'GET /settings/access': () => json(200, POLICY),
+      'PUT /settings/access': () => json(200, { ...POLICY, mode: 'anyone' }),
+      'GET /audit': () => json(200, { items: [], next_cursor: null }),
+    });
+    await user.click(await screen.findByRole('radio', { name: /^Anyone/ }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Setting saved.')).toHaveAttribute('role', 'status');
   });
 
   it('REQ-729: the join modes are cards and allowed domains show as chips', async () => {
@@ -347,14 +359,14 @@ describe('v3 sign-in and access policy (REQ-729)', () => {
     await user.type(screen.getByLabelText('Domains'), 'not a domain');
     await user.click(screen.getByRole('radio', { name: /^Anyone/ }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('Saved.')).toBeInTheDocument();
+    expect(await screen.findByText('Setting saved.')).toBeInTheDocument();
     expect(body(view.calls, 'PUT')).toEqual({
       mode: 'anyone',
       domains: [],
       default_role: 'viewer',
     });
     await user.selectOptions(screen.getByLabelText('Role for people who join this way'), 'editor');
-    expect(screen.queryByText('Saved.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Setting saved.')).not.toBeInTheDocument();
   });
 
   it('REQ-729: saving the policy refreshes the audit log', async () => {
@@ -366,7 +378,7 @@ describe('v3 sign-in and access policy (REQ-729)', () => {
     view.queryClient.setQueryData(['audit', 'list', ''], { items: [] });
     await user.click(await screen.findByRole('radio', { name: /^Anyone/ }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await screen.findByText('Saved.');
+    await screen.findByText('Setting saved.');
     expect(view.queryClient.getQueryState(['audit', 'list', ''])?.isInvalidated).toBe(true);
   });
 

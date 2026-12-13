@@ -9732,3 +9732,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the console keeps the button on every row and turns the 404 into the quiet note "No prompt was stored for this call. Capture was off when it ran, or its text has expired.", with no alert and nothing on `console.error`. A REQ-424 test pins all three.
 - **Why:** the note already tells the admin what happened. Hiding the button needs a `content_stored` field end to end: the gateway's list query, the shared contract, the api, `openapi.production.json` and the generated SDK. That is a contract change across four packages, not a console fix.
 - **Trade-off:** the 404 still happens at the network level, so a browser's network log and the crawl still show one failed load per click on such a row. The full fix, a `content_stored` field on the row that hides "Show prompt" when false, is deferred.
+
+## D-3257 Sign-in and access confirms a save with the settings pages' status line (REQ-729)
+- **Date:** 2026-12-13
+- **Context:** the live button pass saw Runtime limits and Security answer a save with "Setting saved." but Sign-in and access with nothing but a new Last changed line. The access form did set "Saved." in a polite live region under Save, which a reader and the pass both missed; the pass could not be rerun here to see whether anything else hid it.
+- **Decision:** the access form's line is a `role="status"` region, as the other settings pages use, and a save says "Setting saved." in it. A failed save still says why in the same line.
+- **Why:** one wording and one role for "your setting is stored" across the settings pages, so people and checks find it the same way; the line stays beside the button that caused it.
+- **Trade-off:** it is not a toast; no settings page uses one for a save, and adding one here only would make this page the odd one out the other way.

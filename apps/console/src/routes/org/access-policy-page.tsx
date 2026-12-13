@@ -141,7 +141,7 @@ function PolicyForm(props: {
     setStatus('');
     save.mutate(write, {
       onSuccess: () => {
-        setStatus('Saved.');
+        setStatus('Setting saved.');
       },
       onError: (error) => {
         setStatus(`Couldn't save. ${refusal(error, 'Check your connection and try again.')}`);
@@ -268,7 +268,8 @@ function PolicyForm(props: {
           {save.isPending ? 'Saving...' : 'Save'}
         </Button>
       )}
-      <p aria-live="polite" className="m-0">
+      {/* The same status line the other settings pages confirm a save with (D-3257). */}
+      <p role="status" className="m-0">
         {status}
       </p>
     </form>
