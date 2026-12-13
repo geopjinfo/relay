@@ -355,10 +355,7 @@ export function RunsExplorer(props: {
           </>
         }
       />
-      <ContextualHint
-        screen="runs"
-        heading={() => document.getElementById('runs-title')}
-      />
+      <ContextualHint screen="runs" heading={() => document.getElementById('runs-title')} />
       {filter.workflowId !== null && (
         <p>
           <a href={hrefFor({ name: 'runs', workflowId: null })}>Show runs of every workflow</a>
