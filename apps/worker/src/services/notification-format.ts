@@ -186,7 +186,9 @@ export function readableUtc(iso: string): string {
   if (Number.isNaN(d.getTime())) throw new Error('email expiry is not a time');
   const hh = String(d.getUTCHours()).padStart(2, '0');
   const mm = String(d.getUTCMinutes()).padStart(2, '0');
-  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}, ${hh}:${mm} UTC`;
+  const month = MONTHS[d.getUTCMonth()];
+  if (month === undefined) throw new Error('email expiry month out of range');
+  return `${month} ${String(d.getUTCDate())}, ${String(d.getUTCFullYear())}, ${hh}:${mm} UTC`;
 }
 
 /**

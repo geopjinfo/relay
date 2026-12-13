@@ -590,11 +590,9 @@ describe('webhook sender', () => {
     ]);
     expect(await sender({ email, approvalLinks }).pass()).toBe(1);
     expect(sent).toBe(0);
-    expect(await row(id)).toMatchObject({
-      state: 'pending',
-      attempts: 1,
-      last_error: expect.stringMatching(/^template_failed: /),
-    });
+    const after = await row(id);
+    expect(after).toMatchObject({ state: 'pending', attempts: 1 });
+    expect(after.last_error).toMatch(/^template_failed: /);
   });
 
   it('REQ-464: every retry of an approval email sends the same links; a failed gate read is a failed attempt and an expired gate gets no links', async () => {
