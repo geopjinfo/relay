@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { axeViolations } from '../support/axe.js';
 import { apiError, json, type Recorded, type Responder } from '../support/fake-api.js';
 import { ACME, BETA, multiTenant } from '../support/operator.js';
+import { queryKeys } from '../../src/hooks/query-keys.js';
 import { pageHeading, renderSignedIn, TEST_SESSION } from '../support/render.js';
 
 const LIST = 'GET /operator/orgs?limit=50';
@@ -128,7 +129,10 @@ describe('operator orgs list (REQ-780)', () => {
     // A reload: a new page and cache on the same session.
     const reload = open(notOperator, '#/');
     await pageHeading(/./);
-    await screen.findAllByRole('navigation');
+    // The kept answer has been read once the flags loaded, so a probe would have gone by now.
+    await waitFor(() => {
+      expect(reload.queryClient.getQueryData(queryKeys.isOperator())).toBe(false);
+    });
     expect(probes(reload.calls)).toBe(0);
     expect(screen.queryByRole('link', { name: 'Operator' })).toBeNull();
     reload.unmount();
@@ -143,6 +147,22 @@ describe('operator orgs list (REQ-780)', () => {
     );
     expect(await screen.findByRole('link', { name: 'Operator' })).toBeInTheDocument();
     expect(probes(later.calls)).toBe(1);
+  });
+
+  it('REQ-780: a failed probe is not kept, so an operator gets the link back on reload', async () => {
+    const probes = (calls: Recorded[]) =>
+      calls.filter((c) => c.path === '/operator/orgs?limit=1').length;
+    const failed = open({ [PROBE]: () => apiError(503, 'unavailable', 'Restarting') }, '#/');
+    await waitFor(() => {
+      expect(failed.queryClient.getQueryData(queryKeys.isOperator())).toBe(false);
+    });
+    expect(probes(failed.calls)).toBe(1);
+    expect(window.sessionStorage.getItem('relay.operator-probe')).toBeNull();
+    failed.unmount();
+
+    const reload = open({}, '#/');
+    expect(await screen.findByRole('link', { name: 'Operator' })).toBeInTheDocument();
+    expect(probes(reload.calls)).toBe(1);
   });
 
   it('REQ-780: an operator held by two-step sign-in (a 403 probe) still gets the link', async () => {

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { useApi } from '../api/api-context.js';
-import { probeOperator } from '../api/operator-probe.js';
+import { askOperator, keepOperatorAnswer, keptOperatorAnswer } from '../api/operator-probe.js';
 import { useSessionStamp } from '../app/use-signed-in.js';
 import { multiTenancyEnabled, useCachedBootFlags } from './use-profile.js';
 import { queryKeys } from './query-keys.js';
@@ -17,7 +17,7 @@ import { queryKeys } from './query-keys.js';
  *
  * The answer is also kept in this tab's sessionStorage for the sign-in that got it (D-3253), so a
  * reload doesn't ask again: for everyone but an operator the probe is a 404, which the browser
- * logs as a failed load. A new sign-in asks again.
+ * logs as a failed load. A new sign-in asks again, and sign-out forgets it.
  */
 export function useOperatorNav(signedIn: boolean): boolean {
   const { client } = useApi();
@@ -34,15 +34,17 @@ export function useOperatorNav(signedIn: boolean): boolean {
   );
   useEffect(() => {
     if (!want || known !== undefined) return;
-    const kept = stamp === null ? null : keptAnswer(stamp);
+    const kept = stamp === null ? null : keptOperatorAnswer(stamp);
     queryClient
       .query({
         queryKey: queryKeys.isOperator(),
         queryFn: async ({ signal }) => {
           if (kept !== null) return kept;
-          const answer = await probeOperator(client, signal);
-          if (stamp !== null) keepAnswer(stamp, answer);
-          return answer;
+          const answer = await askOperator(client, signal);
+          // Only a settled yes or no is kept; a failed probe is asked again on the next load.
+          if (stamp !== null && answer !== null && !signal.aborted)
+            keepOperatorAnswer(stamp, answer);
+          return answer ?? false;
         },
         staleTime: Infinity,
         gcTime: Infinity,
@@ -51,27 +53,4 @@ export function useOperatorNav(signedIn: boolean): boolean {
       .catch(() => undefined);
   }, [want, known, stamp, queryClient, client]);
   return want && known === true;
-}
-
-const KEPT = 'relay.operator-probe';
-
-/** The answer this tab got for this sign-in, or null if it hasn't asked (or storage is off). */
-function keptAnswer(stamp: string): boolean | null {
-  try {
-    const raw = window.sessionStorage.getItem(KEPT);
-    if (raw === null) return null;
-    const [who, answer] = raw.split(' ');
-    return who === stamp && (answer === 'yes' || answer === 'no') ? answer === 'yes' : null;
-  } catch {
-    return null;
-  }
-}
-
-/** One entry, replaced by the next sign-in's, so nothing piles up. */
-function keepAnswer(stamp: string, operator: boolean): void {
-  try {
-    window.sessionStorage.setItem(KEPT, `${stamp} ${operator ? 'yes' : 'no'}`);
-  } catch {
-    // Storage full or blocked: the next load asks again, as before.
-  }
 }
