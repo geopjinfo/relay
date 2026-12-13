@@ -376,6 +376,7 @@ function Usage(props: {
   spend: AiSpend;
   params: URLSearchParams;
   aside: ReactNode;
+  after: ReactNode;
   range: ReadableRange;
   gateway: boolean;
   dim: Dim;
@@ -454,6 +455,7 @@ function Usage(props: {
       <Panel titleId="ai-runs-title" title="Dearest runs" flush>
         <RunTable spend={spend} />
       </Panel>
+      {props.after}
     </>
   );
 }
@@ -467,6 +469,11 @@ export function AiUsage(props: {
   gateway: boolean;
   /** What sits beside the day chart: insights, or the month. */
   aside?: ReactNode;
+  /**
+   * What follows Dearest runs (past weeks): shown only once this window's spend has loaded, so a
+   * sign-in that can't read usage, or a read still loading, gets neither its panel nor its call.
+   */
+  after?: ReactNode;
   /** The Group by choice, kept by the page so a new window keeps it. */
   dim?: Dim;
   onDim?: (dim: Dim) => void;
@@ -512,12 +519,14 @@ export function AiUsage(props: {
               AI steps book each model call here, with its tokens and cost, once they run.
             </EmptyState>
             {props.aside}
+            {props.after}
           </>
         ) : (
           <Usage
             spend={data}
             params={params}
             aside={props.aside}
+            after={props.after}
             range={range}
             gateway={props.gateway}
             dim={props.dim ?? 'workflow'}
@@ -603,10 +612,10 @@ export function AiUsagePage(props: {
             range={range}
             gateway={aiGatewayEnabled(flags.data)}
             aside={aiInsightsEnabled(flags.data) ? <SpendInsights /> : null}
+            after={aiInsightsEnabled(flags.data) ? <PastWeeks /> : null}
             dim={dim}
             onDim={setDim}
           />
-          {aiInsightsEnabled(flags.data) && <PastWeeks />}
           <SpendForecast />
           {spendAnomaliesEnabled(flags.data) && <SpendAnomalies />}
         </>

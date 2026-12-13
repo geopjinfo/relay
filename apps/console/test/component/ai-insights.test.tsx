@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '../support/dom.js';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AiInsightDigestList, AiInsights, AiSpend } from '@relay/contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -237,6 +237,104 @@ describe('REQ-599: spend insights on the usage page', () => {
     expect(within(up).getByText('+23%')).toHaveClass('text-danger-text');
     expect(within(down).getByText('-40%')).toHaveClass('text-success-text');
     expect(within(none).getByText('No spend before')).toHaveClass('text-fg-muted');
+  });
+
+  it('REQ-418: each insight card is toned by its kind: a budget or spend flag warns, a saving is accent', async () => {
+    renderSignedIn({ hash: '#/ai/usage', routes: page() });
+    const section = await screen.findByRole('region', { name: 'Insights' });
+    const list = await within(section).findByRole('list', { name: 'Suggestions for last week' });
+    const squares = within(list)
+      .getAllByRole('listitem')
+      .map((li) => li.querySelector('svg')?.parentElement);
+    const tones = squares.map((sq) =>
+      ['danger', 'warning', 'accent'].find((t) => sq?.className.includes(`text-${t}`)),
+    );
+    // Budget on course, spend flags, cheaper model, repair calls.
+    expect(tones).toEqual(['warning', 'warning', 'accent', 'accent']);
+  });
+
+  it('REQ-418: a reached budget reads Budget reached on a red square', async () => {
+    const hit = {
+      ...insights,
+      suggestions: [
+        {
+          kind: 'budget_change' as const,
+          workflow_id: 'wf_a',
+          status: 'hit' as const,
+          hit_on: '2026-12-05',
+          link: '#/ai/usage',
+        },
+      ],
+    };
+    renderSignedIn({ hash: '#/ai/usage', routes: page({ [INSIGHTS]: () => json(200, hit) }) });
+    const section = await screen.findByRole('region', { name: 'Insights' });
+    const list = await within(section).findByRole('list', { name: 'Suggestions for last week' });
+    const [card] = within(list).getAllByRole('listitem');
+    expect(card).toHaveTextContent(
+      'Budget reachedThe budget for wf_a was reached on Dec 5. Review it or the spend behind it.',
+    );
+    expect(card?.querySelector('svg')?.parentElement).toHaveClass('text-danger-text');
+  });
+
+  it('REQ-418: past weeks sit below Dearest runs', async () => {
+    const spent: AiSpend = {
+      ...noSpend,
+      from: '2026-12-01T00:00:00.000Z',
+      total: { ...noSpend.total, calls: 1, cost_micros: '1000000' },
+      workflows: [
+        {
+          workflow_id: 'wf_a',
+          calls: 1,
+          prompt_tokens: 10,
+          completion_tokens: 5,
+          cost_micros: '1000000',
+          unpriced_calls: 0,
+          cache_hits: 0,
+        },
+      ],
+      runs: [
+        {
+          run_id: 'run_a',
+          workflow_id: 'wf_a',
+          calls: 1,
+          prompt_tokens: 10,
+          completion_tokens: 5,
+          cost_micros: '1000000',
+          unpriced_calls: 0,
+          cache_hits: 0,
+        },
+      ],
+    };
+    renderSignedIn({ hash: '#/ai/usage', routes: page({ [MONTH]: () => json(200, spent) }) });
+    const runs = await screen.findByRole('region', { name: 'Dearest runs' });
+    const past = await screen.findByRole('region', { name: 'Past weeks, UTC' });
+    expect(runs.compareDocumentPosition(past) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it("REQ-418: past weeks wait for the spend, and a sign-in that can't read usage gets only that line", async () => {
+    let release: (r: Response) => void = () => undefined;
+    const slow = renderSignedIn({
+      hash: '#/ai/usage',
+      routes: page({ [MONTH]: () => new Promise<Response>((r) => (release = r)) }),
+    });
+    await waitFor(() => {
+      expect(slow.calls.some((c) => c.path.startsWith('/stats/ai-spend?'))).toBe(true);
+    });
+    expect(screen.queryByRole('region', { name: 'Past weeks, UTC' })).toBeNull();
+    expect(slow.calls.some((c) => c.path.startsWith('/ai/insights/digests'))).toBe(false);
+    release(json(200, noSpend));
+    expect(await screen.findByRole('region', { name: 'Past weeks, UTC' })).toBeInTheDocument();
+    slow.unmount();
+
+    const { calls } = renderSignedIn({
+      hash: '#/ai/usage',
+      routes: page({ [MONTH]: () => apiError(403, 'forbidden', 'No') }),
+    });
+    expect(await screen.findByText("Your sign-in can't read AI usage.")).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Past weeks, UTC' })).toBeNull();
+    expect(calls.some((c) => c.path.startsWith('/ai/insights/digests'))).toBe(false);
   });
 
   it('REQ-599: makes no insights call with the flag off', async () => {
