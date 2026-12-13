@@ -208,7 +208,7 @@ describe('deep hero (REQ-399)', () => {
     // A layer moves by half its depth at most, and these layers carry reading text.
     for (const d of depths) expect(d / 2).toBeLessThanOrEqual(12);
     expect(css).toMatch(
-      /\n\.hero-glow \{[^}]*translate: calc\(var\(--px, 0\) \* 18px\) calc\(var\(--py, 0\) \* 18px\);/,
+      /\n\.hero-glow(?:,\n[^{]+)? \{[^}]*translate: calc\(var\(--px, 0\) \* 18px\) calc\(var\(--py, 0\) \* 18px\);/,
     );
     // The page's own Reduce setting stills the glow at once, like the layers.
     expect(css).toMatch(/:root\[data-motion='reduce'\] \.hero-glow \{\s*translate: none;/);
