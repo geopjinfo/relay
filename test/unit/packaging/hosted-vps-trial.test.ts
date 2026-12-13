@@ -405,6 +405,11 @@ describe('REQ-486: deploy.sh', () => {
     expect(readFileSync(stored, 'utf8')).toBe(stale);
     expect(up().at(-1)).toBe(recreate);
     expect(readFileSync(stored, 'utf8')).toBe(`${unchanged}\n`);
+
+    // The env file's folder gone by the time the hash is written: it is made again.
+    writeFileSync(join(dir, 'on-build'), `rm -rf '${join(dir, 'snippets')}'\n`);
+    expect(up().at(-1)).toBe(recreate);
+    expect(readFileSync(stored, 'utf8')).toBe(`${unchanged}\n`);
   });
 
   it('REQ-486: sets the Postgres password on every up through stdin, adds one to an older env file, and refuses a weak one', () => {

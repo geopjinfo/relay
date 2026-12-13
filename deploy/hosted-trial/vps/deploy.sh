@@ -392,6 +392,7 @@ case "${1:-}" in
     if [ "$(cat "$EDGE_SNIPPETS" 2>/dev/null)" != "$snippets" ]; then
       compose up -d --wait --no-build --no-deps --force-recreate demo-edge ||
         die "couldn't recreate the edge with its new snippets; see: deploy.sh logs"
+      (umask 077 && mkdir -p "$(dirname "$EDGE_SNIPPETS")")
       printf '%s\n' "$snippets" >"$EDGE_SNIPPETS"
     fi
     ready
