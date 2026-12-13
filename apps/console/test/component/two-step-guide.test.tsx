@@ -63,7 +63,7 @@ async function startWith(password = 'my-password-1'): Promise<void> {
 
 async function toConfirm(): Promise<void> {
   await startWith();
-  await userEvent.setup().click(screen.getByRole('button', { name: 'I’ve added it' }));
+  await userEvent.setup().click(screen.getByRole('button', { name: 'It’s added' }));
   await screen.findByRole('heading', { name: 'Enter the code from the app' });
 }
 
@@ -110,7 +110,7 @@ describe('guided two-step set-up (REQ-799)', () => {
     expect(screen.getByRole('img', { name: /QR code to add Relay/ })).toBeInTheDocument();
     expect(await axeViolations(document.body)).toEqual([]);
 
-    await user.click(screen.getByRole('button', { name: 'I’ve added it' }));
+    await user.click(screen.getByRole('button', { name: 'It’s added' }));
     expect(
       await screen.findByRole('heading', { name: 'Enter the code from the app' }),
     ).toHaveFocus();

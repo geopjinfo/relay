@@ -102,7 +102,7 @@ async function twoStep(page: Page, upTo: 1 | 2 | 3 | 4): Promise<void> {
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('heading', { name: 'Add Relay to your authenticator app' }).waitFor();
   if (upTo === 2) return;
-  await page.getByRole('button', { name: 'I’ve added it' }).click();
+  await page.getByRole('button', { name: 'It’s added' }).click();
   await page.getByRole('heading', { name: 'Enter the code from the app' }).waitFor();
   if (upTo === 3) return;
   await page.getByLabel('Digit 1 of 6').fill('123456');
