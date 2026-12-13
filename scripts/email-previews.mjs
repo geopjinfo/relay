@@ -48,6 +48,7 @@ const account = {
     template: 'data_export',
     exportId: 'exp_0f8fad5b-d9cb-469f-a165-70867728950e',
     expiresAt: new Date('2026-12-20T10:00:00Z'),
+    bytes: 48_213,
   },
 };
 

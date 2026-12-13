@@ -37,7 +37,7 @@ Preview every email with sample data, outside the repository:
 | `verify-email` | api, sign-up (REQ-728) | `greeting`, `action_url`, `expires_in`, `expires_at` |
 | `reset-password` | api, password reset (REQ-728) | `action_url`, `expires_in`, `expires_at` |
 | `invite` | api, org invite (REQ-728) | `invited_by`, `org_name`, `role`, `action_url`, `expires_in`, `expires_at` |
-| `data-export` | api, account data export (REQ-726) | `expires_at`, `action_url` |
+| `data-export` | api, account data export (REQ-726) | `expires_at`, `contents`, `size`, `action_url` |
 | `notification` | worker, email channel event (REQ-463) | `line` |
 | `notification-run` | worker, email channel run event when the console URL is known | `line`, `run_url`, `workflow`, `run_id`, `step`, `status`, `at`, `settings_url` |
 | `notification-approval` | worker, pending approval with email links (REQ-464) | `line`, `approve_url`, `reject_url`, `run_url`, `to`, `expires_at`, `workflow`, `run_id`, `step`, `at`, `settings_url` |

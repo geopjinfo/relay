@@ -85,7 +85,7 @@ export function createAccountExportService(deps: {
         const profile = deps.mail === null ? null : await account.profile(userId);
         if (deps.mail !== null && profile !== null) {
           const mail = renderAccountEmail(
-            { template: 'data_export', exportId: id, expiresAt: made.expiresAt },
+            { template: 'data_export', exportId: id, expiresAt: made.expiresAt, bytes: made.bytes },
             deps.mail,
           );
           await outbox.enqueue({
