@@ -442,17 +442,24 @@ describe('console sign-in', () => {
   it('REQ-732: signing in from an invite opens the invite again, not the home page', async () => {
     const user = userEvent.setup();
     const invite = `rly_inv_${'i'.repeat(43)}`;
+    let session = false;
     const { calls } = renderSignIn(
       {
         ...SIGNED_OUT,
         [`GET /invites/${invite}`]: () => json(200, INVITE_PREVIEW),
-        'POST /auth/login': () => json(200, SESSION, { 'cache-control': 'no-store' }),
-        [`POST /invites/${invite}/accept`]: () => new Response(null, { status: 204 }),
+        'POST /auth/login': () => {
+          session = true;
+          return json(200, SESSION, { 'cache-control': 'no-store' });
+        },
+        [`POST /invites/${invite}/accept`]: () =>
+          session
+            ? new Response(null, { status: 204 })
+            : apiError(401, 'unauthorized', 'No session'),
       },
       `#/invite/${invite}`,
     );
-    await screen.findByRole('heading', { name: 'Join Acme on Relay' });
-    await user.click(screen.getByRole('link', { name: 'Sign in' }));
+    await screen.findByRole('heading', { name: 'Ada Lovelace invited you to Acme' });
+    await user.click(screen.getByRole('button', { name: 'I already have an account, sign in' }));
     expect(await screen.findByText(/Your invite opens once you.re signed in/)).toBeInTheDocument();
     await signInWithCode(user, {
       email: 'grace@acme.io',

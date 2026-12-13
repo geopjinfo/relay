@@ -10,3 +10,6 @@ export const MENU_POPUP =
 
 export const POPOVER =
   'rounded-control border border-border-strong bg-surface p-3 text-sm shadow-popover';
+
+/** A card floating in the signed-out pages' art, raised like a popover. */
+export const ART_CARD = 'rounded-control border border-border bg-surface shadow-popover';
