@@ -36,7 +36,74 @@ async function openPalette(
 
 const runLink = (id: string) => screen.getByRole('link', { name: new RegExp(`^${id}`) });
 
+// A whole run id as the api issues it, typed in capitals: the palette opens it in lower case.
+const RUN_TYPED = 'run_1B2C3D4E-0000-4000-8000-00000000000A';
+
 describe('command palette and shortcuts (REQ-254)', () => {
+  it('REQ-254: workflow matches hold every word in any order, at most five, between Pages and Actions, and the arrows walk them as drawn (D-3217)', async () => {
+    const user = userEvent.setup();
+    const base = summaryFor('wf_expense_approval');
+    const many = Array.from({ length: 7 }, (_, i) => ({
+      ...base,
+      id: `wf_settings_${String(i)}`,
+      name: `Settings approval ${String(i)}`,
+    }));
+    renderSignedIn({
+      hash: '#/workflows',
+      routes: { 'GET /workflows': () => json(200, [...many, { ...base, name: 'Deploy gate' }]) },
+    });
+    await pageHeading('Workflows');
+    const dialog = await openPalette(user);
+    await user.keyboard('approval SETTINGS');
+    const group = await within(dialog).findByRole('group', { name: 'Workflows' });
+    expect(
+      within(group)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(many.slice(0, 5).map((w) => w.name));
+    await user.clear(within(dialog).getByRole('combobox'));
+    await user.keyboard('settings');
+    const pages = within(dialog).getByRole('group', { name: 'Pages' });
+    const lastPage = within(pages).getAllByRole('option').length;
+    await user.keyboard('{ArrowDown}'.repeat(lastPage));
+    const first = within(within(dialog).getByRole('group', { name: 'Workflows' })).getAllByRole(
+      'option',
+    )[0];
+    expect(first).toHaveAttribute('aria-selected', 'true');
+    expect(within(dialog).getByRole('combobox')).toHaveAttribute(
+      'aria-activedescendant',
+      first?.id,
+    );
+    expect(await axeViolations(dialog)).toEqual([]);
+  });
+
+  it('REQ-254: while the workflow list loads, the palette says it is searching, not that nothing matches (D-3217)', async () => {
+    const user = userEvent.setup();
+    let answer: (() => void) | undefined;
+    const expense = summaryFor('wf_expense_approval');
+    renderSignedIn({
+      hash: '#/workflows',
+      routes: {
+        'GET /workflows': () =>
+          new Promise<Response>((resolve) => {
+            answer = () => {
+              resolve(json(200, [expense]));
+            };
+          }),
+      },
+    });
+    await pageHeading('Workflows');
+    const dialog = await openPalette(user);
+    await user.keyboard(expense.name.split(' ')[0] ?? '');
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Searching workflows…');
+    await waitFor(() => {
+      expect(answer).toBeDefined();
+    });
+    answer?.();
+    await within(dialog).findByRole('option', { name: expense.name });
+    expect(within(dialog).getByRole('status')).toHaveTextContent('');
+  });
+
   it('REQ-254: the palette is drawn as the app preview: no visible title, page rows under Pages, key hints at the foot (D-3217)', async () => {
     const user = userEvent.setup();
     renderSignedIn({ hash: '#/workflows' });
@@ -56,6 +123,9 @@ describe('command palette and shortcuts (REQ-254)', () => {
     expect(within(dialog).queryByText(/^Go to /)).toBeNull();
     const foot = within(dialog).getByText('move').closest('[aria-hidden]');
     expect(foot).toHaveTextContent('↑ ↓ moveEnter openEsc close');
+    expect(dialog).toHaveAccessibleDescription(
+      'Type to filter. Up and Down to move, Enter to open, Escape to close.',
+    );
     expect(await axeViolations(dialog)).toEqual([]);
   });
 
@@ -93,12 +163,19 @@ describe('command palette and shortcuts (REQ-254)', () => {
     renderSignedIn({ hash: '#/workflows', routes: runsRoute });
     await pageHeading('Workflows');
     const dialog = await openPalette(user);
-    await user.keyboard('run_b');
+    // Part of an id is not a run: nothing is offered under Runs.
+    await user.keyboard('run_1b2c3d4e');
+    expect(within(dialog).queryByRole('group', { name: 'Runs' })).toBeNull();
+    await user.clear(within(dialog).getByRole('combobox'));
+    await user.keyboard(RUN_TYPED);
     const group = within(dialog).getByRole('group', { name: 'Runs' });
-    expect(within(group).getByRole('option', { name: /^run_b/ })).toBeInTheDocument();
+    expect(
+      within(group).getByRole('option', { name: RUN_TYPED.toLowerCase() }),
+    ).toBeInTheDocument();
+    expect(await axeViolations(dialog)).toEqual([]);
     await user.keyboard('{Enter}');
     await waitFor(() => {
-      expect(window.location.hash).toBe('#/runs/run_b');
+      expect(window.location.hash).toBe(`#/runs/${RUN_TYPED.toLowerCase()}`);
     });
   });
 
@@ -109,7 +186,7 @@ describe('command palette and shortcuts (REQ-254)', () => {
     const dialog = await openPalette(user);
     await user.keyboard('runs');
     const options = within(dialog).getAllByRole('option');
-    expect(options[0]).toHaveTextContent(/^RunsG R$/);
+    expect(options[0]).toHaveAccessibleName('Runs, shortcut G R');
     expect(options[0]).toHaveAttribute('aria-selected', 'true');
     await user.keyboard('{Enter}');
     await pageHeading('Runs');

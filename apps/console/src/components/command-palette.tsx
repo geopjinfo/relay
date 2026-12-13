@@ -105,8 +105,9 @@ export function filterCommands(commands: readonly Command[], query: string): Com
   });
 }
 
-// A run id as the api issues it; the run page says so if there is no such run.
-const RUN_ID = /^run_[A-Za-z0-9-]{1,64}$/;
+// A whole run id as the api issues it (`run_` and a UUID), any case; the run page says so if
+// there is no such run.
+const RUN_ID = /^run_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** How many workflow matches the palette shows; the Workflows page lists the rest. */
 const WORKFLOW_MATCHES = 5;
 
@@ -114,10 +115,14 @@ const WORKFLOW_MATCHES = 5;
  * What a typed query finds beyond the commands (D-3217): workflows whose name holds every word,
  * and the run whose id was typed whole. Nothing is read until a word is typed.
  */
-function useFound(query: string): Command[] {
+function useFound(query: string): {
+  found: Command[];
+  /** What the workflow read is doing while words are typed: the status says so. */
+  workflows: 'idle' | 'loading' | 'failed' | 'ready';
+} {
   const words = wordsOf(query);
   const list = useWorkflows({ enabled: words.length > 0 });
-  if (words.length === 0) return [];
+  if (words.length === 0) return { found: [], workflows: 'idle' };
   const workflows: Command[] = (list.data ?? [])
     .filter((w) => words.every((word) => w.name.toLowerCase().includes(word)))
     .slice(0, WORKFLOW_MATCHES)
@@ -129,7 +134,7 @@ function useFound(query: string): Command[] {
       icon: Workflow,
       run: { kind: 'href', href: hrefFor({ name: 'workflow', workflowId: w.id }) },
     }));
-  const id = query.trim();
+  const id = query.trim().toLowerCase();
   const run: Command[] = RUN_ID.test(id)
     ? [
         {
@@ -142,7 +147,9 @@ function useFound(query: string): Command[] {
         },
       ]
     : [];
-  return [...workflows, ...run];
+  const state =
+    list.data !== undefined ? 'ready' : list.isError && !list.isFetching ? 'failed' : 'loading';
+  return { found: [...workflows, ...run], workflows: state };
 }
 
 const GROUPS: readonly CommandGroup[] = ['Pages', 'Workflows', 'Runs', 'Actions'];
@@ -156,17 +163,28 @@ function Palette(props: {
   onHelp: () => void;
 }): JSX.Element {
   const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
+  // The choice is held by command, so rows arriving above it don't move it.
+  const [activeId, setActiveId] = useState<string | null>(null);
   const listId = useId();
   const announce = useAnnounce();
   const presses = useRef(0);
   const view = useView();
-  const found = useFound(query);
+  const { found, workflows } = useFound(query);
   const matched = [...filterCommands(commandsFor(props.nav, view), query), ...found];
   // One list in group order, so the arrows walk the rows as drawn.
   const shown = GROUPS.flatMap((g) => matched.filter((c) => c.group === g));
-  const at = Math.min(active, shown.length - 1);
+  const held = shown.findIndex((c) => c.id === activeId);
+  const at = shown.length === 0 ? -1 : Math.max(held, 0);
   const chosen = at >= 0 ? shown[at] : undefined;
+  const optionId = (i: number) => `${listId}-opt-${String(i)}`;
+  const status =
+    shown.length > 0
+      ? ''
+      : workflows === 'loading'
+        ? 'Searching workflows…'
+        : workflows === 'failed'
+          ? 'No command matches. Workflows could not be read.'
+          : 'No command matches.';
 
   const run = (command: Command): void => {
     switch (command.run.kind) {
@@ -193,7 +211,7 @@ function Palette(props: {
     const move = { ArrowDown: at + 1, ArrowUp: at - 1 }[e.key];
     if (move !== undefined && last >= 0) {
       e.preventDefault();
-      setActive(Math.max(0, Math.min(last, move)));
+      setActiveId(shown[Math.max(0, Math.min(last, move))]?.id ?? null);
     } else if (e.key === 'Enter' && chosen !== undefined) {
       e.preventDefault();
       run(chosen);
@@ -205,7 +223,7 @@ function Palette(props: {
       {/* The preview draws no title; the dialog keeps it as its name (D-3217). */}
       <Dialog.Title className="sr-only">Command palette</Dialog.Title>
       <Dialog.Description className="sr-only">
-        Type to filter, Up and Down to choose, Enter to go.
+        Type to filter. Up and Down to move, Enter to open, Escape to close.
       </Dialog.Description>
       <label htmlFor={props.searchId} className="sr-only">
         Command
@@ -216,13 +234,13 @@ function Palette(props: {
         aria-expanded={shown.length > 0}
         aria-controls={listId}
         aria-autocomplete="list"
-        aria-activedescendant={chosen === undefined ? undefined : `${listId}-${chosen.id}`}
+        aria-activedescendant={at < 0 ? undefined : optionId(at)}
         autoComplete="off"
         spellCheck={false}
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);
-          setActive(0);
+          setActiveId(null);
         }}
         onKeyDown={onKeyDown}
         placeholder="Jump to a page, workflow or run id"
@@ -250,23 +268,27 @@ function Palette(props: {
                   return (
                     <div
                       key={command.id}
-                      id={`${listId}-${command.id}`}
+                      // By place, not by command id: a workflow id may hold any character.
+                      id={optionId(i)}
                       role="option"
                       aria-selected={i === at}
                       // Arrows move the choice past a short screen's edge; keep it in sight.
                       ref={i === at ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
                       onPointerMove={() => {
-                        setActive(i);
+                        setActiveId(command.id);
                       }}
                       onClick={() => {
                         run(command);
                       }}
-                      className="flex cursor-pointer items-center gap-2.5 rounded-control px-2 py-1.5 text-sm aria-selected:bg-accent-subtle aria-selected:text-accent-text"
+                      className="flex cursor-pointer items-center gap-2.5 rounded-control px-2 py-1.5 text-sm aria-selected:bg-accent-subtle aria-selected:text-accent-text aria-selected:ring-1 aria-selected:ring-accent aria-selected:ring-inset"
                     >
                       {Icon !== undefined && <Icon {...ICON} className="shrink-0" />}
                       <span className="min-w-0 flex-1 truncate">{command.label}</span>
                       {command.hint !== '' && (
-                        <kbd className="font-mono text-2xs text-fg-muted">{command.hint}</kbd>
+                        <>
+                          <span className="sr-only">, shortcut</span>{' '}
+                          <kbd className="font-mono text-2xs text-fg-muted">{command.hint}</kbd>
+                        </>
                       )}
                       {command.run.kind === 'href' && (
                         <ChevronRight {...ICON} className="shrink-0 text-fg-muted" />
@@ -281,7 +303,7 @@ function Palette(props: {
       )}
       {/* Mounted empty, so the text arriving in it is what a screen reader announces. */}
       <p role="status" className="m-0 text-sm text-fg-muted empty:hidden">
-        {shown.length === 0 ? 'No command matches.' : ''}
+        {status}
       </p>
       {/* The description says the same to a screen reader. */}
       <div

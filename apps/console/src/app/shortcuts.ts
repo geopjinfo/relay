@@ -16,8 +16,8 @@ export const GO_KEYS: Readonly<Record<string, string>> = {
   Runs: 'r',
   Approvals: 'a',
   'Audit log': 'l',
-  'AI requests': 'q',
-  'AI usage': 'u',
+  'Request log': 'q',
+  'Usage and cost': 'u',
   Integrations: 'i',
   Settings: 's',
 };

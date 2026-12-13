@@ -99,4 +99,16 @@ describe('keyboard shortcuts (REQ-254)', () => {
     // The old Go to words still find a page.
     expect(filterCommands(all, 'go to runs').map((c) => c.label)).toEqual(['Runs']);
   });
+
+  it('REQ-254: the G keys follow the nav labels, so Request log and Usage and cost get Q and U (D-3217)', () => {
+    const nav = [
+      { label: 'Request log', href: '#/ai/requests' },
+      { label: 'Usage and cost', href: '#/ai/usage' },
+    ];
+    expect(
+      commandsFor(nav, 'developer')
+        .map((c) => c.hint)
+        .slice(0, 2),
+    ).toEqual(['G Q', 'G U']);
+  });
 });
