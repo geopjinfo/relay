@@ -2688,7 +2688,7 @@ apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418
 apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: a failed split read shows its own error and retry and keeps the totals
 apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: a refused read says the sign-in can't read usage
 apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: a token tab gets no nav link and the page asks for a session, calling nothing
-apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: an unknown window in the URL falls back to 30 days
+apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: an unknown window in the URL falls back to the month to date
 apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: no spend in the window reads no splits
 apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: the empty state passes axe too
 apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: the page passes axe with totals and both tables
@@ -2696,7 +2696,7 @@ apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418
 apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: the window lives in the URL and a new window reads once more
 apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: with the gateway on too, only the page you are on is the current AI link
 apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: with the ledger on, the nav links the page and it shows totals, workflows and runs
-apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-422: a window with cache hits shows how many calls the cache answered, and none shows no tile
+apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-422: a window with cache hits shows the share the cache answered
 apps/console/test/component/app-shell.test.tsx > app shell > REQ-241, REQ-084: the shell has no axe violations when signed in
 apps/console/test/component/app-shell.test.tsx > app shell > REQ-241, REQ-084: the shell has no axe violations with a token
 apps/console/test/component/app-shell.test.tsx > app shell > REQ-241: a modified click on the skip link is left to the browser
@@ -4093,7 +4093,7 @@ apps/console/test/unit/app/ai-usage.test.ts > REQ-418: AI usage page helpers > R
 apps/console/test/unit/app/ai-usage.test.ts > REQ-418: AI usage page helpers > REQ-418: every UTC day the window touches is listed, oldest first, with zeros for quiet days
 apps/console/test/unit/app/ai-usage.test.ts > REQ-418: AI usage page helpers > REQ-418: the CSV holds the total, every workflow and every run with exact dollars
 apps/console/test/unit/app/ai-usage.test.ts > REQ-418: AI usage page helpers > REQ-418: the page is on only under production with RELAY_COST_LEDGER on
-apps/console/test/unit/app/ai-usage.test.ts > REQ-418: AI usage page helpers > REQ-418: the window defaults to 30 days and an unknown range falls back to it
+apps/console/test/unit/app/ai-usage.test.ts > REQ-418: AI usage page helpers > REQ-418: the window defaults to the month to date and an unknown range falls back to it
 apps/console/test/unit/app/ai-usage.test.ts > REQ-418: AI usage page helpers > REQ-422: the hit rate is a whole percent rounded down, and 0% with no calls
 apps/console/test/unit/app/approval-filter.test.ts > approvals inbox filter > REQ-247: after a decision the next row opens, else the one before, else none
 apps/console/test/unit/app/approval-filter.test.ts > approvals inbox filter > REQ-247: each list asks for one status, or none for every decided one
