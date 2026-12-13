@@ -127,7 +127,7 @@ function SetBudget(props: { save: ReturnType<typeof useAiBudgets>['save'] }): JS
         <label className={SETTINGS_LABEL}>
           Applies to
           <select
-            className={`${SETTINGS_INPUT} min-h-8`}
+            className={SETTINGS_INPUT}
             value={scope}
             onChange={(event) => {
               const next = event.currentTarget.value;

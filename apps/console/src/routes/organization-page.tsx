@@ -64,7 +64,7 @@ function Rename(props: {
       <div className="flex flex-wrap gap-2">
         <input
           id={id}
-          className={`${SETTINGS_INPUT} min-h-8 max-w-72`}
+          className={`${SETTINGS_INPUT} max-w-72`}
           value={name}
           maxLength={120}
           autoComplete="organization"
@@ -160,7 +160,7 @@ function OrgDefault(props: {
               <select
                 id={`${id}-value`}
                 aria-describedby={`${id}-title ${id}-range`}
-                className={`${SETTINGS_INPUT} min-h-8`}
+                className={SETTINGS_INPUT}
                 value={value}
                 onChange={(event) => {
                   setValue(event.currentTarget.value);
@@ -173,7 +173,7 @@ function OrgDefault(props: {
               <input
                 id={`${id}-value`}
                 aria-describedby={`${id}-title ${id}-range`}
-                className={`${SETTINGS_INPUT} min-h-8 w-36`}
+                className={`${SETTINGS_INPUT} w-36`}
                 type="number"
                 required
                 min={bounds.min}
