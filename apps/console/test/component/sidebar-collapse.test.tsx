@@ -114,11 +114,11 @@ describe('collapsible sidebar', () => {
     renderSignedIn({ hash: '#/workflows/wf_1/builder' });
     const nav = await mainNav();
     await waitFor(() => {
-      expect(column(nav)).toHaveClass('md:hidden');
+      expect(column(nav)).toHaveClass('hidden!');
     });
     window.location.hash = '#/runs';
     await screen.findByRole('heading', { level: 1, name: 'Runs' });
-    expect(column(nav)).not.toHaveClass('md:hidden');
+    expect(column(nav)).not.toHaveClass('hidden!');
     expect(frame(nav)).toHaveClass('md:grid-cols-[3.5rem_minmax(0,1fr)]');
   });
 });
