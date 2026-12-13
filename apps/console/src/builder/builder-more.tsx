@@ -1,5 +1,5 @@
 import { Popover } from '@base-ui/react/popover';
-import type { JSX } from 'react';
+import { useState, type JSX } from 'react';
 import { useLive } from '../app/live.js';
 import { buttonClass } from '../components/button.js';
 import { POPOVER } from '../components/card.js';
@@ -13,8 +13,9 @@ import type { ShellChrome } from '../components/shell-slot.js';
  */
 export function BuilderMore(props: { chrome: ShellChrome }): JSX.Element {
   const live = useLive();
+  const [open, setOpen] = useState(false);
   return (
-    <Popover.Root modal={false}>
+    <Popover.Root modal={false} open={open} onOpenChange={setOpen}>
       {/* Paused is said in the bar too, so it never hides behind a closed menu (WCAG 2.2.2). */}
       {live?.paused === true && (
         <span
@@ -36,6 +37,11 @@ export function BuilderMore(props: { chrome: ShellChrome }): JSX.Element {
         <Popover.Positioner side="bottom" align="end" sideOffset={4} className="z-20">
           <Popover.Popup
             data-builder-more=""
+            /*
+             * Closed, it is still mounted, and a dialog in the page reads as an open popup to the
+             * console's shortcuts, which then stay quiet (REQ-514). It is a dialog only when open.
+             */
+            role={open ? 'dialog' : 'none'}
             className={`grid w-72 justify-items-start gap-3 ${POPOVER}`}
           >
             <Popover.Title className="m-0 label-caps text-fg-subtle">
