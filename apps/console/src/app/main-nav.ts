@@ -3,8 +3,8 @@ import type { WorkspaceRole } from '@relay/contract';
 import type { NavItem } from '../components/app-shell.js';
 import {
   ChartColumn,
+  Cpu,
   FlaskConical,
-  Globe,
   House,
   LayoutTemplate,
   List,
@@ -206,7 +206,8 @@ export function mainNav(input: {
             label: 'Operator',
             href: hrefFor({ name: 'operator_orgs' }),
             current: section === 'operator',
-            icon: Globe,
+            // The app preview's Operator icon.
+            icon: Cpu,
             group: 'Admin',
           },
         ]
