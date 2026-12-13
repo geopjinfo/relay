@@ -190,7 +190,7 @@ describe('app shell', () => {
     await screen.findByRole('heading', { level: 1, name: 'Workflows' });
     // Another reader of the flags mounts only now, after the failure is cached.
     window.location.hash = '#/new';
-    await screen.findByRole('heading', { level: 1, name: 'New workflow' });
+    await screen.findByRole('heading', { level: 1, name: 'How do you want to start?' });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(flagCalls()).toHaveLength(1);
     // The page shows the failure and leaves the next read to its own Try again.

@@ -188,7 +188,7 @@ const screens: Screen[] = [
     heading: `What changed in ${importedIntegration}`,
     ready: 'main select',
   },
-  { path: '/new', heading: 'New workflow', ready: 'main a' },
+  { path: '/new', heading: 'How do you want to start?', ready: 'main a' },
   // Pages that read flags, ledger rows or an org role seeded above (REQ-256, issue #1226).
   { path: `/templates/${template}/use`, heading: /^Use /, ready: 'main form fieldset' },
   { path: '/describe', heading: 'Start from plain English', ready: 'main textarea' },

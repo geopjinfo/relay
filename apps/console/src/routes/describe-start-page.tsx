@@ -44,7 +44,11 @@ type Outcome =
   | (Extract<StartOutcome, { kind: 'refused' }> & { readonly description: string })
   | Extract<StartOutcome, { kind: 'failed' }>;
 
-function DescribeForm(props: { templates: boolean }): JSX.Element {
+/**
+ * The description and its draft button; the New workflow page's "Describe it in English" card
+ * uses it too (D-3216), with the preview's "Draft the steps".
+ */
+export function DescribeForm(props: { templates: boolean; action?: string }): JSX.Element {
   const fieldId = useId();
   const router = useRouter();
   const start = useStartFromDescription();
@@ -107,7 +111,7 @@ function DescribeForm(props: { templates: boolean }): JSX.Element {
           void draft();
         }}
       >
-        {busy ? 'Drafting…' : 'Draft it'}
+        {busy ? 'Drafting…' : (props.action ?? 'Draft it')}
       </Button>
       <p role="status" className="m-0 text-sm">
         {busy && 'Drafting from your description. This can take a minute.'}
