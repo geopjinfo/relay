@@ -53,7 +53,9 @@ describe('run timeline rows as in the app preview (D-3205)', () => {
       .getAllByRole('columnheader')
       .map((h) => h.textContent);
     expect(head).toEqual(['Step', expect.stringContaining('Timeline'), 'Duration']);
-    const row = within(table).getByRole('rowheader', { name: /^Step ?1$/ }).closest('tr');
+    const row = within(table)
+      .getByRole('rowheader', { name: /^Step ?1$/ })
+      .closest('tr');
     if (row === null) throw new Error('no row for step 1');
     const cells = row.querySelectorAll('td');
     expect(cells[0]).toHaveTextContent(stepLabel('check_amount'));
@@ -64,19 +66,23 @@ describe('run timeline rows as in the app preview (D-3205)', () => {
     expect(cells[1]).toHaveAttribute('aria-hidden', 'true');
     expect(cells[2]).toHaveClass('text-right', 'font-mono');
     expect(cells[2]).toHaveTextContent('1.0 s');
-    // A step that succeeded says so to screen readers; the bar's colour says it on screen.
-    expect(cells[0]).toHaveTextContent(', succeeded');
+    // The status is in words beside the name, so the bar's colour never carries it alone.
+    expect(cells[0]).toHaveTextContent(/succeeded/i);
     expect(await axeViolations(document.body)).toEqual([]);
   });
 
   it('REQ-245: a step waiting on a person has a hatched bar and its status in words', () => {
     const table = draw();
-    const row = within(table).getByRole('rowheader', { name: /^Step ?2$/ }).closest('tr');
+    const row = within(table)
+      .getByRole('rowheader', { name: /^Step ?2$/ })
+      .closest('tr');
     if (row === null) throw new Error('no row for step 2');
     const bar = row.querySelector('[data-waterfall-bar]');
     expect(bar).toHaveAttribute('fill', 'url(#waterfall-hatch-2)');
     expect(row.querySelector('pattern#waterfall-hatch-2')).not.toBeNull();
-    const other = within(table).getByRole('rowheader', { name: /^Step ?1$/ }).closest('tr');
+    const other = within(table)
+      .getByRole('rowheader', { name: /^Step ?1$/ })
+      .closest('tr');
     expect(other?.querySelector('[data-waterfall-bar]')).not.toHaveAttribute('fill');
     expect(within(row).getByText(/waiting/i)).toBeInTheDocument();
   });
@@ -85,7 +91,9 @@ describe('run timeline rows as in the app preview (D-3205)', () => {
     toggleView();
     try {
       const table = draw();
-      const row = within(table).getByRole('rowheader', { name: /^Step ?1$/ }).closest('tr');
+      const row = within(table)
+        .getByRole('rowheader', { name: /^Step ?1$/ })
+        .closest('tr');
       expect(row).toHaveTextContent('Check amount');
       expect(within(table).queryByText('check_amount')).not.toBeInTheDocument();
     } finally {

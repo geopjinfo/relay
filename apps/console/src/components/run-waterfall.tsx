@@ -384,12 +384,8 @@ export function RunWaterfall(props: {
               <NodeTypeIcon type={step.type} tile />
               <span className="min-w-0 truncate">{stepLabel(step.node_id)}</span>
               {!simple && <span className="font-mono text-xs text-fg-subtle">{step.node_id}</span>}
-              {/* The bar's colour says how it went; a step that didn't simply succeed says it in words too. */}
-              {step.status === 'succeeded' ? (
-                <span className="visually-hidden">, succeeded</span>
-              ) : (
-                <LiveStatusChip status={step.status} labelled />
-              )}
+              {/* The bar's colour never says how it went alone, and a poll's change morphs here (REQ-352). */}
+              <LiveStatusChip status={step.status} labelled />
               {step.attempt > 1 && (
                 <span className="text-xs text-fg-muted">attempt {step.attempt}</span>
               )}
