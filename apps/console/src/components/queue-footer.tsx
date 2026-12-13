@@ -1,4 +1,4 @@
-import { useState, type JSX } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import type { SystemHealth, SystemHealthCheck } from '@relay/contract';
 import { useSidebarHealth } from '../hooks/use-sidebar-health.js';
 import { Badge } from './badge.js';
@@ -36,6 +36,22 @@ function stepPath(samples: readonly number[]): string {
  * a failed or refused read hides it, with no banner in the chrome.
  */
 export function QueueFooter(): JSX.Element | null {
+  // Its query starts after the shell's first commit: built while the shell renders, the new cache
+  // entry woke the shell's cache readers mid-render and held the page's first paint back.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    let live = true;
+    queueMicrotask(() => {
+      if (live) setMounted(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return mounted ? <QueueFooterBody /> : null;
+}
+
+function QueueFooterBody(): JSX.Element | null {
   const health = useSidebarHealth();
   const [samples, setSamples] = useState<{ at: number; depths: number[] }>({ at: 0, depths: [] });
   const data = health.data;
