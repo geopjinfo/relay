@@ -67,6 +67,10 @@ describe('wiki build', () => {
       expect(text, name).not.toContain('## For reviewers');
       expect(text, name).not.toContain('## Published proof');
       expect(text, name).not.toMatch(/^## Verification$/m);
+      // A page's first section loses its heading, so the bodies are checked too.
+      expect(text, name).not.toContain('Every graded section is below');
+      expect(text, name).not.toContain('| What | Result | Date | Commit | Command | Record |');
+      expect(text, name).not.toContain('Requirements and the test that proves each are in');
     }
     expect(pages.get('Verification-and-limitations')).toBe(
       'This page moved to [Limits](Limits).\n',

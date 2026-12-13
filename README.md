@@ -123,7 +123,7 @@ Sign-in, roles, the audit log, the secrets store and the SSRF guard are part of 
 **Open source and free to self-host, plus a free hosted trial**
 
 - **Self-host, free.** Apache-2.0: use it, change it and run it yourself. Runs with Docker Compose on your own servers, on Postgres alone. No licence key and no seat count. [Set it up](#setup).
-- **Hosted trial, free.** Runs the showcase workflows against stand-in services, with nothing to install. Shows an email outage and Recover; the kill drill stays on your own machine. Sign-in is shared on request.
+- **Hosted trial, free.** Runs the showcase workflows against stand-in services, with nothing to install. Shows an email outage and Recover; the kill drill stays on your own machine. The trial console is at [relay.georgepj.me/console](https://relay.georgepj.me/console/); sign-in is shared on request.
 
 ## For reviewers
 

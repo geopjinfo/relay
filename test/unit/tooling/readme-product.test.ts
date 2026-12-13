@@ -41,6 +41,27 @@ describe('README product top (REQ-797)', () => {
       'For reviewers',
       'How a run moves',
     ]);
+    // H2 only: the bash blocks under Setup and API carry `# ` comment lines.
+    const h2 = readme
+      .split('\n')
+      .filter((l) => l.startsWith('## '))
+      .map((l) => l.slice(3));
+    const graded = h2.slice(h2.indexOf('How a run moves') + 1, h2.indexOf('Questions'));
+    expect(graded).toEqual([
+      'Setup',
+      'Console',
+      'Demo workflows',
+      'API documentation',
+      'Architecture',
+      'Deployment view',
+      'Design decisions',
+      'Run state machine',
+      'Exactly-once recovery approach',
+      'Verification',
+      'Published proof',
+      'Throughput and capacity',
+      'Known limitations',
+    ]);
     expect(headings.slice(-4)).toEqual(['Questions', 'Glossary', 'Docs', 'License']);
   });
 
