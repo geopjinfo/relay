@@ -9732,3 +9732,11 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the console keeps the button on every row and turns the 404 into the quiet note "No prompt was stored for this call. Capture was off when it ran, or its text has expired.", with no alert and nothing on `console.error`. A REQ-424 test pins all three.
 - **Why:** the note already tells the admin what happened. Hiding the button needs a `content_stored` field end to end: the gateway's list query, the shared contract, the api, `openapi.production.json` and the generated SDK. That is a contract change across four packages, not a console fix.
 - **Trade-off:** the 404 still happens at the network level, so a browser's network log and the crawl still show one failed load per click on such a row. The full fix, a `content_stored` field on the row that hides "Show prompt" when false, is deferred.
+
+## D-3259 Copy buttons confirm with the shared toast (REQ-242, REQ-353)
+- **Date:** 2026-12-13
+- **Context:** `CopyButton`, used for run ids, webhook URLs, keys and tokens, swapped its icon for a check for two seconds and put "Copied" in a visually hidden live region. A button test pass copied the right values but saw no confirmation.
+- **Decision:** `CopyButton` raises the console's toast: "Copied" as a success toast that times out, "Couldn't copy" as an error alert that stays until dismissed. The icon still shows a check for two seconds. The hidden live region goes, since the toast region announces the same words and two announcements per click would repeat them.
+- **Why:** one shared, visible confirmation for every copy button, through the toast stack the console already has, with no new component.
+- **Trade-off:** each click raises its own toast, so copying several ids quickly stacks toasts up to the stack's limit. The outbound webhook secret's one-time copy keeps its own inline state, since it also moves focus and forgets the secret.
+
