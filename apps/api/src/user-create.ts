@@ -8,6 +8,7 @@ import {
   DEFAULT_ORG_ID,
   DEFAULT_WORKSPACE_ID,
   orgOfWorkspace,
+  orgRequiresMemberTotp,
 } from '@relay/db';
 import { WORKSPACE_ROLES, type WorkspaceRole } from '@relay/contract';
 import { createLocalKekSealer } from '@relay/clients';
@@ -21,6 +22,8 @@ import { createUserAdminService } from './services/user-admin-service.js';
 // or, for a user who signs in only through the OIDC provider (no password, no TOTP):
 //   node dist/user-create.js --sso-only --email ops@example.com
 // Add --no-workspace to provision an SSO invitee without granting workspace access.
+// --no-totp, with --org, makes a password-only account in an org that doesn't ask its members for
+// two-step (D-3235), such as the hosted trial's shared reviewer login; the tool refuses otherwise.
 // The password comes on stdin, so it is never in argv or shell history. Run it with the
 // owner's DATABASE_URL: the api's own role can't create users. The TOTP enrolment link is
 // printed once, to stdout; nothing else prints a secret. `--role` is the user's role in the
@@ -30,7 +33,7 @@ import { createUserAdminService } from './services/user-admin-service.js';
 // doesn't exist or belongs to another org before it writes anything.
 
 const USAGE =
-  'usage: user-create --email <address> [--name <display name>] [--org org_<id> --workspace ws_<id>] [--org-role owner|admin|member] [--role owner|admin|editor|approver|viewer] [< password]\n' +
+  'usage: user-create --email <address> [--name <display name>] [--org org_<id> --workspace ws_<id> [--no-totp]] [--org-role owner|admin|member] [--role owner|admin|editor|approver|viewer] [< password]\n' +
   '       user-create --sso-only --email <address> [--name <display name>] [--org org_<id> --workspace ws_<id>] [--org-role owner|admin|member] [--role owner|admin|editor|approver|viewer | --no-workspace]';
 const ORG_ID = /^org_[A-Za-z0-9_-]{1,60}$/;
 const WORKSPACE_ID = /^ws_[A-Za-z0-9_-]{1,60}$/;
@@ -56,6 +59,7 @@ async function run(): Promise<number> {
       role: { type: 'string' },
       'sso-only': { type: 'boolean', default: false },
       'no-workspace': { type: 'boolean', default: false },
+      'no-totp': { type: 'boolean', default: false },
       org: { type: 'string' },
       workspace: { type: 'string' },
     },
@@ -65,6 +69,7 @@ async function run(): Promise<number> {
   const workspaceRole = values.role ?? 'viewer';
   const ssoOnly = values['sso-only'];
   const noWorkspace = values['no-workspace'];
+  const noTotp = values['no-totp'];
   const orgId = values.org ?? DEFAULT_ORG_ID;
   const workspaceId = values.workspace ?? DEFAULT_WORKSPACE_ID;
   if (
@@ -75,7 +80,11 @@ async function run(): Promise<number> {
     !WORKSPACE_ID.test(workspaceId) ||
     !isOrgRole(role) ||
     !isWorkspaceRole(workspaceRole) ||
-    (noWorkspace && (!ssoOnly || values.role !== undefined))
+    (noWorkspace && (!ssoOnly || values.role !== undefined)) ||
+    // Only for a named org, which must not ask for two-step; SSO accounts have no TOTP anyway.
+    (noTotp && (ssoOnly || values.org === undefined)) ||
+    // A password-only account is a member or editor at most, as the shared trial login is (D-2196).
+    (noTotp && (role !== 'member' || !['editor', 'approver', 'viewer'].includes(workspaceRole)))
   ) {
     process.stderr.write(`${USAGE}\n`);
     return 2;
@@ -112,6 +121,12 @@ async function run(): Promise<number> {
         return 1;
       }
     }
+    if (noTotp && (await orgRequiresMemberTotp(db, orgId)) !== false) {
+      process.stderr.write(
+        `user-create: ${orgId} asks its members for two-step sign-in, so --no-totp is refused; turn the org's setting off first\n`,
+      );
+      return 1;
+    }
     const service = createUserAdminService({
       // Record operator provisioning in the workspace the user joins.
       uow: createUnitOfWork(db, (ex) => ({
@@ -142,6 +157,17 @@ async function run(): Promise<number> {
       }
       process.stdout.write(
         `Created ${made.value.userId}. They sign in through the OIDC provider with that email.\n`,
+      );
+      return 0;
+    }
+    if (noTotp) {
+      const plain = await service.createWithoutTotp({ ...user, password });
+      if (!plain.ok) {
+        process.stderr.write(`user-create: ${plain.error.message}\n`);
+        return 1;
+      }
+      process.stdout.write(
+        `Created ${plain.value.userId}. They sign in with the password alone; ${orgId} doesn't ask for two-step.\n`,
       );
       return 0;
     }

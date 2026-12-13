@@ -1,4 +1,4 @@
-import { useEffect, useState, type JSX } from 'react';
+import { useEffect, useState, type JSX, type ReactNode } from 'react';
 import { markFreshSignIn } from '../app/fresh-sign-in.js';
 import { buttonClass } from './button.js';
 import { Spinner } from './spinner.js';
@@ -21,6 +21,10 @@ export function ProviderLink(props: {
   className?: string;
   /** False for a link from the account page, which is no new sign-in. */
   signsIn?: boolean;
+  /** The provider's mark, shown where the spinner goes while the browser leaves. */
+  icon?: ReactNode;
+  /** Shown instead of the label; the label stays the accessible name. */
+  shortLabel?: string;
 }): JSX.Element {
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
@@ -57,10 +61,20 @@ export function ProviderLink(props: {
           setLeaving(true);
         }}
       >
-        <span className="inline-grid size-3.5 shrink-0" aria-hidden="true">
-          {leaving && <Spinner />}
+        <span
+          className={`inline-grid shrink-0 place-items-center ${props.icon === undefined ? 'size-3.5' : 'size-4'}`}
+          aria-hidden="true"
+        >
+          {leaving ? <Spinner /> : props.icon}
         </span>
-        {props.label}
+        {props.shortLabel === undefined ? (
+          props.label
+        ) : (
+          <>
+            <span className="sr-only">{props.label}</span>
+            <span aria-hidden="true">{props.shortLabel}</span>
+          </>
+        )}
       </a>
       <span role="status" className="sr-only">
         {leaving ? `Opening ${props.provider}...` : ''}

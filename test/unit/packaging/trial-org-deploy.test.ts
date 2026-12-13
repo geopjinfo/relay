@@ -99,8 +99,10 @@ describe('REQ-719: the demo org on the shared multi-mode stack', () => {
       RELAY_DEMO_TOKEN_DISABLED: 'true',
     });
     expect(api['DATABASE_URL']).toMatch(/role%3Drelay_api$/);
-    // Migrate still seeds nothing into ws_default; the demo workflows land in the org only.
+    // Migrate still seeds nothing into ws_default; the demo workflows land in the org only, and
+    // in each new personal org through the api (part four).
     expect(envOf('migrate')['RELAY_SEED_DEMO']).toBe('');
+    expect(api['RELAY_SEED_DEMO']).toBe('showcase');
     expect(Object.keys(record(record(svc['api'])['networks'])).sort()).toEqual([
       'default',
       'trial-edge',
@@ -255,7 +257,7 @@ describe('REQ-719: deploy.sh switches between the account stack and the demo org
   });
 });
 
-describe("REQ-719 part two: the demo org reaches the stack's mock world, and no other org does", () => {
+describe("REQ-719 parts two and four: every org's runs reach the stack's mock world pairs only", () => {
   const multi = ['compose.yaml', 'compose.multi.yaml', TRIAL_ORG];
   const env = TRIAL_ENV;
   const workerEnv = (files: readonly string[], extra: Record<string, string> = {}) =>
@@ -263,14 +265,14 @@ describe("REQ-719 part two: the demo org reaches the stack's mock world, and no 
   const strings = (o: Record<string, unknown>): Record<string, string> =>
     Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)]));
 
-  it('REQ-719: the worker names org_trial and the mock world, and the worker config accepts it', () => {
+  it('REQ-719: the worker lets every org reach the mock world, and the worker config accepts it', () => {
     const worker = workerEnv(multi);
-    expect(worker['RELAY_ORG_EGRESS_ALLOW']).toBe('org_trial=mock-world:9210,mock-github:9213');
+    expect(worker['RELAY_ORG_EGRESS_ALLOW']).toBe('*=mock-world:9210,mock-github:9213');
     expect(worker['RELAY_SSRF_ALLOWLIST']).toBe('');
     const loaded = loadWorkerConfig(strings(worker));
     expect(loaded.tenancy).toBe('multi');
     expect(loaded.orgEgress).toMatchObject({
-      orgId: 'org_trial',
+      orgId: '*',
       allow: ['mock-github:9213', 'mock-world:9210'],
     });
     // The database and model gateway stay out of reach by address too.

@@ -8,7 +8,6 @@ import {
   createStripeClient,
   loadEmailTemplates,
 } from '@relay/clients';
-import { failoverBuckets } from '@relay/adapters-redis';
 import type { EventBus, RateLimitBuckets } from '@relay/platform';
 import { createTotpVault } from './lib/totp-vault.js';
 import { newToken } from './lib/tokens.js';
@@ -74,7 +73,6 @@ import {
   createAccountRepository,
   createAccountExportRepository,
   createLoginThrottleRepository,
-  createRateLimitRepository,
   createPurgeRepository,
   createOrgPlanRepository,
   createOrgRepository,
@@ -194,7 +192,8 @@ import {
   DEFAULT_RATE_LIMITS,
   type RateLimitPolicy,
 } from './lib/rate-limiter.js';
-import { mapDatabaseFailures } from './adapters/rate-limit-buckets.js';
+import { personalOrgSeeder, type PersonalOrgSeedWiring } from './wiring/personal-org-seeds.js';
+import { rateLimitBucketsFor } from './wiring/rate-limit-buckets.js';
 import { approvalRoutes } from './routes/approval-routes.js';
 import { cancelRoutes } from './routes/cancel-routes.js';
 import { compileRoutes } from './routes/compile-routes.js';
@@ -291,7 +290,7 @@ import {
   type SessionLifetimes,
 } from './services/login-service.js';
 import { roleAllows } from './lib/permissions.js';
-import { createSessionAuth } from './services/session-auth-service.js';
+import { createSessionAuth, signInRole } from './services/session-auth-service.js';
 import { createAccessService } from './services/access-service.js';
 import { createApprovalService, type ApprovalService } from './services/approval-service.js';
 import { createApprovalReceiptService } from './services/approval-receipt-service.js';
@@ -576,7 +575,7 @@ export const READY_PING_TIMEOUT_MS = 1_000;
 /** The worker's env defaults for HTTP_MAX_RETRIES, RETRY_BASE_MS and RETRY_CAP_MS (D-012). */
 const WORKER_RETRY_DEFAULTS = { httpMaxRetries: 5, retryBaseMs: 2_000, retryCapMs: 30_000 };
 
-export interface Wiring {
+export interface Wiring extends PersonalOrgSeedWiring {
   readonly db: Kysely<Database>;
   readonly catalog: Catalog;
   /** Loaded with RELAY_EXT_CATALOG; publish accepts its node types (REQ-207, REQ-497). */
@@ -1769,6 +1768,7 @@ export function wireApi(w: Wiring): WiredApi {
             store: (userId: string, workspaceId: string) =>
               orgStore.touchWorkspace(userId, workspaceId),
             last: createMemoryCache<string>({ clearAtCapacity: 10_000 }),
+            orgs: (userId: string) => orgStore.myOrgs(userId),
           },
         }
       : {}),
@@ -1921,7 +1921,7 @@ export function wireApi(w: Wiring): WiredApi {
               {
                 ...eventsDep,
                 log: w.logger,
-                roleOf: async (userId) => (await access.accessOf(userId))?.role ?? null,
+                roleOf: (userId) => signInRole(sessions, access, userId),
               },
             ),
             {
@@ -2018,6 +2018,7 @@ export function wireApi(w: Wiring): WiredApi {
           ...(plansOn ? { planLimits: { log: w.logger } } : {}),
         })
       : undefined;
+  const seedPersonalOrg = personalOrgSeeder(w, hooks);
   // Google and GitHub sign-in (REQ-722): production, multi mode, each provider set up in env.
   const providerSignIn =
     production && tenancyMode() === 'multi' && (w.signInProviders?.length ?? 0) > 0
@@ -2034,6 +2035,7 @@ export function wireApi(w: Wiring): WiredApi {
               buckets: rateLimitBucketsFor(w),
               disposableDomains: loadDisposableDomains(),
             }),
+            ...(seedPersonalOrg === undefined ? {} : { seedPersonalOrg }),
           },
           ...ssoEnforcement,
           ...(orgInvites === undefined
@@ -2128,6 +2130,7 @@ export function wireApi(w: Wiring): WiredApi {
     accountEmail !== null && localOn && w.publicUrl !== undefined && w.publicUrl !== null
       ? createSignupService({
           newTenantId,
+          ...(seedPersonalOrg === undefined ? {} : { seedPersonalOrg }),
           uow: createUnitOfWork(
             w.db,
             (ex) => ({
@@ -3608,17 +3611,6 @@ function eventRoutesFor(w: Wiring, uow: UnitOfWork<Repositories>, on: boolean): 
   return [
     eventRoutes(createEventController(streams), { defaultWorkspaceId: DEFAULT_SCOPE.workspaceId }),
   ];
-}
-
-function rateLimitBucketsFor(w: Wiring): RateLimitBuckets {
-  const postgres = mapDatabaseFailures(createRateLimitRepository(w.db));
-  if (w.redisRateLimitBuckets === undefined) return postgres;
-  return failoverBuckets(w.redisRateLimitBuckets, postgres, {
-    onFallback: (err) => {
-      w.logger.warn({ err }, 'rate limit check fell back to Postgres: Redis did not answer');
-      w.metrics?.adapterFallback('rate_limit');
-    },
-  });
 }
 
 /** Wraps each method so a database failure surfaces as the api's 503, not a bare 500. */

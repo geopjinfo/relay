@@ -183,9 +183,9 @@ export function CategoryLegend(): JSX.Element {
   return (
     <section aria-labelledby="category-legend-title" className="grid gap-2">
       <h2 id="category-legend-title" className="m-0 text-base">
-        Step categories
+        Step types
       </h2>
-      <ul className="m-0 grid list-none gap-1 p-0 text-sm sm:grid-cols-2">
+      <ul className="m-0 grid list-none gap-1 p-0 text-sm">
         {CATEGORIES.map((c) => (
           <li key={c.id} className="flex items-center gap-2">
             <CategoryMark category={c.id} />

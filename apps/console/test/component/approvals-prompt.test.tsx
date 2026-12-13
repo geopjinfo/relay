@@ -42,41 +42,76 @@ function routes(rows: Approval[], next: string | null = null) {
     [`GET ${PENDING}`]: () => json(200, { approvals: rows, next_cursor: next }),
     'GET /runs/run_apr_old?steps=summary': () =>
       json(200, { ...runOf('wf_expense_approval', { run_id: 'run_apr_old' }), steps: [] }),
+    'GET /runs/run_apr_new?steps=summary': () =>
+      json(200, { ...runOf('wf_expense_approval', { run_id: 'run_apr_new' }), steps: [] }),
   };
 }
 
-const prompt = () => {
-  const el = document.querySelector<HTMLElement>('[data-approval-prompt]');
-  if (el === null) throw new Error('no prompt');
+const row = (id: string) => {
+  const el = document.querySelector<HTMLElement>(`[data-approval-link="${id}"]`);
+  if (el === null) throw new Error(`no row ${id}`);
   return el;
 };
 
-describe('approvals pick prompt', () => {
-  it('REQ-302: with nothing open, Pending offers the oldest approval and how long it has waited', async () => {
+// The app preview's inbox opens the oldest waiting approval by itself (D-3190, superseding the
+// pick prompt of D-1987's REQ-302 pass); Decided still asks which one to open.
+describe('approvals inbox opens the oldest', () => {
+  it('REQ-247: Pending opens the oldest approval on arrival and leaves focus where the route put it', async () => {
     renderSignedIn({ hash: '#/approvals', routes: routes([oldest, newer]) });
     await pageHeading('Approvals');
-    await screen.findByRole('list', { name: /^Pending/ });
-    const pane = prompt();
-    expect(pane).toHaveTextContent('Pick an approval to see its message and context.');
-    expect(pane).toHaveTextContent('2 waiting. The oldest came in 1 hr. ago');
-    const open = within(pane).getByRole('link', { name: 'Open the oldest' });
-    expect(open).toHaveAttribute('href', '#/approvals?approval=apr_old');
-    // Arriving doesn't open anything: focus stays where the route put it.
-    expect(screen.queryByRole('complementary', { name: /^Approval / })).not.toBeInTheDocument();
+    const opened = await screen.findByRole('complementary', { name: 'Approval apr_old' });
+    expect(opened).toBeVisible();
+    expect(row('apr_old')).toHaveAttribute('aria-current', 'true');
+    expect(row('apr_new')).not.toHaveAttribute('aria-current');
+    // Arriving doesn't move focus into the pane: it stays where the route put it.
+    expect(opened.contains(document.activeElement)).toBe(false);
+    expect(document.querySelector('[data-approval-prompt]')).toBeNull();
+    // Closing would only open it again, so Pending offers no Close; the phone card stays a link.
+    const pane = screen.getByRole('complementary', { name: 'Approval apr_old' });
+    expect(within(pane).queryByRole('link', { name: 'Close' })).not.toBeInTheDocument();
+    expect(within(pane).getByRole('link', { name: 'Phone view' })).toHaveAttribute(
+      'href',
+      '#/approve/apr_old',
+    );
+    // Nothing is written to the address: Back still leaves the page in one step.
+    expect(window.location.hash).toBe('#/approvals');
   });
 
-  it('REQ-302: the count says more wait past the first page', async () => {
+  it('REQ-247: the page head counts what waits, with a plus past the first page', async () => {
     renderSignedIn({ hash: '#/approvals', routes: routes([oldest, newer], 'cur_2') });
     await screen.findByRole('list', { name: /^Pending/ });
-    expect(prompt()).toHaveTextContent('2+ waiting.');
+    expect(await screen.findByText('2+ waiting')).toBeVisible();
   });
 
-  it('REQ-302: Open the oldest opens it in the detail pane', async () => {
+  it('REQ-247: picking another row opens it and moves focus to it', async () => {
     const user = userEvent.setup();
     renderSignedIn({ hash: '#/approvals', routes: routes([oldest, newer]) });
-    await screen.findByRole('list', { name: /^Pending/ });
-    await user.click(within(prompt()).getByRole('link', { name: 'Open the oldest' }));
-    expect(await screen.findByRole('complementary', { name: 'Approval apr_old' })).toBeVisible();
-    expect(document.querySelector('[data-approval-prompt]')).toBeNull();
+    await screen.findByRole('complementary', { name: 'Approval apr_old' });
+    await user.click(row('apr_new'));
+    const pane = await screen.findByRole('complementary', { name: 'Approval apr_new' });
+    expect(row('apr_new')).toHaveAttribute('aria-current', 'true');
+    expect(pane.contains(document.activeElement)).toBe(true);
+  });
+
+  it('REQ-247: Decided still asks which approval to open', async () => {
+    renderSignedIn({
+      hash: '#/approvals?tab=decided',
+      routes: {
+        'GET /approvals?limit=50': () =>
+          json(200, {
+            approvals: [
+              approval('apr_done', '2026-11-30T11:00:00.000Z', {
+                status: 'approved',
+                decided_by: 'usr_2',
+                decided_at: '2026-11-30T11:30:00.000Z',
+              }),
+            ],
+            next_cursor: null,
+          }),
+      },
+    });
+    await screen.findByRole('list', { name: /^Decided/ });
+    expect(screen.getByText('Pick an approval to see its message and context.')).toBeVisible();
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
   });
 });
