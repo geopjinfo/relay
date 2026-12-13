@@ -205,9 +205,15 @@ describe('builder fixes (REQ-516)', () => {
     const { user } = await openBuilder(() => json(200, UNKNOWN));
     const empty = screen.getByRole('region', { name: 'No step selected' });
     await waitFor(() => {
-      expect(within(empty).getByText(/^First problem, in issue_refund$/)).toBeInTheDocument();
+      expect(
+        within(empty).getByRole('heading', { name: 'First problem, to fix, in issue_refund' }),
+      ).toBeInTheDocument();
     });
-    expect(within(empty).getByText(/steps, 1 to fix, 0 to check\.$/)).toBeInTheDocument();
+    expect(
+      within(empty).getByText(
+        `${String(workflow.definition.nodes.length)} steps, 1 to fix, 0 to check.`,
+      ),
+    ).toBeInTheDocument();
     expect(within(empty).getByText('order_action has no param "order_id"')).toBeInTheDocument();
     await user.click(within(empty).getByRole('button', { name: 'Show the step' }));
     const heading = await screen.findByRole('heading', { level: 2, name: 'Step issue_refund' });
@@ -222,5 +228,38 @@ describe('builder fixes (REQ-516)', () => {
     expect(
       problems.compareDocumentPosition(fields) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it('REQ-516: a finding on the workflow that blocks publish leads before a step to check, with no step to show (D-3212)', async () => {
+    await openBuilder(() =>
+      json(200, {
+        ...CLEAN,
+        valid: false,
+        errors: [
+          {
+            code: 'step_cap_too_low',
+            path: 'max_steps',
+            node_id: null,
+            field: null,
+            message: 'the step cap is lower than the steps',
+          },
+        ],
+        warnings: [
+          {
+            code: 'approval_already_used',
+            path: `nodes.${String(at('issue_refund'))}`,
+            node_id: 'issue_refund',
+            field: null,
+            message: 'an earlier step used the approval',
+          },
+        ],
+      }),
+    );
+    const empty = screen.getByRole('region', { name: 'No step selected' });
+    const card = await within(empty).findByRole('region', {
+      name: 'First problem, to fix, on the workflow',
+    });
+    expect(within(card).getByText('the step cap is lower than the steps')).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Show the step' })).toBeNull();
   });
 });
