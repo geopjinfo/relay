@@ -2511,7 +2511,7 @@ apps/console/test/component/admin-integrations.test.tsx > REQ-437: a production 
 apps/console/test/component/admin-integrations.test.tsx > REQ-437: an Admin can pause and resume an enabled schedule using the existing routes
 apps/console/test/component/admin-integrations.test.tsx > REQ-437: graded ignores the integrations flag and keeps endpoint-based Schedules
 apps/console/test/component/admin-integrations.test.tsx > REQ-437: graded keeps its read-only Admin behavior
-apps/console/test/component/admin-integrations.test.tsx > REQ-437: opting out preserves endpoint-based availability
+apps/console/test/component/admin-integrations.test.tsx > REQ-437: opting out keeps endpoint-based availability for a flag the api does not report (D-3251)
 apps/console/test/component/admin-integrations.test.tsx > REQ-437: outbound webhook deliveries and signing-secret rotation use the existing routes
 apps/console/test/component/admin-integrations.test.tsx > REQ-437: schedule writes recheck deployment availability before sending a mutation
 apps/console/test/component/admin-integrations.test.tsx > REQ-437: the Secrets section sends a write-only value to the existing version route

@@ -3,7 +3,12 @@ import { useState, type JSX } from 'react';
 import { Button } from '../components/button.js';
 import { Time } from '../components/time.js';
 import { useWebhookDeliveries } from '../hooks/use-webhooks.js';
-import { isForbidden, SETTINGS_LABEL, SettingsReadState } from './settings-controls.js';
+import {
+  isForbidden,
+  SETTINGS_INPUT,
+  SETTINGS_LABEL,
+  SettingsReadState,
+} from './settings-controls.js';
 
 function isDeliveryState(value: string): value is WebhookDelivery['state'] | '' {
   return value === '' || value === 'pending' || value === 'succeeded' || value === 'dead';
@@ -33,7 +38,7 @@ export function WebhookDeliveries({
       <label className={SETTINGS_LABEL}>
         Delivery state
         <select
-          className="min-w-0 rounded-control border border-border-strong bg-surface px-2 py-1 font-sans text-sm tracking-normal text-fg normal-case"
+          className={`${SETTINGS_INPUT} rounded-control text-fg`}
           value={state}
           onChange={(event) => {
             const value = event.currentTarget.value;
