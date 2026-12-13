@@ -98,11 +98,13 @@ describe('REQ-433: System health in Admin > System', () => {
     expect(read('Migrations')).toBe('Migrations551 unknown to this api');
   });
 
-  it('REQ-433: in production, System shows the profile and flags and reads no health (D-3220)', async () => {
-    const { calls } = renderSignedIn({ hash: '#/settings/admin/system', routes: health() });
+  // The shell's queue footer may sample health on any page; the System page itself shows none.
+  it('REQ-433: in production, System shows the profile and flags and no health report (D-3220)', async () => {
+    renderSignedIn({ hash: '#/settings/admin/system', routes: health() });
     expect(await screen.findByText('RELAY_PROFILE')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Health' })).not.toBeInTheDocument();
-    expect(healthCalls(calls)).toBe(0);
+    expect(screen.queryByRole('list', { name: 'At a glance' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Check again' })).not.toBeInTheDocument();
   });
 
   it('REQ-433: the settings landing is System health, with the preview tiles over the checks (D-3220)', async () => {
