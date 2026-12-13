@@ -116,6 +116,11 @@ describe('site app (REQ-390)', () => {
       const closing = /<section class="closing"[\s\S]*?<\/section>/.exec(main)?.[0] ?? '';
       expect(closing).toContain('Run it on your own machine');
       expect(closing).toContain('docker compose up');
+      // The same commands as the landing page's closing call.
+      const code = (doc: string): string =>
+        /<pre class="closing-code">[\s\S]*?<\/pre>/.exec(doc)?.[0] ?? '';
+      expect(code(closing), page).toBe(code(readFileSync(join(outDir, 'index.html'), 'utf8')));
+      expect(code(closing)).not.toBe('');
       expect(
         [...closing.matchAll(/<a class="([^"]+)" href="([^"]+)"\s*>([^<]+)<\/a/g)].map((m) => [
           m[1],

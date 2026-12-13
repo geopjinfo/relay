@@ -288,6 +288,20 @@ describe('landing motion (REQ-399)', () => {
           el.getAnimations().map((a) => (a instanceof CSSAnimation ? a.animationName : '')),
         );
       expect(names).toEqual(['rise', 'lift', 'unblur']);
+      // The cards settle on the landing's scroll timeline, never on a clock.
+      const card = path === '/templates.html' ? '.template-card' : '.how-step';
+      const settle = await page
+        .locator(card)
+        .first()
+        .evaluate((el) =>
+          el
+            .getAnimations()
+            .map((a) => [
+              a instanceof CSSAnimation ? a.animationName : '',
+              a.timeline instanceof ViewTimeline,
+            ]),
+        );
+      expect(settle).toContainEqual(['settle', true]);
       await expect.poll(() => opacity(page, '.page-hero h1 em .w:last-of-type')).toBe(1);
       // Nothing in the hero repeats.
       const loops = await page.evaluate(
