@@ -1,6 +1,6 @@
 import { useId, type JSX } from 'react';
 import type { AiSpendForecast } from '@relay/contract';
-import { formatDay } from '../app/ai-forecast.js';
+import { formatDay, projectedTotal } from '../app/ai-forecast.js';
 import { formatMicros } from '../app/ai-request-filter.js';
 
 /** Where each mark sits on the month meter, as a percentage of its width. */
@@ -52,8 +52,9 @@ export function meterText(f: AiSpendForecast): string {
   const t = f.total;
   const ws = f.budgets.find((b) => b.scope === 'workspace');
   const parts = [`${formatMicros(t.month_to_date_micros)} spent so far`];
-  if (t.projected_micros !== null) {
-    parts.push(`${formatMicros(t.projected_micros)} projected by ${formatDay(f.month_end)}`);
+  const projected = projectedTotal(t);
+  if (projected !== null) {
+    parts.push(`${formatMicros(projected)} projected by ${formatDay(f.month_end)}`);
   }
   if (ws !== undefined) parts.push(`against a ${formatMicros(ws.limit_micros)} budget`);
   const line = `${parts.join(', ')}.`;
@@ -61,7 +62,7 @@ export function meterText(f: AiSpendForecast): string {
   // Colour and the pulse say it to the eye; the words have to say it too (motion may be cut).
   const limit = BigInt(ws.limit_micros);
   if (BigInt(t.month_to_date_micros) >= limit) return `${line} Budget reached.`;
-  if (t.projected_micros !== null && BigInt(t.projected_micros) >= limit) {
+  if (projected !== null && BigInt(projected) >= limit) {
     return `${line} Projected to reach the budget.`;
   }
   return line;

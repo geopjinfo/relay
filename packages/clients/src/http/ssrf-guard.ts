@@ -411,7 +411,10 @@ export function createSsrfGuardedAgent(opts: SsrfGuardOptions): Agent {
 export interface OrgEgressOptions {
   /** The guard every caller gets; its `exception` is ignored. */
   readonly guard: SsrfGuardOptions;
-  /** The one org whose calls may reach `allow`, as `host:port` keys (allowKey's spelling). */
+  /**
+   * The one org whose calls may reach `allow`, as `host:port` keys (allowKey's spelling), or `*`
+   * for every org's calls; a call outside any run never gets it.
+   */
   readonly exception: {
     readonly orgId: string;
     readonly allow: readonly string[];
@@ -441,7 +444,9 @@ class OrgEgressDispatcher extends Dispatcher {
     options: Dispatcher.DispatchOptions,
     handler: Dispatcher.DispatchHandler,
   ): boolean {
-    const agent = this.orgOf() === this.orgId ? this.excepted : this.plain;
+    const org = this.orgOf();
+    const excepted = org !== undefined && (this.orgId === '*' || org === this.orgId);
+    const agent = excepted ? this.excepted : this.plain;
     return agent.dispatch(options, handler);
   }
 

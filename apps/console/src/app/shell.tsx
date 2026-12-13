@@ -38,7 +38,7 @@ import { mainNav } from './main-nav.js';
 import { KeyboardShortcuts } from './keyboard-shortcuts.js';
 import { SectionBoundary } from '../components/section-boundary.js';
 import { ViewShortcut } from './view-shortcut.js';
-import { defaultViewFor } from './view.js';
+import { defaultViewFor, useView } from './view.js';
 import { LiveProvider } from './live.js';
 import { clearFreshSignIn } from './fresh-sign-in.js';
 import { takePendingInvite } from './pending-invite.js';
@@ -125,6 +125,7 @@ export function Shell(): JSX.Element {
   const session = useSession(sessions);
   const signedIn = token === null && session.status === 'signed_in';
   const route = useCurrentRoute(signedIn);
+  const view = useView();
   // From the cache the shell's badge fills, so a token tab asks for nothing (REQ-257).
   const cachedBoot = useCachedBootFlags();
   const operatorNav = useOperatorNav(signedIn);
@@ -358,7 +359,7 @@ export function Shell(): JSX.Element {
       }
       user={user}
       // The top bar names the page for a session; a token tab keeps v1's bar (D-2282).
-      title={signedIn ? barTitleFor(route) : undefined}
+      title={signedIn ? barTitleFor(route, view) : undefined}
       // Only a session gets the builder; a token tab's notice keeps the frame (REQ-315).
       focus={signedIn && route.name === 'builder'}
     >

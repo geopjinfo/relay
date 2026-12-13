@@ -74,8 +74,8 @@ export function versionLine(): string {
   return `relay ${field('version')} (${field('license')})`;
 }
 
-/** Where the licence files live: the CLI package ships only dist/, so it points at the repo. */
-export const LICENCE_URL = 'https://github.com/geopjinfo/relay#license';
+/** Where the licence file lives: the CLI package ships only dist/, so it points at the repo file. */
+export const LICENCE_URL = 'https://github.com/geopjinfo/relay/blob/main/LICENSE';
 
 export const USAGE = `Usage: relay <command> [options]
 

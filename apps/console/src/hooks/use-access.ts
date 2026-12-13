@@ -13,6 +13,7 @@ import {
 } from '../api/accounts.js';
 import { useApi } from '../api/api-context.js';
 import { queryKeys } from './query-keys.js';
+import { readServiceStatus, type ServiceStatus } from '../api/service-status.js';
 
 /** What sign-up offers on this install; null when the api has no v3 access routes. */
 export function useSignInOptions() {
@@ -42,6 +43,22 @@ export function useSignInExtras(): SignInOptions | null {
     };
   }, [client]);
   return options;
+}
+
+/** Whether the api can sign anyone in (`GET /ready`), for the sign-in footer; null when unknown. */
+export function useServiceStatus(): ServiceStatus | null {
+  const { client } = useApi();
+  const [status, setStatus] = useState<ServiceStatus | null>(null);
+  useEffect(() => {
+    const abort = new AbortController();
+    readServiceStatus(client, abort.signal).then(setStatus, () => {
+      setStatus(null);
+    });
+    return () => {
+      abort.abort();
+    };
+  }, [client]);
+  return status;
 }
 
 export function useInvitePreview(token: string) {

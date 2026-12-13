@@ -3,6 +3,10 @@ import { ApiError } from '../api/api-fetch.js';
 import { Button } from './button.js';
 
 const PANEL = 'my-2 rounded-control border border-danger-solid';
+// The app preview's danger callout (D-3197): a hairline box with a 2 px rule on the leading
+// edge and a tint, for a panel that frames its own content.
+const CALLOUT =
+  'm-3 grid gap-1 rounded-control border border-border border-l-2 border-l-danger-solid bg-danger-subtle px-3.5 py-3 text-sm';
 
 /**
  * The 403 for an account that must turn on TOTP before using a shared org (REQ-725): the user
@@ -18,8 +22,13 @@ export function needsAccountTotp(error: unknown): boolean {
  * Shows the contract message and code plus the request id to find the api log line (REQ-037,
  * REQ-050). With `onRetry` it also offers "Try again" (REQ-242).
  */
-export function ErrorBanner(props: { error: unknown; onRetry?: () => void }): JSX.Element {
+export function ErrorBanner(props: {
+  error: unknown;
+  onRetry?: () => void;
+  look?: 'banner' | 'callout';
+}): JSX.Element {
   const { error } = props;
+  const frame = props.look === 'callout' ? CALLOUT : PANEL;
   const retry =
     props.onRetry === undefined ? null : (
       <Button variant="secondary" className="mt-2" onClick={props.onRetry}>
@@ -28,7 +37,7 @@ export function ErrorBanner(props: { error: unknown; onRetry?: () => void }): JS
     );
   if (!(error instanceof ApiError)) {
     return (
-      <div role="alert" className={PANEL}>
+      <div role="alert" className={frame}>
         <p>
           This part of the page couldn't load: the console hit an error it didn't expect.
           {props.onRetry === undefined && ' Reload the page to try again.'}
@@ -38,7 +47,7 @@ export function ErrorBanner(props: { error: unknown; onRetry?: () => void }): JS
     );
   }
   return (
-    <div role="alert" className={PANEL}>
+    <div role="alert" className={frame}>
       <p>{error.message}</p>
       {needsAccountTotp(error) && (
         <p>
