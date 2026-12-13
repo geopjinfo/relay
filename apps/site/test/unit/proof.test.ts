@@ -40,7 +40,7 @@ describe('proof points (REQ-393)', () => {
     for (const [heading, claims] of where) {
       const body = cell(heading);
       expect(
-        [...body.matchAll(/data-claim="([^"]+)"/g)].flatMap((m) => (m[1] ?? '').split(' ')),
+        [...body.matchAll(/data-claim="([^"]+)"/g)].flatMap((m) => (m[1] ?? '').split(/\s+/)),
         heading,
       ).toEqual(claims);
       // The id ties the sentence to its entry in claims.json, which names the proof behind it.

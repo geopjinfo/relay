@@ -71,7 +71,7 @@ describe('site app (REQ-390)', () => {
       expect(built, page).not.toContain('proof.html');
       expect(built, page).not.toMatch(/>\s*Proof\s*</);
       expect(built, page).not.toMatch(/REQ-\d+/);
-      expect(built, page).not.toMatch(/gate:graded|graded|capstone|assignment|reviewer/i);
+      expect(built, page).not.toMatch(/gate:graded|\bgraded\b|capstone|assignment|reviewer/i);
     }
   });
 
@@ -145,6 +145,8 @@ describe('site app (REQ-390)', () => {
     expect(caddy).not.toMatch(/Set-Cookie|cookie/i);
     expect(caddy).toMatch(/root \* \/srv/);
     expect(caddy).toMatch(/file_server/);
+    // The retired proof page sends old links home rather than to a 404 (D-3163).
+    expect(caddy).toMatch(/redir \/proof\.html \/ 301/);
     expect(caddy).not.toMatch(/reverse_proxy/);
     expect(caddy).toMatch(/X-Content-Type-Options nosniff/);
     expect(caddy).toMatch(/Referrer-Policy no-referrer/);

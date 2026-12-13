@@ -151,7 +151,7 @@ export function renderProofMarkdown(
     ...sections.flatMap((s) => [s, '']),
     '## Measured results',
     '',
-    "The landing page's measured section, each result with its own record.",
+    'Each measured result with its own record; the landing page shows three of them in its band.',
     '',
     '| Proof | Last result | Date | Commit | Command | Record |',
     '|---|---|---|---|---|---|',
