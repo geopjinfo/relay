@@ -82,7 +82,7 @@ export function BuilderPage(props: { workflowId: string }): JSX.Element {
             id="builder-title"
             tabIndex={-1}
             title={name}
-            className="m-0 min-w-0 truncate text-[15px] font-semibold"
+            className="m-0 min-w-0 truncate text-base font-semibold"
           >
             {/* The page's name stays "Builder: …" for screen readers; the crumb shows the rest. */}
             <span className="sr-only">Builder:</span> {name}
