@@ -459,7 +459,7 @@ const DONE: Record<OrgMemberChange['kind'], string> = {
   transfer: 'Ownership transferred.',
 };
 
-/** Admin > Organization members (REQ-732, REQ-733): org roles, workspace access, invites. */
+/** Organization > Members and invites (REQ-732, REQ-733, D-3221): org roles, workspace access, invites. */
 export function OrgMembersPage(): JSX.Element {
   const orgs = useMyOrgs();
   const active = useActiveWorkspace();

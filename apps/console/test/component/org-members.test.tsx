@@ -100,6 +100,24 @@ const sent = (calls: Recorded[], method: string, path: string): unknown =>
   JSON.parse(calls.find((c) => c.method === method && c.path === path)?.body ?? 'null');
 
 describe('v3 organization members (REQ-732, REQ-733)', () => {
+  it('REQ-437: a settings search left behind does not filter the Organization nav (D-3221)', async () => {
+    const user = userEvent.setup();
+    open({}, MY_ORGS);
+    window.location.hash = '#/settings/admin/members';
+    await pageHeading('Members and roles');
+    await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'sec');
+    const settingsNav = within(screen.getByRole('navigation', { name: 'Admin' }));
+    expect(settingsNav.getByRole('link', { name: /Sign-in and security/ })).toBeInTheDocument();
+    expect(settingsNav.queryByRole('link', { name: 'Members and roles' })).not.toBeInTheDocument();
+    // The sidebar's Organization, the way people reach these pages.
+    await user.click(screen.getByRole('link', { name: 'Organization' }));
+    await pageHeading('Members and invites');
+    const nav = within(screen.getByRole('navigation', { name: 'Organization' }));
+    expect(nav.getByRole('link', { name: 'Members and invites' })).toBeInTheDocument();
+    expect(nav.queryByText(/No settings match/)).not.toBeInTheDocument();
+    expect(nav.queryByRole('mark')).not.toBeInTheDocument();
+  });
+
   it('REQ-437: the organization has its own nav in the preview order, back to workspace settings (D-3221)', async () => {
     const flag = (name: string) => ({
       name,

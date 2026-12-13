@@ -146,7 +146,8 @@ function AdminNav({
   searching: boolean;
   org: boolean;
 }): JSX.Element {
-  const query = filter.trim();
+  // The organization's pages have no search box, so text left in it filters nothing there.
+  const query = org ? '' : filter.trim();
   const foldedQuery = query.toLocaleLowerCase();
   const groups = (org ? ORG_GROUPS : GROUPS)
     .map<AdminNavGroup>(({ label, pages }) => ({
@@ -261,8 +262,9 @@ function SpaceEyebrow({ page }: { page: AdminPageId }): JSX.Element {
   const orgs = useMyOrgs();
   const active = useActiveWorkspace();
   const here = orgs.data ? currentSpace(orgs.data, active) : null;
+  if (isOrgSettingsPage(page))
+    return here === null ? <>Organization</> : <>Organization · {here.org.name}</>;
   if (here === null) return <>Settings · {groupOf(page)}</>;
-  if (isOrgSettingsPage(page)) return <>Organization · {here.org.name}</>;
   return (
     <>
       Settings · {here.org.name}
@@ -498,7 +500,7 @@ function AdminSettingsPage({ page }: { page: AdminPageId }): JSX.Element {
         if (graded) return <p>Workspaces are available in production.</p>;
         return <WorkspacesPage />;
       case 'org-members':
-        if (graded) return <p>Organization members are available in production.</p>;
+        if (graded) return <p>Members and invites are available in production.</p>;
         return <OrgMembersPage />;
       case 'usage':
         if (graded) return <p>Usage and limits are available in production.</p>;

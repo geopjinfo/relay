@@ -6039,7 +6039,7 @@ Part two (D-2503), import:
 - A replace first deletes the org's rows except what the install keeps (`ORG_IMPORT_REPLACE_KEEPS`: its audit trail and seals, the suspension, billing and usage already reported, the fair-claim mark, support grants), skips the bundle's audit rows, and leaves every other org untouched.
 
 ### REQ-735 Org audit page (v3 Should, T6)
-The console's read of the org audit routes (REQ-767 part two, D-2220): Admin > Org audit.
+The console's read of the org audit routes (REQ-767 part two, D-2220): Organization > Audit (D-3221; it was Admin > Org audit).
 - An owner or admin reads `GET /org/audit-events` in the table the workspace audit page uses, newest first, with a Workspace column showing the workspace's name from `GET /me/orgs`, or its id when the name isn't known.
 - A Workspace filter (all, or one of the org's active workspaces) sends `workspaceId`; the area, outcome, channel and actor facets, the time range and the target id are sent as on the workspace audit page.
 - "Load more" sends the response's `next_cursor` as `cursor`.
