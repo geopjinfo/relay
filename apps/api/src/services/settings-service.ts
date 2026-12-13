@@ -35,7 +35,7 @@ import { apiKeyLimit, type OrgRateLimits } from '../lib/org-rate-plans.js';
 import { can, type Actor } from '../lib/permissions.js';
 import type { Logger } from '../observability/logger.js';
 import { recordAudit } from './audit.js';
-import { leavesSettingAsIs } from './setting-unchanged.js';
+import { leavesSettingAsIs } from '../lib/setting-unchanged.js';
 import { fail, ok, type Result } from './result.js';
 import { workspaceOf, type WorkspaceRef } from '../tenancy/request-tenant.js';
 

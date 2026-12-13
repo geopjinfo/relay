@@ -4,7 +4,14 @@ import {
   type RuntimeSettingKey,
   type SettingLevel,
 } from '@relay/contract';
-import type { SettingRows } from './settings-service.js';
+
+/** The stored rows the check reads, at each level (REQ-450); the settings service's own rows fit. */
+type StoredRows = Readonly<
+  Record<
+    SettingLevel,
+    readonly { readonly key: string; readonly value: unknown; readonly version: number }[]
+  >
+>;
 
 /**
  * True when a setting PUT would leave the setting as it is (D-3256), so it stores no row and
@@ -22,7 +29,7 @@ export function leavesSettingAsIs(
     readonly version: number;
     readonly after: number | null;
   },
-  rows: SettingRows,
+  rows: StoredRows,
 ): boolean {
   const def = RUNTIME_SETTINGS[c.key];
   const own = rows[c.level].find((row) => row.key === c.key);
