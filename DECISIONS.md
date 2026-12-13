@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-13 -->
+<!-- doc: vetted 2026-12-14 -->
 # Decisions
 
 Short entries, newest last. Larger choices get an ADR in `docs/adr/` and a one-line entry here. An entry is never edited after it's accepted. Supersede it with a new one.
@@ -9781,3 +9781,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** supersedes REQ-302's "field labels use `label-caps`" for form fields. `SETTINGS_LABEL`, the one label class those forms share, becomes a 13/20 sans label at medium weight in the foreground colour, through a new `text-label` theme size rather than an arbitrary pixel size. `SETTINGS_INPUT` gives every control at least 36 px of height with the preview's 10 px side padding, at normal weight. Section labels, table heads and the eyebrow keep `label-caps`.
 - **Why:** the preview is the source of truth for field styling, and fixing the shared class fixes all 24 screens at once, ahead of the settings, organization and account rows that build on it.
 - **Trade-off:** a few long labels now wrap at 288 px where the narrower caps fit; the label keeps its `max-w-72`, so the form's column doesn't widen.
+
+## D-3164 Re-record the landing's console shots once the preview-parity work has merged (REQ-398)
+- **Date:** 2026-12-14
+- **Context:** the landing gallery's ten screens were last recorded on 2026-12-11; since then the sidebar, run page, timeline, builder, approvals and sign-in moved to the app preview's look. The drift check only compares each screen's size, so it still passed while the images showed the old run page (full run id, no timeline axis, the old Re-run button).
+- **Decision:** re-record all five screens in both themes with `shots:record` on the merged console, and keep the test, ids, captions and alt text as they are: every caption's facts still show on the new screens (the test checks them), and only the timeline and approval heights moved by a few pixels.
+- **Why:** the gallery claims to be screens from the console, so it has to show the console people will open after the final deploy.
+- **Trade-off:** the new images are larger (the run page WebP is about 110 KB of the 120 KB cap) because the new screens carry more detail; each still fits under `SHOT_MAX_BYTES`.
