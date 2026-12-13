@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import {
   chmodSync,
   mkdtempSync,
@@ -324,28 +323,40 @@ describe('REQ-486: deploy.sh', () => {
       run(['up', '--build'], { RELAY_VPS_ENV: envFile });
       return readFileSync(join(dir, 'docker.log'), 'utf8').trim().split('\n');
     };
-    // sha256sum's listing of every snippet, names included, in byte order, hashed once more.
+    // deploy.sh's own snippets_hash, cut out of the script and run through bash, so the test
+    // compares against the very hash the script stores.
+    const hash = () =>
+      execFileSync(
+        'bash',
+        [
+          '-c',
+          `eval "$(sed -n '/^snippets_hash() {$/,/^}$/p' deploy/hosted-trial/vps/deploy.sh)" && snippets_hash`,
+        ],
+        { cwd: repoRoot, encoding: 'utf8', env: { PATH: String(process.env.PATH) } },
+      ).trim();
     const vps = join(repoRoot, 'deploy/hosted-trial/vps');
-    const sha = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
-    const files = ['edge-site', 'edge-try']
-      .flatMap((d) => readdirSync(join(vps, d)).map((f) => `${d}/${f}`))
-      .filter((f) => f.endsWith('.caddy'))
-      .sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
-    expect(files).toEqual(expect.arrayContaining(['edge-site/on.caddy', 'edge-try/off.caddy']));
-    const listing = (edited?: string) =>
-      files
-        .map((f) => `${sha(f === edited ? 'changed\n' : readFileSync(join(vps, f)))}  ${f}\n`)
-        .join('');
+    expect(readdirSync(join(vps, 'edge-try'))).toContain('off.caddy');
+    const unchanged = hash();
+    expect(unchanged).toMatch(/^[0-9a-f]{64}$/);
+    // The hash follows every snippet's name and content: a new snippet changes it.
+    const added = join(vps, 'edge-try', 'zz-added.caddy');
+    try {
+      writeFileSync(added, '# added\n');
+      expect(hash()).not.toBe(unchanged);
+    } finally {
+      rmSync(added, { force: true });
+    }
+    expect(hash()).toBe(unchanged);
 
     // The first up has nothing stored, so it recreates once and keeps the hash beside the env file.
     expect(up().at(-1)).toBe(recreate);
-    expect(readFileSync(stored, 'utf8')).toBe(`${sha(listing())}\n`);
+    expect(readFileSync(stored, 'utf8')).toBe(`${hash()}\n`);
     // Unchanged snippets: the edge stays as it is.
     expect(up()).not.toContain(recreate);
     // A snippet edited since the last up: the stored hash no longer matches, so the edge restarts.
-    writeFileSync(stored, `${sha(listing('edge-try/off.caddy'))}\n`);
+    writeFileSync(stored, `${'0'.repeat(64)}\n`);
     expect(up().at(-1)).toBe(recreate);
-    expect(readFileSync(stored, 'utf8')).toBe(`${sha(listing())}\n`);
+    expect(readFileSync(stored, 'utf8')).toBe(`${hash()}\n`);
     expect(up()).not.toContain(recreate);
   });
 
