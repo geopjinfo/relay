@@ -9,7 +9,7 @@ import { Time } from '../components/time.js';
 import { usePublishedTriggers } from '../hooks/use-published-triggers.js';
 import { useSchedule, type ScheduleAction } from '../hooks/use-schedules.js';
 import { Panel } from '../components/panel.js';
-import { SETTINGS_LABEL, SettingsReadState } from './settings-controls.js';
+import { SETTINGS_INPUT, SETTINGS_LABEL, SettingsReadState } from './settings-controls.js';
 
 export function SchedulesPage({
   writable,
@@ -42,7 +42,7 @@ export function SchedulesPage({
           <label className={SETTINGS_LABEL}>
             Scheduled workflow
             <select
-              className="min-w-0 rounded-control border border-border-strong bg-surface px-2 py-1 font-sans text-sm tracking-normal text-fg normal-case"
+              className={`${SETTINGS_INPUT} rounded-control text-fg`}
               value={workflow.id}
               onChange={(event) => {
                 setSelected(event.currentTarget.value);

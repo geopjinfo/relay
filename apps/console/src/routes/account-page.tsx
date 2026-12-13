@@ -78,7 +78,7 @@ function ProfileCard({ account }: { account: Account }): JSX.Element {
         <label className={SETTINGS_LABEL}>
           Email
           <input className={SETTINGS_INPUT} value={account.email} readOnly />
-          <span className="text-sm font-normal normal-case tracking-normal text-fg-muted">
+          <span className="font-normal text-fg-muted">
             Changing it sends a link to the new address first.
           </span>
         </label>
