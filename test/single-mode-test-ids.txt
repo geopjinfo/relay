@@ -3137,7 +3137,7 @@ apps/console/test/component/consent-connections.test.tsx > REQ-466: back with an
 apps/console/test/component/console-flow.test.tsx > console demo flow, keyboard only > REQ-033: approve a 250 USD expense to succeeded and reject another to cancelled; REQ-041: all by keyboard
 apps/console/test/component/console-polish.test.tsx > console polish (#662) > REQ-035: a token tab’s Cancel run has no class, as in v1
 apps/console/test/component/console-polish.test.tsx > console polish (#662) > REQ-084: selects get the field border, and checkboxes and radios the brand ink
-apps/console/test/component/console-polish.test.tsx > console polish (#662) > REQ-240: a session’s Cancel run uses the destructive style, and a token tab keeps v1’s bare button
+apps/console/test/component/console-polish.test.tsx > console polish (#662) > REQ-240: a session’s Cancel run uses the danger outline, and a token tab keeps v1’s bare button (D-3203)
 apps/console/test/component/console-polish.test.tsx > console polish (#662) > REQ-240: links in table cells are body text with a link-coloured underline
 apps/console/test/component/console-polish.test.tsx > console polish (#662) > REQ-241: the page column sits beside the nav at any width, and a \"?\" centres on its title
 apps/console/test/component/console-polish.test.tsx > console polish (#662) > REQ-241: the production badge takes the danger colours and the graded one stays quiet
