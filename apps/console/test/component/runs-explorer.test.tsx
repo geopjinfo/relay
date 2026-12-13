@@ -118,6 +118,16 @@ describe('runs list v2', () => {
     await waitFor(() => {
       expect(window.location.hash).toBe('#/runs?trigger=webhook');
     });
+    // The list remounts for the new filters; the sheet stays open on the box just ticked.
+    const again = await screen.findByRole('dialog', { name: 'Filters' });
+    await waitFor(() => {
+      expect(within(again).getByRole('checkbox', { name: 'Failed' })).toHaveFocus();
+    });
+    await user.click(within(again).getByRole('button', { name: 'Show runs' }));
+    expect(screen.queryByRole('dialog', { name: 'Filters' })).toBeNull();
+    await waitFor(() => {
+      expect(within(filters()).getByRole('button', { name: /^Filters/ })).toHaveFocus();
+    });
   });
 
   it('REQ-246: a token tab keeps the v1 list, with no facets and no counts call', async () => {
@@ -167,7 +177,8 @@ describe('runs list v2', () => {
     await screen.findByRole('table');
     expect(within(filters()).getByRole('checkbox', { name: 'Failed' })).toBeChecked();
     expect(within(filters()).getByRole('radio', { name: 'webhook' })).toBeChecked();
-    expect(screen.getByRole('textbox', { name: 'Find a run by id' })).toHaveValue('run_s');
+    // The box shows the short id, as the table does; the search adds `run_` back (D-3201).
+    expect(screen.getByRole('textbox', { name: 'Find a run by id' })).toHaveValue('s');
     await openSort(user);
     expect(screen.getByRole('combobox', { name: 'Sort' })).toHaveValue('longest');
     expect(paths(calls)).toContain('/runs?status=failed&trigger=webhook&idPrefix=run_s');

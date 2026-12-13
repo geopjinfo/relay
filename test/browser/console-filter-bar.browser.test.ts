@@ -58,6 +58,8 @@ async function openRuns(width: number): Promise<Page> {
 interface Field {
   caption: string;
   captionTop: number;
+  captionLeft: number;
+  controlLeft: number;
   controlBottom: number;
 }
 
@@ -73,6 +75,8 @@ const fields = (page: Page): Promise<Field[]> =>
       return {
         caption: (caption.textContent ?? '').trim(),
         captionTop: range.getBoundingClientRect().top,
+        captionLeft: range.getBoundingClientRect().left,
+        controlLeft: control.getBoundingClientRect().left,
         controlBottom: control.getBoundingClientRect().bottom,
       };
     }),
@@ -123,13 +127,16 @@ for (const width of [1280, 1920]) {
           return box.y + box.height / 2;
         }),
       );
-      for (const middle of middles) expect(Math.abs(middle - (middles[0] ?? 0))).toBeLessThan(1);
+      for (const middle of middles) expect(Math.abs(middle - (middles[0] ?? 0))).toBeLessThan(0.5);
       const found = await fields(page);
       expect(found.map((f) => f.caption)).toEqual(['Created', 'Sort']);
       const [created, sort] = found;
       if (created === undefined || sort === undefined) throw new Error('no menu fields');
-      // Stacked: Sort's caption starts below Created's control.
+      // Stacked in one column: Sort's caption starts below Created's control, and the two
+      // captions and the two controls share their left edges, as the #662 row shared its edge.
       expect(sort.captionTop).toBeGreaterThanOrEqual(created.controlBottom);
+      expect(Math.abs(sort.captionLeft - created.captionLeft), 'caption edge').toBeLessThan(0.5);
+      expect(Math.abs(sort.controlLeft - created.controlLeft), 'control edge').toBeLessThan(0.5);
     } finally {
       await page.close();
     }
