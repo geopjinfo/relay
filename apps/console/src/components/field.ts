@@ -12,3 +12,7 @@ export const FIELD_CODE = 'rounded-control border px-2 py-1 font-mono text-xs';
 /** A free-text box, such as a comment. */
 export const FIELD_TEXTAREA =
   'w-full rounded-control border border-border-strong bg-surface p-2 text-sm';
+
+/** One digit of a one-time code: the six boxes of sign-in and two-step set-up. */
+export const FIELD_DIGIT =
+  'h-11 w-full rounded-control border border-border-strong bg-surface p-0 text-center font-mono text-lg font-medium text-fg';

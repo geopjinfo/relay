@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '../support/dom.js';
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SessionView } from '@relay/contract';
 import { describe, expect, it, vi } from 'vitest';
@@ -16,6 +16,7 @@ import { markFreshSignIn } from '../../src/app/fresh-sign-in.js';
 import { takePendingInvite } from '../../src/app/pending-invite.js';
 import type * as FreshSignIn from '../../src/app/fresh-sign-in.js';
 import { buttonClass } from '../../src/components/button.js';
+import { enterCode, signInWithCode } from '../support/sign-in.js';
 
 // Watched, not replaced: the org picker test proves what the mark does (REQ-731).
 vi.mock('../../src/app/fresh-sign-in.js', async (importOriginal) => {
@@ -87,16 +88,62 @@ describe('console sign-in', () => {
   it('REQ-252, REQ-211, REQ-084: signed out, the page offers SSO and the email form, with no axe violations', async () => {
     renderSignIn(SIGNED_OUT);
     expect(await screen.findByRole('heading', { name: 'Sign in to Relay' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Sign in with SSO' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Sign in with your company SSO' })).toHaveAttribute(
       'href',
       '/auth/oidc/start',
     );
-    expect(screen.getByLabelText('Email')).toHaveAttribute('autocomplete', 'username');
+    expect(screen.getByLabelText('Work email')).toHaveAttribute('autocomplete', 'username');
     expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password');
-    const code = screen.getByLabelText('Authenticator code');
-    expect(code).toHaveAttribute('autocomplete', 'one-time-code');
-    expect(code).toHaveAttribute('inputmode', 'numeric');
     expect(await axeViolations(document.body)).toEqual([]);
+  });
+
+  it('REQ-722: the code is a second screen of six boxes, as the preview draws it', async () => {
+    const user = userEvent.setup();
+    const { calls } = renderSignIn(SIGNED_OUT);
+    await user.type(await screen.findByLabelText('Work email'), 'ops@example.com');
+    await user.type(screen.getByLabelText('Password'), 'correct horse battery staple');
+    expect(screen.queryByLabelText('Authenticator code')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    // Continue posts nothing: the password waits in memory for the one login call.
+    expect(calls.some((c) => c.path === '/auth/login')).toBe(false);
+    expect(screen.getByRole('heading', { name: 'Enter your code' })).toBeInTheDocument();
+    expect(screen.getByText('ops@example.com')).toBeInTheDocument();
+    const group = screen.getByRole('group', { name: 'Authenticator code' });
+    const boxes = Array.from(group.querySelectorAll('input'));
+    expect(boxes).toHaveLength(6);
+    expect(boxes[0]).toHaveAttribute('autocomplete', 'one-time-code');
+    expect(boxes.every((box) => box.getAttribute('inputmode') === 'numeric')).toBe(true);
+    expect(boxes[0]).toHaveFocus();
+    // No recovery codes in the product: the way out is an admin reset.
+    expect(screen.queryByText(/recovery code/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Ask an organization admin to reset two-step sign-in/)).toBeVisible();
+    expect(window.sessionStorage.length).toBe(0);
+    expect(window.localStorage.length).toBe(0);
+    expect(await axeViolations(document.body)).toEqual([]);
+  });
+
+  it('REQ-722: a pasted code fills every box, Backspace walks back, and Back keeps the email', async () => {
+    const user = userEvent.setup();
+    renderSignIn(SIGNED_OUT);
+    await user.type(await screen.findByLabelText('Work email'), 'ops@example.com');
+    await user.type(screen.getByLabelText('Password'), 'correct horse battery staple');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.paste('482017');
+    const boxes = Array.from(
+      screen.getByRole('group', { name: 'Authenticator code' }).querySelectorAll('input'),
+    );
+    expect(boxes.map((box) => box.value).join('')).toBe('482017');
+    expect(boxes[5]).toHaveFocus();
+    await user.keyboard('{Backspace}');
+    expect(boxes[5]).toHaveValue('');
+    await user.keyboard('{Backspace}');
+    expect(boxes[4]).toHaveFocus();
+    expect(boxes[4]).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: 'Verify and sign in' }));
+    expect(screen.getByText('Type all six digits.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByLabelText('Work email')).toHaveValue('ops@example.com');
+    expect(screen.getByLabelText('Password')).toHaveFocus();
   });
 
   it('REQ-211: only the methods the api offers are shown', async () => {
@@ -104,7 +151,9 @@ describe('console sign-in', () => {
       'GET /auth/methods': () => json(200, { local: false, oidc: true }),
       'GET /auth/session': () => apiError(401, 'unauthorized', 'No active session'),
     });
-    expect(await screen.findByRole('link', { name: 'Sign in with SSO' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('link', { name: 'Sign in with your company SSO' }),
+    ).toBeInTheDocument();
     expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Sign in with SAML' })).not.toBeInTheDocument();
   });
@@ -118,7 +167,9 @@ describe('console sign-in', () => {
       'href',
       '/auth/saml/start',
     );
-    expect(screen.queryByRole('link', { name: 'Sign in with SSO' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'Sign in with your company SSO' }),
+    ).not.toBeInTheDocument();
   });
 
   it('REQ-722: providers come before SSO and the email form', async () => {
@@ -129,7 +180,7 @@ describe('console sign-in', () => {
     });
     const google = await screen.findByRole('link', { name: 'Continue with Google' });
     const github = screen.getByRole('link', { name: 'Continue with GitHub' });
-    const sso = screen.getByRole('link', { name: 'Sign in with SSO' });
+    const sso = screen.getByRole('link', { name: 'Sign in with your company SSO' });
     const saml = screen.getByRole('link', { name: 'Sign in with SAML' });
     const email = screen.getByRole('form', { name: 'Sign in with email' });
     const before = Node.DOCUMENT_POSITION_FOLLOWING;
@@ -154,23 +205,42 @@ describe('console sign-in', () => {
     expect(art).not.toBeNull();
     expect(art).toHaveTextContent('LIVE TRACE · RUN C21F09AA · REFUND $340.00');
     expect(art).toHaveTextContent('finished once · 0 duplicate charges');
+    // The preview's trace: a time axis, the approval, the kill and the reclaim, the result.
+    expect(art).toHaveTextContent('58s');
+    expect(art).toHaveTextContent('APPROVED · M.S.');
+    expect(art).toHaveTextContent('w-1 reclaims · same key');
+    expect(art).toHaveTextContent('SUCCEEDED · 58.4 s · charged once');
   });
 
-  it('REQ-722: SSO is a secondary option, not the primary button', async () => {
+  it('REQ-722: the footer says the api is ready, and nothing when it cannot tell', async () => {
+    renderSignIn({ ...SIGNED_OUT, 'GET /ready': () => json(200, { status: 'ready' }) });
+    expect(await screen.findByText('Status: all systems normal')).toBeInTheDocument();
+    cleanup();
+    renderSignIn({
+      ...SIGNED_OUT,
+      'GET /ready': () => apiError(503, 'not_ready', 'database unreachable'),
+    });
+    expect(await screen.findByText("Status: Relay can't reach its database")).toBeInTheDocument();
+    cleanup();
+    renderSignIn(SIGNED_OUT);
+    await screen.findByRole('heading', { name: 'Sign in to Relay' });
+    expect(screen.queryByText(/^Status:/)).not.toBeInTheDocument();
+  });
+
+  it('REQ-722: SSO is a quiet ghost option, not the primary button', async () => {
     renderSignIn({
       'GET /auth/methods': () => json(200, { local: true, oidc: true, saml: true }),
       'GET /auth/options': () => json(200, { ...V3_OPTIONS, providers: [] }),
       'GET /auth/session': () => apiError(401, 'unauthorized', 'No active session'),
     });
-    const sso = await screen.findByRole('link', { name: 'Sign in with SSO' });
+    const sso = await screen.findByRole('link', { name: 'Sign in with your company SSO' });
     const saml = screen.getByRole('link', { name: 'Sign in with SAML' });
-    expect(sso).toHaveClass(...buttonClass('secondary').split(' '));
-    expect(saml).toHaveClass(...buttonClass('secondary').split(' '));
-    const primary = buttonClass('primary');
-    const primaryElements = Array.from(document.querySelectorAll('a, button')).filter(
-      (element) => element.className === primary,
+    expect(sso).toHaveClass(...buttonClass('ghost').split(' '));
+    expect(saml).toHaveClass(...buttonClass('ghost').split(' '));
+    const primaryElements = Array.from(document.querySelectorAll('a, button')).filter((element) =>
+      element.classList.contains('bg-primary'),
     );
-    expect(primaryElements).toEqual([screen.getByRole('button', { name: 'Sign in' })]);
+    expect(primaryElements).toEqual([screen.getByRole('button', { name: 'Continue' })]);
   });
 
   it('REQ-722: the "or with email" line shows only when another way in sits above the form', async () => {
@@ -188,13 +258,13 @@ describe('console sign-in', () => {
       ...SIGNED_OUT,
       'GET /auth/options': () => json(200, V3_OPTIONS),
     });
-    const forgot = await screen.findByRole('link', { name: 'Forgot your password?' });
+    const forgot = await screen.findByRole('link', { name: 'Forgot it?' });
     const passwordLabel = screen.getByText('Password');
     expect(passwordLabel.parentElement).toBe(forgot.parentElement);
     expect(forgot).toHaveAttribute('href', '#/reset');
   });
 
-  it('REQ-211, REQ-217: the email form signs in with the CSRF header; a refusal shows the api message and clears the code', async () => {
+  it('REQ-211, REQ-217, REQ-722: the code step signs in with the CSRF header; a refusal shows the api message and clears the boxes', async () => {
     const user = userEvent.setup();
     let attempts = 0;
     const { calls } = renderSignIn({
@@ -206,15 +276,18 @@ describe('console sign-in', () => {
           : json(200, SESSION, { 'cache-control': 'no-store' });
       },
     });
-    await user.type(await screen.findByLabelText('Email'), ' ops@example.com ');
-    await user.type(screen.getByLabelText('Password'), 'correct horse battery staple');
-    await user.type(screen.getByLabelText('Authenticator code'), '123456');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByText('Email, password or code is wrong')).toHaveAttribute(
-      'role',
-      'alert',
+    await signInWithCode(user, {
+      email: ' ops@example.com ',
+      password: 'correct horse battery staple',
+      code: '123456',
+    });
+    expect(await screen.findByText('Email, password or code is wrong')).toBeInTheDocument();
+    const group = screen.getByRole('group', { name: 'Authenticator code' });
+    expect(group).toHaveAccessibleDescription('Email, password or code is wrong');
+    expect(Array.from(group.querySelectorAll('input')).map((box) => box.value)).toEqual(
+      Array.from({ length: 6 }, () => ''),
     );
-    expect(screen.getByLabelText('Authenticator code')).toHaveValue('');
+    expect(screen.getByLabelText('Digit 1 of 6')).toHaveFocus();
     expect(markFreshSignIn).not.toHaveBeenCalled();
     const first = calls.find((c) => c.method === 'POST' && c.path === '/auth/login');
     expect(first?.headers.get('x-relay-csrf')).toBe('1');
@@ -224,8 +297,8 @@ describe('console sign-in', () => {
       password: 'correct horse battery staple',
       code: '123456',
     });
-    await user.type(screen.getByLabelText('Authenticator code'), '654321');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await enterCode(user, '654321');
+    await user.click(screen.getByRole('button', { name: 'Verify and sign in' }));
     expect(await screen.findByRole('navigation', { name: 'Main' })).toBeInTheDocument();
     // A password sign-in marks the tab in memory only (REQ-731).
     expect(markFreshSignIn).toHaveBeenCalledWith();
@@ -236,7 +309,7 @@ describe('console sign-in', () => {
     expect(window.localStorage.length).toBe(0);
   });
 
-  it('REQ-652: the demo account is named on the page and signs in without the code field', async () => {
+  it('REQ-652: the demo account is named on the page and signs in without the code step', async () => {
     const user = userEvent.setup();
     const { calls } = renderSignIn({
       'GET /auth/methods': () =>
@@ -246,11 +319,11 @@ describe('console sign-in', () => {
         json(200, { ...SESSION, user: { ...SESSION.user, email: 'grader@example.com' } }),
     });
     expect(await screen.findByText('grader@example.com')).toBeInTheDocument();
-    expect(screen.getByLabelText('Authenticator code')).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Email'), 'Grader@Example.com');
-    expect(screen.queryByLabelText('Authenticator code')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Work email'), 'Grader@Example.com');
     await user.type(screen.getByLabelText('Password'), 'correct horse battery staple');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(screen.queryByRole('heading', { name: 'Enter your code' })).not.toBeInTheDocument();
     expect(await screen.findByRole('navigation', { name: 'Main' })).toBeInTheDocument();
     const sent = calls.find((c) => c.method === 'POST' && c.path === '/auth/login');
     expect(JSON.parse(sent?.body ?? '{}')).toEqual({
@@ -309,7 +382,7 @@ describe('console sign-in', () => {
     const user = userEvent.setup();
     vi.mocked(markFreshSignIn).mockClear();
     renderSignIn(SIGNED_OUT);
-    const sso = await screen.findByRole('link', { name: 'Sign in with SSO' });
+    const sso = await screen.findByRole('link', { name: 'Sign in with your company SSO' });
     sso.addEventListener('click', (event) => {
       event.preventDefault();
     });
@@ -334,10 +407,11 @@ describe('console sign-in', () => {
     await screen.findByRole('heading', { name: 'Join Acme on Relay' });
     await user.click(screen.getByRole('link', { name: 'Sign in' }));
     expect(await screen.findByText(/Your invite opens once you.re signed in/)).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Email'), 'grace@acme.io');
-    await user.type(screen.getByLabelText('Password'), 'correct horse battery staple');
-    await user.type(screen.getByLabelText('Authenticator code'), '123456');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await signInWithCode(user, {
+      email: 'grace@acme.io',
+      password: 'correct horse battery staple',
+      code: '123456',
+    });
     await user.click(await screen.findByRole('button', { name: 'Accept invite' }));
     expect(await screen.findByRole('heading', { name: 'You joined Acme' })).toBeInTheDocument();
     expect(calls.some((c) => c.method === 'POST' && c.path === `/invites/${invite}/accept`)).toBe(
@@ -416,10 +490,10 @@ describe('console sign-in', () => {
     expect(queryClient.getQueryCache().getAll()).toEqual([]);
   });
 
-  it('REQ-211: "Use an API token instead" opens the token prompt', async () => {
+  it('REQ-211: "Paste a token instead" opens the token prompt', async () => {
     const user = userEvent.setup();
     renderSignIn(SIGNED_OUT);
-    await user.click(await screen.findByRole('button', { name: 'Use an API token instead' }));
+    await user.click(await screen.findByRole('button', { name: 'Paste a token instead' }));
     expect(screen.getByLabelText('API token')).toBeInTheDocument();
   });
   it('REQ-211: a probe that fails any other way keeps the token prompt', async () => {
@@ -507,10 +581,11 @@ describe('console sign-in', () => {
       { ...SIGNED_OUT, 'POST /auth/login': () => json(200, SESSION) },
       '#/sign-in?error=sso_failed',
     );
-    await user.type(await screen.findByLabelText('Email'), 'ops@example.com');
-    await user.type(screen.getByLabelText('Password'), 'correct horse battery staple');
-    await user.type(screen.getByLabelText('Authenticator code'), '123456');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await signInWithCode(user, {
+      email: 'ops@example.com',
+      password: 'correct horse battery staple',
+      code: '123456',
+    });
     expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
     await waitFor(() => {
       expect(window.location.hash).toBe('#/');

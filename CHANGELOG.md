@@ -6,6 +6,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
+- Sign-in matches the app preview (REQ-722, D-3180): email and password first, then a separate "Enter your code" screen with six code boxes; full-width Continue and Verify buttons, Google and GitHub side by side with their marks, SSO as a quiet option, plain accent links and preview copy ("Work email", "Forgot it?", "Paste a token instead"). The right column draws the preview's trace with its time axis, approval, worker kill, reclaim and result, and phones now get it as a band above the form. The footer says whether the api is ready.
 - The verify, reset, invite and data export emails no longer split ordinary words at the line end (REQ-728, #1424): the "Didn't ask for this?" line had copied `word-break:break-all` from the link line. Only the written-out link now wraps anywhere, through `overflow-wrap:anywhere` on the link itself.
 - `deploy.sh up` stores the edge snippet hash taken after the build or pull (REQ-486, D-3111, #1424), so a snippet edited during a long build is the one recorded; before, it was hashed before the build.
 - `deploy.sh up` stops with a message and keeps the old snippet hash when either the hash or the edge recreate fails (REQ-486, D-3111, #1424), so the next `up` recreates the edge in both cases.
