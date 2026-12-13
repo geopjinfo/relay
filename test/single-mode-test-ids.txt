@@ -3420,14 +3420,14 @@ apps/console/test/component/primitives.test.tsx > Duration, Skeleton, EmptyState
 apps/console/test/component/primitives.test.tsx > Duration, Skeleton, EmptyState and ErrorBanner > REQ-242: an error can offer to try again
 apps/console/test/component/primitives.test.tsx > Duration, Skeleton, EmptyState and ErrorBanner > REQ-242: without a retry handler there is no retry button
 apps/console/test/component/primitives.test.tsx > IdCell > REQ-242, REQ-083: the tooltip shows the whole id and adds no style element
+apps/console/test/component/primitives.test.tsx > IdCell > REQ-242, REQ-353: a refused or missing clipboard shows one Couldn't copy alert, however often
+apps/console/test/component/primitives.test.tsx > IdCell > REQ-242, REQ-353: a second copy replaces the first toast, so copies never stack
+apps/console/test/component/primitives.test.tsx > IdCell > REQ-242, REQ-353: copy puts the whole id on the clipboard and shows one Copied toast
 apps/console/test/component/primitives.test.tsx > IdCell > REQ-242: a long id links by its whole id, shows it short, and says it whole
-apps/console/test/component/primitives.test.tsx > IdCell > REQ-242: a refused or missing clipboard says it couldn't copy
-apps/console/test/component/primitives.test.tsx > IdCell > REQ-242: a second copy is announced again as a new message
 apps/console/test/component/primitives.test.tsx > IdCell > REQ-242: a short id shows whole, with nothing hidden
 apps/console/test/component/primitives.test.tsx > IdCell > REQ-242: an unlinked id can be focused to show its tooltip
-apps/console/test/component/primitives.test.tsx > IdCell > REQ-242: copy puts the whole id on the clipboard and says so
 apps/console/test/component/primitives.test.tsx > IdCell > REQ-242: shortens in the middle, keeping the prefix and the end
-apps/console/test/component/primitives.test.tsx > IdCell > REQ-242: the message clears after two seconds
+apps/console/test/component/primitives.test.tsx > IdCell > REQ-242: the button shows a check while copied and goes back after two seconds
 apps/console/test/component/primitives.test.tsx > RelativeTime > REQ-242, REQ-081: keeps the exact time in dateTime, the title and for screen readers
 apps/console/test/component/primitives.test.tsx > RelativeTime > REQ-242: says \"not yet\" for no time and shows a bad value as sent
 apps/console/test/component/primitives.test.tsx > RelativeTime > REQ-242: uses the largest unit that fits, past and future
