@@ -360,12 +360,17 @@ describe('REQ-486: deploy.sh', () => {
     // The first up has nothing stored, so it recreates once and keeps the hash beside the env file.
     expect(up().at(-1)).toBe(recreate);
     expect(readFileSync(stored, 'utf8')).toBe(`${hash()}\n`);
+    // Owner-only, like everything else beside the env file.
+    expect(statSync(stored).mode & 0o777).toBe(0o600);
     // Unchanged snippets: the edge stays as it is.
     expect(up()).not.toContain(recreate);
     // A snippet edited since the last up: the stored hash no longer matches, so the edge restarts.
+    // A file left readable by others is made owner-only again when it is rewritten.
     writeFileSync(stored, `${'0'.repeat(64)}\n`);
+    chmodSync(stored, 0o644);
     expect(up().at(-1)).toBe(recreate);
     expect(readFileSync(stored, 'utf8')).toBe(`${hash()}\n`);
+    expect(statSync(stored).mode & 0o777).toBe(0o600);
     expect(up()).not.toContain(recreate);
 
     // A snippet edited while the images build: the edge loads it and the hash stored is its.
