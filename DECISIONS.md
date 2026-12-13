@@ -9732,3 +9732,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the console keeps the button on every row and turns the 404 into the quiet note "No prompt was stored for this call. Capture was off when it ran, or its text has expired.", with no alert and nothing on `console.error`. A REQ-424 test pins all three.
 - **Why:** the note already tells the admin what happened. Hiding the button needs a `content_stored` field end to end: the gateway's list query, the shared contract, the api, `openapi.production.json` and the generated SDK. That is a contract change across four packages, not a console fix.
 - **Trade-off:** the 404 still happens at the network level, so a browser's network log and the crawl still show one failed load per click on such a row. The full fix, a `content_stored` field on the row that hides "Show prompt" when false, is deferred.
+
+## D-3252 The styles test compares console source paths with `/` on every OS (REQ-303)
+- **Date:** 2026-12-13
+- **Context:** "REQ-303: corners are 2 px, and 4 px only on dialogs" passes on Linux but failed on Windows: the test builds source paths with `path.join`, which gives backslashes there, so `file.endsWith('components/dialog-frame.ts')` never matched and the shared dialog frame (which holds `rounded-dialog` without a `Dialog.Popup`) tripped the check.
+- **Decision:** the REQ-303 block's source list keeps each path with every `\` turned into `/`; files are still read through the original path. No assertion, title or exception changes. The other path uses in the file only read files or name them in messages, so they need nothing.
+- **Why:** the exception names a path, and a path written with `/` should mean the same file on every OS the lanes run on.
+- **Trade-off:** failure messages in that block now show `/` paths on Windows too.

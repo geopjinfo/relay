@@ -740,9 +740,10 @@ describe('brand C shape, borders, elevation and focus (REQ-303)', () => {
       .filter((f) => /\.tsx?$/.test(f))
       .map((f) => join(consoleDir, 'src', dir, f)),
   );
-  // Comments dropped, so prose like "rounded toward zero" isn't read as a class.
+  // Comments dropped, so prose like "rounded toward zero" isn't read as a class. Paths use `/` on
+  // every OS, so the checks below that match on a path hold on Windows too.
   const sources = sourceFiles.map((file) => ({
-    file,
+    file: file.replaceAll('\\', '/'),
     text: readFileSync(file, 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/^\s*\/\/.*$/gm, ''),
