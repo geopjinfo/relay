@@ -87,6 +87,41 @@ describe('run timeline rows as in the app preview (D-3205)', () => {
     expect(within(row).getByText(/waiting/i)).toBeInTheDocument();
   });
 
+  it('REQ-245: the open row is tinted and its number keeps contrast; attempt rows span the table', () => {
+    const retried = stepOf({
+      step_seq: 3,
+      node_id: 'post_refund',
+      type: 'http_request',
+      started_at: at(2),
+      finished_at: at(3),
+      duration_ms: 1000,
+      attempts: [
+        { kind: 'http_call', status: 503, replayed: false },
+        { kind: 'http_call', status: 200, replayed: false },
+      ],
+    });
+    render(
+      <main>
+        <RunWaterfall
+          steps={[...steps, retried]}
+          runStart={T0}
+          runEnd={null}
+          now={Date.parse(at(8))}
+          selected={1}
+          stepHref={(seq) => `#/runs/run_1?step=${String(seq)}`}
+        />
+      </main>,
+    );
+    const table = screen.getByRole('table', { name: 'Step timeline' });
+    const open = within(table).getByRole('rowheader', { name: /^Step ?1$/ });
+    expect(open.closest('tr')).toHaveAttribute('aria-current', 'true');
+    expect(open.closest('tr')).toHaveClass('bg-accent-subtle');
+    expect(within(open).getByRole('link')).toHaveClass('text-fg-muted');
+    const attempt = within(table).getByText(/^Attempt 1 of step 3:/);
+    // One empty cell under the number, then the rest of the four columns.
+    expect(attempt).toHaveAttribute('colspan', '3');
+  });
+
   it('REQ-359: the Simple view shows the step name without the node id', () => {
     toggleView();
     try {
