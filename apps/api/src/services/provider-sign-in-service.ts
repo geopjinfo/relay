@@ -477,9 +477,9 @@ export function createProviderSignInService(deps: {
         });
         return { ok: true, kind: 'signed_in', signedIn, linked, flow };
       });
-      // After commit, as the email sign-up does: a seeding fault must not undo the account.
+      // After commit and not awaited, as the email sign-up does; the seeder logs its faults.
       if (finished.ok && seeded.workspaceId !== null)
-        await deps.signup?.seedPersonalOrg?.(seeded.workspaceId);
+        void deps.signup?.seedPersonalOrg?.(seeded.workspaceId);
       return finished;
     },
 

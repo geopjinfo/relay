@@ -25,7 +25,7 @@ export interface PersonalOrgSeedWiring {
  * fault is logged and left: the account is already made, and the org works without them.
  */
 export function personalOrgSeeder(
-  w: Wiring,
+  w: Pick<Wiring, 'db' | 'logger' | 'demoWorkflows'>,
   hooks: UnitOfWorkOptions,
 ): ((workspaceId: string) => Promise<void>) | undefined {
   const files = w.demoWorkflows;

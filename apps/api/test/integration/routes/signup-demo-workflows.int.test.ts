@@ -28,7 +28,7 @@ const PACK_SECRETS = PACK.flatMap((w) => w.trigger?.secret ?? []);
 let on: ApiHarness;
 let off: ApiHarness;
 let octet = 10;
-async function signUpAndList(h: ApiHarness) {
+async function signUpAndList(h: ApiHarness, seeds = true) {
   const email = `${randomUUID().slice(0, 8)}@example.com`;
   const res = await h.app.inject({
     method: 'POST',
@@ -49,12 +49,20 @@ async function signUpAndList(h: ApiHarness) {
     .select('m.workspace_id')
     .where('u.email', '=', email)
     .executeTakeFirstOrThrow();
-  return off.db
-    .selectFrom('workflows')
-    .select(['slug', 'status', 'definition'])
-    .where('workspace_id', '=', ws.workspace_id)
-    .orderBy('slug')
-    .execute();
+  const list = () =>
+    off.db
+      .selectFrom('workflows')
+      .select(['slug', 'status', 'definition'])
+      .where('workspace_id', '=', ws.workspace_id)
+      .orderBy('slug')
+      .execute();
+  // Seeding runs after the answer, so wait for it to land.
+  const deadline = Date.now() + (seeds ? 10_000 : 0);
+  for (;;) {
+    const rows = await list();
+    if (rows.length >= SEED_IDS.length || Date.now() >= deadline) return rows;
+    await new Promise((r) => setTimeout(r, 50));
+  }
 }
 
 describe('demo workflows in a new personal org (REQ-719 part four, D-3243)', () => {
@@ -92,6 +100,6 @@ describe('demo workflows in a new personal org (REQ-719 part four, D-3243)', () 
   });
 
   it('REQ-719: without the flag a new personal org starts empty, as self-host has it', async () => {
-    expect(await signUpAndList(off)).toEqual([]);
+    expect(await signUpAndList(off, false)).toEqual([]);
   });
 });

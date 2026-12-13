@@ -230,9 +230,8 @@ export function createSignupService(deps: {
         seeded.workspaceId = workspaceId;
         return ok(null);
       });
-      // After commit, in its own transaction: the api role writes workflows only in a workspace
-      // that exists, and a seeding fault must not undo the account.
-      if (seeded.workspaceId !== null) await deps.seedPersonalOrg?.(seeded.workspaceId);
+      // Not awaited: a new address answers as fast as a known one (D-2200).
+      if (seeded.workspaceId !== null) void deps.seedPersonalOrg?.(seeded.workspaceId);
       return result;
     },
   };
