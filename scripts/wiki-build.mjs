@@ -162,7 +162,7 @@ export function stripRequirements(text) {
   );
 }
 
-/** Words and ids that frame the wiki as coursework. Code spans are product strings (`RELAY_PROFILE=graded`, an error message) and pass, except the grading commands `gate:graded` and `test:graded` and `pack/` paths. */
+/** Words and ids that frame the wiki as coursework. Code spans are product strings (`RELAY_PROFILE=graded`, an error message) and pass, except the grading commands `gate:graded` and `test:graded` and paths into `pack/`; the bare folder passes, so the licence can name what it doesn't cover. */
 export const NOT_PRODUCT =
   /\b(graded|capstone|assignment|reviewers?|grader)\b|pack\/|REQ-\d+|gate:graded|test:graded/i;
 
@@ -174,7 +174,7 @@ export function productVoiceProblems(pages) {
       // Link targets are URLs and anchors, not prose.
       const prose = line
         .replace(/\]\([^)\s]*\)/g, ']')
-        .replace(/`[^`]*`/g, (span) => (/(gate|test):graded|pack\//i.test(span) ? span : ''));
+        .replace(/`[^`]*`/g, (span) => (/(gate|test):graded|pack\/[^`]/i.test(span) ? span : ''));
       if (NOT_PRODUCT.test(prose)) problems.push(`${page}:${String(i + 1)}: ${line.trim()}`);
     });
   return problems;
@@ -206,8 +206,19 @@ function readmeAnchors() {
   return map;
 }
 
-/** Rewrites the links in a doc at `docPath` for the wiki. */
-export function rewriteLinks(text, docPath, repo) {
+/** GitHub anchor -> wiki anchor, for each heading in a doc that loses its REQ ids on the wiki. */
+export function movedAnchors(text) {
+  const moved = new Map();
+  for (const [, heading = ''] of text.matchAll(/^#{1,6} (.+)$/gm)) {
+    const before = slug(heading);
+    const after = slug(stripRequirements(heading));
+    if (before !== after) moved.set(before, after);
+  }
+  return moved;
+}
+
+/** Rewrites the links in a doc at `docPath` for the wiki; `moved` maps a doc path to its movedAnchors. */
+export function rewriteLinks(text, docPath, repo, moved = new Map()) {
   const blob = `https://github.com/${repo}/blob/main/`;
   const tree = `https://github.com/${repo}/tree/main/`;
   const anchors = readmeAnchors();
@@ -232,10 +243,18 @@ export function rewriteLinks(text, docPath, repo) {
     (whole, label, url) => rewriteOne(label, url, whole),
   );
 
+  // Only wiki pages lose REQ ids from headings; repo files keep GitHub's anchor.
+  function follow(doc, frag) {
+    return moved.get(doc)?.get(frag) ?? frag;
+  }
+
   function rewriteOne(label, url, whole = `[${label}](${url})`) {
     if (/^[a-z][a-z0-9+.-]*:/i.test(url)) return whole;
     if (url.startsWith('#')) {
-      if (docPath !== 'README.md') return whole;
+      if (docPath !== 'README.md') {
+        const frag = follow(docPath, url.slice(1));
+        return frag === url.slice(1) ? whole : `[${label}](#${frag})`;
+      }
       const page = anchors.get(url.slice(1));
       return `[${label}](${page ?? `${blob}README.md${url}`})`;
     }
@@ -245,7 +264,8 @@ export function rewriteLinks(text, docPath, repo) {
     if (path.endsWith('/') && !target.endsWith('/')) target += '/';
     if (target === 'README.md' && frag && anchors.has(frag))
       return `[${label}](${anchors.get(frag)})`;
-    if (DOC_PAGES[target]) return `[${label}](${DOC_PAGES[target]}${hash})`;
+    if (DOC_PAGES[target])
+      return `[${label}](${DOC_PAGES[target]}${frag ? `#${follow(target, frag)}` : ''})`;
     return `[${label}](${target.endsWith('/') ? tree : blob}${target}${hash})`;
   }
 }
@@ -275,6 +295,11 @@ export function sadMap(sad, repo) {
 export function buildWiki(root, repo = 'geopjinfo/relay') {
   const read = (p) => stripMarkers(readFileSync(join(root, p), 'utf8'));
   const readme = sections(read('README.md'));
+  // README anchors come from README_PAGES, so only the copied docs need their moved headings.
+  const moved = new Map(Object.keys(DOC_PAGES).map((doc) => [doc, movedAnchors(read(doc))]));
+  // Headings lose their REQ ids before links are rewritten, so links follow them to the new anchor.
+  // The last pass over every page still runs: spec links are only absolute once rewritten.
+  const wikiLinks = (text, doc) => rewriteLinks(stripRequirements(text), doc, repo, moved);
   const mapped = new Set([
     ...Object.values(README_PAGES).flat(),
     ...HOME_SECTIONS,
@@ -295,7 +320,7 @@ export function buildWiki(root, repo = 'geopjinfo/relay') {
         return (heads.length > 1 && i > 0 ? `## ${h}\n` : '') + text.replace(/^\n+/, '');
       })
       .join('\n');
-    pages.set(page, rewriteLinks(body, 'README.md', repo).trimEnd() + '\n');
+    pages.set(page, wikiLinks(body, 'README.md').trimEnd() + '\n');
   }
   pages.set(
     'Architecture',
@@ -303,7 +328,7 @@ export function buildWiki(root, repo = 'geopjinfo/relay') {
   );
   for (const [doc, page] of Object.entries(DOC_PAGES)) {
     const text = read(doc).replace(/^# .*\n\n?/, '');
-    pages.set(page, rewriteLinks(text, doc, repo).trimEnd() + '\n');
+    pages.set(page, wikiLinks(text, doc).trimEnd() + '\n');
   }
 
   const order = ORDER.filter((p) => pages.has(p));
@@ -312,10 +337,10 @@ export function buildWiki(root, repo = 'geopjinfo/relay') {
   for (const [from, to] of Object.entries(MOVED))
     pages.set(from, `This page moved to [${TITLES[to]?.[0] ?? to}](${to}).\n`);
   const table = order.map((p) => `| [${TITLES[p]?.[0] ?? p}](${p}) | ${TITLES[p]?.[1] ?? ''} |`);
-  const intro = rewriteLinks(readme.get('__intro__') ?? '', 'README.md', repo)
+  const intro = wikiLinks(readme.get('__intro__') ?? '', 'README.md')
     .replace(/^# .*\n/m, '')
     .trim();
-  const section = (h) => rewriteLinks(readme.get(h) ?? '', 'README.md', repo).trim();
+  const section = (h) => wikiLinks(readme.get(h) ?? '', 'README.md').trim();
   const lead = HOME_SECTIONS.map((h) => `## ${h}\n\n${section(h)}`).join('\n\n');
   pages.set(
     'Home',

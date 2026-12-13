@@ -583,7 +583,7 @@ It can only choose from the options you set. Relay checks each answer against th
 <details>
 <summary><b>Who sees my data?</b></summary>
 
-You do. Relay runs on your own servers and keeps runs, approvals and traces in your own Postgres. It sends data only to the services your steps call and to the AI provider you configure. [Proof](https://relay.georgepj.me/proof.html#claim-faq-data)
+When you self-host, you do. Relay runs on your own servers and keeps runs, approvals and traces in your own Postgres. It sends data only to the services your steps call and to the AI provider you configure. The hosted trial is a demo org on the project's server, run against stand-in services, so keep real data out of it. [Proof](https://relay.georgepj.me/proof.html#claim-faq-data)
 
 </details>
 
@@ -634,7 +634,7 @@ Clone the repository, put a strong `RELAY_DEMO_TOKEN` in `.env` and run `docker 
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).<!-- readme-only:start --> `pack/` is third-party course material, copied unchanged, and isn't covered by it.<!-- readme-only:end --> Dependencies and their licences are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and [CONTRIBUTING.md](CONTRIBUTING.md) covers how to contribute. `relay --version` prints the licence too.
+Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). `pack/` is third-party material, copied unchanged, and isn't covered by it. Dependencies and their licences are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and [CONTRIBUTING.md](CONTRIBUTING.md) covers how to contribute. `relay --version` prints the licence too.
 
 <br>
 

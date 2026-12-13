@@ -176,6 +176,46 @@ describe('wiki build', () => {
     }
   });
 
+  it('REQ-578: Home keeps the licence carve-out for pack/, and naming the folder is not coursework', () => {
+    const license = (buildWiki(repo, R).get('Home') ?? '').split('## License\n')[1] ?? '';
+    expect(license).toMatch(/Apache License 2\.0/);
+    expect(license).toMatch(/`pack\/` .*third-party.*isn't covered by it/);
+    expect(
+      productVoiceProblems(new Map([['P', '`pack/` is third-party.\nSee `pack/docs/x.md`.']])),
+    ).toEqual(['P:2: See `pack/docs/x.md`.']);
+  });
+
+  it('REQ-578: links to a heading that loses its REQ ids follow it to the stripped anchor', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'relay-wiki-anchor-'));
+    try {
+      for (const doc of ['docs/CAPACITY.md', 'docs/architecture/SAD.md']) {
+        mkdirSync(join(dir, doc, '..'), { recursive: true });
+        copyFileSync(join(repo, doc), join(dir, doc));
+      }
+      const runbook = readFileSync(join(repo, 'docs/RUNBOOK.md'), 'utf8');
+      expect(runbook).toContain('### First-run setup (REQ-431)\n');
+      writeFileSync(
+        join(dir, 'docs/RUNBOOK.md'),
+        `${runbook}\nBack to [setup](#first-run-setup-req-431).\n`,
+      );
+      const readme = readFileSync(join(repo, 'README.md'), 'utf8').replace(
+        '\n## Setup\n\n',
+        '\n## Setup\n\nFirst run: [setup](docs/RUNBOOK.md#first-run-setup-req-431).\n\n',
+      );
+      writeFileSync(join(dir, 'README.md'), readme);
+      const pages = buildWiki(dir, R);
+      expect(pages.get('Runbook')).toContain('### First-run setup\n');
+      expect(pages.get('Runbook')).toContain('Back to [setup](#first-run-setup).');
+      expect(pages.get('Setup')).toContain('First run: [setup](Runbook#first-run-setup).');
+      // Repo files keep GitHub's anchor, REQ ids and all.
+      expect([...pages.values()].join('\n')).toContain(
+        'docs/PLAYBOOK.md#kill--9-drill-req-008-req-009-req-026)',
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('REQ-578: links to wiki pages stay wiki links; repo files go to blob, folders to tree, images to raw', () => {
     const text = [
       '[s](#setup) [k](#known-limitations) [d](docs/DEMO.md#scene-1) [v](docs/verification-report.md)',

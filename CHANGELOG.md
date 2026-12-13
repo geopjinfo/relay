@@ -6,6 +6,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
+- "Who sees my data?" in the README and on the landing page separates self-hosting from the hosted trial (REQ-797, D-3240): your data stays in your own Postgres when you self-host, and the hosted trial is a demo org on the project's server, so real data stays out of it. Before, the answer said "You do" next to an invitation to the trial.
+- The wiki's Home keeps the licence line's carve-out for `pack/` (REQ-578, D-3241): the sentence is no longer README-only, and the wiki check lets the bare folder name through while paths into it still fail the build.
+- The wiki build strips REQ ids before it rewrites links, and a link to a heading that loses its REQ ids follows it to the new anchor (REQ-578, D-3242), so `Runbook#first-run-setup-req-431` lands on `Runbook#first-run-setup`. Links to repo files keep GitHub's anchor.
 - The verify, reset, invite and data export emails no longer split ordinary words at the line end (REQ-728, #1424): the "Didn't ask for this?" line had copied `word-break:break-all` from the link line. Only the written-out link now wraps anywhere, through `overflow-wrap:anywhere` on the link itself.
 - `deploy.sh up` stores the edge snippet hash taken after the build or pull (REQ-486, D-3111, #1424), so a snippet edited during a long build is the one recorded; before, it was hashed before the build.
 - `deploy.sh up` stops with a message and keeps the old snippet hash when either the hash or the edge recreate fails (REQ-486, D-3111, #1424), so the next `up` recreates the edge in both cases.
