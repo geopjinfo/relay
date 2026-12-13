@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import '../support/dom.js';
-import { screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { json } from '../support/fake-api.js';
 import { runOf, summaryOf } from '../support/fixtures.js';
 import { renderSignedIn } from '../support/render.js';
+import { StatusChip } from '../../src/components/status-chip.js';
 
 // The Runs head and table as the app preview draws them (REQ-246, D-3200).
 const NOW = new Date('2026-12-13T12:00:00.000Z');
@@ -92,6 +93,19 @@ describe('runs head and table as the app preview (REQ-246, D-3200)', () => {
     expect(first.querySelector('time')).toHaveTextContent(/4 min/);
     // A cancelled run's error is on its page, not in the list (D-3200).
     expect(second).not.toHaveTextContent('rejected');
+  });
+
+  it('REQ-246, REQ-352: the table chip is a square dot before the words, and only a running dot blinks', () => {
+    const dot = (): Element | null => document.querySelector('.status-badge [aria-hidden]');
+    const { rerender } = render(<StatusChip status="running" mark="dot" labelled />);
+    expect(screen.getByText('Running')).toBeInTheDocument();
+    expect(dot()).toHaveClass('size-1.5', 'bg-current');
+    expect(dot()?.getAttribute('class')).toMatch(/animate-\[pulse/);
+    // Cut motion holds it still (REQ-352).
+    expect(dot()).toHaveClass('motion-cut:animate-none');
+    expect(document.querySelector('.status-badge svg')).toBeNull();
+    rerender(<StatusChip status="failed" mark="dot" labelled />);
+    expect(dot()?.getAttribute('class')).not.toMatch(/animate-/);
   });
 
   it('REQ-246: a plain click anywhere on a row opens its run', async () => {
