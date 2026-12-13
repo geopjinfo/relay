@@ -8,7 +8,7 @@ import {
   useRouterState,
   type RouterHistory,
 } from '@tanstack/react-router';
-import { lazy, Suspense, useEffect, type JSX } from 'react';
+import { lazy, Suspense, useEffect, useState, type JSX } from 'react';
 import { ApprovalsPage } from '../routes/approvals-page.js';
 import { RunDetailPage } from '../routes/run-detail-page.js';
 import { RunsPage } from '../routes/runs-page.js';
@@ -280,6 +280,7 @@ const runsRoute = createRoute({
     const search = runsRoute.useSearch();
     const navigate = runsRoute.useNavigate();
     const signedIn = useSignedIn();
+    const [sheetOpen, setSheetOpen] = useState(false);
     if (!signedIn) {
       const workflowId = search.workflowId ?? null;
       return <RunsPage key={workflowId ?? ''} workflowId={workflowId} />;
@@ -294,6 +295,7 @@ const runsRoute = createRoute({
           key={listKey}
           filter={filter}
           query={query}
+          sheet={{ open: sheetOpen, onOpenChange: setSheetOpen }}
           onChange={(next) => {
             void navigate({ search: runFilterSearch(next) });
           }}
