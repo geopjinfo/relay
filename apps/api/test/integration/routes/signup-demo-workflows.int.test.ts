@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { SHOWCASE_SEED_IDS } from '@relay/db';
@@ -25,6 +25,8 @@ const PACK = z
 const SEED_IDS = [...PACK.map((w) => w.id), ...SHOWCASE_SEED_IDS].sort();
 const PACK_SECRETS = PACK.flatMap((w) => w.trigger?.secret ?? []);
 
+let on: ApiHarness;
+let off: ApiHarness;
 let octet = 10;
 async function signUpAndList(h: ApiHarness) {
   const email = `${randomUUID().slice(0, 8)}@example.com`;
@@ -41,13 +43,13 @@ async function signUpAndList(h: ApiHarness) {
     }),
   });
   expect(res.statusCode, res.body).toBe(202);
-  const ws = await h.db
+  const ws = await off.db
     .selectFrom('workspace_memberships as m')
     .innerJoin('users as u', 'u.id', 'm.user_id')
     .select('m.workspace_id')
     .where('u.email', '=', email)
     .executeTakeFirstOrThrow();
-  return h.db
+  return off.db
     .selectFrom('workflows')
     .select(['slug', 'status', 'definition'])
     .where('workspace_id', '=', ws.workspace_id)
@@ -56,13 +58,21 @@ async function signUpAndList(h: ApiHarness) {
 }
 
 describe('demo workflows in a new personal org (REQ-719 part four, D-3243)', () => {
-  let on: ApiHarness;
-  let off: ApiHarness;
-
   beforeAll(async () => {
     setTenancyMode('multi');
-    on = await startApi({ env: { ...MULTI, RELAY_SEED_DEMO: 'showcase' } });
     off = await startApi({ env: MULTI });
+    // Seeding runs on the api's own login, as compose.multi.yaml runs it, so RLS holds it.
+    const login = `relay_api_seed_${randomBytes(4).toString('hex')}`;
+    const password = randomBytes(16).toString('hex');
+    await off.tdb.pool.query(`CREATE ROLE ${login} LOGIN PASSWORD '${password}' IN ROLE relay_api`);
+    const url = new URL(off.tdb.url);
+    url.username = login;
+    url.password = password;
+    on = await startApi({
+      database: off.tdb,
+      purgeLogin: false,
+      env: { ...MULTI, RELAY_SEED_DEMO: 'showcase', DATABASE_URL: url.toString() },
+    });
   });
   afterAll(async () => {
     setTenancyMode('single');

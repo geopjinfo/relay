@@ -7,9 +7,7 @@ import {
   type ErrorReporter,
   createStripeClient,
   loadEmailTemplates,
-  newWebhookSecret,
 } from '@relay/clients';
-import { failoverBuckets } from '@relay/adapters-redis';
 import type { EventBus, RateLimitBuckets } from '@relay/platform';
 import { createTotpVault } from './lib/totp-vault.js';
 import { newToken } from './lib/tokens.js';
@@ -75,7 +73,6 @@ import {
   createAccountRepository,
   createAccountExportRepository,
   createLoginThrottleRepository,
-  createRateLimitRepository,
   createPurgeRepository,
   createOrgPlanRepository,
   createOrgRepository,
@@ -104,7 +101,6 @@ import {
   type RunEvent,
   newTenantId,
   newWorkflowId,
-  seedDemoWorkflows,
 } from '@relay/db';
 import {
   AUDIT_EXPORT_MAX,
@@ -196,7 +192,8 @@ import {
   DEFAULT_RATE_LIMITS,
   type RateLimitPolicy,
 } from './lib/rate-limiter.js';
-import { mapDatabaseFailures } from './adapters/rate-limit-buckets.js';
+import { personalOrgSeeder, type PersonalOrgSeedWiring } from './wiring/personal-org-seeds.js';
+import { rateLimitBucketsFor } from './wiring/rate-limit-buckets.js';
 import { approvalRoutes } from './routes/approval-routes.js';
 import { cancelRoutes } from './routes/cancel-routes.js';
 import { compileRoutes } from './routes/compile-routes.js';
@@ -578,7 +575,7 @@ export const READY_PING_TIMEOUT_MS = 1_000;
 /** The worker's env defaults for HTTP_MAX_RETRIES, RETRY_BASE_MS and RETRY_CAP_MS (D-012). */
 const WORKER_RETRY_DEFAULTS = { httpMaxRetries: 5, retryBaseMs: 2_000, retryCapMs: 30_000 };
 
-export interface Wiring {
+export interface Wiring extends PersonalOrgSeedWiring {
   readonly db: Kysely<Database>;
   readonly catalog: Catalog;
   /** Loaded with RELAY_EXT_CATALOG; publish accepts its node types (REQ-207, REQ-497). */
@@ -755,15 +752,6 @@ export interface Wiring {
   readonly catalogFiles?: CatalogFiles;
   /** The checked-in templates; main.ts loads them only with RELAY_TEMPLATES on (REQ-341). */
   readonly templates?: TemplateStore;
-  /**
-   * The pack files and templates folder a new personal org's demo workflows come from; main.ts
-   * passes them only with RELAY_SEED_DEMO=showcase (REQ-719 part four, D-3243).
-   */
-  readonly demoWorkflows?: {
-    readonly catalog: unknown;
-    readonly packSeeds: unknown;
-    readonly templatesDir: URL;
-  };
   /** `GET /events` tuning (REQ-235), used only with RELAY_EVENT_STREAM on; defaults when absent. */
   readonly eventStream?: Partial<EventStreamTuning>;
   /** Bulk cancel and re-run (REQ-232), production only; the config's defaults when absent. */
@@ -2030,25 +2018,7 @@ export function wireApi(w: Wiring): WiredApi {
           ...(plansOn ? { planLimits: { log: w.logger } } : {}),
         })
       : undefined;
-  // The trial org's demo workflows in each new personal org (REQ-719 part four, D-3243). Logged
-  // and left when it fails: the account is already made, and the org works without them.
-  const demoSeeds = w.demoWorkflows;
-  const seedPersonalOrg =
-    demoSeeds === undefined
-      ? undefined
-      : async (workspaceId: string): Promise<void> => {
-          try {
-            await seedDemoWorkflows(
-              createUnitOfWork(w.db, (ex) => createRepositories(ex, { workspaceId }), {
-                ...hooks,
-                workspaceId,
-              }),
-              { ...demoSeeds, secret: newWebhookSecret, newId: () => newWorkflowId() },
-            );
-          } catch (err) {
-            w.logger.error({ err, workspace_id: workspaceId }, 'demo workflows not seeded');
-          }
-        };
+  const seedPersonalOrg = personalOrgSeeder(w, hooks);
   // Google and GitHub sign-in (REQ-722): production, multi mode, each provider set up in env.
   const providerSignIn =
     production && tenancyMode() === 'multi' && (w.signInProviders?.length ?? 0) > 0
@@ -3641,17 +3611,6 @@ function eventRoutesFor(w: Wiring, uow: UnitOfWork<Repositories>, on: boolean): 
   return [
     eventRoutes(createEventController(streams), { defaultWorkspaceId: DEFAULT_SCOPE.workspaceId }),
   ];
-}
-
-function rateLimitBucketsFor(w: Wiring): RateLimitBuckets {
-  const postgres = mapDatabaseFailures(createRateLimitRepository(w.db));
-  if (w.redisRateLimitBuckets === undefined) return postgres;
-  return failoverBuckets(w.redisRateLimitBuckets, postgres, {
-    onFallback: (err) => {
-      w.logger.warn({ err }, 'rate limit check fell back to Postgres: Redis did not answer');
-      w.metrics?.adapterFallback('rate_limit');
-    },
-  });
 }
 
 /** Wraps each method so a database failure surfaces as the api's 503, not a bare 500. */

@@ -35,7 +35,11 @@ beforeAll(async () => {
   server = createServer((req, res) => {
     hits.push(req.url ?? '');
     res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify({ ok: true }));
+    // As the mock world answers the runaway seed's order: never shipped.
+    const order = /^\/orders\/(ord_\w+)$/.exec(req.url ?? '')?.[1];
+    res.end(
+      JSON.stringify(order === undefined ? { ok: true } : { id: order, status: 'processing' }),
+    );
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
