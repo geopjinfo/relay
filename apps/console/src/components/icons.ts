@@ -21,6 +21,7 @@ export {
   Command,
   Copy,
   Flag,
+  Funnel,
   FlaskConical,
   GitBranch,
   Globe,
