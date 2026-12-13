@@ -9938,3 +9938,9 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** one rule for naming people across the console, built on reads that already exist, with no api change.
 - **Trade-off:** a member who has left reads "another member", since the roster no longer has them, and so does an org admin outside this workspace on an org-set value. While the roster loads, a person other than the reader reads "…" rather than a guess. Organization settings still print `org_changed_by` as an id; it reads org members, not the workspace roster, and is left for a later change.
 
+## D-3259 Copy buttons confirm with the shared toast (REQ-242, REQ-353)
+- **Date:** 2026-12-13
+- **Context:** `CopyButton`, used for run ids, webhook URLs, keys and tokens, swapped its icon for a check for two seconds and put "Copied" in a visually hidden live region. A button test pass copied the right values but saw no confirmation.
+- **Decision:** `CopyButton` raises the console's toast: "Copied" as a success toast that times out, "Couldn't copy" as an error alert that stays until dismissed. The icon still shows a check for two seconds. The hidden live region goes, since the toast region announces the same words and two announcements per click would repeat them.
+- **Why:** one shared, visible confirmation for every copy button, through the toast stack the console already has, with no new component.
+- **Trade-off:** copy buttons share one toast: each copy closes the last one's and raises its own, so a run of copies never pushes an Undo or View run toast out of the three-toast stack, and repeated failures leave one alert. The failure alert says to select and copy the text by hand. The outbound webhook secret's one-time copy keeps its own inline state, since it also moves focus and forgets the secret.
