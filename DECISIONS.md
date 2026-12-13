@@ -9574,6 +9574,7 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** Started (clock time from `started_at`, full date on hover; "queued" and the relative request time before it starts), Duration (with "so far" from the last poll while the run goes on), Steps as `steps_executed / max_steps`, Trigger, then AI tokens and the console's AI cost and Tenant facts as further cells. Workers and Duplicate effects are not shown.
 - **Why:** the run read has no worker ids, and the only idempotency signal is an HTTP attempt's `replayed` flag, which counts sends the receiver answered from its store, not duplicate effects; showing "0" would claim something the product can't check. Steps keeps the cap as its denominator because the run read doesn't know how many steps a branching run will take.
 - **Trade-off:** the strip has one fewer cell than the preview on most runs; a run with AI tokens fills the sixth.
+
 ## D-3158 The README banner says the landing's headline (REQ-797)
 - **Date:** 2026-12-13
 - **Context:** the banner and its alt text still said "Relay: durable AI workflows that survive kill -9", the old tagline, above a README and a wiki Home that now open with "Automate the work that can't go wrong twice."
