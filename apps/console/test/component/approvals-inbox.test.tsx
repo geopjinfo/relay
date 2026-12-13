@@ -127,7 +127,8 @@ describe('approvals inbox', () => {
       'aria-current',
       'page',
     );
-    expect(screen.getByText('Pick an approval to see its message and context.')).toBeVisible();
+    // The oldest opens by itself (D-3190); its context reads go to /runs, not /approvals.
+    expect(await screen.findByRole('complementary', { name: 'Approval apr_1' })).toBeVisible();
     expect(approvalCalls(calls)).toEqual([`GET ${PENDING}`]);
   });
 
