@@ -4,6 +4,8 @@ import {
   type AccessDomainStatus,
   type AccessPolicy,
   type AccessPolicyWrite,
+  type OrgTwoStep,
+  type OrgTwoStepWrite,
 } from '@relay/contract';
 import type {
   AccessPolicyRepository,
@@ -34,12 +36,17 @@ export interface AccessPolicyService {
   /** Multi mode: one org's, for its owners and admins. */
   org(user: OrgUser, orgSlug: string): Promise<Result<AccessPolicy>>;
   setOrg(user: OrgUser, orgSlug: string, write: AccessPolicyWrite): Promise<Result<AccessPolicy>>;
+  /** Multi mode: whether the org asks its members for two-step sign-in, for any member. */
+  twoStep(user: OrgUser, orgSlug: string): Promise<Result<OrgTwoStep>>;
+  /** Multi mode: the org owner's change to it, audited when it changes (REQ-725, D-3236). */
+  setTwoStep(user: OrgUser, orgSlug: string, write: OrgTwoStepWrite): Promise<Result<undefined>>;
 }
 
 const NO_ORG = 'Organization not found';
 const ADMINS_ONLY = 'Only org owners and admins see and change who may join the organization';
 const SINGLE_ONLY = 'This install has organizations; set who may join on each organization';
 const MULTI_ONLY = 'This install has no organizations; set who may join under Settings';
+const OWNER_ONLY = 'Only the organization owner can change two-step sign-in for members';
 const ENV_LOCKED = 'This install sets who may join from its environment (RELAY_ACCESS_MODE)';
 const NO_ANYONE =
   "An organization can't let anyone join; list the email domains it has proved, or invite people";
@@ -91,7 +98,10 @@ export function domainStatus(
 export function createAccessPolicyService(deps: {
   readonly multi: () => boolean;
   readonly orgs: Pick<OrgRepository, 'orgBySlug'>;
-  readonly policies: Pick<AccessPolicyRepository, 'forOrg' | 'setForOrg' | 'install'>;
+  readonly policies: Pick<
+    AccessPolicyRepository,
+    'forOrg' | 'setForOrg' | 'install' | 'memberTotp' | 'setMemberTotp'
+  >;
   /** The org's provider and domain claims (REQ-736); both owner's-function reads. */
   readonly sso: Pick<OrgSsoRepository, 'sso' | 'domains'>;
   /** Single mode's write and its audit row, in one transaction in the default workspace. */
@@ -188,6 +198,26 @@ export function createAccessPolicyService(deps: {
       if (res === 'denied') return fail('forbidden', ADMINS_ONLY);
       if (res === 'invalid') return fail('invalid_request', NO_ANYONE);
       return orgView(user, org.value.orgId);
+    },
+
+    async twoStep(user, orgSlug) {
+      if (!deps.multi()) return fail('not_found', NO_ORG);
+      const org = await deps.orgs.orgBySlug(user.id, orgSlug);
+      if (org === null) return fail('not_found', NO_ORG);
+      const on = await deps.policies.memberTotp(user.id, org.orgId);
+      // They left the org between the two reads.
+      if (on === null) return fail('not_found', NO_ORG);
+      return ok({ requireMemberTotp: on });
+    },
+
+    async setTwoStep(user, orgSlug, write) {
+      if (!deps.multi()) return fail('not_found', NO_ORG);
+      const org = await deps.orgs.orgBySlug(user.id, orgSlug);
+      if (org === null) return fail('not_found', NO_ORG);
+      if (org.role !== 'owner') return fail('forbidden', OWNER_ONLY);
+      // The function checks ownership again under its locks, so a transfer in between refuses.
+      const done = await deps.policies.setMemberTotp(user.id, org.orgId, write.requireMemberTotp);
+      return done ? ok(undefined) : fail('forbidden', OWNER_ONLY);
     },
   };
 }

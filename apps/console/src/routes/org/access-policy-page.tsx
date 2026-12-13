@@ -17,6 +17,7 @@ import {
   useActiveWorkspace,
   useMyOrgs,
 } from '../../hooks/use-org-settings.js';
+import { OrgTwoStepCard } from './org-two-step-card.js';
 import { refusal, SETTINGS_CARD, SETTINGS_INPUT, SETTINGS_LABEL } from '../settings-controls.js';
 
 const MODES: ReadonlyArray<{ mode: JoinMode; label: string; hint: string }> = [
@@ -322,7 +323,10 @@ function PolicyView(props: {
   );
 }
 
-/** Multi mode: the shown workspace's org; only its owners and admins may change the policy. */
+/**
+ * Multi mode: the shown workspace's org; only its owners and admins may change the policy, and
+ * only its owner whether members need two-step sign-in (REQ-725).
+ */
 function OrgPolicy(): JSX.Element {
   const orgs = useMyOrgs();
   const active = useActiveWorkspace();
@@ -334,7 +338,12 @@ function OrgPolicy(): JSX.Element {
   // Members never read the policy, so its domains and DNS challenges stay with the admins.
   if (here.org.role !== 'owner' && here.org.role !== 'admin') return <p>{forbidden}</p>;
   // Keyed on the org, so a draft typed for one org can't be saved against the next.
-  return <PolicyView key={here.org.id} orgSlug={here.org.slug} writable forbidden={forbidden} />;
+  return (
+    <div key={here.org.id} className="grid gap-5">
+      <PolicyView orgSlug={here.org.slug} writable forbidden={forbidden} />
+      <OrgTwoStepCard orgSlug={here.org.slug} owner={here.org.role === 'owner'} />
+    </div>
+  );
 }
 
 /**

@@ -4,6 +4,7 @@ import type {
   OrgSsoWrite,
   OrgInviteCreate,
   OrgMemberRemoval,
+  OrgTwoStepWrite,
   SwitcherOrg,
   SwitcherWorkspace,
 } from '@relay/contract';
@@ -29,10 +30,12 @@ import {
   getMemberRemoval,
   getMyOrgs,
   getOrgMembers,
+  getOrgTwoStep,
   getOrgUsage,
   inviteToOrg,
   makeOrgTeam,
   putAccessPolicy,
+  putOrgTwoStep,
   removeOrgMember,
   restoreOrgMember,
   revokeOrgInvite,
@@ -170,6 +173,27 @@ export function useAccessPolicy(orgSlug: string | null = null) {
     },
   });
   return { policy, save };
+}
+
+/** Whether the org asks its members for two-step sign-in, and the owner's change (REQ-725). */
+export function useOrgTwoStep(orgSlug: string) {
+  const { client } = useApi();
+  const cache = useQueryClient();
+  const key = queryKeys.orgTwoStep(orgSlug);
+  const setting = useQuery({
+    queryKey: key,
+    queryFn: ({ signal }) => getOrgTwoStep(client, orgSlug, signal),
+    retry: false,
+  });
+  const save = useMutation({
+    mutationFn: (write: OrgTwoStepWrite) => putOrgTwoStep(client, orgSlug, write),
+    onSuccess: async (_none, write) => {
+      cache.setQueryData(key, write);
+      // The change is an audit event, so an open audit log shows it.
+      await cache.invalidateQueries({ queryKey: queryKeys.audit() });
+    },
+  });
+  return { setting, save };
 }
 
 /** One change to the org's people (REQ-732, REQ-733); the list is read again after each. */

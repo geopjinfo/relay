@@ -9732,3 +9732,24 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the console keeps the button on every row and turns the 404 into the quiet note "No prompt was stored for this call. Capture was off when it ran, or its text has expired.", with no alert and nothing on `console.error`. A REQ-424 test pins all three.
 - **Why:** the note already tells the admin what happened. Hiding the button needs a `content_stored` field end to end: the gateway's list query, the shared contract, the api, `openapi.production.json` and the generated SDK. That is a contract change across four packages, not a console fix.
 - **Trade-off:** the 404 still happens at the network level, so a browser's network log and the crawl still show one failed load per click on such a row. The full fix, a `content_stored` field on the row that hides "Show prompt" when false, is deferred.
+
+## D-3236 The org owner turns two-step for members off or on, audited (REQ-725, REQ-448)
+- **Date:** 2026-12-13
+- **Context:** D-3235 added `organizations.require_member_totp`, on by default, and left the owner's switch for later; until then the operator turned it off in SQL.
+- **Decision:** migration 0215 adds two owner's functions. `relay_org_member_totp(user, org)` returns the setting to any member of the org and NULL to anyone else. `relay_set_org_member_totp(user, org, on)` locks as `relay_update_org` does (the caller's users row, then their membership, then the org), changes the setting only for the org's owner, and writes one `audit_events` row (`members` / `org_two_step_changed`, target the organization, summary `{"require_member_totp": <new>}`) in the org's first active workspace when the value changes; an unchanged write changes nothing and writes no row. The api has `GET /orgs/{slug}/two-step` for any member (200 `{requireMemberTotp}`) and `PUT /orgs/{slug}/two-step` for the owner (204); an admin or member gets 403 `forbidden`, a non-member 404, as the access policy routes answer. The routes sit with the org access policy routes in multi mode, so `wiring.ts` doesn't change.
+- **Why:** the owner answers for the org, so only the owner may relax a rule that covers every member; the audit row makes the change visible to the org's admins, as `org_made_team` does.
+- **Trade-off:** admins can read the setting but not change it. Single mode has no org routes, so its default org keeps the setting from SQL. `relay_user_in_shared_org` is not cached, so the change applies on each member's next request.
+
+## D-3237 A "Two-step for members" card on Sign-in and access (REQ-725)
+- **Date:** 2026-12-13
+- **Context:** the owner needs the switch where the org's other sign-in rules are: Admin > Sign-in and access, which in multi mode shows the current org's who-may-join policy to its owners and admins.
+- **Decision:** a card under the policy titled "Two-step for members". The owner gets a switch "Require two-step for members" with the hint "Members of this organization must set up two-step sign-in before they can use any workspace. Admins and owners still follow each workspace's admin rule." Turning it off asks first ("Stop requiring two-step for members?", "Members can sign in with a password alone.", Turn off / Cancel); turning it on doesn't. An admin reads where it stands and that only the owner can change it. A refusal shows in the error banner with the api's words, and the switch stays as saved. An api without the routes shows no card.
+- **Why:** the confirm guards the one direction that lowers security; the hint says who the setting covers so an owner doesn't expect it to cover admins.
+- **Trade-off:** the page stays hidden from plain members, as before, so they learn the rule from the prompt to set up two-step, not from this card.
+
+## D-3238 SQL sign-off for 0215_org_two_step_switch (REQ-725)
+- **Date:** 2026-12-13
+- **Context:** 0215 touches `packages/db` and auth, so a separate cold reviewer reads every SQL statement before it queues.
+- **Decision:** both functions are SECURITY DEFINER with `search_path = pg_catalog, <schema>, pg_temp` and `lock_timeout 5s`. EXECUTE is revoked from PUBLIC and granted to `relay_api` only, and no table grant changes. The write takes the lock order of 0201, refuses a NULL value with 22023, checks ownership under the lock, and audits only a real change. The read joins on the caller's own membership, so it reveals nothing to a non-member. Sign-off file: `D-3238-0215-org-two-step-switch.txt`.
+- **Why:** the same review every migration that touches auth gets.
+- **Trade-off:** none beyond D-3236's.
