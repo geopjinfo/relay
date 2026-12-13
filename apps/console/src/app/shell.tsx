@@ -373,8 +373,8 @@ export function Shell(): JSX.Element {
     cachedBoot?.profile === 'production' &&
     (role === undefined || role === 'admin' || role === 'owner') &&
     route.name !== 'builder' &&
-    // Admin > System shows the whole report and reads it itself (REQ-433).
-    !(route.name === 'settings' && route.page === 'system') &&
+    // The System health landing shows the whole report and reads it itself (REQ-433, D-3220).
+    !(route.name === 'settings' && route.page === 'admin') &&
     // An admin's overview shows Queue and workers from its own read (D-3199), so the same rule holds.
     !(route.name === 'overview' && (role === 'admin' || role === 'owner'));
   const nav = mainNav({ signedIn, route, section, boot: cachedBoot, role, operator: operatorNav });

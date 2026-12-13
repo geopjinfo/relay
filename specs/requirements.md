@@ -1808,6 +1808,11 @@ Part two, the last backup (D-1633):
 - `GET /ops/health` adds a seventh check, `backup`, last in the list: `off` with no recorded backup, `ok` when the newest is at most 26 hours old on the database clock, and `warn` when it is older. Its details are `kind`, `finished_at`, `age_hours` and `bytes`, or `last_backup: null`.
 - The Health panel's "Last backup" shows the newest backup's kind, time and size, and a stale one links to Backup and restore like any other warning. An api without the check, or with odd details, still reads "not recorded".
 
+Settings landing (D-3220):
+
+- The settings landing (`#/settings/admin`) is System health, superseding the Health panel's place under System: in production, owners and admins see five tiles (version, migrations, workers, queue depth, last backup) read from the same `GET /ops/health` answer, at the top of the Health panel, then the workspace name and ID. System keeps the profile and flags.
+- Outside production the landing says that System health shows in production only, names the profile, and calls no health route; a member who isn't an owner or admin sees the line saying health is for admins, and no health call is made.
+
 ### REQ-277 Runtime upgrade to Node 26 LTS (v2 Should, G5)
 
 Decision D-1707. Postgres stays where it is (16, the pgvector image): nothing in v2 needs `uuidv7()`, which is what Postgres 18 would add.
@@ -2415,6 +2420,7 @@ Decision D-1773. Off unless `SENTRY_DSN` is set on the api.
 - The api answers 204 whether or not error reporting is on. On, it sends one event per report through the part two reporter, as service `relay-console`, named by the console's own log message, with the source as `component` and the report's own request id; stack lines not in the V8 form are dropped. Console reports have their own budget of 10 a minute per api process, inside the reporter's 30, so a member posting in a loop leaves the api at least 20 a minute for its own errors. A body with any other field, a bad name, more than 50 frames or over 150 KiB is refused.
 - One page load sends at most ten reports, each distinct error (type and first frame) once. A failed send is ignored and never touches the session.
 - Admin > System shows Traces (off, on to the endpoint variable, or on to the preset's backend) and Error reports (off, or on with the Sentry environment) for the answering api process, from a new optional `instance.telemetry` block on `GET /ops/health`. It never shows a key, a DSN or a host. An api from before this part shows neither row.
+- Traces and Error reports show on the System health landing, with the rest of the instance facts (D-3220).
 
 ### REQ-442 Limits, api part (v2 Should, G9, size S)
 
@@ -3544,6 +3550,7 @@ Depends on REQ-243 and REQ-252. Decision D-681.
 Depends on REQ-430 and REQ-432. Decision D-683.
 
 - Workspace overview shows the served workspace name and ID read-only using the provisioned default workspace identity.
+- The workspace name and ID show on the settings landing, System health, under the health report (D-3220).
 - In production, an owner or admin can open Runtime limits to see every registered quota's effective value, source, last database editor and timestamp. Env overrides name the variable to change and are read-only. The profile and rate limit window are read-only, and System continues to show boot flags.
 - Database and default values can be changed to workspace overrides within the registry's integer bounds; Save stays off until the value differs from the one in force, so a default is never pinned by saving it unchanged (D-3256). Each save sends the observed version, including version 0 for a first write. On 409 the console reloads the current list, informs the user, and requires a new save.
 - Other production roles and graded sessions have no write controls or runtime settings calls. The demo-token console keeps its existing navigation and requests.

@@ -23,19 +23,18 @@ it('REQ-432: Settings opens Admin with keyboard links grouped by purpose', async
   settings.focus();
   await user.keyboard('{Enter}');
 
-  expect(await screen.findByRole('heading', { name: 'Admin', level: 1 })).toBeInTheDocument();
+  expect(
+    await screen.findByRole('heading', { name: 'System health', level: 1 }),
+  ).toBeInTheDocument();
   const nav = within(screen.getByRole('navigation', { name: 'Admin' }));
   expect(nav.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
     'Workspace',
     'Build and run',
     'Data and control',
   ]);
-  expect(nav.getByRole('link', { name: 'Workspace overview' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  );
+  expect(nav.getByRole('link', { name: 'System health' })).toHaveAttribute('aria-current', 'page');
   const members = nav.getByRole('link', { name: 'Members and roles' });
-  nav.getByRole('link', { name: 'Workspace overview' }).focus();
+  nav.getByRole('link', { name: 'System health' }).focus();
   await user.tab();
   expect(members).toHaveFocus();
   await user.keyboard('{Enter}');
@@ -79,7 +78,7 @@ it('REQ-437: filters Admin navigation links by label', async () => {
   await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'retention');
 
   expect(nav.getByRole('link', { name: 'Data and retention' })).toBeInTheDocument();
-  expect(nav.queryByRole('link', { name: 'Workspace overview' })).not.toBeInTheDocument();
+  expect(nav.queryByRole('link', { name: 'System health' })).not.toBeInTheDocument();
   expect(nav.getByText('1 setting')).toHaveAttribute('aria-live', 'polite');
 });
 
@@ -118,7 +117,7 @@ it('REQ-437: Escape clears the Admin navigation filter without moving focus', as
   expect(search).toHaveFocus();
   expect(search).toHaveValue('');
   expect(window.location.hash).toBe(hash);
-  expect(nav.getByRole('link', { name: 'Workspace overview' })).toBeInTheDocument();
+  expect(nav.getByRole('link', { name: 'System health' })).toBeInTheDocument();
 });
 
 it('REQ-437: marks matching text without changing link names', async () => {
@@ -156,7 +155,7 @@ it('REQ-432: keyboard navigation lets the Admin heading scroll into view after r
 
 it('REQ-432: opening a settings page directly leaves focus alone, so the title shows no ring', async () => {
   renderSignedIn({ hash: '#/settings/admin' });
-  const heading = await screen.findByRole('heading', { name: 'Admin' });
+  const heading = await screen.findByRole('heading', { name: 'System health' });
   await screen.findByText('You can manage this workspace.');
   await new Promise((resolve) => requestAnimationFrame(resolve));
   expect(heading).not.toHaveFocus();
@@ -173,7 +172,7 @@ it('REQ-432: Back to the settings page opened first moves focus to its heading',
   });
   window.history.back();
   await waitFor(() => {
-    expect(screen.getByRole('heading', { name: 'Admin' })).toHaveFocus();
+    expect(screen.getByRole('heading', { name: 'System health' })).toHaveFocus();
   });
 });
 
@@ -689,12 +688,18 @@ it('REQ-450: Limits names an organization value and says when a workspace cannot
   expect(open.getByRole('spinbutton')).toBeEnabled();
 });
 
-it('REQ-434: Workspace overview shows the provisioned workspace identity without an API call', async () => {
+it('REQ-434: the System health landing shows the provisioned workspace identity without a workspace call (D-3220)', async () => {
   const { calls } = renderSignedIn({ hash: '#/settings/admin' });
-  const overview = within(await screen.findByRole('region', { name: 'Admin' }));
+  const overview = within(await screen.findByRole('region', { name: 'System health' }));
   expect(await overview.findByText('Default workspace')).toBeInTheDocument();
   expect(overview.getByText('ws_default')).toBeInTheDocument();
   expect(overview.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(
+    await overview.findByText(
+      (_, el) => el?.tagName === 'P' && /^Overall: OK, checked/.test(el.textContent),
+    ),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(calls.some(({ path }) => path.startsWith('/workspace') || path === runtimePath)).toBe(
     false,
   );
@@ -847,7 +852,7 @@ it('REQ-434: reopening Runtime limits during a save cannot restore a stale versi
   await waitFor(() => {
     expect(calls.filter(({ method }) => method === 'PUT')).toHaveLength(1);
   });
-  await user.click(screen.getByRole('link', { name: 'Workspace overview' }));
+  await user.click(screen.getByRole('link', { name: 'System health' }));
   await screen.findByText('Default workspace');
   await user.click(screen.getByRole('link', { name: 'Limits' }));
   await waitFor(() => {

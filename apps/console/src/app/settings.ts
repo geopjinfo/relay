@@ -46,7 +46,8 @@ const LEGACY_SETTINGS_PAGES = {
 
 export const SETTINGS_PAGES = {
   ...LEGACY_SETTINGS_PAGES,
-  admin: 'Admin',
+  // The settings landing is the preview's System health (D-3220).
+  admin: 'System health',
   organization: 'Organization',
   projects: 'Projects',
   data: 'Data and retention',

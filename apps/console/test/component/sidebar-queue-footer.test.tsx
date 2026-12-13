@@ -113,9 +113,9 @@ describe('sidebar queue footer', () => {
     expect(healthReads(calls)).toHaveLength(1);
   });
 
-  it('REQ-241, REQ-433: Admin > System shows the whole report, so the footer steps aside there', async () => {
+  it('REQ-241, REQ-433: the System health landing shows the whole report, so the footer steps aside there (D-3220)', async () => {
     const { calls } = renderSignedIn({
-      hash: '#/settings/admin/system',
+      hash: '#/settings/admin',
       routes: { 'GET /ops/health': () => json(200, report(4)) },
     });
     await screen.findByRole('region', { name: 'Health' });

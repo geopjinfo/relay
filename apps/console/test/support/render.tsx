@@ -98,6 +98,9 @@ export function renderSignedIn(
     'GET /auth/session': () =>
       json(200, TEST_SESSION, { 'x-relay-event-session': TEST_RUN_EVENT_SESSION }),
     'GET /ops/flags': () => json(200, { profile: 'production', flags: [] }),
+    // The settings landing reads health in production (D-3220): a quiet report unless a test sets one.
+    'GET /ops/health': () =>
+      json(200, { status: 'ok', checked_at: '2026-12-05T12:00:00.000Z', checks: [] }),
     'GET /audit-events?limit=1': () => json(200, { events: [], next_cursor: null }),
     'GET /workspace/members': () =>
       json(200, {
