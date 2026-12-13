@@ -931,6 +931,7 @@ export { loadSeeds, SeedError, type SeedInput, type SeedResult } from './seed/lo
 export { newTenantId, newWorkflowId } from './seed/workflow-id.js';
 export {
   orgOfWorkspace,
+  orgRequiresMemberTotp,
   provisionOrg,
   type ProvisionOrgInput,
   type ProvisionOrgResult,
