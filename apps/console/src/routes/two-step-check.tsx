@@ -34,10 +34,16 @@ export function TwoStepCheck({ userId }: { userId: string }): JSX.Element | null
     else decided = 'page';
   }
   if (showing === null && (decided === 'required' || decided === 'optional')) setShowing(decided);
+  // A refusal wins over Skip, even one that arrives while the optional guide is up (D-3173).
+  if (showing === 'optional' && prompt.required) setShowing('required');
+  const failed = showing === null && (account.isError || data === null);
 
   useEffect(() => {
-    if (decided === 'page') clearTwoStepCheck(client);
-  }, [decided, client]);
+    if (decided !== 'page') return;
+    // A failed read spends only the sign-in mark: a refusal stays, so the next read can act on it.
+    if (failed) clearTwoStepCheck();
+    else clearTwoStepCheck(client);
+  }, [decided, failed, client]);
   const on = decided === 'required' || decided === 'optional';
   useEffect(() => {
     setTwoStepShowing(on);
@@ -56,6 +62,8 @@ export function TwoStepCheck({ userId }: { userId: string }): JSX.Element | null
   };
   return (
     <TwoStepGuide
+      // It took the page's place, so focus goes to it rather than falling to the body.
+      focusOnShow
       required={decided === 'required'}
       onLeave={leave}
       {...(decided === 'optional'

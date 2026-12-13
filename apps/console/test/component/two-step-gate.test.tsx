@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiError, json, type Recorded, type Responder } from '../support/fake-api.js';
 import { pageHeading, renderConsole, renderSignedIn } from '../support/render.js';
 import { clearFreshSignIn, markFreshSignIn } from '../../src/app/fresh-sign-in.js';
-import { clearTwoStepCheck } from '../../src/app/two-step-prompt.js';
+import { clearTwoStepCheck, isTwoStepRequired } from '../../src/app/two-step-prompt.js';
 
 const ACCOUNT: Account = {
   id: 'usr_1',
@@ -139,6 +139,8 @@ describe('two-step guide after sign-in (REQ-799)', () => {
       '#/runs',
     );
     await guide();
+    // The page under the person's focus is gone, so focus moves to the guide's first step.
+    expect(await screen.findByRole('heading', { name: 'Why two-step' })).toHaveFocus();
     expect(screen.queryByRole('button', { name: 'Skip for now' })).toBeNull();
     expect(await screen.findByText(/Required: an organization you share/)).toBeInTheDocument();
     await user.type(screen.getByLabelText('Current password'), 'my-password-1');
@@ -152,6 +154,44 @@ describe('two-step guide after sign-in (REQ-799)', () => {
       expect(screen.queryByText('Turn on TOTP on your account page first.')).toBeNull();
     });
     expect(view.calls.filter((c) => c.path === '/runs').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('REQ-799: signing out drops a refusal, so the next person in the tab starts clean', async () => {
+    const user = userEvent.setup();
+    let signedIn = true;
+    const view = open(
+      REQUIRED,
+      {
+        'GET /runs': () =>
+          apiError(403, 'totp_enrolment_required', 'Turn on TOTP on your account page first.'),
+        'GET /auth/session': () =>
+          signedIn
+            ? json(
+                200,
+                {
+                  user: { id: 'usr_1', email: 'ops@example.com', display_name: 'Ops' },
+                  method: 'local',
+                  created_at: '2026-11-29T10:00:00.000Z',
+                  expires_at: '2026-11-29T22:00:00.000Z',
+                  idle_timeout_seconds: 1_800,
+                },
+                { 'x-relay-event-session': 'a'.repeat(64) },
+              )
+            : apiError(401, 'unauthorized', 'No active session'),
+        'POST /auth/logout': () => {
+          signedIn = false;
+          return new Response(null, { status: 204 });
+        },
+      },
+      '#/runs',
+    );
+    await guide();
+    expect(isTwoStepRequired(view.queryClient)).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Ops' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
+    await screen.findByRole('heading', { name: 'Sign in to Relay' });
+    expect(isTwoStepRequired(view.queryClient)).toBe(false);
+    expect(window.sessionStorage.getItem('relay.two-step-check')).toBeNull();
   });
 
   it('REQ-799: a provider sign-in keeps the mark across the page load that brings it back', async () => {
@@ -180,6 +220,10 @@ describe('two-step guide after sign-in (REQ-799)', () => {
         expect(accountReads(view.calls)).toBe(1);
       });
       expect(screen.queryByRole('heading', { name: 'Set up two-step sign-in' })).toBeNull();
+      // Decided: nothing keeps watching the account, so a broad re-read leaves it alone.
+      await view.queryClient.invalidateQueries();
+      await pageHeading('Overview');
+      expect(accountReads(view.calls)).toBe(1);
       cleanup();
     }
   });
@@ -250,8 +294,16 @@ describe('two-step guide after sign-in (REQ-799)', () => {
       last_used: { org_id: 'org_1', workspace_id: 'ws_1' },
       can_create_org: true,
     };
+    let answer: (() => void) | undefined;
     markFreshSignIn();
     open(ACCOUNT, {
+      // The account answers late, after the orgs: the picker still waits for the check.
+      'GET /account': () =>
+        new Promise<Response>((resolve) => {
+          answer = () => {
+            resolve(json(200, ACCOUNT));
+          };
+        }),
       'GET /me/orgs': () => json(200, orgs),
       'GET /ops/flags': () =>
         json(200, {
@@ -267,8 +319,13 @@ describe('two-step guide after sign-in (REQ-799)', () => {
           ],
         }),
     });
-    await guide();
     await screen.findByRole('combobox', { name: /Acme \/ Production/ }, { timeout: 3_000 });
+    await waitFor(() => {
+      expect(answer).toBeDefined();
+    });
+    expect(screen.queryByRole('alertdialog', { name: 'Choose an organization' })).toBeNull();
+    answer?.();
+    await guide();
     expect(screen.queryByRole('alertdialog', { name: 'Choose an organization' })).toBeNull();
     await user.click(await screen.findByRole('button', { name: 'Skip for now' }));
     const ask = await screen.findByRole('alertdialog', { name: 'Choose an organization' });

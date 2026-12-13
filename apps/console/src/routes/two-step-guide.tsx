@@ -56,10 +56,12 @@ function StepBody(props: {
 
 function Guide({
   required,
+  focusOnShow,
   onLeave,
   onSkip,
 }: {
   required: boolean;
+  focusOnShow: boolean;
   onLeave: () => void;
   onSkip: (() => void) | undefined;
 }): JSX.Element {
@@ -67,7 +69,7 @@ function Guide({
   const cache = useQueryClient();
   const announce = useAnnounce();
   const [step, setStep] = useState<Step>(0);
-  const [moved, setMoved] = useState(false);
+  const [moved, setMoved] = useState(focusOnShow);
   const [password, setPassword] = useState('');
   const go = (next: Step): void => {
     setMoved(true);
@@ -221,9 +223,11 @@ export function TwoStepGuide({
   onLeave,
   onSkip,
   required,
+  focusOnShow = false,
 }: {
   onLeave: () => void;
   onSkip?: () => void;
+  focusOnShow?: boolean;
   /** A refusal can require it even where the account alone doesn't say so. */
   required?: boolean;
 }): JSX.Element {
@@ -247,6 +251,7 @@ export function TwoStepGuide({
       ) : guiding ? (
         <Guide
           required={required === true || data.totp_required}
+          focusOnShow={focusOnShow}
           onLeave={onLeave}
           onSkip={onSkip}
         />

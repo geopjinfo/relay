@@ -51,6 +51,11 @@ export function requireTwoStep(client: QueryClient): void {
   emit();
 }
 
+/** Whether this console has seen a refusal it hasn't yet acted on. */
+export function isTwoStepRequired(client: QueryClient): boolean {
+  return refused.has(client);
+}
+
 /** Whether the guide is on screen, so the org picker waits for it (REQ-731). */
 export function setTwoStepShowing(now: boolean): void {
   if (showing === now) return;
@@ -84,7 +89,7 @@ const isShowing = (): boolean => showing;
 
 export function useTwoStepPrompt(): { check: boolean; required: boolean; showing: boolean } {
   const client = useQueryClient();
-  const isRefused = useCallback(() => refused.has(client), [client]);
+  const isRefused = useCallback(() => isTwoStepRequired(client), [client]);
   return {
     check: useSyncExternalStore(subscribe, isChecking),
     required: useSyncExternalStore(subscribe, isRefused),

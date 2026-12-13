@@ -1,6 +1,7 @@
 import type { AuthMethods, SessionView } from '@relay/contract';
 import { useRouterState } from '@tanstack/react-router';
-import { lazy, Suspense, useEffect, useState, type JSX, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { lazy, Suspense, useEffect, type JSX, type ReactNode } from 'react';
 import { clearTwoStepCheck, useTwoStepPrompt } from '../app/two-step-prompt.js';
 import { useBootFlags } from '../hooks/use-profile.js';
 import { SetupChunkBoundary } from './setup-context.js';
@@ -28,22 +29,23 @@ export function TwoStepGate({
 }): JSX.Element {
   const boot = useBootFlags();
   const prompt = useTwoStepPrompt();
+  const client = useQueryClient();
   // Both already offer set-up, so the guide doesn't cover them.
   const settingUp = useRouterState({
     select: (state) => ['/settings/account', '/two-step'].includes(state.location.pathname),
   });
   const demo = methods.demo_account?.email === session.user.email;
   const never = boot !== undefined && (boot.profile !== 'production' || demo);
-  // Where the guide never shows, the sign-in mark is spent, so it can't ask on a later visit.
+  // Where the guide never shows, the mark and any refusal are spent, so neither asks later
+  // nor holds the org picker back.
   useEffect(() => {
-    if (never && prompt.check) clearTwoStepCheck();
-  }, [never, prompt.check]);
-  // Once engaged it stays, so spending the mark doesn't remount the page under it.
-  const [engaged, setEngaged] = useState(false);
-  const wanted = boot?.profile === 'production' && !demo && (prompt.check || prompt.required);
-  if (wanted && !engaged) setEngaged(true);
+    if (never && (prompt.check || prompt.required)) clearTwoStepCheck(client);
+  }, [never, prompt.check, prompt.required, client]);
+  // Mounted only while there is something to decide or show, so once it has decided nothing
+  // keeps watching the account (one read after a sign-in, then nothing).
+  const wanted = prompt.check || prompt.required || prompt.showing;
   const check =
-    engaged && !never && !settingUp ? (
+    boot?.profile === 'production' && !demo && !settingUp && wanted ? (
       <SetupChunkBoundary
         fallback={
           <p>
@@ -57,8 +59,8 @@ export function TwoStepGate({
         </Suspense>
       </SetupChunkBoundary>
     ) : null;
-  // The page keeps its place beside the check, so it never remounts; it's left out only while
-  // the guide stands in for it.
+  // The page keeps its place beside the check, so deciding doesn't remount it; it's left out
+  // while the guide stands in for it, and mounts again (reading afresh) once the guide is done.
   return (
     <>
       {check}

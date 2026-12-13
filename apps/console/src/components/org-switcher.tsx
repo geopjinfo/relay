@@ -314,6 +314,8 @@ export function OrgSwitcher(): JSX.Element | null {
         </Suspense>
       )}
       {asking &&
+        // Held while the two-step check is still deciding, not just while the guide shows.
+        !twoStep.check &&
         !twoStep.showing &&
         data.orgs.length > 1 &&
         creating === null &&
