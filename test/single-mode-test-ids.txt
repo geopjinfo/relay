@@ -3344,19 +3344,19 @@ apps/console/test/component/members.test.tsx > REQ-435: an invitation token is d
 apps/console/test/component/members.test.tsx > REQ-435: an owner edits and removes members and can dismiss the one-time invite token
 apps/console/test/component/members.test.tsx > REQ-435: the roster can retry and cancelling a removal leaves the member in place
 apps/console/test/component/members.test.tsx > REQ-435: the roster refuses access when the current session loses management permission
-apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: Start blank stores one unpublished workflow with no steps and opens its builder
-apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: Workflows links the start screen, which offers template, describe and blank in that order
+apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: Blank workflow stores one unpublished workflow with no steps and opens its builder
+apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: Workflows links the start screen, which reads as the app preview: describe on the left, template, blank and import on the right (D-3216)
+apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: a refusal in the describe panel is a subsection of it, its heading an h3 under the panel h2 (D-3216)
 apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: a refused blank create shows the error and stays on the page
-apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: a template list that fails shows a retry, and the other options still work
 apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: a token tab gets Page not found
-apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: axe finds no violation with all three options offered
-apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: describe links the plain English page when the compiler is on
+apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: axe finds no violation with all the options offered
 apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: leaving the page before the create lands keeps the person where they went
-apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: lists the showcase templates by rank, each linking to its use page, then the gallery
-apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: pressing Start blank again after a refused create stores the workflow
+apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: pressing Blank workflow again after a refused create stores the workflow
+apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: the template and import cards follow their own flags (D-3216)
+apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: the template card links the gallery, and the page reads no template list (D-3216)
 apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: while the flags load the page shows Loading, and a failed read offers a retry
-apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: with no showcase the deployment can run, the section says so and still links the gallery
-apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: with templates and the compiler off, both sections say so and link nothing, and blank still works
+apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: with templates, the compiler and imports off, each card keeps its frame, says so and links only Features, and blank still works
+apps/console/test/component/new-workflow.test.tsx > new workflow start screen > REQ-519: with the compiler on, the describe card holds the description and Draft the steps (D-3216)
 apps/console/test/component/operation-form.test.tsx > imported operation form (REQ-494) > REQ-494: a credential that is not a connection reference stays visible as JSON
 apps/console/test/component/operation-form.test.tsx > imported operation form (REQ-494) > REQ-494: alternatives that share a header can still be switched
 apps/console/test/component/operation-form.test.tsx > imported operation form (REQ-494) > REQ-494: an operation that takes no body shows no body field
