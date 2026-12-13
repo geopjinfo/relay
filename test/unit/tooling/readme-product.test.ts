@@ -123,7 +123,7 @@ describe('README product top (REQ-797)', () => {
     ).replace(/ Proof$/, '');
     const landing = readFileSync(join(repoDir, 'apps/site/index.html'), 'utf8');
     const fromLanding = plain(
-      /<div class="faq-item" id="faq-data">[\s\S]*?<p>([\s\S]*?)<\/p>/.exec(landing)?.[1] ?? '',
+      /<div class="faq-item" id="faq-data">[\s\S]*?<p\b[^>]*>([\s\S]*?)<\/p>/.exec(landing)?.[1] ?? '',
     );
     for (const answer of [fromReadme, fromLanding]) {
       expect(answer).toMatch(/^When you self-host, you do\./);
