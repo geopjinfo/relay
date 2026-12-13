@@ -974,7 +974,7 @@ export function BuilderEditor(props: {
         createPortal(
           // Edits live in this tab until Publish saves them, so the chip says which it is.
           <span className="inline-flex h-6 items-center gap-1.5 rounded-control bg-subtle px-2 text-xs font-medium whitespace-nowrap text-fg-muted">
-            <span aria-hidden="true" className="size-1.5 rounded-[1px] bg-current" />
+            <span aria-hidden="true" className="size-1.5 bg-current" />
             {sameValue(definition, saved) ? 'Draft, saved' : 'Draft, not published'}
           </span>,
           bar.status,
