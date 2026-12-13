@@ -145,7 +145,7 @@ describe('two-step guide after sign-in (REQ-799)', () => {
     expect(await screen.findByText(/Required: an organization you share/)).toBeInTheDocument();
     await user.type(screen.getByLabelText('Current password'), 'my-password-1');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
-    await user.click(await screen.findByRole('button', { name: 'I’ve added it' }));
+    await user.click(await screen.findByRole('button', { name: 'It’s added' }));
     await user.click(await screen.findByRole('textbox', { name: 'Digit 1 of 6' }));
     await user.keyboard('123456{Enter}');
     await user.click(await screen.findByRole('button', { name: 'Continue' }));
