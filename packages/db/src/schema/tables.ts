@@ -236,6 +236,8 @@ export interface OrganizationsTable {
   /** Install-wide; generated when an insert names none (REQ-730). */
   slug: Defaulted<string>;
   personal: Defaulted<boolean>;
+  /** Members who share the org set TOTP up before they act (REQ-725, D-3235); on by default. */
+  require_member_totp: Defaulted<boolean>;
   created_at: CreatedAt;
 }
 

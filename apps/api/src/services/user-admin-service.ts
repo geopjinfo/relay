@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type {
   AuditRepository,
   OrgRole,
+  StoredTotp,
   UnitOfWork,
   UserRepository,
   WorkspaceRole,
@@ -30,6 +31,11 @@ export type NewSsoUserRequest = Omit<NewUserRequest, 'password' | 'workspaceRole
 
 export interface UserAdminService {
   create(req: NewUserRequest): Promise<Result<CreatedUser>>;
+  /**
+   * A local user with a password and no TOTP (D-3235), for an org that doesn't ask its members
+   * for two-step. The caller checks the org's setting; the account can set TOTP up later.
+   */
+  createWithoutTotp(req: NewUserRequest): Promise<Result<{ readonly userId: string }>>;
   /** A user who signs in only through the OIDC provider (REQ-211): no password, no TOTP. */
   createSsoOnly(req: NewSsoUserRequest): Promise<Result<{ readonly userId: string }>>;
 }
@@ -58,47 +64,61 @@ export function createUserAdminService(deps: {
   readonly totp?: TotpVault;
 }): UserAdminService {
   const vault = deps.totp ?? createTotpVault(null);
+
+  async function createLocal(
+    req: NewUserRequest,
+    totp: (userId: string) => StoredTotp | null,
+  ): Promise<Result<{ readonly userId: string; readonly email: string }>> {
+    const email = req.email.trim();
+    if (!validEmail(email)) return fail('invalid_request', 'email: must be an email address');
+    if (req.password.length < MIN_PASSWORD_LENGTH || req.password.length > 256) {
+      return fail(
+        'invalid_request',
+        `password: must be ${String(MIN_PASSWORD_LENGTH)} to 256 characters`,
+      );
+    }
+    // The word itself isn't echoed: it may be part of the password.
+    if (passwordContextWord(req.password, email) !== null) {
+      return fail(
+        'invalid_request',
+        'password: must not contain the product name, "workflow", or part of the email address',
+      );
+    }
+    const userId = `usr_${randomUUID()}`;
+    const passwordHash = await deps.hasher.hash(req.password);
+    return deps.uow.transaction(async ({ users, audit }) => {
+      const outcome = await users.createLocal({
+        id: userId,
+        email,
+        displayName: req.displayName,
+        passwordHash,
+        totp: totp(userId),
+        orgId: req.orgId,
+        orgRole: req.orgRole,
+        workspaceId: req.workspaceId,
+        workspaceRole: req.workspaceRole,
+      });
+      if (outcome === 'email_taken') return fail('invalid_request', 'email: a user with it exists');
+      await recordAudit(audit, CLI_SOURCE, created(userId, req, 'local'));
+      return ok({ userId, email });
+    });
+  }
+
   return {
     async create(req) {
-      const email = req.email.trim();
-      if (!validEmail(email)) return fail('invalid_request', 'email: must be an email address');
-      if (req.password.length < MIN_PASSWORD_LENGTH || req.password.length > 256) {
-        return fail(
-          'invalid_request',
-          `password: must be ${String(MIN_PASSWORD_LENGTH)} to 256 characters`,
-        );
-      }
-      // The word itself isn't echoed: it may be part of the password.
-      if (passwordContextWord(req.password, email) !== null) {
-        return fail(
-          'invalid_request',
-          'password: must not contain the product name, "workflow", or part of the email address',
-        );
-      }
       const secret = generateTotpSecret();
-      const userId = `usr_${randomUUID()}`;
-      const passwordHash = await deps.hasher.hash(req.password);
-      return deps.uow.transaction(async ({ users, audit }) => {
-        const outcome = await users.createLocal({
-          id: userId,
-          email,
-          displayName: req.displayName,
-          passwordHash,
-          totp: vault.seal(userId, secret),
-          orgId: req.orgId,
-          orgRole: req.orgRole,
-          workspaceId: req.workspaceId,
-          workspaceRole: req.workspaceRole,
-        });
-        if (outcome === 'email_taken')
-          return fail('invalid_request', 'email: a user with it exists');
-        await recordAudit(audit, CLI_SOURCE, created(userId, req, 'local'));
-        return ok({
-          userId,
-          otpauthUri: otpauthUri(secret, email),
-          totpSecretBase32: base32Encode(secret),
-        });
+      const made = await createLocal(req, (userId) => vault.seal(userId, secret));
+      if (!made.ok) return made;
+      return ok({
+        userId: made.value.userId,
+        otpauthUri: otpauthUri(secret, made.value.email),
+        totpSecretBase32: base32Encode(secret),
       });
+    },
+
+    async createWithoutTotp(req) {
+      const made = await createLocal(req, () => null);
+      return made.ok ? ok({ userId: made.value.userId }) : made;
     },
 
     async createSsoOnly(req) {
