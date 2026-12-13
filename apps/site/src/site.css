@@ -2841,12 +2841,31 @@ code {
   --i: 4;
 }
 
+/* The accent words follow straight on: after three plain words, or after five. */
 .page-hero h1 em .w:nth-of-type(1) {
-  --i: 5;
+  --i: 3;
 }
 
 .page-hero h1 em .w:nth-of-type(2) {
+  --i: 4;
+}
+
+.page-hero h1:has(> .w:nth-of-type(5)) em .w:nth-of-type(1) {
+  --i: 5;
+}
+
+.page-hero h1:has(> .w:nth-of-type(5)) em .w:nth-of-type(2) {
   --i: 6;
+}
+
+/* A heading that names a region for screen readers, kept off the screen. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /*
@@ -2883,12 +2902,30 @@ code {
       animation-range: entry 0% entry 60%;
     }
 
-    :root:not([data-motion='reduce']) :is(.template-card, .how-step):nth-child(3n + 2) {
+    /* The demo steps sit three to a row from 48 rem. */
+    :root:not([data-motion='reduce']) .how-step:nth-child(3n + 2) {
       animation-range: entry 6% entry 66%;
     }
 
-    :root:not([data-motion='reduce']) :is(.template-card, .how-step):nth-child(3n) {
+    :root:not([data-motion='reduce']) .how-step:nth-child(3n) {
       animation-range: entry 12% entry 72%;
+    }
+
+    /* The template grid is two columns, then three; cards the filter hides don't count. */
+    @media (min-width: 48rem) and (max-width: 63.99rem) {
+      :root:not([data-motion='reduce']) .template-card:nth-child(2n of :not([hidden])) {
+        animation-range: entry 6% entry 66%;
+      }
+    }
+
+    @media (min-width: 64rem) {
+      :root:not([data-motion='reduce']) .template-card:nth-child(3n + 2 of :not([hidden])) {
+        animation-range: entry 6% entry 66%;
+      }
+
+      :root:not([data-motion='reduce']) .template-card:nth-child(3n of :not([hidden])) {
+        animation-range: entry 12% entry 72%;
+      }
     }
   }
 }
