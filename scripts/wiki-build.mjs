@@ -112,8 +112,9 @@ export const slug = (heading) =>
 // Text between readme-only fences stays in the repo docs: grading steps, pack paths, gate commands.
 // A fence may close a table row, where GitHub drops it as an extra cell, so the wiki loses whole rows.
 const stripMarkers = (text) => {
-  const opened = text.split('<!-- readme-only:start -->').length;
-  if (opened !== text.split('<!-- readme-only:end -->').length)
+  // Fences must alternate start, end, start, end; anything else would pair them wrongly.
+  const order = [...text.matchAll(/<!-- readme-only:(start|end) -->/g)].map((m) => m[1]);
+  if (order.some((kind, i) => kind !== (i % 2 === 0 ? 'start' : 'end')) || order.length % 2 !== 0)
     throw new Error('a readme-only fence is not closed');
   return text
     .replace(/^<!-- doc:[^>]*-->\n/, '')
@@ -173,7 +174,7 @@ export function productVoiceProblems(pages) {
       // Link targets are URLs and anchors, not prose.
       const prose = line
         .replace(/\]\([^)\s]*\)/g, ']')
-        .replace(/`[^`]*`/g, (span) => (/(gate|test):graded|pack\//.test(span) ? span : ''));
+        .replace(/`[^`]*`/g, (span) => (/(gate|test):graded|pack\//i.test(span) ? span : ''));
       if (NOT_PRODUCT.test(prose)) problems.push(`${page}:${String(i + 1)}: ${line.trim()}`);
     });
   return problems;

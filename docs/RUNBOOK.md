@@ -920,7 +920,7 @@ A fresh demo database shows a day of runs at most, so the overview, runs list an
 2. Run `DATABASE_URL=<owner url> pnpm demo:history` (defaults: `--count 500 --days 30 --seed 2026`).
 3. The script copies the finished top-level runs and their steps back in time, with new ids and shifted clocks, so every copy opens to a real trace. Weekdays and office hours carry most of them; about 92% succeed, 5% fail and 3% are cancelled, limited to the statuses it found.
 
-It refuses a database that already has runs older than two days, so it never touches a database in use or runs twice. Copies carry no trace ids, run events or approvals.
+It refuses a database that already has runs older than two days, so it never touches a database with older history or runs twice. Copies carry no trace ids, run events or approvals.
 
 ### Demo repository
 
@@ -938,9 +938,9 @@ The preview half needs no Relay at all, so steps 1 and 3 can run before any inst
 With `RELAY_DRAFT_REVIEW=true` (production profile only) members can ask for a review of a workflow's stored draft (REQ-591, D-1703). Run migration 0099 first.
 
 - **Ask and decide.** `POST /workflows/{id}/reviews` (needs `workflows:write`) reviews the draft as stored now. Another signed-in member with `workflows:publish` answers with `POST /workflows/{id}/reviews/{reviewId}/approve` or `/request-changes` (an optional `{"note": "..."}`). The requester can `/withdraw`. Keys and the demo token can neither ask nor decide: a key's id isn't its owner's, so it could approve its owner's own draft.
-- **Require it.** Set `publish_requires_review` to 1 under **Settings → Admin → Security** (or `RELAY_PUBLISH_REQUIRES_REVIEW=1`). Publish then answers 409 `review_required` unless an approved review covers the exact draft being published. Git deploys are held too, because `Relay-Git-Commit` isn't verified. Rollback is not held, so an incident fix never waits on an approver. The setting can't be turned on while `RELAY_DRAFT_REVIEW` is off (400), since nobody could ask for a review.
+- **Require it.** Set `publish_requires_review` to 1 under **Settings → Admin → Security** (or `RELAY_PUBLISH_REQUIRES_REVIEW=1`). Publish then answers 409 `review_required` unless an approved review covers the exact draft being published. Git deploys are held too, because `Relay-Git-Commit` isn't verified. Rollback is not held, so an incident fix never waits on a review. The setting can't be turned on while `RELAY_DRAFT_REVIEW` is off (400), since nobody could ask for a review.
 - **409 `review_required` after an approval.** The draft changed after it was approved; `GET /workflows/{id}/reviews` shows the approval with `current: false`. Ask again.
-- **409 `review_stale` on approve.** The draft changed after the request, so the approver would approve something they never saw. The author asks again; that withdraws the old request.
+- **409 `review_stale` on approve.** The draft changed after the request, so the person reviewing would approve something they never saw. The author asks again; that withdraws the old request.
 - **403 "you edited this draft" on approve.** The member created or edited the draft since it was last published or rolled back, signed in, through a key they created, or as the last writer of a builder draft that a commit brought in (D-1704). Someone who didn't touch it approves. Edits made with the demo token have no person behind them and don't count.
 - **Comments.** `POST /workflows/{id}/reviews/{reviewId}/comments` with `{"body": "...", "node_id": "..."}` (node optional, needs `workflows:write` and a signed-in member) and `GET` the same path. A review holds 500 comments. Run migration 0092 first.
 - **Migration 0104 on a large audit trail.** It indexes workflow edits in `audit_events`, which is partitioned, so `CONCURRENTLY` can't build it on the parent. Prebuild it as in [Indexes on a large table](#indexes-on-a-large-table), one partition at a time; until the parent index exists, approves read the audit trail without it.
@@ -976,7 +976,7 @@ A `v*` tag runs `.github/workflows/release.yml` (REQ-271, D-1705). It pushes `gh
 
 ## Image scan findings
 
-`ci:local` and the nightly job run `bash scripts/scan-images.sh` after the release gate builds the images (REQ-271, D-1706). It fails on a HIGH or CRITICAL vulnerability that has a fixed version.
+`ci:local` and the nightly job run `bash scripts/scan-images.sh` after their gate step builds the images (REQ-271, D-1706). It fails on a HIGH or CRITICAL vulnerability that has a fixed version.
 
 - **A Relay dependency** (a path under `relay/apps/...`). Bump it in a PR like any dependency, then rebuild and scan again.
 - **A Debian package** (no path, `deb13u...` in the fixed version). Check whether a newer base digest has the fix: `docker pull node:<.node-version>-slim` and scan it with `bash scripts/scan-images.sh node:<.node-version>-slim`. That scan always fails on the npm the base image still carries, so read only its `(debian ...)` table. If it does, move `NODE_IMAGE` in every app Dockerfile to that digest (D-172, D-1707). If not, add the CVE to `ops/security/trivy-ignore.txt` under a comment with the reason it doesn't reach Relay and a date to look again.

@@ -168,6 +168,9 @@ describe('wiki build', () => {
       }
       writeFileSync(join(dir, 'README.md'), `${readme}\n<!-- readme-only:start -->\nopen\n`);
       expect(() => buildWiki(dir, R)).toThrow(/readme-only fence is not closed/);
+      const swapped = `${readme}\n<!-- readme-only:end -->\nleak\n<!-- readme-only:start -->\n`;
+      writeFileSync(join(dir, 'README.md'), swapped);
+      expect(() => buildWiki(dir, R)).toThrow(/readme-only fence is not closed/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
