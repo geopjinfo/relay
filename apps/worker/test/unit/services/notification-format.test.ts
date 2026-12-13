@@ -473,7 +473,7 @@ describe('notification email', () => {
     expect(mail.text).toBe(
       `${line}\n\nOpen a link, sign in and confirm; opening it alone decides nothing.` +
         `\nApprove: ${links.approve}\nReject: ${links.reject}` +
-        '\nThe links work only for ops@example.com and expire 2026-12-08T00:00:00.000Z.',
+        '\nThe links work only for ops@example.com and expire Dec 8, 2026, 00:00 UTC.',
     );
   });
 

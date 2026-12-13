@@ -309,11 +309,23 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
         error: 'approval_links_unavailable: gate read failed',
       };
     }
-    const body = notificationEmail(d.payload, {
-      templates: email.templates,
-      consoleUrl: deps.approvalLinks?.publicUrl ?? null,
-      links,
-    });
+    let body: ReturnType<typeof notificationEmail>;
+    try {
+      body = notificationEmail(d.payload, {
+        templates: email.templates,
+        consoleUrl: deps.approvalLinks?.publicUrl ?? null,
+        links,
+      });
+    } catch (err) {
+      // A template that fails to render is a failed attempt, so it backs off and dead-letters like
+      // any send. The send's catch below rethrows anything that is not an upstream answer.
+      deps.log.warn({ webhook_id: d.endpointId, delivery_id: d.id, err }, 'email render failed');
+      return {
+        kind: 'failed',
+        status: null,
+        error: `template_failed: ${err instanceof Error ? err.message : 'render failed'}`,
+      };
+    }
     try {
       const receipt = await email.transport.send(
         { from: email.from, to, subject: `Relay: ${text}`.slice(0, 200), ...body },

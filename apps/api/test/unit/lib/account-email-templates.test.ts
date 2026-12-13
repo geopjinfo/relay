@@ -120,7 +120,10 @@ describe('account email templates', () => {
       expect(flat).toMatch(/<div style="display: none[^>]*>[^<]+<\/div>/);
       expect(flat).toMatch(/You got this email because/);
       expect(r.html).not.toMatch(/\{\{|<link|<script|url\(/i);
-      for (const src of r.html.matchAll(/src="([^"]*)"/g)) expect(src[1]).toMatch(/^data:/);
+      // Exactly one image, the mark, and every image source is a data URI (no fetched image).
+      const imgs = r.html.match(/<img\b[^>]*>/gi) ?? [];
+      expect(imgs).toHaveLength(1);
+      for (const img of imgs) expect(img).toMatch(/\ssrc="data:/);
       const hrefs = [...r.html.matchAll(/href="([^"]+)"/g)].map((m) => m[1] ?? '');
       expect(hrefs.length).toBeGreaterThan(0);
       for (const h of hrefs) expect(h.startsWith('https://relay.example/console/#/')).toBe(true);

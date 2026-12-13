@@ -178,6 +178,17 @@ export interface ApprovalEmailLinks {
   readonly expiresAt: string;
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** An ISO time as `Dec 16, 2026, 10:00 UTC`, the same in every email and with no locale. */
+export function readableUtc(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) throw new Error('email expiry is not a time');
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}, ${hh}:${mm} UTC`;
+}
+
 /**
  * An email channel's text and HTML from the email templates (D-3080): the event line, then
  * Approve and Reject for a pending approval and Open run when the console URL is known. The
@@ -208,7 +219,7 @@ export function notificationEmail(
         reject_url: links.reject,
         run_url: runUrl,
         to: links.to,
-        expires_at: links.expiresAt,
+        expires_at: readableUtc(links.expiresAt),
       },
       'Relay',
     );

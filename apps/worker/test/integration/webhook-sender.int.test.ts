@@ -544,6 +544,59 @@ describe('webhook sender', () => {
     expect(without?.html).not.toContain('approvals/confirm');
   });
 
+  it('REQ-728: an approval email whose template fails to render is a failed attempt that backs off, not a crash', async () => {
+    const LINK_SECRET = 'approval-link-secret-for-worker-tests-0123';
+    let sent = 0;
+    // A placeholder the code never fills, so the render throws.
+    const broken = {
+      files: {
+        ...TEMPLATES.files,
+        'notification-approval.html': `${TEMPLATES.files['notification-approval.html'] ?? ''}{{not_supplied}}`,
+      },
+      brand: TEMPLATES.brand,
+    };
+    const email: WebhookEmail = {
+      transport: {
+        name: 'fake',
+        send: () => {
+          sent += 1;
+          return Promise.resolve({ messageId: 'em_4', status: 200, replayed: false });
+        },
+      },
+      from: 'relay@example.com',
+      credential: 're_test_only',
+      allowedDomains: [],
+      timeoutMs: 2_000,
+      templates: broken,
+    };
+    const openedAt = new Date(Date.now() - 60_000);
+    const approvalLinks: ApprovalLinks = {
+      publicUrl: 'https://relay.example.com',
+      ttlSeconds: 3_600,
+      sign: (claims) => signApprovalLink(LINK_SECRET, claims),
+      pendingGate: () => Promise.resolve({ stepSeq: 2, openedAt }),
+    };
+    await db.pool.query(
+      `UPDATE webhook_endpoints SET kind = 'email', url = 'mailto:ops@example.com' WHERE id = $1`,
+      [ENDPOINT],
+    );
+    const id = await delivery({}, 'run.waiting_approval');
+    await db.pool.query(`UPDATE webhook_deliveries SET payload = $2 WHERE id = $1`, [
+      id,
+      {
+        type: 'run.waiting_approval',
+        data: { run_id: 'run_9', to_status: 'waiting_approval', current_node_id: 'gate' },
+      },
+    ]);
+    expect(await sender({ email, approvalLinks }).pass()).toBe(1);
+    expect(sent).toBe(0);
+    expect(await row(id)).toMatchObject({
+      state: 'pending',
+      attempts: 1,
+      last_error: expect.stringMatching(/^template_failed: /),
+    });
+  });
+
   it('REQ-464: every retry of an approval email sends the same links; a failed gate read is a failed attempt and an expired gate gets no links', async () => {
     const LINK_SECRET = 'approval-link-secret-for-worker-tests-0123';
     const bodies: string[] = [];
