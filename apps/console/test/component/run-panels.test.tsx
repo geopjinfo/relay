@@ -6,6 +6,7 @@ import { axeViolations } from '../support/axe.js';
 import { json } from '../support/fake-api.js';
 import { runOf, stepOf } from '../support/fixtures.js';
 import { renderSignedIn } from '../support/render.js';
+import { toggleView } from '../../src/app/view.js';
 
 const run = runOf('wf_slow_fulfillment', {
   status: 'succeeded',
@@ -33,7 +34,7 @@ describe('run page panels as in the app preview (D-3206)', () => {
   it('REQ-245: with no step open the step panel says how to open one, beside the payload with its copy button', async () => {
     renderSignedIn({ hash: '#/runs/run_1', routes });
     await screen.findByRole('table', { name: 'Step timeline' });
-    const step = screen.getByRole('region', { name: 'Step' });
+    const step = screen.getByRole('region', { name: 'Step details' });
     expect(step).toHaveTextContent(
       'Pick a step in the timeline to see its output, input and attempts.',
     );
@@ -46,7 +47,7 @@ describe('run page panels as in the app preview (D-3206)', () => {
     expect(await axeViolations(document.body)).toEqual([]);
   });
 
-  it('REQ-245: on a phone the timeline keeps its bars and drops the type tile and the node id', async () => {
+  it('REQ-245: on a phone the timeline keeps its bars and hides the type tile and node id from sight only', async () => {
     renderSignedIn({ hash: '#/runs/run_1', routes });
     const table = await screen.findByRole('table', { name: 'Step timeline' });
     const row = within(table)
@@ -58,13 +59,31 @@ describe('run page panels as in the app preview (D-3206)', () => {
     expect(table.querySelector('[data-timeline-ticks]')?.closest('th')).not.toHaveClass(
       'max-md:hidden',
     );
-    expect(within(row).getByText('fulfil', { selector: 'span' })).toHaveClass('max-md:hidden');
+    // Hidden from sight only, so a phone's screen reader still hears the node id.
+    expect(within(row).getByText('fulfil', { selector: 'span' })).toHaveClass('max-md:sr-only');
+  });
+
+  it('REQ-360: the Simple view has no JSON to copy, so Trigger payload has no copy button', async () => {
+    toggleView();
+    try {
+      renderSignedIn({ hash: '#/runs/run_1', routes });
+      const payload = await screen.findByRole('region', { name: 'Trigger payload' });
+      expect(within(payload).queryByRole('button', { name: 'Copy trigger payload' })).toBeNull();
+    } finally {
+      toggleView();
+    }
+  });
+
+  it('REQ-245: with no step open, focus stays where the page put it', async () => {
+    renderSignedIn({ hash: '#/runs/run_1', routes });
+    await screen.findByRole('table', { name: 'Step timeline' });
+    expect(document.activeElement?.id).not.toBe('step-title');
   });
 
   it('REQ-245: an open step takes the step panel’s place', async () => {
     renderSignedIn({ hash: '#/runs/run_1?step=1', routes });
     const step = await screen.findByRole('region', { name: /^Step 1: / });
-    expect(screen.queryByRole('region', { name: 'Step' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Step details' })).not.toBeInTheDocument();
     expect(step.parentElement).toBe(
       screen.getByRole('region', { name: 'Trigger payload' }).parentElement,
     );
