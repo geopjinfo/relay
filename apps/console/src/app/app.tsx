@@ -22,6 +22,7 @@ import { moveCacheToWorkspace } from './query-client.js';
 import { createConsoleRouter } from './route-tree.js';
 import { applyStoredPreferences } from './settings.js';
 import { SessionsContext } from './shell.js';
+import { clearTwoStepCheck } from './two-step-prompt.js';
 
 // Loaded only on `#/try`, so the console's first load is unchanged (REQ-244).
 const TryPage = lazy(async () => {
@@ -97,6 +98,8 @@ export function App(props: { services: ApiServices; queryClient: QueryClient }):
       if (!ended) return;
       void queryClient.cancelQueries();
       queryClient.clear();
+      // A refusal or sign-in mark was this person's; the next one at the browser starts clean.
+      clearTwoStepCheck(queryClient);
     });
   }, [sessions, queryClient]);
   // The same ends as above: a token removed, or a cookie session leaving signed_in.

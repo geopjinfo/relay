@@ -1,8 +1,8 @@
-import type { Account } from '@relay/contract';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState, type JSX, type ReactNode } from 'react';
 import { useAnnounce } from '../app/announcer.js';
+import { clearTwoStepSkip } from '../app/two-step-prompt.js';
 import { Button } from '../components/button.js';
 import { CodeBoxes } from '../components/code-boxes.js';
 import { PageHeader } from '../components/page-header.js';
@@ -55,11 +55,13 @@ function StepBody(props: {
 }
 
 function Guide({
-  account,
+  required,
+  focusOnShow,
   onLeave,
   onSkip,
 }: {
-  account: Account;
+  required: boolean;
+  focusOnShow: boolean;
   onLeave: () => void;
   onSkip: (() => void) | undefined;
 }): JSX.Element {
@@ -67,7 +69,7 @@ function Guide({
   const cache = useQueryClient();
   const announce = useAnnounce();
   const [step, setStep] = useState<Step>(0);
-  const [moved, setMoved] = useState(false);
+  const [moved, setMoved] = useState(focusOnShow);
   const [password, setPassword] = useState('');
   const go = (next: Step): void => {
     setMoved(true);
@@ -104,7 +106,7 @@ function Guide({
               password, so a leaked password alone can't open your account.
             </p>
             <p className="m-0 font-semibold">
-              {account.totp_required
+              {required
                 ? 'Required: an organization you share requires it.'
                 : 'Optional: you can skip it now and set it up later from your Account page.'}
             </p>
@@ -124,7 +126,7 @@ function Guide({
               <Button type="submit" variant="primary" disabled={password === '' || flow.starting}>
                 {flow.starting ? 'Starting...' : 'Continue'}
               </Button>
-              {!account.totp_required && onSkip !== undefined && (
+              {!required && onSkip !== undefined && (
                 <Button variant="ghost" onClick={onSkip}>
                   Skip for now
                 </Button>
@@ -220,9 +222,14 @@ function Guide({
 export function TwoStepGuide({
   onLeave,
   onSkip,
+  required,
+  focusOnShow = false,
 }: {
   onLeave: () => void;
   onSkip?: () => void;
+  focusOnShow?: boolean;
+  /** A refusal can require it even where the account alone doesn't say so. */
+  required?: boolean;
 }): JSX.Element {
   const titleId = useId();
   const account = useAccount();
@@ -242,7 +249,12 @@ export function TwoStepGuide({
       ) : data === null ? (
         <p>Two-step sign-in needs a Relay version with accounts.</p>
       ) : guiding ? (
-        <Guide account={data} onLeave={onLeave} onSkip={onSkip} />
+        <Guide
+          required={required === true || data.totp_required}
+          focusOnShow={focusOnShow}
+          onLeave={onLeave}
+          onSkip={onSkip}
+        />
       ) : data.totp_enabled ? (
         <p>
           Two-step is already on for this account.{' '}
@@ -261,6 +273,11 @@ export function TwoStepGuide({
 /** `#/two-step` (REQ-799): Continue, or Skip for someone it's optional for, goes back to `from`. */
 export function TwoStepGuidePage({ from }: { from: string | undefined }): JSX.Element {
   const router = useRouter();
+  const id = useAccount().data?.id;
+  // Opened on purpose, so a skip on this browser no longer holds back the next sign-in's ask.
+  useEffect(() => {
+    if (id !== undefined) clearTwoStepSkip(id);
+  }, [id]);
   const leave = (): void => {
     router.history.push(leaveTo(from));
   };
