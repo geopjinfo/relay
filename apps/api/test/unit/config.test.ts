@@ -2019,7 +2019,11 @@ describe('terms version config (REQ-727)', () => {
 describe('sign-up config (REQ-720, REQ-724)', () => {
   it('REQ-724: sign-up is open by default; the Turnstile pair goes together', () => {
     const env = { ...BASE, RELAY_DEMO_TOKEN: STRONG };
-    expect(loadApiConfig(env).signup).toEqual({ mode: 'open', turnstile: null });
+    expect(loadApiConfig(env).signup).toEqual({
+      mode: 'open',
+      demoWorkflows: false,
+      turnstile: null,
+    });
     const both = loadApiConfig({
       ...env,
       RELAY_SIGNUP: 'invite_only',
@@ -2028,10 +2032,25 @@ describe('sign-up config (REQ-720, REQ-724)', () => {
     });
     expect(both.signup).toEqual({
       mode: 'invite_only',
+      demoWorkflows: false,
       turnstile: { siteKey: '0x4AAAAexample', secret: 'turnstile-secret', failOpen: false },
     });
     expect(errorFor({ ...env, RELAY_TURNSTILE_SITE_KEY: '0x4AAAAexample' }).variables).toEqual([
       'RELAY_TURNSTILE_SECRET',
     ]);
+  });
+
+  it('REQ-719: RELAY_SEED_DEMO=showcase alone seeds new personal orgs', () => {
+    const env = { ...BASE, RELAY_DEMO_TOKEN: STRONG };
+    for (const [value, on] of [
+      ['showcase', true],
+      ['true', false],
+      ['false', false],
+      ['', false],
+    ] as const) {
+      expect(loadApiConfig({ ...env, RELAY_SEED_DEMO: value }).signup.demoWorkflows, value).toBe(
+        on,
+      );
+    }
   });
 });

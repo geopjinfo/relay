@@ -146,7 +146,7 @@ describe('overview motion (REQ-357)', () => {
     });
     expect(tile('AI tokens')).not.toHaveTextContent('updated');
     // A new range starts its tiles afresh, so the mark doesn't carry over.
-    await userEvent.setup().click(screen.getByRole('link', { name: '7 days' }));
+    await userEvent.setup().click(screen.getByRole('link', { name: '7d' }));
     await screen.findByRole('list', { name: 'Runs created in the last 7 days, per day' });
     expect(tile('Runs')).toHaveTextContent('40');
     expect(tile('Runs')).not.toHaveTextContent('updated');
@@ -182,7 +182,7 @@ describe('overview motion (REQ-357)', () => {
     });
     expect(figure(CHART_24H)).toBe(first);
     flashes.length = 0;
-    await userEvent.setup().click(screen.getByRole('link', { name: '7 days' }));
+    await userEvent.setup().click(screen.getByRole('link', { name: '7d' }));
     await screen.findByRole('list', { name: 'Runs created in the last 7 days, per day' });
     const next = figure('Runs created in the last 7 days, per day');
     expect(next.className).toContain('chart-enter-fade');
@@ -214,11 +214,11 @@ describe('overview motion (REQ-357)', () => {
     });
     expect(flashes).toEqual([]);
     const user = userEvent.setup();
-    await user.click(screen.getByRole('link', { name: '7 days' }));
+    await user.click(screen.getByRole('link', { name: '7d' }));
     await screen.findByRole('list', { name: 'Runs created in the last 7 days, per day' });
     // Back to 24 hours: the cached 3 shows, the refetch brings 4, and neither is a poll's news.
     vi.setSystemTime(Date.now() + 1000);
-    await user.click(screen.getByRole('link', { name: '24 hours' }));
+    await user.click(screen.getByRole('link', { name: '24h' }));
     await waitFor(() => {
       expect(tile('Runs')).toHaveTextContent('4');
     });
@@ -246,16 +246,16 @@ describe('overview motion (REQ-357)', () => {
     });
     await screen.findByRole('list', { name: CHART_24H });
     const user = userEvent.setup();
-    await user.click(screen.getByRole('link', { name: '7 days' }));
+    await user.click(screen.getByRole('link', { name: '7d' }));
     await screen.findByRole('list', { name: 'Runs created in the last 7 days, per day' });
     await waitFor(() => {
       expect(tile('Runs')).toHaveTextContent('40');
     });
-    await user.click(screen.getByRole('link', { name: '24 hours' }));
+    await user.click(screen.getByRole('link', { name: '24h' }));
     await screen.findByRole('list', { name: CHART_24H });
     // Back on 7 days: the cached 40 shows and the first refetch brings 41, which nobody watched change.
     vi.setSystemTime(Date.now() + 1000);
-    await user.click(screen.getByRole('link', { name: '7 days' }));
+    await user.click(screen.getByRole('link', { name: '7d' }));
     await waitFor(() => {
       expect(tile('Runs')).toHaveTextContent('41');
     });
@@ -348,20 +348,15 @@ describe('overview motion (REQ-357)', () => {
       const list = await screen.findByRole('list', { name: CHART_24H });
       // Wait for every tile's number, not just the chart, before comparing.
       await waitFor(() => {
-        expect(tile('Approvals waiting')).toHaveTextContent(/\d/);
+        expect(tile('Waiting on people')).toHaveTextContent(/\d/);
         // The first numbers count up once with motion on; compare them once they settle.
         expect(document.querySelector('[data-counting]')).toBeNull();
       });
       const words = [
         ...[...list.querySelectorAll('li')].map((li) => li.textContent),
-        ...[
-          'Runs',
-          'Success rate',
-          'Failed',
-          'Duration, p50 / p95',
-          'Approvals waiting',
-          'AI tokens',
-        ].map((t) => tile(t).textContent),
+        ...['Runs', 'Success rate', 'Waiting on people', 'p95 duration', 'AI tokens'].map(
+          (t) => tile(t).textContent,
+        ),
       ];
       view.unmount();
       return words;

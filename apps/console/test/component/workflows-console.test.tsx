@@ -264,7 +264,10 @@ describe('v2 workflows list (signed in)', () => {
     expect(learn).toHaveAccessibleName(/opens in a new tab/);
     expect(learn).toHaveAttribute('target', '_blank');
     expect(learn).toHaveAttribute('rel', 'noreferrer');
-    expect(learn.getAttribute('href')).toMatch(/README\.md#demo-workflows$/);
+    expect(learn).toHaveAttribute(
+      'href',
+      'https://github.com/geopjinfo/relay/wiki/Setup#demo-workflows',
+    );
     expect(await axeViolations(empty)).toEqual([]);
   });
 

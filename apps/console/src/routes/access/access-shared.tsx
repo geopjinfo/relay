@@ -21,7 +21,7 @@ export function AccessLayout(props: {
     shown.current = props.title;
   }, [props.title]);
   return (
-    <AuthFrame shell="access" signupArt={props.signupArt === true}>
+    <AuthFrame shell="access" art={props.signupArt === true ? 'signup' : 'reset'}>
       <AuthTitle headingRef={heading}>{props.title}</AuthTitle>
       {props.children}
     </AuthFrame>

@@ -8,7 +8,7 @@ import {
   useRouterState,
   type RouterHistory,
 } from '@tanstack/react-router';
-import { lazy, Suspense, useEffect, type JSX } from 'react';
+import { lazy, Suspense, useEffect, useState, type JSX } from 'react';
 import { ApprovalsPage } from '../routes/approvals-page.js';
 import { RunDetailPage } from '../routes/run-detail-page.js';
 import { RunsPage } from '../routes/runs-page.js';
@@ -28,6 +28,7 @@ import { parseStepSeq, type RunSearchText } from './run-step.js';
 import { Loading } from '../components/loading.js';
 import { PageHeader } from '../components/page-header.js';
 import { FeatureOff } from '../components/feature-off.js';
+import type { HeldOverlay } from '../components/runs-rail.js';
 import { EmptyState } from '../components/empty-state.js';
 import { byokEnabled, useCachedBootFlags } from '../hooks/use-profile.js';
 import { markBuilderOpened } from '../getting-started/checklist.js';
@@ -37,6 +38,7 @@ import { parseSearch, stringifySearch } from './search.js';
 import { isAdminSection, isLegacySettingsPage, type AdminSectionId } from './settings.js';
 import { Shell } from './shell.js';
 import { useSignedIn } from './use-signed-in.js';
+import { markMoved } from './page-moves.js';
 
 /**
  * The v2 pages load on first use (REQ-244, D-394): only signed-in sessions render them, so
@@ -279,6 +281,8 @@ const runsRoute = createRoute({
     const search = runsRoute.useSearch();
     const navigate = runsRoute.useNavigate();
     const signedIn = useSignedIn();
+    // The runs list's open sheet or Sort menu outlives the list's remount on each filter change.
+    const [held, setHeld] = useState<HeldOverlay>({ open: null, focus: null });
     if (!signedIn) {
       const workflowId = search.workflowId ?? null;
       return <RunsPage key={workflowId ?? ''} workflowId={workflowId} />;
@@ -293,6 +297,7 @@ const runsRoute = createRoute({
           key={listKey}
           filter={filter}
           query={query}
+          held={{ value: held, set: setHeld }}
           onChange={(next) => {
             void navigate({ search: runFilterSearch(next) });
           }}
@@ -1111,6 +1116,9 @@ export function createConsoleRouter(history: RouterHistory = createHashHistory()
   // the token prompt and each page's loading state on the very first render.
   const { pathname, search } = router.latestLocation;
   router.stores.setMatches(router.matchRoutes(pathname, search));
+  router.subscribe('onBeforeNavigate', (event) => {
+    if (event.fromLocation !== undefined && event.pathChanged) markMoved(router);
+  });
   return router;
 }
 

@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-14 -->
+<!-- doc: vetted 2026-12-13 -->
 # Relay runbook
 
 What to check and what to do when Relay misbehaves. One entry per symptom: what you see, what to check, what to do. It doubles as the recovery notes for the demo.
@@ -2394,9 +2394,9 @@ A process that refuses to start logs which variable and why, and exits 1:
 | api | `RELAY_HOSTED_DEMO: must be off with RELAY_TENANCY=multi` | Turn the hosted trial off |
 | api | `RELAY_TENANCY=multi needs a database role held by row-level security: …` | `DATABASE_URL` is the owner, a superuser or a `BYPASSRLS` role; use the api login |
 | worker | `RELAY_SSRF_GUARD: must be on with RELAY_TENANCY=multi` | Turn the guard on |
-| worker | `RELAY_SSRF_ALLOWLIST: must be empty with RELAY_TENANCY=multi` | Empty it. There is no per-tenant allowlist: a team that must reach a private service runs its own single-mode install. Only an org the operator runs, such as the trial's demo org, gets `RELAY_ORG_EGRESS_ALLOW` |
+| worker | `RELAY_SSRF_ALLOWLIST: must be empty with RELAY_TENANCY=multi` | Empty it. There is no per-tenant allowlist: a team that must reach a private service runs its own single-mode install. Only the operator sets `RELAY_ORG_EGRESS_ALLOW`: one org it runs, such as the trial's demo org, or `*` on the trial stack so every org reaches its mocks |
 | worker | `RELAY_ORG_EGRESS_ALLOW: needs RELAY_TENANCY=multi` or `is refused under the graded profile` | Unset it; single mode uses `RELAY_SSRF_ALLOWLIST` |
-| worker | `RELAY_ORG_EGRESS_ALLOW: must be an org id, =, then comma-separated host:port pairs, …` | Fix the value: `org_trial=mock-world:9210`, a port on every pair, no `*` or CIDR |
+| worker | `RELAY_ORG_EGRESS_ALLOW: must be an org id or *, =, then comma-separated host:port pairs, …` | Fix the value: `org_trial=mock-world:9210` or `*=mock-world:9210`, a port on every pair, no host wildcard or CIDR |
 | worker | `RELAY_ORG_EGRESS_ALLOW: must not name a host the SSRF guard protects (REQ-764)` | Drop the database, model, mail, trace, metrics or metadata host, or the `RELAY_SSRF_DENY` entry, from the list |
 | worker | `RELAY_ORG_AI_BASE_URL: needs RELAY_TENANCY=multi`, `is refused under the graded profile` or `makes live calls, which AI_PROVIDER=recorded never does` | Unset it; a single install points `AI_BASE_URL` at the model instead |
 | worker | `RELAY_ORG_AI_BASE_URL: must be comma-separated org_<id>=<http(s) base URL> pairs, …` | Fix the value: `org_trial=http://trial-model:9212/v1`, each org once, no user, password, query or fragment |

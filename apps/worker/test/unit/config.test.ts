@@ -1432,8 +1432,18 @@ describe('org egress exception (REQ-719 part two)', () => {
     expect(loadWorkerConfig({ ...MULTI, [VAR]: '' }).orgEgress).toBeNull();
   });
 
+  it('REQ-719: * names every org as the default, so new personal orgs reach the stack mocks', () => {
+    const c = loadWorkerConfig({ ...MULTI, [VAR]: '*=mock-world:9210,mock-github:9213' });
+    expect(c.orgEgress).toMatchObject({
+      orgId: '*',
+      allow: ['mock-github:9213', 'mock-world:9210'],
+    });
+  });
+
   it('REQ-719: a malformed value stops the worker without echoing it', () => {
     for (const bad of [
+      '**=mock-world:9210',
+      'org_*=mock-world:9210',
       'org_trial',
       'org_trial=',
       '=mock-world:9210',
