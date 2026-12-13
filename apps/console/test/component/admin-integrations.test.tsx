@@ -120,6 +120,19 @@ it.each(SECTIONS)(
   },
 );
 
+it.each(SECTIONS)(
+  'REQ-437: with the integrations opt-in on, $heading treats an unreported flag as off (D-3251)',
+  async ({ page, flag, path }) => {
+    const { calls } = renderSignedIn({
+      hash: `#/settings/admin/${page}`,
+      routes: { 'GET /ops/flags': () => boot({ unreported: flag }) },
+    });
+
+    expect(await screen.findByText(flag)).toBeInTheDocument();
+    expect(calls.some((call) => call.path === path)).toBe(false);
+  },
+);
+
 it.each(SECTIONS.filter(({ page }) => page !== 'schedules'))(
   'REQ-437: a production viewer cannot open $heading even when the integration is enabled',
   async ({ page, heading, path }) => {
