@@ -163,10 +163,11 @@ export function useAccessPolicy(orgSlug: string | null = null) {
   });
   const save = useMutation({
     mutationFn: (write: AccessPolicyWrite) => putAccessPolicy(client, orgSlug, write),
-    onSuccess: async (saved) => {
+    onSuccess: (saved) => {
       cache.setQueryData(key, saved);
-      // The change is an audit event, so an open audit log shows it.
-      await cache.invalidateQueries({ queryKey: queryKeys.audit() });
+      // The change is an audit event, so an open audit log shows it. Not awaited: a slow log
+      // would hold back the page's Setting saved. line (D-3257).
+      void cache.invalidateQueries({ queryKey: queryKeys.audit() });
     },
   });
   return { policy, save };
