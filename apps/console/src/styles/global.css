@@ -17,6 +17,9 @@
   /* The brand caption size (11/16), as label-caps and table heads use; a utility for the rest. */
   --text-2xs: 11px;
   --text-2xs--line-height: 16px;
+  /* The signed-out pages' headline (28/34), as the app preview sets it. */
+  --text-auth: 28px;
+  --text-auth--line-height: 34px;
   --color-*: initial;
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -251,18 +254,6 @@
 
   summary {
     min-height: 24px;
-  }
-
-  /* The sign-in form: one field per line, label above. */
-  form[aria-label='Sign in with email'] {
-    display: grid;
-    gap: 0.25rem;
-    max-width: 24rem;
-  }
-
-  form[aria-label='Sign in with email'] button {
-    justify-self: start;
-    margin-top: 0.5rem;
   }
 
   input {

@@ -92,6 +92,27 @@ describe('guardedDispatcher with an org egress exception (REQ-719 part two)', ()
     }
   });
 
+  it("REQ-719: the * default lets every org's runs reach the listed host:port and nothing else past the guard", async () => {
+    hits = 0;
+    const guard = guardedDispatcher(
+      loadWorkerConfig({ ...MULTI, RELAY_ORG_EGRESS_ALLOW: `*=127.0.0.1:${String(port)}` }),
+    );
+    if (guard === null) throw new Error('multi mode builds a guard');
+    try {
+      for (const org of ['org_trial', 'org_01jnewpersonal']) {
+        expect(await callAs(guard, org), org).toBe('ok');
+        expect(await callAs(guard, org, `http://127.0.0.1:${String(port + 1)}/x`), org).toBe(
+          'destination_blocked',
+        );
+        expect(await callAs(guard, org, 'http://10.0.0.5/x'), org).toBe('destination_blocked');
+      }
+      expect(await callAs(guard, undefined)).toBe('destination_blocked');
+      expect(hits).toBe(2);
+    } finally {
+      await guard.close();
+    }
+  });
+
   it('REQ-719: single mode and multi mode without the variable keep the plain guard for every org', async () => {
     hits = 0;
     for (const env of [{ ...BASE, RELAY_PROFILE: 'production' }, MULTI]) {

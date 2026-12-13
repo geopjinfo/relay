@@ -1,6 +1,9 @@
-import { newWebhookSecret } from '@relay/clients';
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isJsonObject } from '@relay/engine';
+
+/** A webhook secret in `newWebhookSecret`'s shape; @relay/db can't depend on @relay/clients. */
+export const freshWebhookSecret = (): string => `whsec_${randomBytes(24).toString('base64url')}`;
 
 /**
  * The showcases the demo overlay seeds with RELAY_SEED_DEMO=showcase (REQ-509 part two, D-1712), as
@@ -26,6 +29,15 @@ function toDemoGithub(
   definition: Readonly<Record<string, unknown>>,
   githubUrl: string,
 ): Record<string, unknown> {
+  return rebased(definition, GITHUB_API, githubUrl);
+}
+
+/** Every http_request `url` under `from` moved to `to`; nothing else in a definition changes. */
+export function rebased(
+  definition: Readonly<Record<string, unknown>>,
+  from: string,
+  to: string,
+): Record<string, unknown> {
   const nodes = Array.isArray(definition['nodes']) ? definition['nodes'] : [];
   return {
     ...definition,
@@ -33,11 +45,8 @@ function toDemoGithub(
       if (!isJsonObject(node) || node['type'] !== 'http_request' || !isJsonObject(node['params']))
         return node;
       const url = node['params']['url'];
-      if (typeof url !== 'string' || !url.startsWith(`${GITHUB_API}/`)) return node;
-      return {
-        ...node,
-        params: { ...node['params'], url: githubUrl + url.slice(GITHUB_API.length) },
-      };
+      if (typeof url !== 'string' || !url.startsWith(`${from}/`)) return node;
+      return { ...node, params: { ...node['params'], url: to + url.slice(from.length) } };
     }),
   };
 }
@@ -49,7 +58,7 @@ function toDemoGithub(
  */
 export function showcaseSeeds(
   templatesDir: URL,
-  secret: () => string = newWebhookSecret,
+  secret: () => string = freshWebhookSecret,
   githubUrl: string = DEMO_GITHUB_URL,
 ): { readonly workflows: readonly unknown[] } {
   const workflows = SHOWCASE_SEED_IDS.map((id) => {
