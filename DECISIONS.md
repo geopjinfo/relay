@@ -9704,3 +9704,24 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** a signed-in `#/two-step` route, lazily loaded with the QR code, shows Why, Scan, Confirm and Done under the first-run wizard's stepper, which moves to `components/step-strip.tsx` for both. The begin, confirm, lapse and start-again state moves from the card into `routes/two-step-flow.tsx`, which the card and the guide both run, so the card's behaviour and tests are unchanged. The guide's code entry is the sign-in code screen's six single-digit boxes (`components/code-boxes.tsx`, one shared component); the card keeps its single field. Turning two-step on re-reads every query, and the shared-org 403 banner links the guide with the refused page as `from`, where Done returns.
 - **Why:** one flow means one place for the secret-handling rules REQ-725 pins, and a route lets the banner, the card and next the sign-in prompt all open the same screen.
 - **Trade-off:** the two screens draw the same flow differently (one field against six boxes), so a change to the code entry is made twice until the card moves to the boxes too; the 403 banner's link text and target change, so its two REQ-725 tests now expect the guide.
+
+## D-3171 The two-step guide is offered from the browser, not a server flag (REQ-799)
+- **Date:** 2026-12-13
+- **Context:** George asked for a guided set-up right after first sign-in. The api has no "first sign-in" or "prompted" flag, and the shared-org 403 already makes two-step unavoidable for the people who must have it.
+- **Decision:** the console offers the guide after any sign-in in the tab (a mark set by `markFreshSignIn`, kept apart from the org picker's, which the shell spends at once) and whenever a query or mutation is refused with `totp_enrolment_required` (flagged per query client). Only then does the shell load the gate's chunk and read `GET /account`. The gate sits beside the page, takes its place only while the guide shows and unmounts once it has decided, so nothing keeps watching the account; the org picker waits until it has decided, and signing out clears the mark and the refusal.
+- **Why:** no migration, no new column the api role would have to write, and no extra request on an ordinary page load, so every pinned-call test stands.
+- **Trade-off:** a skip lives in one browser, so a second browser asks again; an account with two-step on or no password costs one account read per sign-in to learn that.
+
+## D-3172 The hosted trial's demo account, the core profile and token tabs never get the guide (REQ-799)
+- **Date:** 2026-12-13
+- **Context:** the demo account is shared by every trial visitor; the core profile is the graded build; a token tab has no account.
+- **Decision:** the gate passes through when the session's email is `methods.demo_account.email`, when the profile isn't production, and on token tabs, spending the sign-in mark so it can't ask later. It also leaves `#/settings/account` and `#/two-step` alone, since both offer set-up.
+- **Why:** the first trial visitor to turn two-step on would lock every other visitor out of the shared demo account, and the graded build keeps its calls exactly.
+- **Trade-off:** a demo or core-profile session refused with the 403 still gets only the banner's link to the guide.
+
+## D-3173 An optional skip lasts 14 days; a refusal wins over it (REQ-799)
+- **Date:** 2026-12-13
+- **Context:** people whose organizations don't require two-step should be nudged, not nagged.
+- **Decision:** Skip for now stores the time in localStorage `relay.two-step-skip.<user id>`; a sign-in within 14 days doesn't ask, a later one does. A `totp_enrolment_required` refusal shows the guide without Skip whatever the skip says, and opening `#/two-step` on purpose clears the skip.
+- **Why:** two weeks re-asks about twice a month of regular use, which keeps the nudge alive without asking at every sign-in.
+- **Trade-off:** the window is fixed in the console, not a setting.

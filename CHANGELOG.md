@@ -8,6 +8,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ### Added
 - The landing hero has depth (REQ-399, D-3140, D-3141): the run card, chips and glow follow the pointer at their own depths, the chips scatter off the card at their own speeds as the hero scrolls away, and the headline's words rise out of a short blur. The card and chips carry text, so they stay within the 12 px reading cap. ADR-0013 gains a landing-only section for these caps; reduced motion still shows the hero still.
 - Landing sections settle in as they scroll into view (REQ-399, D-3142): each section's label, heading and lead rise 24 px with a fade, and cards in a row arrive one column after another. The existing card settle rises 24 px instead of 8 px.
+- The two-step guide comes to people (REQ-799, D-3171, D-3172, D-3173, no issue): right after a sign-in, and on any page refused until two-step is on. Someone who must have it gets the guide on every page until it's on, keeping Sign out; someone it's optional for can skip it for 14 days on that browser. The demo account, the core profile and token tabs are never asked, and someone in several orgs picks one after the guide.
 - Guided two-step set-up (REQ-799, D-3170, no issue): `#/two-step` walks a signed-in person through why, scan, confirm and done, with a stepper, six code boxes and Skip for now when no organization requires it. The Account card offers "Use the guided set-up", and a page refused until two-step is on links to the guide and loads again once it is.
 
 ### Fixed

@@ -30,6 +30,7 @@ import { useOperatorNav } from '../hooks/use-operator-nav.js';
 import { useToken } from '../hooks/use-token.js';
 import { clearRunLink, handleSkippedTransitions, nameRunLink } from '../motion/transitions.js';
 import { SetupGate } from '../routes/setup-context.js';
+import { TwoStepGate } from '../routes/two-step-gate.js';
 import { TokenPage } from '../routes/token-page.js';
 import { LiveIndicator } from '../components/live-indicator.js';
 import { AnnouncerProvider } from './announcer.js';
@@ -365,7 +366,9 @@ export function Shell(): JSX.Element {
       {signOutFailed && <p role="alert">Couldn&apos;t sign out. Try again.</p>}
       {signedIn ? (
         <SetupGate methods={session.methods} session={session.session}>
-          {page}
+          <TwoStepGate methods={session.methods} session={session.session}>
+            {page}
+          </TwoStepGate>
         </SetupGate>
       ) : (
         page
