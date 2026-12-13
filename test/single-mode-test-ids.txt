@@ -2847,7 +2847,7 @@ apps/console/test/component/builder-canvas.test.tsx > builder canvas > REQ-315: 
 apps/console/test/component/builder-canvas.test.tsx > builder canvas > REQ-315: keyboard focus on an off-screen %s button pans the canvas to it
 apps/console/test/component/builder-canvas.test.tsx > builder canvas > REQ-315: pointer focus on %s leaves a partly clipped card in place
 apps/console/test/component/builder-canvas.test.tsx > builder canvas > REQ-315: the dotted grid is drawn in Developer view only
-apps/console/test/component/builder-canvas.test.tsx > builder canvas > REQ-315: the minimap sits bottom right, away from the toolbar at top right and the attribution at bottom left
+apps/console/test/component/builder-canvas.test.tsx > builder canvas > REQ-315: the zoom sits top left and the minimap bottom right, as in the app preview, with no attribution link
 apps/console/test/component/builder-canvas.test.tsx > builder canvas > REQ-315: the read-only graph has no minimap, no Tidy and no draggable card
 apps/console/test/component/builder-canvas.test.tsx > builder canvas > REQ-315: the workflow page links to its builder, which draws the definition to edit
 apps/console/test/component/builder-canvas.test.tsx > edge semantics in the builder (REQ-512) > REQ-512: the Rejected stub takes no step and its pill is no card to select or move
@@ -2885,7 +2885,7 @@ apps/console/test/component/builder-fixes.test.tsx > builder fixes (REQ-516) > R
 apps/console/test/component/builder-fixes.test.tsx > builder fixes (REQ-516) > REQ-516: no Next problem button when no step has a finding
 apps/console/test/component/builder-fixes.test.tsx > builder fixes (REQ-516) > REQ-516: the Issues panel offers the same fix
 apps/console/test/component/builder-fixes.test.tsx > builder fixes (REQ-516) > REQ-516: the inspector lists the step’s issues with a fix that is one undo step
-apps/console/test/component/builder-fixes.test.tsx > builder fixes (REQ-516) > REQ-516: the step list puts what blocks publish first and words each finding
+apps/console/test/component/builder-fixes.test.tsx > builder fixes (REQ-516) > REQ-516, REQ-315: the step list puts what blocks publish first and words each finding, and the card shows each count as its own square chip
 apps/console/test/component/builder-form.test.tsx > builder form panel > REQ-318: a JSON field takes an object only
 apps/console/test/component/builder-form.test.tsx > builder form panel > REQ-318: a field left and edited again is a new undo step
 apps/console/test/component/builder-form.test.tsx > builder form panel > REQ-318: a named card says its name first, and a name is at most 120 characters
@@ -2922,7 +2922,7 @@ apps/console/test/component/builder-idempotency.test.tsx > idempotency support b
 apps/console/test/component/builder-idempotency.test.tsx > idempotency support badge (REQ-480) > REQ-480: the publish dialog lists the side-effect steps, those that may repeat first
 apps/console/test/component/builder-idempotency.test.tsx > idempotency support badge (REQ-480) > REQ-480: the step inspector says where the badge comes from and what a retry does
 apps/console/test/component/builder-idempotency.test.tsx > idempotency support badge (REQ-480) > REQ-480: with RELAY_CONNECTIONS off the builder never asks for declarations
-apps/console/test/component/builder-idempotency.test.tsx > idempotency support badge (REQ-480) > REQ-480: with no declarations route the connection step is unknown, never sent once
+apps/console/test/component/builder-idempotency.test.tsx > idempotency support badge (REQ-480) > REQ-480: with no declarations route the connection step is unknown, never sent once, in amber
 apps/console/test/component/builder-json-view.test.tsx > builder JSON developer view (REQ-324) > REQ-324: a canvas edit while the text is broken wins, and the old text can only be discarded
 apps/console/test/component/builder-json-view.test.tsx > builder JSON developer view (REQ-324) > REQ-324: a hidden toggle opens canonical JSON, and the choice is kept in this browser
 apps/console/test/component/builder-json-view.test.tsx > builder JSON developer view (REQ-324) > REQ-324: a valid edit reaches the canvas, and Undo takes it back into the text
@@ -3149,7 +3149,7 @@ apps/console/test/component/contextual-hints.test.tsx > contextual hints (REQ-36
 apps/console/test/component/contextual-hints.test.tsx > contextual hints (REQ-367) > REQ-367: a viewer gets no builder tip about moving steps; other screens keep theirs
 apps/console/test/component/contextual-hints.test.tsx > contextual hints (REQ-367) > REQ-367: another tab dismissing a tip hides it here too
 apps/console/test/component/contextual-hints.test.tsx > contextual hints (REQ-367) > REQ-367: each screen shows its one tip under the heading, with no popup or tour
-apps/console/test/component/contextual-hints.test.tsx > contextual hints (REQ-367) > REQ-367: the builder has its own tip about moving steps
+apps/console/test/component/contextual-hints.test.tsx > contextual hints (REQ-367) > REQ-367, REQ-315: the builder has its own tip about moving steps, a callout in the canvas bottom left
 apps/console/test/component/contextual-hints.test.tsx > contextual hints (REQ-367) > REQ-367: the builder shows no tip when the workflow fails to load
 apps/console/test/component/contextual-hints.test.tsx > contextual hints (REQ-367) > REQ-367: the tips pass the voice check and a token tab never shows one
 apps/console/test/component/contextual-hints.test.tsx > contextual hints (REQ-367) > REQ-367: when another tab dismisses the tip while Got it has focus, focus goes to the heading
