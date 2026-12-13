@@ -51,11 +51,13 @@ export function useAiSpendBreakdown(params: URLSearchParams): UseQueryResult<AiS
  * The month's forecast, shared by the usage page and the overview. It moves only as calls are
  * booked, so a minute-old answer is fresh enough and switching pages doesn't read it again.
  */
-export function useAiSpendForecast(): UseQueryResult<AiSpendForecast> {
+export function useAiSpendForecast(enabled = true): UseQueryResult<AiSpendForecast> {
   const { client } = useApi();
   return useQuery({
     queryKey: queryKeys.aiSpend('forecast'),
     queryFn: ({ signal }) => getAiSpendForecast(client, signal),
+    // The overview's AI tile shares this read, and asks only where the ledger is on.
+    enabled,
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   });

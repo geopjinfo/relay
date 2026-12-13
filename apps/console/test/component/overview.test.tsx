@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axeViolations } from '../support/axe.js';
 import { apiError, json, type Recorded, type Responder } from '../support/fake-api.js';
 import { runOf, summaryOf } from '../support/fixtures.js';
-import { renderConsole, renderSignedIn } from '../support/render.js';
+import { renderConsole, renderSignedIn, TEST_SESSION } from '../support/render.js';
 
 const NOW = new Date('2026-12-01T12:30:00.000Z');
 beforeEach(() => {
@@ -118,6 +118,9 @@ function routes(over: Record<string, Responder> = {}): Record<string, Responder>
   };
 }
 
+const asRole = (role: 'viewer' | 'editor'): Record<string, Responder> => ({
+  'GET /auth/session': () => json(200, { ...TEST_SESSION, workspace_role: role }),
+});
 const paths = (calls: Recorded[]) => calls.map((c) => `${c.method} ${c.path}`);
 const nav = () => screen.getByRole('navigation', { name: 'Main' });
 const tile = (label: string) => {
@@ -138,14 +141,35 @@ describe('overview (signed in, REQ-248)', () => {
     expect(paths(calls).some((p) => p.includes('/stats') || p.includes('/runs'))).toBe(false);
   });
 
-  it('REQ-303: the range picker is one segmented control, the current range in solid ink', async () => {
+  it('REQ-303: the range picker is the preview segmented control, short mono keys, the current in solid ink (D-3195)', async () => {
     renderSignedIn({ hash: '', routes: routes() });
     const range = await screen.findByRole('navigation', { name: 'Range' });
-    expect(range).toHaveClass('inline-flex', 'border-border-strong', 'p-0.5');
-    const current = within(range).getByRole('link', { name: '24 hours' });
+    expect(range).toHaveClass('inline-flex', 'border-border-strong', 'overflow-hidden');
+    expect(
+      within(range)
+        .getAllByRole('link')
+        .map((a) => a.textContent),
+    ).toEqual(['24h', '7d', '30d']);
+    const current = within(range).getByRole('link', { name: '24h' });
     expect(current).toHaveAttribute('aria-current', 'true');
-    expect(current).toHaveClass('bg-primary');
-    expect(within(range).getByRole('link', { name: '7 days' })).not.toHaveClass('border');
+    expect(current).toHaveClass('bg-primary', 'font-mono');
+    // Hairlines between the keys, none before the first.
+    expect(current).not.toHaveClass('border-l');
+    expect(within(range).getByRole('link', { name: '7d' })).toHaveClass('border-l');
+  });
+
+  it('REQ-248: New workflow sits beside the range for editors and up (D-3195)', async () => {
+    renderSignedIn({ hash: '', routes: routes(asRole('editor')) });
+    const create = await screen.findByRole('link', { name: 'New workflow' });
+    expect(create.getAttribute('href')).toBe('#/new');
+    expect(create.closest('[data-page-header]')).not.toBeNull();
+  });
+
+  it('REQ-248: a viewer sees no New workflow on the overview (D-3195)', async () => {
+    renderSignedIn({ hash: '', routes: routes(asRole('viewer')) });
+    await screen.findByRole('navigation', { name: 'Range' });
+    await waitFor(() => tile('Runs'));
+    expect(screen.queryByRole('link', { name: 'New workflow' })).toBeNull();
   });
 
   it('REQ-303: KPI tiles lift with the card elevation', async () => {
@@ -162,7 +186,7 @@ describe('overview (signed in, REQ-248)', () => {
     expect(strip).toHaveClass('rounded-control', 'border', 'overflow-hidden');
     expect(tile('Runs')).toHaveClass('border-t', 'border-l');
     expect(tile('Runs').querySelector('svg[data-spark]')).toHaveAttribute('aria-hidden', 'true');
-    expect(tile('Failed').querySelector('svg[data-spark]')).not.toBeNull();
+    expect(tile('Success rate').querySelector('svg[data-spark]')).not.toBeNull();
     const attention = await screen.findByRole('heading', { level: 2, name: 'Needs attention' });
     expect(attention.closest('[data-panel]')).toHaveClass('border', 'bg-surface');
     const recent = await screen.findByRole('heading', { level: 2, name: 'Recent runs' });
@@ -184,6 +208,7 @@ describe('overview (signed in, REQ-248)', () => {
                 by_trigger: { manual: 0, webhook: 1000 },
               },
               success_rate: 0.99,
+              duration_ms: { p50: 1000, p95: 30_000 },
             }),
           ),
       }),
@@ -196,11 +221,12 @@ describe('overview (signed in, REQ-248)', () => {
     // 1234 against 1000: up 23.4%, the good way for runs.
     expect(runsTile).toHaveTextContent(/up 23\.4% vs prior 24h/);
     expect(runsTile.querySelector('[data-change]')).toHaveAttribute('data-change', 'good');
-    // 30 failures against 20: up 50%, the bad way.
-    const failedChange = tile('Failed').querySelector('[data-change]');
-    expect(failedChange).toHaveAttribute('data-change', 'bad');
-    expect(failedChange).toHaveClass('text-danger-text');
-    expect(failedChange).toHaveTextContent(/up 50%/);
+    // A p95 of 42 s against 30 s: up 40%, the bad way.
+    const slower = tile('p95 duration').querySelector('[data-change]');
+    expect(slower).toHaveAttribute('data-change', 'bad');
+    expect(slower).toHaveClass('text-danger-text');
+    expect(slower).toHaveTextContent(/up 40%/);
+    expect(tile('p95 duration')).toHaveTextContent(/up 40% vs prior 24h/);
     expect(tile('Success rate').querySelector('[data-change]')).toHaveAttribute(
       'data-change',
       'bad',
@@ -214,18 +240,26 @@ describe('overview (signed in, REQ-248)', () => {
     expect(document.querySelector('[data-change]')).toBeNull();
   });
 
-  it('REQ-248: a headline says what waits on people and what failed, in status colours (D-2285)', async () => {
+  it('REQ-248: the h1 is the sentence of what waits on people and what failed, in status colours (D-3195)', async () => {
     renderSignedIn({ hash: '', routes: routes() });
-    const lead = await waitFor(() => {
-      const p = document.querySelector<HTMLElement>('[data-lead]');
-      if (p === null) throw new Error('no headline yet');
-      return p;
+    const h1 = await screen.findByRole('heading', {
+      level: 1,
+      name: '3 approvals wait for a decision. 30 runs failed in the last 24 hours.',
     });
-    expect(lead).toHaveTextContent(
-      '3 approvals wait for a decision. 30 runs failed in the last 24 hours.',
-    );
-    expect(within(lead).getByText('30 runs failed')).toHaveClass('text-danger-text');
-    expect(screen.getByRole('heading', { level: 1, name: 'Overview' })).toBeDefined();
+    expect(within(h1).getByText('30 runs failed')).toHaveClass('text-danger-text');
+    expect(screen.queryByRole('heading', { level: 1, name: 'Overview' })).toBeNull();
+    // The browser tab keeps the page's name.
+    expect(document.title).toBe('Overview · Relay');
+  });
+
+  it('REQ-248: the eyebrow names the environment, the range and when the numbers were read (D-3195)', async () => {
+    renderSignedIn({ hash: '', routes: routes() });
+    await screen.findByRole('heading', { level: 1, name: /for a decision/ });
+    const eyebrow = document.querySelector('[data-eyebrow]');
+    await waitFor(() => {
+      expect(eyebrow).toHaveTextContent(/^Graded · Last 24 hours · updated \d\d:\d\d$/);
+    });
+    expect(eyebrow).toHaveClass('label-caps');
   });
 
   it('REQ-248: Needs attention rows carry a status-coloured icon square beside the chip (D-2285)', async () => {
@@ -240,7 +274,7 @@ describe('overview (signed in, REQ-248)', () => {
     expect(within(row).getByText('Failed')).toBeDefined();
   });
 
-  it('REQ-248: failures from none in the window before read "from 0", the bad way (D-2285)', async () => {
+  it('REQ-248: a p95 from none in the window before reads "from 0", the bad way (D-2285, D-3196)', async () => {
     const previous = `/stats?from=${enc('2026-11-29T13:00:00.000Z')}&to=${enc(FROM_24H)}&bucket=hour`;
     renderSignedIn({
       hash: '',
@@ -254,12 +288,13 @@ describe('overview (signed in, REQ-248)', () => {
                 by_status: { ...zero, succeeded: 1000 },
                 by_trigger: { manual: 0, webhook: 1000 },
               },
+              duration_ms: { p50: 0, p95: 0 },
             }),
           ),
       }),
     });
     const change = await waitFor(() => {
-      const found = tile('Failed').querySelector('[data-change]');
+      const found = tile('p95 duration').querySelector('[data-change]');
       if (found === null) throw new Error('no change yet');
       return found;
     });
@@ -310,21 +345,32 @@ describe('overview (signed in, REQ-248)', () => {
     expect(paths(calls).some((p) => p.startsWith('GET /workflows'))).toBe(false);
   });
 
-  it('REQ-248: KPI tiles show runs, success rate, failed, p50 and p95, approvals waiting and AI tokens', async () => {
+  it('REQ-248: the preview five tiles: runs, success rate, waiting on people, p95 duration and AI tokens (D-3196)', async () => {
     renderSignedIn({ hash: '', routes: routes() });
     await screen.findByText('Runs', { selector: 'dt' });
+    expect([...document.querySelectorAll('dl dt')].map((dt) => dt.textContent)).toEqual([
+      'Runs',
+      'Success rate',
+      'Waiting on people',
+      'p95 duration',
+      'AI tokens',
+    ]);
     const runsLink = await within(tile('Runs')).findByRole('link');
     expect(runsLink.textContent).toContain('1,234');
     expect(runsLink.getAttribute('href')).toBe('#/runs?range=24h');
+    // The link's hit area covers the whole tile, as in the preview.
+    expect(runsLink).toHaveClass('after:absolute', 'after:inset-0');
+    expect(tile('Runs')).toHaveClass('relative');
+    // The unit is set small beside the number.
     expect(tile('Success rate').textContent).toContain('96.7%');
-    const failed = within(tile('Failed')).getByRole('link');
-    expect(failed.textContent).toContain('30');
-    expect(failed.getAttribute('href')).toBe('#/runs?range=24h&status=failed');
-    expect(tile('Duration, p50 / p95').textContent).toMatch(/1\.5\s*s.*42/);
-    const waiting = within(tile('Approvals waiting')).getByRole('link');
+    expect(within(tile('Success rate')).getByText('%', { selector: 'small' })).toBeDefined();
+    const waiting = within(tile('Waiting on people')).getByRole('link');
     expect(waiting.textContent).toContain('3');
     expect(waiting.getAttribute('href')).toBe('#/approvals');
+    expect(tile('p95 duration').textContent).toContain('42s');
+    expect(tile('p95 duration')).toHaveTextContent('Start to finish, waits included');
     expect(tile('AI tokens').textContent).toContain('98,765');
+    expect(tile('AI tokens')).toHaveTextContent('Dollars come with the usage ledger');
   });
 
   it('REQ-248: the chart has one column per hour, empty hours filled, each described in words', async () => {
@@ -491,7 +537,7 @@ describe('overview (signed in, REQ-248)', () => {
       await screen.findByRole('list', { name: 'Runs created in the last 24 hours, per hour' }),
     ).toBeDefined();
 
-    await user.click(screen.getByRole('link', { name: '7 days' }));
+    await user.click(screen.getByRole('link', { name: '7d' }));
 
     expect(
       screen.getByRole('list', { name: 'Runs created in the last 24 hours, per hour' }),
@@ -523,11 +569,11 @@ describe('overview (signed in, REQ-248)', () => {
     expect(columns).toHaveLength(7);
     expect(columns[2]?.textContent).toMatch(/UTC: 5 runs, 5 failed/);
     const ranges = screen.getByRole('navigation', { name: 'Range' });
-    expect(within(ranges).getByRole('link', { name: '7 days' }).getAttribute('aria-current')).toBe(
+    expect(within(ranges).getByRole('link', { name: '7d' }).getAttribute('aria-current')).toBe(
       'true',
     );
-    expect(within(ranges).getByRole('link', { name: '24 hours' }).getAttribute('href')).toBe('#/');
-    expect(within(ranges).getByRole('link', { name: '30 days' }).getAttribute('href')).toBe(
+    expect(within(ranges).getByRole('link', { name: '24h' }).getAttribute('href')).toBe('#/');
+    expect(within(ranges).getByRole('link', { name: '30d' }).getAttribute('href')).toBe(
       '#/?range=30d',
     );
     expect(within(tile('Runs')).getByRole('link').getAttribute('href')).toBe('#/runs?range=7d');
