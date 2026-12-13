@@ -95,18 +95,15 @@ export function renderSignedIn(
   return { ...view, tokens, client, queryClient, calls: fake.calls };
 }
 
+/** The overview's h1: "Overview" while its numbers load, then the sentence (D-3195). */
+export const OVERVIEW_HEADING = /^Overview$|for a decision\./;
+
 /**
  * Waits for a signed-in page's h1 before a test looks for a control on it. The page is a lazy
  * route chunk, a control such as Re-run or Run now often sits in a second one, and React holds
  * each Suspense reveal for about 300 ms. Under coverage load the two together can pass one findBy
  * window, so a test waits for the page first and the control second (issue #440).
  */
-/**
- * The overview's h1: "Overview" while its numbers load, then the sentence of what waits and
- * what failed (D-3195).
- */
-export const OVERVIEW_HEADING = /^Overview$|for a decision\./;
-
 export function pageHeading(name: string | RegExp): Promise<HTMLElement> {
   return screen.findByRole('heading', { level: 1, name });
 }
