@@ -131,6 +131,9 @@ export async function provisionTrialOrg(options: TrialOrgOptions): Promise<Trial
       planKey: TRIAL_PLAN_KEY,
       limits: catalogPlan(TRIAL_PLAN_KEY).limits,
       limitsOverride: TRIAL_LIMITS_OVERRIDE,
+      // Graders share one login here, so the org doesn't ask them for two-step (D-3235). Set
+      // only when the org is made; an existing org keeps what its owner chose.
+      requireMemberTotp: false,
     });
     // Seeds as the workspace's own, with server-picked ids and the seed id as the slug (REQ-705).
     const scope = { workspaceId };

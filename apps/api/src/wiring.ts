@@ -291,7 +291,7 @@ import {
   type SessionLifetimes,
 } from './services/login-service.js';
 import { roleAllows } from './lib/permissions.js';
-import { createSessionAuth } from './services/session-auth-service.js';
+import { createSessionAuth, signInRole } from './services/session-auth-service.js';
 import { createAccessService } from './services/access-service.js';
 import { createApprovalService, type ApprovalService } from './services/approval-service.js';
 import { createApprovalReceiptService } from './services/approval-receipt-service.js';
@@ -1769,6 +1769,7 @@ export function wireApi(w: Wiring): WiredApi {
             store: (userId: string, workspaceId: string) =>
               orgStore.touchWorkspace(userId, workspaceId),
             last: createMemoryCache<string>({ clearAtCapacity: 10_000 }),
+            orgs: (userId: string) => orgStore.myOrgs(userId),
           },
         }
       : {}),
@@ -1921,7 +1922,7 @@ export function wireApi(w: Wiring): WiredApi {
               {
                 ...eventsDep,
                 log: w.logger,
-                roleOf: async (userId) => (await access.accessOf(userId))?.role ?? null,
+                roleOf: (userId) => signInRole(sessions, access, userId),
               },
             ),
             {

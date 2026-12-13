@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-13 -->
+<!-- doc: vetted 2026-12-14 -->
 # Relay runbook
 
 What to check and what to do when Relay misbehaves. One entry per symptom: what you see, what to check, what to do. It doubles as the recovery notes for the demo.
@@ -1716,9 +1716,9 @@ The demo org's model and GitHub steps (REQ-719 part three, D-2710, D-2711): `com
      -f deploy/hosted-trial/vps/compose.vps-org-stack.yaml --env-file <env file> \
      run --rm -T --no-deps -e DATABASE_URL=postgres://relay:relay@postgres:5432/relay api \
      node dist/user-create.js --org org_trial --workspace ws_trial --email "$RELAY_DEMO_ACCOUNT_EMAIL" \
-     --name "Demo account" --org-role member --role editor
+     --name "Demo account" --org-role member --role editor --no-totp
    ```
-   It refuses a workspace that doesn't exist or belongs to another org. Ignore the TOTP lines it prints: the shared login signs in on its password alone while it is admin or owner nowhere and is not a platform operator (D-2196).
+   It refuses a workspace that doesn't exist or belongs to another org, and `--no-totp` is refused unless the org doesn't ask its members for two-step (D-3235). `trial-org` makes the org with that setting off; an org made before migration 0214 has it on, so turn it off once with the owner's login, `UPDATE organizations SET require_member_totp = false WHERE id = 'org_trial';`, and clear a TOTP the shared login was given before (`UPDATE user_credentials SET totp_secret = NULL, totp_sealed = NULL, totp_kek_id = NULL WHERE user_id = (SELECT id FROM users WHERE lower(email) = lower('<shared login>'));`). Otherwise the shared login gets 403 `totp_enrolment_required` once a second member joins the org. The shared login signs in on its password alone while it is admin or owner nowhere and is not a platform operator (D-2196). An org with the setting off trusts passwords alone for its members; to keep TOTP for its admins and owners, set `require_totp_for_admins` to 1 in `ws_trial` (Admin > Settings).
 4. Cut over: in the trial's env file, empty `RELAY_VPS_ACCOUNT` and set `RELAY_VPS_ORG_NETWORK=relay-trial-org`, then `deploy.sh up`. The edge now sends every path but `/demo/*` and `/chaos/*` to the multi api, and `--remove-orphans` stops the account's services; `relay_account` stays. Both apis are called `api` on `relay-trial-org`, so the edge reaches the trial's as `relay-trial-api` and the multi stack's as `relay-org-api` (`compose.vps-org.yaml`), names only one side carries. `deploy.sh status` should show the edge's `/ready` answering. Removing the `relay-trial-reset` line (`crontab -e`) that `deploy.sh install-reset` added is optional: with the account off, `reset-account` exits at once with a message and changes nothing.
 5. Check: sign in at `https://trial.example.com/console/` with the shared login, pick the demo workspace, and see the seven workflows; `#/try` still runs the showcases on the trial stack.
 
