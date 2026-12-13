@@ -4,18 +4,40 @@ import { useAnnounce } from '../app/announcer.js';
 import type { OpenDialog } from '../app/keyboard-shortcuts.js';
 import { hrefFor } from '../app/router.js';
 import { buttonClass } from './button.js';
+import {
+  ChevronRight,
+  ICON,
+  Keyboard,
+  Monitor,
+  Palette as PaletteIcon,
+  Play,
+  Workflow,
+  type LucideIcon,
+} from './icons.js';
+import { useWorkflows } from '../hooks/use-workflows.js';
 import { GO_KEYS, type NavTarget } from '../app/shortcuts.js';
 import { toggleView, useView } from '../app/view.js';
 import { DIALOG_BACKDROP, dialogPopup } from './dialog-frame.js';
 
+/** The palette's groups, in the order the app preview draws them (D-3217). */
+export type CommandGroup = 'Pages' | 'Workflows' | 'Runs' | 'Actions';
+
 /** One thing the palette can do: open a page, or run a console action. */
 export interface Command {
   readonly id: string;
+  /** What the row opens or does, named by the thing: "Runs", not "Go to Runs" (D-3217). */
   readonly label: string;
-  /** Shown beside the label: the shortcut that does the same, or where it goes. */
+  /** Shown at the row's end: the shortcut that does the same. */
   readonly hint: string;
+  readonly group: CommandGroup;
+  readonly icon?: LucideIcon;
+  /** Words a search also matches that the label doesn't show. */
+  readonly keywords?: string;
   readonly run: { kind: 'href'; href: string } | { kind: 'view' } | { kind: 'help' };
 }
+
+// Typed by people used to the old "Go to" labels; they still find the page.
+const PAGE_WORDS = 'go to';
 
 /** The palette's commands, nav pages first, in the nav's order (REQ-254). */
 export function commandsFor(nav: readonly NavTarget[], view: 'simple' | 'developer'): Command[] {
@@ -23,8 +45,11 @@ export function commandsFor(nav: readonly NavTarget[], view: 'simple' | 'develop
     const key = GO_KEYS[item.label];
     return {
       id: `go:${item.href}`,
-      label: `Go to ${item.label}`,
+      label: item.label,
       hint: key === undefined ? '' : `G ${key.toUpperCase()}`,
+      group: 'Pages',
+      ...(item.icon === undefined ? {} : { icon: item.icon }),
+      keywords: PAGE_WORDS,
       run: { kind: 'href', href: item.href },
     };
   });
@@ -34,8 +59,11 @@ export function commandsFor(nav: readonly NavTarget[], view: 'simple' | 'develop
     ? [
         {
           id: 'go:appearance',
-          label: 'Go to Appearance',
+          label: 'Appearance',
           hint: '',
+          group: 'Pages',
+          icon: PaletteIcon,
+          keywords: PAGE_WORDS,
           run: { kind: 'href', href: hrefFor({ name: 'settings', page: 'appearance' }) },
         },
       ]
@@ -47,23 +75,78 @@ export function commandsFor(nav: readonly NavTarget[], view: 'simple' | 'develop
       id: 'view',
       label: view === 'simple' ? 'Switch to Developer view' : 'Switch to Simple view',
       hint: 'Shift D',
+      group: 'Actions',
+      icon: Monitor,
       run: { kind: 'view' },
     },
-    { id: 'help', label: 'Show keyboard shortcuts', hint: '?', run: { kind: 'help' } },
+    {
+      id: 'help',
+      label: 'Show keyboard shortcuts',
+      hint: '?',
+      group: 'Actions',
+      icon: Keyboard,
+      run: { kind: 'help' },
+    },
   ];
 }
 
-/** Commands whose label holds every word typed, in any order, ignoring case. */
-export function filterCommands(commands: readonly Command[], query: string): Command[] {
-  const words = query
+const wordsOf = (query: string): string[] =>
+  query
     .toLowerCase()
     .split(/\s+/)
     .filter((w) => w !== '');
+
+/** Commands whose label or keywords hold every word typed, in any order, ignoring case. */
+export function filterCommands(commands: readonly Command[], query: string): Command[] {
+  const words = wordsOf(query);
   return commands.filter((c) => {
-    const label = c.label.toLowerCase();
-    return words.every((w) => label.includes(w));
+    const text = `${c.label} ${c.keywords ?? ''}`.toLowerCase();
+    return words.every((w) => text.includes(w));
   });
 }
+
+// A run id as the api issues it; the run page says so if there is no such run.
+const RUN_ID = /^run_[A-Za-z0-9-]{1,64}$/;
+/** How many workflow matches the palette shows; the Workflows page lists the rest. */
+const WORKFLOW_MATCHES = 5;
+
+/**
+ * What a typed query finds beyond the commands (D-3217): workflows whose name holds every word,
+ * and the run whose id was typed whole. Nothing is read until a word is typed.
+ */
+function useFound(query: string): Command[] {
+  const words = wordsOf(query);
+  const list = useWorkflows({ enabled: words.length > 0 });
+  if (words.length === 0) return [];
+  const workflows: Command[] = (list.data ?? [])
+    .filter((w) => words.every((word) => w.name.toLowerCase().includes(word)))
+    .slice(0, WORKFLOW_MATCHES)
+    .map((w) => ({
+      id: `workflow:${w.id}`,
+      label: w.name,
+      hint: '',
+      group: 'Workflows',
+      icon: Workflow,
+      run: { kind: 'href', href: hrefFor({ name: 'workflow', workflowId: w.id }) },
+    }));
+  const id = query.trim();
+  const run: Command[] = RUN_ID.test(id)
+    ? [
+        {
+          id: `run:${id}`,
+          label: id,
+          hint: '',
+          group: 'Runs',
+          icon: Play,
+          run: { kind: 'href', href: hrefFor({ name: 'run', runId: id }) },
+        },
+      ]
+    : [];
+  return [...workflows, ...run];
+}
+
+const GROUPS: readonly CommandGroup[] = ['Pages', 'Workflows', 'Runs', 'Actions'];
+const KEY = 'rounded-control border border-border px-1 font-mono text-2xs';
 
 function Palette(props: {
   searchId: string;
@@ -78,7 +161,10 @@ function Palette(props: {
   const announce = useAnnounce();
   const presses = useRef(0);
   const view = useView();
-  const shown = filterCommands(commandsFor(props.nav, view), query);
+  const found = useFound(query);
+  const matched = [...filterCommands(commandsFor(props.nav, view), query), ...found];
+  // One list in group order, so the arrows walk the rows as drawn.
+  const shown = GROUPS.flatMap((g) => matched.filter((c) => c.group === g));
   const at = Math.min(active, shown.length - 1);
   const chosen = at >= 0 ? shown[at] : undefined;
 
@@ -116,7 +202,8 @@ function Palette(props: {
 
   return (
     <>
-      <Dialog.Title className="m-0 text-base">Command palette</Dialog.Title>
+      {/* The preview draws no title; the dialog keeps it as its name (D-3217). */}
+      <Dialog.Title className="sr-only">Command palette</Dialog.Title>
       <Dialog.Description className="sr-only">
         Type to filter, Up and Down to choose, Enter to go.
       </Dialog.Description>
@@ -138,44 +225,79 @@ function Palette(props: {
           setActive(0);
         }}
         onKeyDown={onKeyDown}
-        placeholder="Go to a page or run an action"
-        className="rounded-control border border-border-strong bg-bg px-2 py-1 text-fg"
+        placeholder="Jump to a page, workflow or run id"
+        className="-mx-1 border-0 border-b border-border bg-transparent px-1 pb-3 text-base text-fg"
       />
       {shown.length > 0 && (
-        <ul
+        <div
           id={listId}
           role="listbox"
           aria-label="Commands"
-          className="m-0 grid list-none gap-0.5 overflow-y-auto p-0"
+          className="grid content-start gap-1 overflow-y-auto"
         >
-          {shown.map((command, i) => (
-            <li
-              key={command.id}
-              id={`${listId}-${command.id}`}
-              role="option"
-              aria-selected={i === at}
-              // Arrows move the choice past a short screen's edge; keep it in sight.
-              ref={i === at ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
-              onPointerMove={() => {
-                setActive(i);
-              }}
-              onClick={() => {
-                run(command);
-              }}
-              className="flex cursor-pointer items-center justify-between gap-3 rounded-control px-2 py-1 aria-selected:bg-subtle"
-            >
-              <span>{command.label}</span>
-              {command.hint !== '' && (
-                <kbd className="font-mono text-xs text-fg-muted">{command.hint}</kbd>
-              )}
-            </li>
-          ))}
-        </ul>
+          {GROUPS.map((group) => {
+            const rows = shown.filter((c) => c.group === group);
+            if (rows.length === 0) return null;
+            const headId = `${listId}-group-${group}`;
+            return (
+              <div key={group} role="group" aria-labelledby={headId} className="grid gap-0.5">
+                <div id={headId} aria-hidden="true" className="label-caps px-2 pt-1 text-fg-muted">
+                  {group}
+                </div>
+                {rows.map((command) => {
+                  const i = shown.indexOf(command);
+                  const Icon = command.icon;
+                  return (
+                    <div
+                      key={command.id}
+                      id={`${listId}-${command.id}`}
+                      role="option"
+                      aria-selected={i === at}
+                      // Arrows move the choice past a short screen's edge; keep it in sight.
+                      ref={i === at ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+                      onPointerMove={() => {
+                        setActive(i);
+                      }}
+                      onClick={() => {
+                        run(command);
+                      }}
+                      className="flex cursor-pointer items-center gap-2.5 rounded-control px-2 py-1.5 text-sm aria-selected:bg-accent-subtle aria-selected:text-accent-text"
+                    >
+                      {Icon !== undefined && <Icon {...ICON} className="shrink-0" />}
+                      <span className="min-w-0 flex-1 truncate">{command.label}</span>
+                      {command.hint !== '' && (
+                        <kbd className="font-mono text-2xs text-fg-muted">{command.hint}</kbd>
+                      )}
+                      {command.run.kind === 'href' && (
+                        <ChevronRight {...ICON} className="shrink-0 text-fg-muted" />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
       )}
       {/* Mounted empty, so the text arriving in it is what a screen reader announces. */}
       <p role="status" className="m-0 text-sm text-fg-muted empty:hidden">
         {shown.length === 0 ? 'No command matches.' : ''}
       </p>
+      {/* The description says the same to a screen reader. */}
+      <div
+        aria-hidden="true"
+        className="-mx-1 flex flex-wrap gap-x-3 border-t border-border px-1 pt-2 text-xs text-fg-muted"
+      >
+        <span>
+          <kbd className={KEY}>↑</kbd> <kbd className={KEY}>↓</kbd> move
+        </span>
+        <span>
+          <kbd className={KEY}>Enter</kbd> open
+        </span>
+        <span>
+          <kbd className={KEY}>Esc</kbd> close
+        </span>
+      </div>
     </>
   );
 }

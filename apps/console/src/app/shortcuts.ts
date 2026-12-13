@@ -1,9 +1,12 @@
+import type { LucideIcon } from '../components/icons.js';
 import { takesText } from './view.js';
 
 /** A page the shell's nav links to, as the palette and `G X` reach it. */
 export interface NavTarget {
   readonly label: string;
   readonly href: string;
+  /** The nav's own icon, which the palette's row shows too (D-3217). */
+  readonly icon?: LucideIcon;
 }
 
 /** The second key of `G X` for each nav label; a page that isn't in the nav has no key. */
