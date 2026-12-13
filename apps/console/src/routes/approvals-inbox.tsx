@@ -152,16 +152,25 @@ function InboxPanes(props: {
   const sla = useApprovalSla();
   const rows = inbox.approvals.filter((a) => !sending.has(a.id));
   // Pending opens the oldest by itself, as the app preview does; a link or a click still picks.
-  const auto = filter.tab === 'pending' && filter.approval === null ? (rows[0] ?? null) : null;
-  const listed = filter.approval === null ? auto : rows.find((a) => a.id === filter.approval);
+  // The pick is held, so a poll that drops it shows it as decided instead of swapping in another.
+  const [autoId, setAutoId] = useState<string | null>(null);
+  const first = rows[0]?.id ?? null;
+  const autoFree = autoId === null || sending.has(autoId);
+  if (filter.tab === 'pending' && filter.approval === null && autoFree && first !== null) {
+    setAutoId(first);
+  } else if (filter.approval !== null && autoId !== null) {
+    // A pick replaces it; coming back to nothing picked opens the oldest again.
+    setAutoId(null);
+  }
+  const target =
+    filter.approval ??
+    (filter.tab === 'pending' && autoId !== null && !sending.has(autoId) ? autoId : null);
+  const listed = target === null ? null : rows.find((a) => a.id === target);
   // A link can name an approval this list doesn't hold; read it on its own once the list is in.
   // Never one being sent: the page is already moving on from it.
   const lookup = useApproval(
-    filter.approval !== null &&
-      inbox.isSuccess &&
-      listed === undefined &&
-      !sending.has(filter.approval)
-      ? filter.approval
+    target !== null && inbox.isSuccess && listed === undefined && !sending.has(target)
+      ? target
       : null,
   );
   // While a poll's removal waits for the lookup, keep showing what was there, so the pane
@@ -169,7 +178,7 @@ function InboxPanes(props: {
   const [kept, setKept] = useState<Approval | null>(null);
   const fresh = listed ?? lookup.data ?? null;
   if (fresh !== null && fresh !== kept) setKept(fresh);
-  const selected = fresh ?? (kept !== null && kept.id === filter.approval ? kept : null);
+  const selected = fresh ?? (kept !== null && kept.id === target ? kept : null);
 
   // After a decision the next approval slides in, once; opening or switching rows stays still.
   const enter = useRef<HTMLDivElement>(null);
@@ -298,7 +307,7 @@ function InboxPanes(props: {
                 key={a.id}
                 approval={a}
                 href={pageHref({ ...filter, approval: a.id })}
-                selected={a.id === (filter.approval ?? auto?.id)}
+                selected={a.id === target}
                 now={inbox.updatedAt}
                 due={dueOf(sla, a.id)}
               />
@@ -330,11 +339,11 @@ function InboxPanes(props: {
               props.onDecide({ approval: selected, decision, next: nextAfter(rows, selected.id) });
             }}
           />
-        ) : filter.approval !== null && lookup.isError ? (
+        ) : target !== null && lookup.isError ? (
           <div className="p-6 max-md:p-4">
             <ErrorBanner error={lookup.error} />
           </div>
-        ) : filter.approval !== null && lookup.isFetching ? (
+        ) : target !== null && lookup.isFetching ? (
           <div className="p-6 max-md:p-4">
             <Loading />
           </div>
@@ -402,18 +411,21 @@ export function ApprovalsInbox(props: {
     }
   });
 
-  // Nothing left to open after a decision: focus goes to the page heading (REQ-041).
+  // Nothing left to open after a decision: focus goes to the page heading (REQ-041). The tick
+  // reruns this when the decided approval had opened by itself, as the address doesn't change.
+  const [decidedTick, setDecidedTick] = useState(0);
   useEffect(() => {
     if (focusHeading.current && filter.approval === null) {
       focusHeading.current = false;
       heading.current?.focus();
     }
-  }, [filter.approval]);
+  }, [filter.approval, decidedTick]);
 
   const confirm = (request: InboxRequest, comment: string | undefined): void => {
     setConfirming(null);
     const next = request.next;
     focusHeading.current = next === null;
+    setDecidedTick((t) => t + 1);
     setEnterId(next?.id ?? null);
     setSending((ids) => new Set([...ids, request.approval.id]));
     onChange({ ...filter, approval: next?.id ?? null });
