@@ -139,6 +139,28 @@ describe('builder fixes (REQ-516)', () => {
     expect(within(issues()).getByRole('heading', { name: 'Issues' })).toHaveFocus();
   });
 
+  it("REQ-315: a card's issue chips are square, tinted pills, the fixes red and the checks amber", async () => {
+    const { canvas } = await openBuilder(() =>
+      json(200, {
+        ...UNKNOWN,
+        warnings: [
+          {
+            code: 'approval_already_used',
+            path: `nodes.${String(at('issue_refund'))}`,
+            node_id: 'issue_refund',
+            field: null,
+            message: 'an earlier step used the approval',
+          },
+        ],
+      }),
+    );
+    const fix = await within(card(canvas, 'issue_refund')).findByText('1 to fix');
+    const check = within(card(canvas, 'issue_refund')).getByText('1 to check');
+    expect(fix).toHaveClass('rounded-control', 'bg-danger-subtle', 'text-danger-text');
+    expect(check).toHaveClass('rounded-control', 'bg-warning-subtle', 'text-warning-text');
+    for (const chip of [fix, check]) expect(chip).not.toHaveClass('rounded-full');
+  });
+
   it('REQ-516: the step list puts what blocks publish first and words each finding', async () => {
     const { canvas, user } = await openBuilder(() =>
       json(200, {
@@ -154,9 +176,9 @@ describe('builder fixes (REQ-516)', () => {
         ],
       }),
     );
-    await waitFor(() => {
-      expect(card(canvas, 'issue_refund')).toHaveTextContent('1 to fix, 1 to check');
-    });
+    // Each count is its own chip on the card, as in the app preview (D-3210).
+    expect(await within(card(canvas, 'issue_refund')).findByText('1 to check')).toBeVisible();
+    expect(within(card(canvas, 'issue_refund')).getByText('1 to fix')).toBeVisible();
     card(canvas, 'issue_refund').focus();
     await user.keyboard('{Enter}');
     const list = await screen.findByRole('region', { name: 'Issues on this step' });

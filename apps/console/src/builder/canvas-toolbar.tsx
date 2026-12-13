@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type JSX, type RefObject } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode, type RefObject } from 'react';
 import { MiniMap, Panel, useReactFlow, useStore } from '@xyflow/react';
 import { Button } from '../components/button.js';
 import { ICON, Maximize, Minus, Plus } from '../components/icons.js';
@@ -27,6 +27,8 @@ export function CanvasToolbar(props: {
   keysRef: RefObject<ViewKeyHandler | null>;
   /** Given, Tidy moves to the builder's tools row, which calls it through here (D-3208). */
   tidyRef?: { current: (() => void) | null } | undefined;
+  /** After the zoom group, such as Find a step. */
+  children?: ReactNode;
 }): JSX.Element {
   const flow = useReactFlow();
   const { onTidy, keysRef, tidyRef } = props;
@@ -89,11 +91,12 @@ export function CanvasToolbar(props: {
   }, [keysRef]);
 
   return (
+    // Top left, as the app preview puts its zoom (D-3210).
     <Panel
-      position="top-right"
+      position="top-left"
       role="toolbar"
       aria-label="Canvas"
-      className="flex max-w-[calc(100%-2rem)] flex-wrap items-center justify-end gap-1.5"
+      className="flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-1.5"
     >
       {canTidy && tidyRef === undefined && (
         <Button
@@ -146,6 +149,7 @@ export function CanvasToolbar(props: {
           <Maximize {...ICON} />
         </Button>
       </div>
+      {props.children}
       <span className="sr-only" aria-live="polite" aria-atomic="true">
         {said}
       </span>
@@ -156,7 +160,7 @@ export function CanvasToolbar(props: {
 /**
  * The builder's map of the whole workflow. Drag inside it to pan, or click a spot to centre
  * the canvas there at the same zoom (REQ-515). It hides on a narrow canvas (canvas.css) so it
- * never sits over the toolbar or the attribution link.
+ * never sits over the zoom or the tip.
  */
 export function CanvasMap(): JSX.Element {
   const flow = useReactFlow();

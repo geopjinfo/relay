@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState, type JSX, type KeyboardEvent } from 'react';
+import { Button } from '../components/button.js';
+import { ICON, Search } from '../components/icons.js';
 
 export interface FindableStep {
   readonly id: string;
@@ -143,5 +145,64 @@ export function StepSearch(props: {
         {status}
       </p>
     </div>
+  );
+}
+
+/**
+ * Find a step as a quiet button beside the zoom (D-3210): the canvas's top left is the zoom's, as
+ * in the app preview, so the search opens under that corner on demand. Going to a step closes it;
+ * Escape on an empty search closes it and hands focus back to the button.
+ */
+export function FindStep(props: {
+  steps: readonly FindableStep[];
+  onGo: (id: string) => void;
+  developer: boolean;
+}): JSX.Element {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const search = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) search.current?.querySelector('input')?.focus();
+  }, [open]);
+  return (
+    <>
+      <Button
+        ref={button}
+        variant="secondary"
+        className="size-8 px-0! py-0! shadow-card"
+        aria-label="Find a step"
+        title="Find a step"
+        aria-expanded={open}
+        onClick={() => {
+          setOpen((was) => !was);
+        }}
+      >
+        <Search {...ICON} />
+      </Button>
+      {open && (
+        // Placed by the zoom's panel, the nearest positioned box, so it opens under the zoom.
+        <div
+          ref={search}
+          className="absolute top-full left-0 mt-2 w-64 max-w-[calc(100cqw-2rem)] shadow-card"
+          onKeyDown={(e) => {
+            // The search keeps an Escape that cleared its words; one on an empty search lands here.
+            if (e.key !== 'Escape' || e.defaultPrevented) return;
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(false);
+            button.current?.focus();
+          }}
+        >
+          <StepSearch
+            steps={props.steps}
+            developer={props.developer}
+            onGo={(id) => {
+              setOpen(false);
+              props.onGo(id);
+            }}
+          />
+        </div>
+      )}
+    </>
   );
 }
