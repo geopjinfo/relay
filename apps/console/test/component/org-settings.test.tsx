@@ -324,14 +324,16 @@ describe('v3 sign-in and access policy (REQ-729)', () => {
     const user = userEvent.setup();
     const view = open('access', { 'GET /settings/access': () => json(200, POLICY) });
     const save = await screen.findByRole('button', { name: 'Save' });
-    expect(save).toBeDisabled();
+    expect(save).toHaveAttribute('aria-disabled', 'true');
     const role = screen.getByLabelText('Role for people who join this way');
     await user.selectOptions(role, 'editor');
-    expect(save).toBeEnabled();
+    expect(save).toHaveAttribute('aria-disabled', 'false');
     await user.selectOptions(role, 'viewer');
-    expect(save).toBeDisabled();
+    expect(save).toHaveAttribute('aria-disabled', 'true');
+    // Pressing it unchanged sends nothing.
+    await user.click(save);
     await user.click(screen.getByRole('radio', { name: /^Anyone/ }));
-    expect(save).toBeEnabled();
+    expect(save).toHaveAttribute('aria-disabled', 'false');
     expect(view.calls.filter((c) => c.method === 'PUT')).toHaveLength(0);
   });
 

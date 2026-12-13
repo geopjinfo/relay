@@ -274,6 +274,11 @@ export function createSettingsService(deps: {
       readonly imported?: true;
     };
     /**
+     * A PUT that would leave the setting as it is stores and audits nothing (D-3256). Rollbacks and
+     * imports leave it off: they restore stored values exactly, a pinned one included.
+     */
+    readonly skipUnchanged?: true;
+    /**
      * A section rollback checks the session pair and cleans up once, against the final values,
      * so a valid restore isn't refused for a halfway state (REQ-444).
      */
@@ -373,7 +378,8 @@ export function createSettingsService(deps: {
       }
     }
     const own = rows[level].find((row) => row.key === key);
-    if ((own?.version ?? 0) === version && unchanged(c, own, rows)) return ok(false);
+    if (c.skipUnchanged === true && (own?.version ?? 0) === version && unchanged(c, own, rows))
+      return ok(false);
     let expiryPolicy: ReturnType<typeof sessionLimits> | undefined;
     if (changesLimits && c.policyChecked !== true) {
       if ((rows[level].find((row) => row.key === key)?.version ?? 0) !== version) return conflict();
@@ -425,18 +431,20 @@ export function createSettingsService(deps: {
 
   /**
    * True when a write leaves the setting as it is (D-3256): its level's value sent back, a clear of
-   * a level with nothing set, or, with nothing set, the value that applies anyway (which would only
-   * pin it). Env overrides don't count, as a stored value waits underneath them.
+   * a level with nothing set, or, for a workspace with nothing set, the value it inherits anyway
+   * (which would only pin it). A stored value the bounds now refuse counts as set, so it can still
+   * be repaired. An org value is never a mere pin: where workspaces can't override, it binds them.
+   * Env overrides don't count, as a stored value waits underneath them.
    */
   function unchanged(c: Change, own: StoredSetting | undefined, rows: SettingRows): boolean {
     const def = RUNTIME_SETTINGS[c.key];
+    const set = own !== undefined && own.value !== null;
     const now = def.schema.safeParse(own?.value).data;
-    if (c.after === null) return now === undefined;
-    if (now !== undefined) return now === c.after;
-    const org =
-      c.level === 'workspace'
-        ? def.schema.safeParse(rows.org.find((row) => row.key === c.key)?.value).data
-        : undefined;
+    if (set && now === undefined) return false;
+    if (c.after === null) return !set;
+    if (set) return now === c.after;
+    if (c.level !== 'workspace') return false;
+    const org = def.schema.safeParse(rows.org.find((row) => row.key === c.key)?.value).data;
     return c.after === resolveSetting(def, org === undefined ? {} : { org }).value;
   }
 
@@ -463,7 +471,15 @@ export function createSettingsService(deps: {
     const source = auditSourceOf(actor, trail.requestId, trail.traceId);
     const result = await uow.transaction(
       async (repos): Promise<Result<{ rows: SettingRows; changed: boolean }>> => {
-        const applied = await applyIn(repos, { level, key, version, after, actor, source });
+        const applied = await applyIn(repos, {
+          level,
+          key,
+          version,
+          after,
+          actor,
+          source,
+          skipUnchanged: true,
+        });
         if (!applied.ok) return applied;
         return ok({ rows: await repos.settings.listLevels(), changed: applied.value });
       },

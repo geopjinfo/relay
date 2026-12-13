@@ -272,8 +272,8 @@ function PolicyForm(props: {
           variant="primary"
           type="submit"
           className="justify-self-start"
-          aria-disabled={save.isPending}
-          disabled={!dirty}
+          // aria-disabled, not disabled: a save that lands would otherwise drop focus from Save.
+          aria-disabled={save.isPending || !dirty}
         >
           {save.isPending ? 'Saving...' : 'Save'}
         </Button>

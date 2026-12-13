@@ -393,12 +393,7 @@ describe('runtime settings', () => {
       value: { value: 600, source: 'default', version: 0 },
     });
     await expect(f.put(0, null)).resolves.toMatchObject({ ok: true, value: { version: 0 } });
-    await expect(f.putOrg('api_key', 0, 600)).resolves.toMatchObject({
-      ok: true,
-      value: { source: 'default', org_version: 0 },
-    });
     expect(f.rows.size).toBe(0);
-    expect(f.orgRows.size).toBe(0);
     expect(f.append).not.toHaveBeenCalled();
     await expect(f.put(0, 20)).resolves.toMatchObject({ ok: true, value: { version: 1 } });
     await expect(f.put(1, 20)).resolves.toMatchObject({
@@ -420,6 +415,25 @@ describe('runtime settings', () => {
       value: { value: 900, source: 'org', version: 2 },
     });
     expect(f.append.mock.calls.length).toBe(writes);
+  });
+
+  it('REQ-450, REQ-430: an org default still binds, and a stored value out of bounds can still be cleared (D-3256)', async () => {
+    const f = fixture();
+    // hook_ip can't be overridden, so the org setting its default binds every workspace.
+    await expect(f.putOrg('hook_ip', 0, 300)).resolves.toMatchObject({
+      ok: true,
+      value: { org_value: 300, org_version: 1 },
+    });
+    expect(f.append).toHaveBeenCalledTimes(1);
+    f.rows.set('api_key', {
+      key: 'api_key',
+      version: 1,
+      value: -5,
+      changed_by: 'admin',
+      changed_at: new Date(),
+    });
+    await expect(f.put(1, null)).resolves.toMatchObject({ ok: true, value: { version: 2 } });
+    expect(f.append).toHaveBeenCalledTimes(2);
   });
 
   it('REQ-430: falls back for an invalid quota and exposes its version for repair', async () => {
