@@ -169,6 +169,17 @@ describe('the hosted trial demo org (REQ-719)', () => {
     expect((await trialWorkflows()).map((r) => r.slug)).toEqual(SEED_IDS);
   });
 
+  it("REQ-725: the trial org doesn't ask its shared members for two-step; the default org still does (D-3235)", async () => {
+    const { rows } = await db.pool.query<{ id: string; require_member_totp: boolean }>(
+      `SELECT id, require_member_totp FROM organizations WHERE id IN ($1, 'org_default') ORDER BY id`,
+      [TRIAL_ORG_ID],
+    );
+    expect(rows).toEqual([
+      { id: 'org_default', require_member_totp: true },
+      { id: TRIAL_ORG_ID, require_member_totp: false },
+    ]);
+  });
+
   it('REQ-719: the default org is untouched, so single mode is unaffected', async () => {
     expect(await defaultWorkflowCount()).toBe(before);
     const plan = await db.pool.query(
