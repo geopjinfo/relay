@@ -75,6 +75,15 @@ describe('README product top (REQ-797)', () => {
     expect(readme).not.toMatch(/password|demo@|\/#\/try|Try it/);
   });
 
+  it('REQ-797: the banner and its alt text carry the headline, not the old tagline', () => {
+    const headline = "Relay: automate the work that can't go wrong twice";
+    const banner = readFileSync(join(repoDir, 'docs/assets/banner.svg'), 'utf8');
+    expect(banner).toContain(`aria-label="${headline}"`);
+    expect(banner).toContain(`<title>${headline}</title>`);
+    expect(banner).not.toMatch(/survive kill -9/);
+    expect(readme).toContain(`<img alt="${headline}" src="docs/assets/banner.svg"`);
+  });
+
   it('REQ-797: every graded section is still there, after the reviewers section, and linked from it', () => {
     const reviewers = headings.indexOf('For reviewers');
     const reviewerText = section('For reviewers');
