@@ -1170,20 +1170,8 @@ export function Canvas(props: CanvasProps): JSX.Element {
                     size={1}
                   />
                 )}
-                {props.onFailure !== undefined && (
-                  // Under the zoom (D-3210); drawn first so the find search opens over it.
-                  <Panel position="top-left" className="graph-under-zoom max-w-[calc(100%-2rem)]">
-                    <div
-                      role="note"
-                      aria-label="If the run fails"
-                      className="graph-failure rounded-control border border-dashed px-3 py-2 text-xs"
-                    >
-                      <p className="font-medium">If the run fails</p>
-                      <p>Starts {props.onFailure}</p>
-                    </div>
-                  </Panel>
-                )}
                 <CanvasToolbar
+                  corner={editing ? 'top-left' : 'top-right'}
                   keysRef={viewKeys}
                   tidyRef={props.tidyRef}
                   {...(editing
@@ -1211,6 +1199,22 @@ export function Canvas(props: CanvasProps): JSX.Element {
                 >
                   {editing && <FindStep steps={findable} onGo={goTo} developer={developer} />}
                 </CanvasToolbar>
+                {props.onFailure !== undefined && (
+                  // Opposite the zoom: top right in the builder (D-3210).
+                  <Panel
+                    position={editing ? 'top-right' : 'top-left'}
+                    className="grid max-w-[calc(100%-2rem)] gap-2"
+                  >
+                    <div
+                      role="note"
+                      aria-label="If the run fails"
+                      className="graph-failure rounded-control border border-dashed px-3 py-2 text-xs"
+                    >
+                      <p className="font-medium">If the run fails</p>
+                      <p>Starts {props.onFailure}</p>
+                    </div>
+                  </Panel>
+                )}
                 {props.tip !== undefined && (
                   <Panel position="bottom-left" className="graph-tip">
                     {props.tip}

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '../support/dom.js';
 import '../support/react-flow.js';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { Canvas } from '../../src/builder/canvas.js';
@@ -159,13 +159,41 @@ describe('finding a step on the builder canvas (REQ-326 part two)', () => {
     const find = screen.getByRole('combobox', { name: 'Find a step' });
     expect(find).toHaveFocus();
     await user.type(find, 'pay');
-    // The first Escape clears the words, the second closes the search and returns to its button.
+    // The first Escape clears the words and keeps the search open, with focus in it.
     await user.keyboard('{Escape}');
     expect(find).toHaveValue('');
+    expect(find).toBeInTheDocument();
+    expect(find).toHaveFocus();
+    // The second closes it and returns to its button.
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('combobox', { name: 'Find a step' })).not.toBeInTheDocument();
     expect(button).toHaveFocus();
     expect(button).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('REQ-315: the search closes when focus or a press goes elsewhere, and on Escape at its button', async () => {
+    const user = userEvent.setup();
+    const container = await drawn();
+    const button = screen.getByRole('button', { name: 'Find a step' });
+    const find = await openFind(user);
+    const controlled = document.getElementById(button.getAttribute('aria-controls') ?? '');
+    expect(controlled).toContainElement(find);
+    await user.tab({ shift: true });
+    expect(button).toHaveFocus();
+    expect(find).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button).toHaveFocus();
+    await openFind(user);
+    // Focus going to a card closes it.
+    act(() => {
+      card(container, 'classify')?.focus();
+    });
+    expect(screen.queryByRole('combobox', { name: 'Find a step' })).not.toBeInTheDocument();
+    await openFind(user);
+    await user.click(document.body);
+    expect(screen.queryByRole('combobox', { name: 'Find a step' })).not.toBeInTheDocument();
+    expect(button).not.toHaveAttribute('aria-controls');
   });
 
   it('REQ-326: the view-only canvas has no search and draws every card, however many', () => {

@@ -61,14 +61,13 @@
   color: var(--fg-muted);
 }
 
-/* A run's failure note sits under the zoom group, which holds the top left (D-3210). */
-.graph-canvas .graph-under-zoom {
-  margin-top: 3.5rem;
-}
-
 /* The first-visit tip (D-3211) keeps clear of the map beside it, and takes the width once it hides. */
 .graph-canvas .graph-tip {
   max-width: min(26rem, calc(100% - 15rem));
+}
+/* It steps aside while a card has keyboard focus, so it never hides the focused card (WCAG 2.4.11). */
+.graph-canvas:has(.react-flow__node:focus-visible) .graph-tip {
+  visibility: hidden;
 }
 @container (max-width: 30rem) {
   .graph-canvas .graph-tip {

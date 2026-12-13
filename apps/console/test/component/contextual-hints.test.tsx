@@ -43,27 +43,18 @@ describe('contextual hints (REQ-367)', () => {
     expect(tip()).toHaveTextContent(HINTS.approvals);
   });
 
-  it('REQ-367: the builder has its own tip about moving steps', async () => {
-    const wf = workflowFor('wf_support_triage');
-    renderSignedIn({
-      hash: `#/workflows/${wf.id}/builder`,
-      routes: { [`GET /workflows/${wf.id}`]: () => json(200, wf) },
-    });
-    await screen.findByRole('group', { name: 'Builder canvas' });
-    expect(screen.getAllByRole('note', { name: 'Tip' })).toHaveLength(1);
-    expect(tip()).toHaveTextContent(HINTS.builder);
-  });
-
-  it("REQ-315: the builder's tip is a callout inside the canvas, not a bar above the panes", async () => {
+  it('REQ-367, REQ-315: the builder has its own tip about moving steps, a callout in the canvas bottom left', async () => {
     const wf = workflowFor('wf_support_triage');
     renderSignedIn({
       hash: `#/workflows/${wf.id}/builder`,
       routes: { [`GET /workflows/${wf.id}`]: () => json(200, wf) },
     });
     const canvas = await screen.findByRole('group', { name: 'Builder canvas' });
-    const note = await within(canvas).findByRole('note', { name: 'Tip' });
-    expect(note).toHaveTextContent(HINTS.builder);
-    expect(within(note).getByRole('button', { name: 'Got it' })).toBeInTheDocument();
+    // Inside the canvas (D-3211), not a bar above the panes.
+    await within(canvas).findByRole('note', { name: 'Tip' });
+    expect(screen.getAllByRole('note', { name: 'Tip' })).toHaveLength(1);
+    expect(tip()).toHaveTextContent(HINTS.builder);
+    expect(tip()?.closest('.react-flow__panel')).toHaveClass('graph-tip', 'bottom', 'left');
   });
 
   it('REQ-367: the builder shows no tip when the workflow fails to load', async () => {

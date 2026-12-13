@@ -10,11 +10,11 @@ import {
   type JSX,
   type KeyboardEvent,
 } from 'react';
-import { ContextualHint } from '../components/contextual-hint.js';
 import type { WorkflowDefinition, WorkflowUi } from '@relay/contract';
 import type { UndoAction } from '@relay/contract/undo-handler';
 import { createPortal } from 'react-dom';
 import { Button } from '../components/button.js';
+import { ContextualHint } from '../components/contextual-hint.js';
 import {
   Braces,
   Command,

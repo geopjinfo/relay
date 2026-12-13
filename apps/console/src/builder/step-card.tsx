@@ -74,6 +74,8 @@ const SHOWN_ANSWERS = 3;
 const DIFF_WORDS = { added: 'Added', removed: 'Removed', changed: 'Changed' } as const;
 // A card's status chip: the app preview's small square pill with its icon.
 const CHIP = 'inline-flex shrink-0 items-center gap-1 font-medium';
+// Before a count chip, so a screen reader says "Sent once, 1 to fix", not the two run together.
+const SEP = <span className="sr-only">, </span>;
 
 function AnswerChips(props: { answers: readonly string[] }): JSX.Element {
   const shown = props.answers.slice(0, SHOWN_ANSWERS);
@@ -85,7 +87,7 @@ function AnswerChips(props: { answers: readonly string[] }): JSX.Element {
       title={plainText(props.answers.join(', '))}
     >
       {shown.map((key) => (
-        <li key={key} className="truncate rounded-full border px-1.5 font-mono">
+        <li key={key} className="truncate rounded-control border px-1.5 font-mono">
           {plainText(key)}
         </li>
       ))}
@@ -366,12 +368,14 @@ export function StepCard(props: NodeProps<StepNode>): JSX.Element {
             </Badge>
           )}
           {/* One chip per count, red to fix and amber to check, as on the app preview's cards. */}
+          {data.issues !== undefined && data.issues.fix > 0 && SEP}
           {data.issues !== undefined && data.issues.fix > 0 && (
             <Badge tone="danger" look="soft" className={CHIP}>
               <TriangleAlert size={12} strokeWidth={1.5} aria-hidden />
               {countLabel({ fix: data.issues.fix, check: 0 })}
             </Badge>
           )}
+          {data.issues !== undefined && data.issues.check > 0 && SEP}
           {data.issues !== undefined && data.issues.check > 0 && (
             <Badge tone="warn" look="soft" className={CHIP}>
               <Info size={12} strokeWidth={1.5} aria-hidden />

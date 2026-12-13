@@ -148,6 +148,9 @@ export function StepSearch(props: {
   );
 }
 
+const holds = (boxes: readonly (HTMLElement | null)[], node: unknown): boolean =>
+  node instanceof Node && boxes.some((box) => box?.contains(node) === true);
+
 /**
  * Find a step as a quiet button beside the zoom (D-3210): the canvas's top left is the zoom's, as
  * in the app preview, so the search opens under that corner on demand. Going to a step closes it;
@@ -159,11 +162,34 @@ export function FindStep(props: {
   developer: boolean;
 }): JSX.Element {
   const [open, setOpen] = useState(false);
+  const popoutId = useId();
   const button = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLDivElement>(null);
+  const inside = (node: unknown): boolean => holds([button.current, search.current], node);
   useEffect(() => {
-    if (open) search.current?.querySelector('input')?.focus();
+    if (!open) return;
+    search.current?.querySelector('input')?.focus();
+    // A press anywhere else closes it, as a menu does.
+    const press = (event: PointerEvent): void => {
+      if (!holds([button.current, search.current], event.target)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', press);
+    return () => {
+      document.removeEventListener('pointerdown', press);
+    };
   }, [open]);
+  // Focus leaving both the button and the search closes it.
+  const onBlur = (event: { relatedTarget: EventTarget | null }): void => {
+    if (event.relatedTarget !== null && !inside(event.relatedTarget)) setOpen(false);
+  };
+  // The search keeps an Escape that cleared its words; one on an empty search or the button closes it.
+  const onEscape = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape' || e.defaultPrevented || !open) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setOpen(false);
+    button.current?.focus();
+  };
   return (
     <>
       <Button
@@ -171,11 +197,13 @@ export function FindStep(props: {
         variant="secondary"
         className="size-8 px-0! py-0! shadow-card"
         aria-label="Find a step"
-        title="Find a step"
         aria-expanded={open}
+        aria-controls={open ? popoutId : undefined}
         onClick={() => {
           setOpen((was) => !was);
         }}
+        onKeyDown={onEscape}
+        onBlur={onBlur}
       >
         <Search {...ICON} />
       </Button>
@@ -183,15 +211,10 @@ export function FindStep(props: {
         // Placed by the zoom's panel, the nearest positioned box, so it opens under the zoom.
         <div
           ref={search}
+          id={popoutId}
           className="absolute top-full left-0 mt-2 w-64 max-w-[calc(100cqw-2rem)] shadow-card"
-          onKeyDown={(e) => {
-            // The search keeps an Escape that cleared its words; one on an empty search lands here.
-            if (e.key !== 'Escape' || e.defaultPrevented) return;
-            e.preventDefault();
-            e.stopPropagation();
-            setOpen(false);
-            button.current?.focus();
-          }}
+          onKeyDown={onEscape}
+          onBlur={onBlur}
         >
           <StepSearch
             steps={props.steps}

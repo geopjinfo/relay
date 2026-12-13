@@ -258,6 +258,12 @@ describe('builder canvas', () => {
     expect(screen.getByRole('toolbar', { name: 'Canvas' })).toHaveClass('top', 'left');
   });
 
+  it('REQ-315: a read-only graph keeps its zoom top right', async () => {
+    render(<Canvas graph={buildGraph(workflowFor(WF).definition)} label="g" />);
+    await screen.findByText('classify');
+    expect(screen.getByRole('toolbar', { name: 'Canvas' })).toHaveClass('top', 'right');
+  });
+
   it('REQ-315: a branch collapses into a step-count chip and expands again', async () => {
     const { container } = render(
       <Canvas graph={buildGraph(workflowFor(WF).definition)} label="g" mode="edit" />,

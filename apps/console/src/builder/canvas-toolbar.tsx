@@ -29,6 +29,8 @@ export function CanvasToolbar(props: {
   tidyRef?: { current: (() => void) | null } | undefined;
   /** After the zoom group, such as Find a step. */
   children?: ReactNode;
+  /** The builder's is top left, as the app preview puts it (D-3210); read-only graphs keep top right. */
+  corner: 'top-left' | 'top-right';
 }): JSX.Element {
   const flow = useReactFlow();
   const { onTidy, keysRef, tidyRef } = props;
@@ -91,12 +93,11 @@ export function CanvasToolbar(props: {
   }, [keysRef]);
 
   return (
-    // Top left, as the app preview puts its zoom (D-3210).
     <Panel
-      position="top-left"
+      position={props.corner}
       role="toolbar"
       aria-label="Canvas"
-      className="flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-1.5"
+      className={`flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-1.5 ${props.corner === 'top-right' ? 'justify-end' : ''}`}
     >
       {canTidy && tidyRef === undefined && (
         <Button

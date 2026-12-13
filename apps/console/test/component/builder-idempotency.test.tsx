@@ -102,11 +102,16 @@ describe('idempotency support badge (REQ-480)', () => {
     ).toHaveClass('rounded-control', 'bg-warning-subtle');
   });
 
-  it('REQ-480: with no declarations route the connection step is unknown, never sent once', async () => {
+  it('REQ-480: with no declarations route the connection step is unknown, never sent once, in amber', async () => {
     const { canvas, calls } = await openBuilder(withConnectionStep());
-    expect(
-      await within(card(canvas, 'notify_support')).findByText('May repeat, not known'),
-    ).toBeVisible();
+    const unknown = await within(card(canvas, 'notify_support')).findByText(
+      'May repeat, not known',
+    );
+    expect(unknown).toBeVisible();
+    expect(unknown.closest('[data-idempotency]')).toHaveClass(
+      'rounded-control',
+      'bg-warning-subtle',
+    );
     expect(calls.some((c) => c.path === '/catalog/connections')).toBe(true);
   });
 

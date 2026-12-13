@@ -5,7 +5,7 @@ import {
   type StepIdempotency,
 } from '@relay/contract/idempotency';
 import { Badge } from '../components/badge.js';
-import { ShieldCheck, ShieldQuestionMark } from '../components/icons.js';
+import { ShieldAlert, ShieldCheck, ShieldQuestionMark } from '../components/icons.js';
 import type { StepBadges } from './use-idempotency.js';
 
 export type { StepBadges };
@@ -17,7 +17,12 @@ export const IdempotencyContext = createContext<StepBadges | null>(null);
 
 export function IdempotencyBadge(props: { badge: StepIdempotency }): JSX.Element {
   const { support } = props.badge;
-  const Mark = support === 'honoured' ? ShieldCheck : ShieldQuestionMark;
+  const Mark =
+    support === 'honoured'
+      ? ShieldCheck
+      : support === 'not_honoured'
+        ? ShieldAlert
+        : ShieldQuestionMark;
   // A square, tinted pill with its shield, as the app preview's card chips (D-3210).
   return (
     <Badge
