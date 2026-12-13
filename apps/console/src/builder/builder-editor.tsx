@@ -1101,8 +1101,8 @@ export function BuilderEditor(props: {
                   setStatus("The canvas isn't ready to tidy yet.");
                   return;
                 }
+                // The cards move and the view refits; the canvas's own Tidy never spoke either.
                 tidy();
-                setStatus('Tidied the layout.');
               }}
             >
               Tidy up
