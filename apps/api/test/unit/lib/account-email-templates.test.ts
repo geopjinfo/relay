@@ -140,6 +140,7 @@ describe('account email templates', () => {
     expect(readableBytes(1_023)).toBe('1023 bytes');
     expect(readableBytes(1_024)).toBe('1.0 KB');
     expect(readableBytes(5 * 1_048_576 + 1)).toBe('5.0 MB');
+    expect(readableBytes(1_048_575)).toBe('1.0 MB');
     expect(() => readableBytes(1.5)).toThrow(/size/);
   });
 

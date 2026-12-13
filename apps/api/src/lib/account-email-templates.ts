@@ -94,7 +94,9 @@ export const ACCOUNT_EXPORT_SECTIONS = [
 export function readableBytes(bytes: number): string {
   if (!Number.isSafeInteger(bytes) || bytes < 0) throw new Error('export size is not a size');
   if (bytes < 1_024) return bytes === 1 ? '1 byte' : `${String(bytes)} bytes`;
-  if (bytes < 1_048_576) return `${(bytes / 1_024).toFixed(1)} KB`;
+  // Pick the unit after rounding, so 1,048,575 bytes reads as 1.0 MB, not 1024.0 KB.
+  const kb = (bytes / 1_024).toFixed(1);
+  if (Number(kb) < 1_024) return `${kb} KB`;
   return `${(bytes / 1_048_576).toFixed(1)} MB`;
 }
 

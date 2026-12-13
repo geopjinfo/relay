@@ -668,6 +668,11 @@ describe('notification email', () => {
       'a: [Redacted], b: [Redacted]',
     );
     expect(inputSummary({}, null)).toBe('none');
+    // A number or boolean is scrubbed like text: a card number in a numeric field must not leak.
+    expect(inputSummary({ card: 4111111111111111 }, { paths: [], patterns: ['card'] })).toBe(
+      'card: [card]',
+    );
+    expect(inputSummary({ flag: true }, null)).toBe('flag: true');
     expect(inputSummary([1, 2, 3], null)).toBe('[3 items]');
     expect(inputSummary({ 'k\nx': 'line\u2028two' }, null)).toBe('k x: "line two"');
     expect(inputSummary({ long: 'y'.repeat(100) }, null)).toBe(`long: "${'y'.repeat(59)}…"`);

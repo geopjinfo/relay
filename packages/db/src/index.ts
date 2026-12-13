@@ -255,6 +255,7 @@ export {
   createWebhookSendRepository,
   type FailedAttempt,
   type FailureOutcome,
+  type RunEmailFacts,
   type WebhookSendRepository,
 } from './repositories/webhook-send-repository.js';
 export {

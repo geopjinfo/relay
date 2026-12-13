@@ -13,7 +13,7 @@ import {
   type EmailTemplateSet,
   type RenderedTemplate,
 } from '@relay/contract';
-import type { ClaimedDelivery } from '@relay/db';
+import type { ClaimedDelivery, RunEmailFacts } from '@relay/db';
 import { isJsonObject, scrubText } from '@relay/engine';
 
 type Kind = ClaimedDelivery['kind'];
@@ -180,15 +180,8 @@ export interface ApprovalEmailLinks {
   readonly expiresAt: string;
 }
 
-/** What the run row adds to a failed run or approval email (REQ-728, D-3078). */
-export interface RunEmailFacts {
-  readonly startedAt: Date | null;
-  readonly finishedAt: Date | null;
-  readonly input: unknown;
-  /** The definition snapshot's `redaction` block, or null. */
-  readonly redaction: unknown;
-  readonly stepAttempt: number | null;
-}
+/** What the run row adds to a failed run or approval email (REQ-728, D-3078): from @relay/db. */
+export type { RunEmailFacts };
 
 /** "under 1s", "45s", "3m 05s", "2h 14m", "1d 3h": a run's length, to the largest two units. */
 export function readableDuration(ms: number): string {
@@ -209,7 +202,8 @@ function failureFacts(facts: RunEmailFacts, eventAt: string) {
   const end = facts.finishedAt ?? new Date(eventAt);
   return {
     started: readableUtc(facts.startedAt.toISOString()),
-    duration: readableDuration(end.getTime() - facts.startedAt.getTime()),
+    // A clock that ran backwards reads as no time, rather than a dead-lettered send.
+    duration: readableDuration(Math.max(0, end.getTime() - facts.startedAt.getTime())),
     attempts,
   };
 }
@@ -237,7 +231,9 @@ function redactionRules(block: unknown) {
 /** One value as a few words: scalars as text, lists and objects only as a count. */
 function shortValue(v: unknown, patterns: readonly string[]): string {
   if (typeof v === 'string') return `"${oneLine(scrubText(v, patterns), 60)}"`;
-  if (typeof v === 'number' || typeof v === 'boolean' || v === null) return String(v);
+  if (typeof v === 'number' || typeof v === 'boolean' || v === null) {
+    return oneLine(scrubText(String(v), patterns), 60);
+  }
   if (Array.isArray(v)) return `[${String(v.length)} item${v.length === 1 ? '' : 's'}]`;
   const n = isJsonObject(v) ? Object.keys(v).length : 0;
   return `{${String(n)} field${n === 1 ? '' : 's'}}`;
