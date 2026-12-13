@@ -155,9 +155,10 @@ describe('the builder keeps its layout (REQ-326 part three)', () => {
   });
 
   it('REQ-326: Tidy puts every card back on the layout and saves that', async () => {
-    const { canvas, calls } = await openBuilder();
+    const { calls } = await openBuilder();
     act(() => {
-      within(canvas).getByRole('button', { name: 'Tidy' }).click();
+      // Tidy sits in the bar's tools row, as the preview has it (D-3208).
+      screen.getByRole('button', { name: 'Tidy up' }).click();
     });
     await waitFor(
       () => {

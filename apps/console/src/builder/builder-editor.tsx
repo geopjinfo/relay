@@ -14,7 +14,17 @@ import type { WorkflowDefinition, WorkflowUi } from '@relay/contract';
 import type { UndoAction } from '@relay/contract/undo-handler';
 import { createPortal } from 'react-dom';
 import { Button } from '../components/button.js';
-import { Braces, Command, ICON, Redo2, TriangleAlert, Undo2 } from '../components/icons.js';
+import {
+  Braces,
+  Command,
+  History as HistoryIcon,
+  ICON,
+  Play,
+  Redo2,
+  StickyNote,
+  TriangleAlert,
+  Undo2,
+} from '../components/icons.js';
 import { BarSlotsContext } from './bar-slots.js';
 import { PresenceBar } from './presence-bar.js';
 import { useBuilderPresence } from './use-presence.js';
@@ -28,7 +38,9 @@ import { testRunOf } from '../simulator/test-run.js';
 import { TestRunCard, TestRunContext } from './test-run-overlay.js';
 import { TestPanel, type SimulationResult } from '../simulator/test-panel.js';
 import type { CodeStepEvent } from './code-editor.js';
-import { useView } from '../app/view.js';
+import { useView, type View } from '../app/view.js';
+import { savePreference } from '../app/settings.js';
+import { sameValue } from './stable-graph.js';
 import { usePageTop } from './use-page-top.js';
 import { simpleNames, simpleWords } from '../components/plain-names.js';
 import { DefinitionJsonPanel, useJsonViewPreference } from './definition-json-panel.js';
@@ -47,7 +59,7 @@ import {
   withMembers,
   type Group,
 } from './groups.js';
-import { NOTE_SIZE, newNoteId, noteCardId, type Note } from './notes.js';
+import { NOTE_SIZE, NOTES_MAX, newNoteId, noteCardId, notesRoom, type Note } from './notes.js';
 import { layoutGraph } from './layout.js';
 import { UndoSection } from './undo-section.js';
 import { handlerIdFor, undoModeOf, undoSaveOf, withUndoRouting } from './undo-model.js';
@@ -140,6 +152,20 @@ const CHOICES: readonly { value: BranchChoice; label: string }[] = [
 const SMALL = 'px-2! py-0.5! text-xs';
 // The bar's tools row, as the app preview draws it: quiet buttons, icon-only for undo and redo.
 const TOOL = 'min-h-8 px-2! text-sm';
+// The bar's view switch, as the preview draws it beside Publish (D-3208).
+const VIEWS: readonly (readonly [View, string])[] = [
+  ['simple', 'Simple'],
+  ['developer', 'Developer'],
+];
+// The tools row's key hints: only keys the builder answers.
+const HINT_KEYS: readonly (readonly [string, string])[] = [
+  ['N', 'note'],
+  ['T', 'test'],
+  ['F', 'fit'],
+  ['?', 'all keys'],
+];
+// Where Test run leads when the Simulation panel can't take focus.
+const TEST_AWAY = 'The Simulation panel is further down the page.';
 const TOOL_ICON = 'size-8 px-0! aria-disabled:border-transparent! aria-disabled:bg-transparent!';
 
 /** The step's last simulated attempt in a result, for the code editor (REQ-498). */
@@ -377,6 +403,10 @@ export function BuilderEditor(props: {
   };
   // The canvas's "go to a card", so the Notes list can show a note.
   const showCard = useRef<((id: string) => void) | null>(null);
+  // The canvas's Tidy, run from the tools row (D-3208).
+  const tidyCanvas = useRef<(() => void) | null>(null);
+  const testId = useId();
+  const historyId = useId();
   // Bumped when a field loses focus, which choosing another step always does, so a later edit
   // to the same field is its own undo step.
   const [typingRound, setTypingRound] = useState(0);
@@ -576,6 +606,41 @@ export function BuilderEditor(props: {
   };
   const changeNotes = (change: (prev: readonly Note[]) => Note[], typing?: string): void => {
     setHistory((h) => record(h, { ...h.present, notes: change(h.present.notes) }, typing));
+  };
+  const addNote = (said: string): string => {
+    const id = newNoteId(notes);
+    knownNotes.current.add(id);
+    changeNotes((prev) => [
+      ...prev,
+      {
+        id,
+        ...newNotePlace(shownNow.current, pinned, prev.length),
+        w: NOTE_SIZE.w,
+        h: NOTE_SIZE.h,
+        text: '',
+      },
+    ]);
+    setStatus(said);
+    return id;
+  };
+  // The tools row's Note: the Notes list is where a note is written, so focus goes to its words.
+  const noteFromBar = (): void => {
+    if (notes.length >= NOTES_MAX || notesRoom(notes) === 0) {
+      setStatus(`A workflow keeps up to ${String(NOTES_MAX)} notes. Delete one in the Notes list.`);
+      return;
+    }
+    const id = addNote('Added a note above the steps. Write it in the Notes list.');
+    requestAnimationFrame(() => {
+      document.getElementById(`note-${id}`)?.focus();
+    });
+  };
+  // Test run and History lead to their panels, which hold the real controls (D-3208).
+  const goToPanel = (id: string, said: string): void => {
+    const heading = document.getElementById(id)?.querySelector<HTMLElement>('h2');
+    heading?.focus();
+    // Said only when focus couldn't land, so a press never passes in silence.
+    if (heading === null || heading === undefined || document.activeElement !== heading)
+      setStatus(said);
   };
   const step = (move: typeof undo, verb: string): void => {
     // A redo brings drafted cards back as new ones; their fade has been seen once.
@@ -866,6 +931,21 @@ export function BuilderEditor(props: {
     ) {
       e.preventDefault();
       setBuilderDialog('help');
+    } else if (
+      (e.key === 'n' || e.key === 'N' || e.key === 't' || e.key === 'T') &&
+      // A held key adds one note, not one per repeat.
+      !e.repeat &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      !takesText(e.target) &&
+      e.target.closest('.graph-canvas, [data-step-row]') !== null
+    ) {
+      // The tools row's N and T, on the same terms as `?` (D-3208).
+      e.preventDefault();
+      if (e.key.toLowerCase() === 'n') {
+        if (props.layout != null) noteFromBar();
+      } else goToPanel(testId, TEST_AWAY);
     }
   };
   // True when the command places focus itself (a new step's heading, the step it deleted from),
@@ -898,6 +978,15 @@ export function BuilderEditor(props: {
         mayEdit={presence.mayEdit}
         onTakeOver={presence.takeOver}
       />
+      {bar.status !== null &&
+        createPortal(
+          // Edits live in this tab until Publish saves them, so the chip says which it is.
+          <span className="inline-flex h-6 items-center gap-1.5 rounded-control bg-subtle px-2 text-xs font-medium whitespace-nowrap text-fg-muted">
+            <span aria-hidden="true" className="size-1.5 bg-current" />
+            {sameValue(definition, saved) ? 'Draft, saved' : 'Draft, not published'}
+          </span>,
+          bar.status,
+        )}
       {bar.actions !== null &&
         createPortal(
           // A portal's keys still bubble to the editor's root through React, but that handler
@@ -921,6 +1010,35 @@ export function BuilderEditor(props: {
                   .join(', ')}
               </Button>
             )}
+            <div
+              role="group"
+              aria-label="View"
+              className="inline-flex overflow-hidden rounded-control border border-border-strong max-lg:hidden"
+            >
+              {VIEWS.map(([value, label]) => (
+                <Button
+                  key={value}
+                  variant="ghost"
+                  aria-pressed={view === value}
+                  className="min-h-7.5 border-0! px-2.5! text-sm text-fg-muted aria-pressed:bg-primary aria-pressed:text-on-primary"
+                  onClick={() => {
+                    savePreference('view', value);
+                  }}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+            <Button
+              variant="secondary"
+              className="min-h-8 text-sm"
+              onClick={() => {
+                goToPanel(testId, TEST_AWAY);
+              }}
+            >
+              <Play {...ICON} />
+              Test run
+            </Button>
             <Button
               className="min-h-8 text-sm"
               aria-disabled={review.described !== null}
@@ -973,7 +1091,39 @@ export function BuilderEditor(props: {
             >
               <Redo2 {...ICON} size={16} />
             </Button>
-            <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" />
+            <span aria-hidden="true" className="mx-1.5 h-5 w-px bg-border" />
+            <Button
+              variant="ghost"
+              className={TOOL}
+              onClick={() => {
+                const tidy = tidyCanvas.current;
+                if (tidy === null) {
+                  setStatus("The canvas isn't ready to tidy yet.");
+                  return;
+                }
+                // The cards move and the view refits; the canvas's own Tidy never spoke either.
+                tidy();
+              }}
+            >
+              Tidy up
+            </Button>
+            {props.layout != null && (
+              <Button variant="ghost" className={TOOL} onClick={noteFromBar}>
+                <StickyNote {...ICON} />
+                Note
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              className={TOOL}
+              onClick={() => {
+                goToPanel(historyId, 'Compare with a version is further down the page.');
+              }}
+            >
+              <HistoryIcon {...ICON} />
+              History
+            </Button>
+            <span aria-hidden="true" className="mx-1.5 h-5 w-px bg-border" />
             <Button
               variant="ghost"
               className={TOOL}
@@ -1003,8 +1153,19 @@ export function BuilderEditor(props: {
                 JSON
               </Button>
             )}
-            <span className="ms-auto hidden text-xs text-fg-muted lg:inline">
-              Shift+click to select several · <kbd className="font-mono">?</kbd> all keys
+            <span className="ms-auto hidden items-center gap-1.5 text-xs text-fg-muted lg:flex">
+              Shift+click to select several
+              {HINT_KEYS.filter(([key]) => key !== 'N' || props.layout != null).map(
+                ([key, said]) => (
+                  <span key={key} className="inline-flex items-center gap-1">
+                    <span aria-hidden="true">·</span>
+                    <kbd className="rounded-control border border-b-2 bg-subtle px-1 font-mono text-2xs text-fg-muted">
+                      {key}
+                    </kbd>
+                    {said}
+                  </span>
+                ),
+              )}
             </span>
           </div>,
           bar.tools,
@@ -1187,6 +1348,7 @@ export function BuilderEditor(props: {
                                 onGroupFold: foldGroup,
                               })}
                           showRef={showCard}
+                          tidyRef={tidyCanvas}
                         />
                       </TestRunContext.Provider>
                     </DraftedContext.Provider>
@@ -1495,22 +1657,9 @@ export function BuilderEditor(props: {
               `note\u0000${id}`,
             );
           }}
-          onAdd={() => {
-            const id = newNoteId(notes);
-            knownNotes.current.add(id);
-            changeNotes((prev) => [
-              ...prev,
-              {
-                id,
-                ...newNotePlace(shownNow.current, pinned, prev.length),
-                w: NOTE_SIZE.w,
-                h: NOTE_SIZE.h,
-                text: '',
-              },
-            ]);
-            setStatus('Added a note above the steps. Write it here; move it on the canvas.');
-            return id;
-          }}
+          onAdd={() =>
+            addNote('Added a note above the steps. Write it here; move it on the canvas.')
+          }
           onDelete={(id) => {
             changeNotes((prev) => prev.filter((n) => n.id !== id));
             setStatus('Deleted the note.');
@@ -1562,33 +1711,37 @@ export function BuilderEditor(props: {
           toHeading();
         }}
       />
-      <ComparePanel
-        workflowId={props.workflowId}
-        draft={definition}
-        onRestore={(old, id) => {
-          const result = restoreStep(definition, old, id);
-          apply(result, result.said ?? `Restored ${id}.`, [id]);
-          // The Restore button goes with its ghost; focus moves to the restored step's actions.
-          if (result.ok) toHeading();
-        }}
-      />
-      <TestPanel
-        definition={definition}
-        saved={saved}
-        workflowId={props.workflowId}
-        selected={only?.id ?? null}
-        result={simulation}
-        onResult={(next) => {
-          setSimulation(next);
-          // A newer result from any button replaces the code editor's failed run.
-          if (next !== null) setSimAskFailed(false);
-        }}
-        ask={simAsk}
-        onBusyChange={setSimBusy}
-        onAskSettled={(ok) => {
-          setSimAskFailed(!ok);
-        }}
-      />
+      <div id={historyId} className="contents">
+        <ComparePanel
+          workflowId={props.workflowId}
+          draft={definition}
+          onRestore={(old, id) => {
+            const result = restoreStep(definition, old, id);
+            apply(result, result.said ?? `Restored ${id}.`, [id]);
+            // The Restore button goes with its ghost; focus moves to the restored step's actions.
+            if (result.ok) toHeading();
+          }}
+        />
+      </div>
+      <div id={testId} className="contents">
+        <TestPanel
+          definition={definition}
+          saved={saved}
+          workflowId={props.workflowId}
+          selected={only?.id ?? null}
+          result={simulation}
+          onResult={(next) => {
+            setSimulation(next);
+            // A newer result from any button replaces the code editor's failed run.
+            if (next !== null) setSimAskFailed(false);
+          }}
+          ask={simAsk}
+          onBusyChange={setSimBusy}
+          onAskSettled={(ok) => {
+            setSimAskFailed(!ok);
+          }}
+        />
+      </div>
       <Narration
         definition={definition}
         names={typeNames}
