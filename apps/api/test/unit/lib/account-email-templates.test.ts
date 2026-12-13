@@ -238,6 +238,29 @@ describe('account email templates', () => {
     }
   });
 
+  it('REQ-728: only the written-out link may wrap anywhere; the prose around it and the security line wrap at word breaks', () => {
+    for (const e of [
+      { template: 'verify_email', token: TOKEN, displayName: null },
+      { template: 'reset_password', token: TOKEN },
+      { template: 'invite', token: TOKEN, orgName: 'A', invitedBy: 'B', role: 'viewer' },
+      {
+        template: 'data_export',
+        exportId: 'exp_0f8fad5b-d9cb-469f-a165-70867728950e',
+        expiresAt: new Date('2026-12-17T10:00:00Z'),
+        bytes: 48_213,
+      },
+    ] as const) {
+      const r = renderAccountEmail(e, opts);
+      const flat = r.html.replace(/\s+/g, ' ');
+      expect(flat, e.template).not.toMatch(/word-break/);
+      expect(flat, e.template).toMatch(
+        /Or paste this link into your browser: <span style="overflow-wrap: ?anywhere">https:\/\/relay\.example\/console\/#\/[^<]+<\/span>/,
+      );
+      const security = /<p\b([^>]*)>\s*Didn't ask for/.exec(flat);
+      expect(security?.[1], e.template).not.toMatch(/overflow-wrap|word-break/);
+    }
+  });
+
   it('REQ-728: the link lifetimes the emails state are the lifetimes the tokens are minted with', () => {
     expect(ACCOUNT_LINK_LIFETIME_SECONDS).toEqual(ACCOUNT_TOKEN_TTL_SECONDS);
   });
