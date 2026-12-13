@@ -37,6 +37,7 @@ import { parseSearch, stringifySearch } from './search.js';
 import { isAdminSection, isLegacySettingsPage, type AdminSectionId } from './settings.js';
 import { Shell } from './shell.js';
 import { useSignedIn } from './use-signed-in.js';
+import { markMoved } from './page-moves.js';
 
 /**
  * The v2 pages load on first use (REQ-244, D-394): only signed-in sessions render them, so
@@ -1136,6 +1137,9 @@ export function createConsoleRouter(history: RouterHistory = createHashHistory()
   // the token prompt and each page's loading state on the very first render.
   const { pathname, search } = router.latestLocation;
   router.stores.setMatches(router.matchRoutes(pathname, search));
+  router.subscribe('onBeforeNavigate', (event) => {
+    if (event.fromLocation !== undefined && event.pathChanged) markMoved(router);
+  });
   return router;
 }
 

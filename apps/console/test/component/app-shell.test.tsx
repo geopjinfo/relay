@@ -14,6 +14,7 @@ import { createQueryClient } from '../../src/app/query-client.js';
 import { axeViolations } from '../support/axe.js';
 import { apiError, fakeFetch, json, type Responder } from '../support/fake-api.js';
 import { LANDING_ROUTES, renderConsole } from '../support/render.js';
+import { signInWithCode } from '../support/sign-in.js';
 
 const SESSION: SessionView = {
   user: { id: 'usr_1', email: 'ops@example.com', display_name: 'Ops' },
@@ -233,10 +234,11 @@ describe('app shell', () => {
     await waitFor(() => {
       expect(document.title).toBe('Sign in · Relay');
     });
-    await user.type(screen.getByLabelText('Email'), 'ops@example.com');
-    await user.type(screen.getByLabelText('Password'), 'correct horse battery staple');
-    await user.type(screen.getByLabelText('Authenticator code'), '123456');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await signInWithCode(user, {
+      email: 'ops@example.com',
+      password: 'correct horse battery staple',
+      code: '123456',
+    });
     expect(await screen.findByText('production')).toBeInTheDocument();
     expect(calls.filter((c) => c.path === '/ops/flags')).toHaveLength(2);
   });

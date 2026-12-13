@@ -1,75 +1,131 @@
-import { useId, useRef, type JSX } from 'react';
+import { useId, useRef, type JSX, type KeyboardEvent, type Ref } from 'react';
+import { FIELD_DIGIT } from './field.js';
 
-const LENGTH = 6;
-// The boxes share the row, so six of them still fit a 320 px screen (REQ-256).
-const BOX =
-  'h-12 w-full min-w-0 rounded-control border border-border-strong bg-surface text-center font-mono text-xl';
+export const CODE_LENGTH = 6;
+
+/** Six positions, a space where no digit is typed yet. */
+function slots(value: string): string[] {
+  return Array.from({ length: CODE_LENGTH }, (_, i) => {
+    const ch = value.charAt(i);
+    return /\d/.test(ch) ? ch : ' ';
+  });
+}
+
+/** The digits typed so far, or null until all six are there. */
+export function completeCode(value: string): string | null {
+  return /^\d{6}$/.test(value) ? value : null;
+}
 
 /**
- * A six-digit code as six single-digit boxes, as the app preview's sign-in code screen draws it.
- * The value is the digits typed so far, in order; typing or pasting fills from the box in use,
- * dropping spaces and dashes, and Backspace on an empty box clears the one before it.
+ * The one-time code as six single-digit boxes, as the sign-in code screen draws it. One group
+ * label names the whole code; each box says which digit it holds. A paste or an autofill of all
+ * six digits fills every box from the one it lands in, so a password manager still works.
+ * Shared by sign-in and two-step set-up.
  */
 export function CodeBoxes(props: {
   label: string;
+  /** Positional digits, a space for an empty box; '' clears them all. */
   value: string;
   onChange: (value: string) => void;
+  /** The error line under the boxes, shown in red and read with the group. */
+  error?: string | null;
   disabled?: boolean;
+  firstRef?: Ref<HTMLInputElement>;
 }): JSX.Element {
-  const id = useId();
   const boxes = useRef<(HTMLInputElement | null)[]>([]);
-  const focus = (index: number): void => {
-    boxes.current[Math.min(index, LENGTH - 1)]?.focus();
+  const errorId = useId();
+  const digits = slots(props.value);
+  const error = props.error ?? null;
+
+  const focusBox = (index: number): void => {
+    boxes.current[Math.max(0, Math.min(CODE_LENGTH - 1, index))]?.focus();
   };
+
   const put = (index: number, typed: string): void => {
-    const added = typed.replace(/[^0-9]/g, '');
-    // Boxes fill in order, so a digit typed past the end lands in the next empty box.
-    const from = Math.min(index, props.value.length);
-    const next = (props.value.slice(0, from) + added).slice(0, LENGTH);
-    props.onChange(next);
-    focus(next.length);
+    const next = [...digits];
+    let incoming = typed.replace(/\D/g, '');
+    const old = digits[index] ?? ' ';
+    // A box whose digit wasn't selected gets the new text beside the old digit, on either side
+    // of it: keep the new digit, or the last six of a pasted code.
+    if (incoming.length === 2 && old !== ' ' && incoming.includes(old)) {
+      incoming = incoming.charAt(0) === old ? incoming.charAt(1) : incoming.charAt(0);
+    } else if (incoming.length > CODE_LENGTH) {
+      incoming = incoming.slice(-CODE_LENGTH);
+    }
+    if (incoming === '') {
+      next[index] = ' ';
+      props.onChange(next.join('').trimEnd());
+      return;
+    }
+    // A full code pasted into any box starts from the first.
+    const start = incoming.length >= CODE_LENGTH ? 0 : index;
+    const chars = incoming.slice(0, CODE_LENGTH - start).split('');
+    chars.forEach((ch, offset) => {
+      next[start + offset] = ch;
+    });
+    props.onChange(next.join('').trimEnd());
+    focusBox(start + chars.length);
   };
+
+  const keyDown = (index: number, event: KeyboardEvent<HTMLInputElement>): void => {
+    if (event.key === 'Backspace' && digits[index] === ' ' && index > 0) {
+      event.preventDefault();
+      const next = [...digits];
+      next[index - 1] = ' ';
+      props.onChange(next.join('').trimEnd());
+      focusBox(index - 1);
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      focusBox(index - 1);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      focusBox(index + 1);
+    }
+  };
+
   return (
-    <div className="grid gap-1">
-      <span id={`${id}-label`} className="label-caps">
-        {props.label}
-      </span>
-      <div role="group" aria-labelledby={`${id}-label`} className="grid max-w-72 grid-cols-6 gap-2">
-        {Array.from({ length: LENGTH }, (_, index) => (
+    <div className="grid gap-1.5">
+      <div
+        role="group"
+        aria-label={props.label}
+        aria-describedby={error === null ? undefined : errorId}
+        className="grid grid-cols-6 gap-1.5"
+      >
+        {digits.map((digit, index) => (
           <input
+            // Six fixed positions that never reorder.
             key={index}
-            ref={(element) => {
-              boxes.current[index] = element;
+            ref={(el) => {
+              boxes.current[index] = el;
+              if (index !== 0 || props.firstRef === undefined) return;
+              if (typeof props.firstRef === 'function') props.firstRef(el);
+              else if (props.firstRef !== null) props.firstRef.current = el;
             }}
-            className={BOX}
-            aria-label={`Digit ${String(index + 1)} of ${String(LENGTH)}`}
+            aria-label={`Digit ${String(index + 1)} of ${String(CODE_LENGTH)}`}
+            aria-invalid={error === null ? undefined : true}
+            className={FIELD_DIGIT}
+            type="text"
             inputMode="numeric"
-            // Only the first box takes the app's or the phone's offered code, whole.
             autoComplete={index === 0 ? 'one-time-code' : 'off'}
             disabled={props.disabled}
-            value={props.value[index] ?? ''}
+            value={digit === ' ' ? '' : digit}
             onFocus={(event) => {
-              event.currentTarget.select();
+              event.target.select();
             }}
             onChange={(event) => {
-              const typed = event.target.value;
-              // Typing over a selected digit leaves just the new one; a paste brings several.
-              const own = props.value[index] ?? '';
-              put(
-                index,
-                typed.length > 1 && typed.startsWith(own) ? typed.slice(own.length) : typed,
-              );
+              put(index, event.target.value);
             }}
             onKeyDown={(event) => {
-              if (event.key !== 'Backspace' || (props.value[index] ?? '') !== '') return;
-              event.preventDefault();
-              if (index === 0) return;
-              props.onChange(props.value.slice(0, index - 1));
-              focus(index - 1);
+              keyDown(index, event);
             }}
           />
         ))}
       </div>
+      {error !== null && (
+        <p id={errorId} role="alert" className="m-0 text-xs text-danger-text">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

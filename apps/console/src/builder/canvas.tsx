@@ -230,6 +230,8 @@ export interface CanvasProps {
   readonly onGroupFold?: (group: string, folded: boolean) => void;
   /** Filled with the canvas's "bring this card into view and focus it", for lists beside it. */
   readonly showRef?: { current: ((id: string) => void) | null };
+  /** Filled with the canvas's Tidy, for the builder's tools row; the canvas then draws no button. */
+  readonly tidyRef?: { current: (() => void) | null };
 }
 
 function placed(
@@ -1166,6 +1168,7 @@ export function Canvas(props: CanvasProps): JSX.Element {
                 )}
                 <CanvasToolbar
                   keysRef={viewKeys}
+                  tidyRef={props.tidyRef}
                   {...(editing
                     ? {
                         onTidy: () => {

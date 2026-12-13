@@ -729,10 +729,7 @@ describe('v3 additions to sign-in (REQ-720, REQ-723)', () => {
       'href',
       '#/signup',
     );
-    expect(screen.getByRole('link', { name: 'Forgot your password?' })).toHaveAttribute(
-      'href',
-      '#/reset',
-    );
+    expect(screen.getByRole('link', { name: 'Forgot it?' })).toHaveAttribute('href', '#/reset');
     expect(screen.getByRole('link', { name: 'Continue with Google' })).toHaveAttribute(
       'href',
       '/auth/google/start',
@@ -746,6 +743,6 @@ describe('v3 additions to sign-in (REQ-720, REQ-723)', () => {
     await waitFor(() => {
       expect(screen.queryByRole('link', { name: 'Create an account' })).not.toBeInTheDocument();
     });
-    expect(screen.queryByRole('link', { name: 'Forgot your password?' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Forgot it?' })).not.toBeInTheDocument();
   });
 });

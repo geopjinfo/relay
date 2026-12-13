@@ -155,7 +155,7 @@ describe('v3 account settings (REQ-726)', () => {
     expect(confirm).toBeDisabled();
     await user.type(dialog.getByLabelText('Authenticator code'), '12345a6');
     await user.click(confirm);
-    expect(await screen.findByRole('button', { name: /Sign in/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Sign in to Relay' })).toBeInTheDocument();
     expect(sent(view.calls, 'DELETE', '/account')).toEqual({
       confirm_email: 'OPS@example.com',
       code: '123456',
@@ -180,7 +180,7 @@ describe('v3 account settings (REQ-726)', () => {
     await user.type(dialog.getByLabelText('Email'), 'ops@example.com');
     await user.click(dialog.getByRole('button', { name: 'Delete account' }));
     expect(await dialog.findByText(/The email does not match/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Sign in/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Sign in to Relay' })).toBeNull();
   });
 
   it('REQ-726: an ownership that appeared since the page loaded points to Organization members', async () => {

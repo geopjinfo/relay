@@ -113,7 +113,8 @@ async function twoStep(page: Page, upTo: 1 | 2 | 3 | 4): Promise<void> {
 const screens: Screen[] = [
   {
     path: '/',
-    heading: 'Overview',
+    // "Overview" while the numbers load, then the sentence of what waits and failed (D-3195).
+    heading: /^Overview$|for a decision\./,
     ready: 'figure ol',
     reveal: [{ trigger: 'figure summary', content: 'figure table' }],
   },
@@ -922,7 +923,7 @@ describe('top bar below xl', () => {
     for (const width of [768, 1024]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       try {
-        await open(page, { path: '/', heading: 'Overview' }, 'light');
+        await open(page, { path: '/', heading: /^Overview$|for a decision\./ }, 'light');
         // Compacted, not removed: the names stay for screen readers.
         const bar = page.locator('header').first();
         await bar.getByRole('button', { name: 'Help', exact: true }).waitFor();
@@ -985,7 +986,7 @@ describe('top bar below xl', () => {
       expect(Math.abs(publish.y - title.y)).toBeLessThanOrEqual(8);
       expect(bar.height).toBeLessThanOrEqual(64);
       // The way back to the workflow stays; the name is whole for anyone who hovers or reads it.
-      expect(await page.getByRole('link', { name: 'Back to the workflow' }).isVisible()).toBe(true);
+      expect(await page.getByRole('link', { name: 'Back to workflow' }).isVisible()).toBe(true);
       expect(await page.locator('#builder-title').getAttribute('title')).not.toBeNull();
     } finally {
       await page.close();
