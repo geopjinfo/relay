@@ -382,12 +382,13 @@ function Tiles(props: {
       </Tile>
       <Tile
         label="p95 duration"
-        value={p95 === undefined ? null : String(p95)}
+        value={p95 === undefined || p95 === null ? null : String(p95)}
         clock={clock}
         detail="Start to finish, waits included"
         change={
           before !== null &&
-          p95 != null &&
+          p95 !== undefined &&
+          p95 !== null &&
           before.duration_ms.p95 !== null && (
             <Change
               delta={percentChange(p95, before.duration_ms.p95)}
@@ -844,7 +845,8 @@ export function OverviewPage(props: { range: OverviewRange }): JSX.Element {
           </span>
         }
         headingRef={title}
-        eyebrow={eyebrowText(profile, range, known === undefined ? null : stats.dataUpdatedAt)}
+        // The range and time of the numbers on screen, which stay until a new range answers.
+        eyebrow={eyebrowText(profile, shownRange, known === undefined ? null : known.now)}
         actions={
           <>
             <RangePicker range={range} />
