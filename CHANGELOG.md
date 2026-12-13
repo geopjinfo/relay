@@ -17,6 +17,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The multi-tenant api gets a purge login (REQ-218, REQ-782, D-3073, no issue): `compose.multi.yaml` sets `DATABASE_PURGE_URL` to the relay login in the `relay_purge` role, so retention and erasure run instead of logging "run retention is on but DATABASE_PURGE_URL is not set".
 
 ### Changed
+- The console's docs links open the GitHub wiki instead of README.md (REQ-364, REQ-366, REQ-797, D-3160, no issue): Help > Docs opens the wiki home, and the empty states link Setup#demo-workflows, the home page's "How a run moves" and the Run state machine and recovery page. `relay --version`'s licence link opens the repo's LICENSE file instead of the README's licence section (D-3161). A unit test fails on any README.md link left in the console or CLI source, and another checks every console wiki link's page and anchor against the built wiki (REQ-578).
 - The REQ-486 snippet test checks the stored hash against `deploy.sh`'s own `snippets_hash`, run through bash, instead of a TypeScript copy of it (#1424).
 - The REQ-486 snippet test edits a temp copy of the edge snippet folders, through the new `RELAY_VPS_SNIPPETS_DIR` in `deploy.sh` (D-3116, #1426), and checks the checkout's snippet folders are unchanged, so a killed run no longer leaves a stray snippet behind.
 - The REQ-486 snippet test's failing `sha256sum` stand-in logs its calls, so the test checks it ran and that the early hash came before the build (#1426).

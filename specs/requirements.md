@@ -760,6 +760,7 @@ Depends on REQ-208. Decision D-730.
 - Links to a doc that has a wiki page stay wiki links; other repo files become `blob/main` (folders `tree/main`) URLs, and images load from raw. The `<!-- doc: -->` and `<!-- v2: -->` markers are dropped.
 - The build fails when the README gains a section with no page, or the SAD gains or loses a section the map doesn't list.
 - `--diff <wiki-clone>` names the pages that changed, are new, or exist only in the wiki, so the output is read before it is posted at each gate exit.
+- Every wiki link in the console (`WIKI` in `copy/copy.ts` and `components/help-menu.tsx`) names a page the build writes, and an anchor that is a heading on that page, so a renamed page or section fails a unit test (D-3160).
 
 ### REQ-576 v2 project board from the plan (v2 Must, G0)
 - `pnpm board:plan <PLAN-v2.md>` reads every gate's REQ table by column name and prints one parent issue per gate (G7's sub-gates are gates), labelled `gate:<id>` and `v2`, whose body is a checklist of the gate's REQs with priority, size and graded risk; a box is ticked when `docs/traceability.md` marks the REQ done or manual.
@@ -2049,7 +2050,7 @@ Part one is the switch, the shortcut and the run pages. Part two adds the role d
 Decision D-1484.
 - The Workflows, Runs and Approvals pages have a "?" button beside the h1 (outside it, so the heading's name doesn't change), named "What is “Workflow”?" and so on. Click or Enter opens a popover with the glossary term as its title, the term's one sentence, "For example:" and one worked example from the demo workflows, and in the Developer view only "In the API:" with the developer term in mono. Escape closes it and focus goes back to the "?".
 - Every glossary entry in `copy/copy.ts` has an `example`, a full sentence that passes the REQ-307 voice check like the rest of the catalogue.
-- The signed-in top bar has a "Help" menu: Glossary (a dialog listing every term with its sentence and example, closing back to Help), Keyboard shortcuts (the same list `?` opens, REQ-254), API reference (`/docs`) and the README, both in a new tab. The menu loads after the first paint, like the user menu. A token tab has no Help menu.
+- The signed-in top bar has a "Help" menu: Glossary (a dialog listing every term with its sentence and example, closing back to Help), Keyboard shortcuts (the same list `?` opens, REQ-254), API reference (`/docs`) and Docs (the wiki home, `https://github.com/geopjinfo/relay/wiki`, D-3160), both in a new tab. The menu loads after the first paint, like the user menu. A token tab has no Help menu.
 - Hints come from the same glossary as the teaching empty states (REQ-366), so the words never disagree.
 
 ### REQ-367 Contextual hints (v2 Could, G7f, size M)
@@ -2065,7 +2066,7 @@ Depends on REQ-364. Decision D-1755.
 - The signed-in workflows list, runs list (no filters) and approvals inbox (pending and decided tabs) each show a teaching empty state when they have nothing to list: a title, one sentence on the concept, one action and one link.
 - The concept sentence is the glossary entry for the screen's term (Workflow, Run, Approval), so the empty state and the glossary can't say different things.
 - The action is the next step from that screen: workflows opens the API reference at `/docs`, where they are created today, runs goes to the workflows list, pending approvals goes to the runs list, decided approvals goes back to the pending tab.
-- The link opens the matching README section in a new tab and says so to assistive tech.
+- The link opens the matching wiki page in a new tab and says so to assistive tech (D-3160): workflows go to `wiki/Setup#demo-workflows`, runs to `wiki#how-a-run-moves`, both approvals tabs to `wiki/Run-state-machine-and-recovery`.
 - The words live in `copy/copy.ts` (`EMPTY_STATES`) and pass the REQ-307 voice check. Text first, no illustration. The v1 token pages and the filtered "No matching runs" state keep their copy. A filtered view never shows the teaching state: runs of one workflow say "No runs of this workflow yet" and link that workflow, and a decision facet with no match says "No matching approvals" with an action that clears the facet.
 
 ### REQ-361 Run story (v2 Should, G7f, size M)
@@ -6471,6 +6472,7 @@ Decisions D-3070 onward. Relay is open source and free to self-host, with a host
 - The console shows the graded profile as "Core" on screen; the `RELAY_PROFILE` value stays `graded`.
 - Empty states, the first-run wizard and Templates say "featured" where they said "showcase".
 - Every link points at the repository `geopjinfo/relay`.
+- Docs links in the console and CLI go to the wiki, never to README.md (D-3160); the CLI's licence link goes to the `LICENSE` file on main (D-3161). A unit test fails on any `README.md` or `#readme` in `apps/console/src` or `apps/cli/src`.
 
 
 ### REQ-798 Admin > Add-ons (v2 Should, G7)

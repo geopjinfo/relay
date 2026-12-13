@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,7 @@ import {
   rewriteLinks,
   sadMap,
   sections,
+  slug,
 } from '../../../scripts/wiki-build.mjs';
 
 const repo = fileURLToPath(new URL('../../..', import.meta.url));
@@ -75,6 +76,27 @@ describe('wiki build', () => {
     );
     expect(() => sadMap(`${sad}## 19. New\n`, R)).toThrow(/add sections 19, drop none/);
     expect(() => sadMap(sad.replace('## 3. Part 3\n', ''), R)).toThrow(/add sections none, drop 3/);
+  });
+
+  it('REQ-578: every wiki anchor the console links exists in the built wiki', () => {
+    const WIKI = 'https://github.com/geopjinfo/relay/wiki';
+    const sources = ['apps/console/src/copy/copy.ts', 'apps/console/src/components/help-menu.tsx'];
+    const links = sources.flatMap((file) => {
+      const text = readFileSync(join(repo, file), 'utf8');
+      expect(text, file).toContain(`const WIKI = '${WIKI}';`);
+      return [...text.matchAll(/\$\{WIKI\}([^`]*)`|href=\{WIKI\}/g)].map((m) => m[1] ?? '');
+    });
+    // Help, the workflows and runs empty states, and both approvals tabs.
+    expect(links).toHaveLength(5);
+    const pages = buildWiki(repo, 'geopjinfo/relay');
+    for (const link of links) {
+      const [, page = 'Home', anchor] = /^(?:\/([^#]+))?(?:#(.+))?$/.exec(link) ?? [];
+      const text = pages.get(page);
+      expect(text, link).toBeDefined();
+      if (anchor === undefined) continue;
+      const anchors = [...(text ?? '').matchAll(/^#{1,6} (.+)$/gm)].map((m) => slug(m[1] ?? ''));
+      expect(anchors, link).toContain(anchor);
+    }
   });
 
   it('REQ-578: H2 sections ignore headings inside code fences', () => {

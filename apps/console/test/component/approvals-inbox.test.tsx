@@ -439,7 +439,7 @@ describe('approvals inbox', () => {
       within(pending)
         .getByRole('link', { name: /How approvals work/ })
         .getAttribute('href'),
-    ).toMatch(/README\.md#run-state-machine$/);
+    ).toBe('https://github.com/geopjinfo/relay/wiki/Run-state-machine-and-recovery');
     expect(await axeViolations(pending)).toEqual([]);
 
     await user.click(screen.getByRole('link', { name: 'Decided' }));

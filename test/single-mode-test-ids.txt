@@ -3271,7 +3271,7 @@ apps/console/test/component/illustration.test.tsx > empty-state illustrations (R
 apps/console/test/component/inline-help.test.tsx > inline help and glossary (REQ-364) > REQ-364: a \"?\" beside the heading explains the concept with an example, by keyboard
 apps/console/test/component/inline-help.test.tsx > inline help and glossary (REQ-364) > REQ-364: a token tab has no Help menu
 apps/console/test/component/inline-help.test.tsx > inline help and glossary (REQ-364) > REQ-364: the Help menu lists every glossary term, and Close goes back to Help
-apps/console/test/component/inline-help.test.tsx > inline help and glossary (REQ-364) > REQ-364: the Help menu opens the keyboard shortcuts and links the API reference and README
+apps/console/test/component/inline-help.test.tsx > inline help and glossary (REQ-364) > REQ-364: the Help menu opens the keyboard shortcuts and links the API reference and the docs wiki
 apps/console/test/component/inline-help.test.tsx > inline help and glossary (REQ-364) > REQ-364: the developer term shows in the Developer view only
 apps/console/test/component/inline-help.test.tsx > inline help and glossary (REQ-364) > REQ-364: the page with its \"?\" and Help button has no axe violations
 apps/console/test/component/inline-help.test.tsx > inline help and glossary (REQ-364) > REQ-364: the runs and approvals pages explain their concept too
