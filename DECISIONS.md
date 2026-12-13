@@ -9917,6 +9917,27 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the README is the reviewer's document (D-3156); a visitor reads the product docs on the wiki.
 - **Trade-off:** the wiki is published from the README by `scripts/wiki-build.mjs`, so a wiki link only lands once the wiki is rebuilt after a README section is renamed; the test checks the README heading, not the live wiki.
 
+## D-3236 The org owner turns two-step for members off or on, audited (REQ-725, REQ-448)
+- **Date:** 2026-12-13
+- **Context:** D-3235 added `organizations.require_member_totp`, on by default, and left the owner's switch for later; until then the operator turned it off in SQL.
+- **Decision:** migration 0215 adds two owner's functions. `relay_org_member_totp(user, org)` returns the setting to any member of the org and NULL to anyone else. `relay_set_org_member_totp(user, org, on)` locks as `relay_update_org` does (the caller's users row, then their membership, then the org), changes the setting only for the org's owner, and writes one `audit_events` row (`members` / `org_two_step_changed`, target the organization, summary `{"require_member_totp": <new>}`) in the org's first active workspace when the value changes; an unchanged write changes nothing and writes no row. The api has `GET /orgs/{slug}/two-step` for any member (200 `{requireMemberTotp}`) and `PUT /orgs/{slug}/two-step` for the owner (204); an admin or member gets 403 `forbidden`, a non-member 404, as the access policy routes answer. The routes sit with the org access policy routes in multi mode, so `wiring.ts` doesn't change.
+- **Why:** the owner answers for the org, so only the owner may relax a rule that covers every member; the audit row makes the change visible to the org's admins, as `org_made_team` does.
+- **Trade-off:** admins can read the setting but not change it. As with `org_made_team` (0201), an org with no active workspace has nowhere to hold an audit row, so a change there is made without one; its members can't act in any workspace until one is unarchived. Single mode has no org routes, so its default org keeps the setting from SQL. `relay_user_in_shared_org` is not cached, so the change applies on each member's next request.
+
+## D-3237 A "Two-step for members" card on Sign-in and access (REQ-725)
+- **Date:** 2026-12-13
+- **Context:** the owner needs the switch where the org's other sign-in rules are: Admin > Sign-in and access, which in multi mode shows the current org's who-may-join policy to its owners and admins.
+- **Decision:** a card under the policy titled "Two-step for members". The owner gets a switch "Require two-step for members" with the hint "Members of this organization must set up two-step sign-in before they can use any workspace. Admins and owners still follow each workspace's admin rule." Turning it off asks first ("Stop requiring two-step for members?", "Members can sign in with a password alone.", Turn off / Cancel); turning it on doesn't. An admin reads where it stands and that only the owner can change it. A refusal shows in the error banner with the api's words, and the switch stays as saved. An api without the routes shows no card.
+- **Why:** the confirm guards the one direction that lowers security; the hint says who the setting covers so an owner doesn't expect it to cover admins.
+- **Trade-off:** the page stays hidden from plain members, as before, so they learn the rule from the prompt to set up two-step, not from this card.
+
+## D-3238 SQL sign-off for 0215_org_two_step_switch (REQ-725)
+- **Date:** 2026-12-13
+- **Context:** 0215 touches `packages/db` and auth, so a separate cold reviewer reads every SQL statement before it queues.
+- **Decision:** both functions are SECURITY DEFINER with `search_path = pg_catalog, <schema>, pg_temp`; the migration sets `lock_timeout` to 5s, and at runtime the api pool's timeouts apply. EXECUTE is revoked from PUBLIC and granted to `relay_api` only, and no table grant changes. The write takes the lock order of 0201, refuses a NULL value with 22023, checks ownership under the lock, and audits only a real change. The read joins on the caller's own membership, so it reveals nothing to a non-member. A separate cold reviewer read every statement and approved it with 0 blockers; the sign-off is filed with the gate.
+- **Why:** the same review every migration that touches auth gets.
+- **Trade-off:** none beyond D-3236's.
+
 ## D-3251 Admin integration sections say they are off whenever their own flag is off (REQ-437, supersedes D-920's opt-in for reported flags)
 - **Date:** 2026-12-13
 - **Context:** D-920 let API keys, secrets, outbound webhooks and schedules explain an off deployment flag only when `RELAY_ADMIN_INTEGRATIONS` was on; otherwise each called its routes and read the answer. The api mounts those routes only when the section's flag is on, so a production stack with `RELAY_WEBHOOKS` off and the opt-in off sent `GET /webhooks` and showed a 404 "No route for GET /webhooks".

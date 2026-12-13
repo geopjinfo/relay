@@ -447,3 +447,113 @@ describe('v3 sign-in and access policy (REQ-729)', () => {
     expect(parseDomains('*.a.com').problem).toMatch(/isn't a domain/);
   });
 });
+
+describe('v3 org two-step for members (REQ-725, D-3237)', () => {
+  const routes = (role: 'owner' | 'admin', put?: Responder): Record<string, Responder> => ({
+    'GET /ops/flags': () => json(200, TENANCY_FLAGS),
+    'GET /me/orgs': () =>
+      json(200, { ...MY_ORGS, orgs: MY_ORGS.orgs.map((o) => ({ ...o, role })) }),
+    'GET /orgs/acme/access': () => json(200, POLICY),
+    'GET /orgs/acme/two-step': () => json(200, { requireMemberTotp: true }),
+    ...(put === undefined ? {} : { 'PUT /orgs/acme/two-step': put }),
+  });
+
+  it('REQ-725: the owner turns two-step for members off after a confirm, and the PUT says so', async () => {
+    const user = userEvent.setup();
+    const view = open(
+      'access',
+      routes('owner', () => new Response(null, { status: 204 })),
+    );
+    await pageHeading('Sign-in and access');
+    const card = within(await screen.findByRole('region', { name: 'Two-step for members' }));
+    const toggle = await card.findByRole('switch', { name: 'Require two-step for members' });
+    expect(toggle).toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(
+      "Members of this organization must set up two-step sign-in before they can use any workspace. Admins and owners still follow each workspace's admin rule.",
+    );
+    await user.click(toggle);
+    const ask = await screen.findByRole('alertdialog', {
+      name: 'Stop requiring two-step for members?',
+    });
+    expect(within(ask).getByText('Members can sign in with a password alone.')).toBeInTheDocument();
+    expect(view.calls.some((c) => c.method === 'PUT')).toBe(false);
+    await user.click(within(ask).getByRole('button', { name: 'Turn off' }));
+    await waitFor(() => {
+      expect(toggle).not.toBeChecked();
+    });
+    const put = view.calls.find((c) => c.method === 'PUT');
+    expect(put?.path).toBe('/orgs/acme/two-step');
+    expect(body(view.calls, 'PUT')).toEqual({ requireMemberTotp: false });
+    expect(await axeViolations(document.body)).toEqual([]);
+  });
+
+  it('REQ-725: backing out of the confirm leaves two-step on and sends nothing', async () => {
+    const user = userEvent.setup();
+    const view = open(
+      'access',
+      routes('owner', () => new Response(null, { status: 204 })),
+    );
+    await pageHeading('Sign-in and access');
+    const toggle = await screen.findByRole('switch', { name: 'Require two-step for members' });
+    await user.click(toggle);
+    const ask = await screen.findByRole('alertdialog');
+    await user.click(within(ask).getByRole('button', { name: 'Cancel' }));
+    expect(toggle).toBeChecked();
+    expect(view.calls.some((c) => c.method === 'PUT')).toBe(false);
+  });
+
+  it('REQ-725: turning two-step back on sends the PUT with no confirm', async () => {
+    const user = userEvent.setup();
+    const view = open('access', {
+      ...routes('owner', () => new Response(null, { status: 204 })),
+      'GET /orgs/acme/two-step': () => json(200, { requireMemberTotp: false }),
+    });
+    await pageHeading('Sign-in and access');
+    const toggle = await screen.findByRole('switch', { name: 'Require two-step for members' });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    await waitFor(() => {
+      expect(body(view.calls, 'PUT')).toEqual({ requireMemberTotp: true });
+    });
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(toggle).toBeChecked();
+    });
+  });
+
+  it('REQ-725: an admin reads where it stands and gets no switch', async () => {
+    open('access', routes('admin'));
+    await pageHeading('Sign-in and access');
+    const card = within(await screen.findByRole('region', { name: 'Two-step for members' }));
+    expect(
+      await card.findByText(/Members must set up two-step sign-in\. Only the organization owner/),
+    ).toBeInTheDocument();
+    expect(card.queryByRole('switch')).not.toBeInTheDocument();
+  });
+
+  it("REQ-725: a refused change shows the api's refusal in the banner and the switch stays on", async () => {
+    const user = userEvent.setup();
+    open(
+      'access',
+      routes('owner', () =>
+        apiError(
+          403,
+          'forbidden',
+          'Only the organization owner can change two-step sign-in for members',
+        ),
+      ),
+    );
+    await pageHeading('Sign-in and access');
+    const toggle = await screen.findByRole('switch', { name: 'Require two-step for members' });
+    await user.click(toggle);
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn off' }),
+    );
+    expect(
+      await screen.findByText(
+        /Only the organization owner can change two-step sign-in for members/,
+      ),
+    ).toBeInTheDocument();
+    expect(toggle).toBeChecked();
+  });
+});
