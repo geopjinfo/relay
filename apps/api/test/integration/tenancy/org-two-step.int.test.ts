@@ -49,7 +49,7 @@ async function person(email: string): Promise<Person> {
 
 const send = (
   headers: Record<string, string>,
-  method: 'GET' | 'PUT',
+  method: 'GET' | 'PUT' | 'POST',
   url: string,
   body?: unknown,
 ) =>
