@@ -3704,9 +3704,9 @@ apps/console/test/component/setup-wizard.test.tsx > REQ-431, REQ-435: an invitat
 apps/console/test/component/setup-wizard.test.tsx > REQ-431: a setup another tab finished replaces the wizard without a stale conflict banner
 apps/console/test/component/setup-wizard.test.tsx > REQ-431: setup stays hidden for $profile with flag value $enabled
 apps/console/test/component/setup-wizard.test.tsx > REQ-431: the owner can confirm %s sign-in, invite with REQ-435 when OIDC is configured, and resume after skipping
-apps/console/test/component/sign-in.test.tsx > console sign-in > REQ-211, REQ-217: the email form signs in with the CSRF header; a refusal shows the api message and clears the code
+apps/console/test/component/sign-in.test.tsx > console sign-in > REQ-211, REQ-217, REQ-722: the code step signs in with the CSRF header; a refusal shows the api message and clears the boxes
 apps/console/test/component/sign-in.test.tsx > console sign-in > REQ-211, REQ-248: signing in from #/sign-in moves to the overview
-apps/console/test/component/sign-in.test.tsx > console sign-in > REQ-211: \"Use an API token instead\" opens the token prompt
+apps/console/test/component/sign-in.test.tsx > console sign-in > REQ-211: \"Paste a token instead\" opens the token prompt
 apps/console/test/component/sign-in.test.tsx > console sign-in > REQ-211: a 401 from an /auth route does not end a cookie session
 apps/console/test/component/sign-in.test.tsx > console sign-in > REQ-211: a 401 on a data call ends the session: back to sign-in, the cache emptied
 apps/console/test/component/sign-in.test.tsx > console sign-in > REQ-211: a failed logout stays signed in and says so; a good one empties the cache
