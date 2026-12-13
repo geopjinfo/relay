@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,9 +6,11 @@ import { describe, expect, it } from 'vitest';
 import {
   buildWiki,
   diffWiki,
+  productVoiceProblems,
   rewriteLinks,
   sadMap,
   sections,
+  stripRequirements,
 } from '../../../scripts/wiki-build.mjs';
 
 const repo = fileURLToPath(new URL('../../..', import.meta.url));
@@ -21,7 +23,6 @@ describe('wiki build', () => {
       [
         'API',
         'Architecture',
-        'Demo',
         'Design-decisions',
         'Glossary',
         'Home',
@@ -34,7 +35,6 @@ describe('wiki build', () => {
         'Throughput-and-capacity',
         'Use-cases',
         'Verification-and-limitations',
-        'Verification-report',
         '_Sidebar',
       ].sort(),
     );
@@ -84,6 +84,95 @@ describe('wiki build', () => {
     expect(sidebar.join('\n')).not.toContain('Verification-and-limitations');
   });
 
+  it('REQ-578: the built wiki carries no grading or requirement framing', () => {
+    const pages = buildWiki(repo, R);
+    expect(productVoiceProblems(pages)).toEqual([]);
+    expect(pages.has('Demo')).toBe(false);
+    expect(pages.has('Verification-report')).toBe(false);
+    const fixture = new Map([
+      [
+        'P',
+        [
+          'Run it under `RELAY_PROFILE=graded` or `graded`.',
+          'Run the graded gate.',
+          'Then `pnpm gate:graded`, and see `pack/data`.',
+          'A [link](https://x.test/e-024-req-588) is not prose.',
+          'Proved by REQ-12.',
+        ].join('\n'),
+      ],
+    ]);
+    expect(productVoiceProblems(fixture)).toEqual([
+      'P:2: Run the graded gate.',
+      'P:3: Then `pnpm gate:graded`, and see `pack/data`.',
+      'P:5: Proved by REQ-12.',
+    ]);
+    expect(
+      stripRequirements(
+        [
+          'Keys are scoped (REQ-211, REQ-212). On by default (production only, REQ-276; D-12).',
+          '| REQ-5: a step | ok |',
+          'See [ADR](https://x.test/a.md), (D-1) and ([ADR](https://x.test/b.md), REQ-410).',
+          '| Item | REQ | State |',
+          '|---|---|---|',
+          '| Export | REQ-769 part two | Planned |',
+          '',
+          '[specs](https://github.com/o/r/blob/main/specs/requirements.md#req-1) stay as words.',
+        ].join('\n'),
+      ).split('\n'),
+    ).toEqual([
+      'Keys are scoped. On by default (production only, D-12).',
+      '| a step | ok |',
+      'See [ADR](https://x.test/a.md), (D-1) and ([ADR](https://x.test/b.md)).',
+      '| Item | State |',
+      '|---|---|',
+      '| Export | Planned |',
+      '',
+      'specs stay as words.',
+    ]);
+  });
+
+  it('REQ-578: README-only fences and sections never reach the wiki', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'relay-wiki-src-'));
+    try {
+      for (const doc of ['docs/RUNBOOK.md', 'docs/CAPACITY.md', 'docs/architecture/SAD.md']) {
+        mkdirSync(join(dir, doc, '..'), { recursive: true });
+        copyFileSync(join(repo, doc), join(dir, doc));
+      }
+      const readme = readFileSync(join(repo, 'README.md'), 'utf8').replace(
+        '\n## Setup\n\n',
+        [
+          '\n## Setup\n\nBefore.<!-- readme-only:start --> INLINE-FENCE<!-- readme-only:end --> After.',
+          '',
+          '| A | B |',
+          '|---|---|',
+          '| kept | 1 |<!-- readme-only:start -->',
+          '| ROW-FENCE | 2 |<!-- readme-only:end -->',
+          '| also kept | 3 |',
+          '',
+          '<!-- readme-only:start -->',
+          'BLOCK-FENCE',
+          '<!-- readme-only:end -->',
+          '',
+          '',
+        ].join('\n'),
+      );
+      writeFileSync(join(dir, 'README.md'), readme);
+      const pages = buildWiki(dir, R);
+      const setup = pages.get('Setup') ?? '';
+      expect(setup).toContain(
+        'Before. After.\n\n| A | B |\n|---|---|\n| kept | 1 |\n| also kept | 3 |\n',
+      );
+      for (const [name, text] of pages) {
+        expect(text, name).not.toMatch(/FENCE|readme-only/);
+        expect(text, name).not.toContain('Every graded section is below');
+      }
+      writeFileSync(join(dir, 'README.md'), `${readme}\n<!-- readme-only:start -->\nopen\n`);
+      expect(() => buildWiki(dir, R)).toThrow(/readme-only fence is not closed/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('REQ-578: links to wiki pages stay wiki links; repo files go to blob, folders to tree, images to raw', () => {
     const text = [
       '[s](#setup) [k](#known-limitations) [d](docs/DEMO.md#scene-1) [v](docs/verification-report.md)',
@@ -92,7 +181,7 @@ describe('wiki build', () => {
       '<img src="docs/assets/banner.svg"> <a href="#api-documentation">API</a> <a href="LICENSE">L</a>',
     ].join('\n');
     expect(rewriteLinks(text, 'README.md', R).split('\n')).toEqual([
-      '[s](Setup) [k](Limits#known-limitations) [d](Demo#scene-1) [v](Verification-report)',
+      '[s](Setup) [k](Limits#known-limitations) [d](https://github.com/o/r/blob/main/docs/DEMO.md#scene-1) [v](https://github.com/o/r/blob/main/docs/verification-report.md)',
       '[sad](https://github.com/o/r/blob/main/docs/architecture/SAD.md#6-engine-internals) [p](https://github.com/o/r/tree/main/pack/) [web](https://x.test/a.md)',
       '![pic](https://raw.githubusercontent.com/o/r/main/docs/images/a.png) [![pic](https://raw.githubusercontent.com/o/r/main/docs/images/b.png)](https://github.com/o/r/blob/main/docs/images/b.png)',
       '<img src="https://raw.githubusercontent.com/o/r/main/docs/assets/banner.svg"> <a href="API">API</a> <a href="https://github.com/o/r/blob/main/LICENSE">L</a>',

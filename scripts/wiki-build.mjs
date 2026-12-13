@@ -41,8 +41,6 @@ const ORDER = [
   'Questions',
   'Glossary',
   'Runbook',
-  'Demo',
-  'Verification-report',
   'Throughput-and-capacity',
 ];
 /** README sections that close Home: the repo docs index and the licence. */
@@ -51,8 +49,6 @@ const HOME_FOOTER = ['Docs', 'License'];
 /** Whole docs copied as a page, their H1 dropped. */
 export const DOC_PAGES = {
   'docs/RUNBOOK.md': 'Runbook',
-  'docs/DEMO.md': 'Demo',
-  'docs/verification-report.md': 'Verification-report',
   'docs/CAPACITY.md': 'Throughput-and-capacity',
 };
 
@@ -75,13 +71,11 @@ const TITLES = {
   ],
   Limits: ['Limits', "Throughput, capacity and what Relay doesn't do yet"],
   Questions: ['Questions', 'Crashes, the AI, your data and hosting it yourself'],
-  'Verification-report': ['Verification report', 'Every check and drill with its numbers'],
   'Throughput-and-capacity': [
     'Throughput and capacity',
     'What one deployment sustains, daily capacity and how to size workers',
   ],
   Runbook: ['Runbook', 'What to check and do when something misbehaves'],
-  Demo: ['Demo', 'The scripted demo, scene by scene'],
   Glossary: ['Glossary', 'Terms used across the docs'],
 };
 
@@ -115,8 +109,75 @@ export const slug = (heading) =>
     .replace(/[^\p{L}\p{N}\s_-]/gu, '')
     .replace(/ /g, '-');
 
-const stripMarkers = (text) =>
-  text.replace(/^<!-- doc:[^>]*-->\n/, '').replace(/ ?<!-- v2: [^>]*-->/g, '');
+// Text between readme-only fences stays in the repo docs: grading steps, pack paths, gate commands.
+// A fence may close a table row, where GitHub drops it as an extra cell, so the wiki loses whole rows.
+const stripMarkers = (text) => {
+  const opened = text.split('<!-- readme-only:start -->').length;
+  if (opened !== text.split('<!-- readme-only:end -->').length)
+    throw new Error('a readme-only fence is not closed');
+  return text
+    .replace(/^<!-- doc:[^>]*-->\n/, '')
+    .replace(/ ?<!-- v2: [^>]*-->/g, '')
+    .replace(/\n?<!-- readme-only:start -->[\s\S]*?<!-- readme-only:end -->/g, '');
+};
+
+const REQ = String.raw`REQ-\d+[a-z]?(?: part (?:\d+|one|two|three|four|five))?`;
+const REQ_LIST = new RegExp(String.raw`^${REQ}(?:(?:, | and | or )${REQ})*$`);
+
+/** Drops a table column headed "REQ", with its cells, from every row of that table. */
+function dropReqColumns(text) {
+  const lines = text.split('\n');
+  for (let i = 0; i + 1 < lines.length; i++) {
+    const cells = (lines[i] ?? '').split('|');
+    const col = cells.findIndex((c) => c.trim() === 'REQ');
+    if (col <= 0 || !/^\|[\s|:-]+\|$/.test(lines[i + 1] ?? '')) continue;
+    for (let j = i; j < lines.length && (lines[j] ?? '').startsWith('|'); j++)
+      lines[j] = (lines[j] ?? '')
+        .split('|')
+        .filter((_, k) => k !== col)
+        .join('|');
+  }
+  return lines.join('\n');
+}
+
+/** Drops requirement ids: "REQ-1: " prefixes, and REQ items inside a parenthetical (all of it if nothing else is left). */
+export function stripRequirements(text) {
+  return (
+    dropReqColumns(text)
+      .replace(new RegExp(String.raw`\b${REQ}(?:(?:, | and )${REQ})*: `, 'g'), '')
+      .replace(/ ?\(([^()\n]*)\)/g, (whole, inner) => {
+        if (!/REQ-\d/.test(inner)) return whole;
+        const items = inner.split(/[,;] /);
+        const kept = items.filter((i) => !REQ_LIST.test(i.trim()));
+        if (kept.length === items.length) return whole;
+        return kept.length === 0 ? '' : `${whole.startsWith(' ') ? ' ' : ''}(${kept.join(', ')})`;
+      })
+      // A parenthetical that holds a link has nested brackets, so its REQ ids go one by one.
+      .replace(new RegExp(String.raw`, ${REQ}(?=\))`, 'g'), '')
+      .replace(
+        /\[([^\]]*)\]\(https:\/\/github\.com\/[^/]+\/[^/]+\/blob\/main\/(?:specs\/[^)]*|docs\/traceability\.md[^)]*)\)/g,
+        '$1',
+      )
+  );
+}
+
+/** Words and ids that frame the wiki as coursework. Code spans are product strings (`RELAY_PROFILE=graded`, an error message) and pass, except the grading commands `gate:graded` and `test:graded` and `pack/` paths. */
+export const NOT_PRODUCT =
+  /\b(graded|capstone|assignment|reviewers?|grader)\b|pack\/|REQ-\d+|gate:graded|test:graded/i;
+
+/** "Page:line: text" for every line of a built page that reads as coursework rather than a product. */
+export function productVoiceProblems(pages) {
+  const problems = [];
+  for (const [page, text] of pages)
+    text.split('\n').forEach((line, i) => {
+      // Link targets are URLs and anchors, not prose.
+      const prose = line
+        .replace(/\]\([^)\s]*\)/g, ']')
+        .replace(/`[^`]*`/g, (span) => (/(gate|test):graded|pack\//.test(span) ? span : ''));
+      if (NOT_PRODUCT.test(prose)) problems.push(`${page}:${String(i + 1)}: ${line.trim()}`);
+    });
+  return problems;
+}
 
 /** H2 sections of a Markdown file, headings inside code fences ignored. */
 export function sections(text) {
@@ -263,6 +324,10 @@ export function buildWiki(root, repo = 'geopjinfo/relay') {
     '_Sidebar',
     `**[Home](Home)**\n\n${order.map((p) => `- [${TITLES[p]?.[0] ?? p}](${p})`).join('\n')}\n`,
   );
+  for (const [name, text] of pages) pages.set(name, stripRequirements(text));
+  const problems = productVoiceProblems(pages);
+  if (problems.length > 0)
+    throw new Error(`wiki pages read as coursework:\n${problems.join('\n')}`);
   return pages;
 }
 

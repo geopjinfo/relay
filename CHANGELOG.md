@@ -17,6 +17,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The multi-tenant api gets a purge login (REQ-218, REQ-782, D-3073, no issue): `compose.multi.yaml` sets `DATABASE_PURGE_URL` to the relay login in the `relay_purge` role, so retention and erasure run instead of logging "run retention is on but DATABASE_PURGE_URL is not set".
 
 ### Changed
+- The wiki reads as a product (REQ-578, D-3159): the demo script and verification report are no longer copied, `readme-only` fences keep grading steps and `pack/` paths out, REQ ids are stripped, and the build fails on any page that still names the graded gate, the pack, reviewers or a REQ id. The README and RUNBOOK write the profile as `graded`, and RUNBOOK moves REQ ids out of running text.
 - The README banner and its alt text say the landing's headline, "Relay: automate the work that can't go wrong twice", instead of the old "survive kill -9" tagline (REQ-797, D-3158).
 - The README follows the landing page's order (REQ-797, D-3156): Use cases, Built for both sides, Security you can check, Price and Questions now sit where the landing has them, the intro says "plus a free hosted trial", and the Features leads match the landing's card titles.
 - The wiki gets Use cases, Security and Questions pages, Home carries the price, and Verification and limitations becomes Limits with a stub at the old name (REQ-578, D-3157); For reviewers, Verification and Published proof stay in the README only.
