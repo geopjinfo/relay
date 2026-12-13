@@ -385,8 +385,15 @@ describe('overview (signed in, REQ-248)', () => {
     expect(columns[23]?.textContent).toMatch(/12:00 UTC: 4 runs, 0 failed, 1 cancelled, 3 running/);
     // Only the last column is in the tab order; the rest are reached with the arrow keys.
     expect(columns.map((c) => c.tabIndex)).toEqual([...Array<number>(23).fill(-1), 0]);
-    expect(screen.getByText('Failed', { selector: 'figcaption span' })).toBeDefined();
-    expect(screen.getByText('Other runs', { selector: 'figcaption span' })).toBeDefined();
+    // The legend sits in the chart panel's head, as in the preview (D-3197).
+    const legend = document.querySelector('[data-legend]');
+    expect(legend?.closest('[data-panel]')).toHaveTextContent(/^Runs by status, per hour/);
+    expect([...(legend?.querySelectorAll('li') ?? [])].map((li) => li.textContent)).toEqual([
+      'Succeeded',
+      'Failed',
+      'Needs approval',
+      'Other runs',
+    ]);
   });
 
   it('REQ-248: empty hours draw a baseline tick, and the worst hour for failures is named', async () => {
@@ -404,11 +411,12 @@ describe('overview (signed in, REQ-248)', () => {
     expect(caption).toHaveTextContent(/Most failures: 2 at \w+ \d+, 13:00 UTC/);
     const marks = container.querySelectorAll('[data-peak]');
     expect(marks).toHaveLength(1);
-    expect(marks[0]).toHaveTextContent('2 failed');
+    // The preview's annotation: the count and the hour.
+    expect(marks[0]).toHaveTextContent('2 failures at 13:00');
     expect(marks[0]?.closest('[aria-hidden="true"]')).not.toBeNull();
   });
 
-  it('REQ-248: bars are drawn to scale, failed on the baseline with its hatch, other runs above', async () => {
+  it('REQ-248: bars are drawn to scale, succeeded on the baseline and failed on top, solid (D-3197)', async () => {
     const { container } = renderSignedIn({ hash: '', routes: routes() });
     await screen.findByRole('list', { name: /Runs created/ });
     const svg = container.querySelector('figure svg');
@@ -419,27 +427,28 @@ describe('overview (signed in, REQ-248)', () => {
     const succeeded = svg.querySelectorAll('rect[data-series="succeeded"]');
     const other = svg.querySelectorAll('rect[data-series="other"]');
     expect(failed).toHaveLength(1);
-    // Stacked by status (D-2286): the 8 successes above the failures, the last hour's 4 other runs.
+    // Stacked as in the preview (D-3197): the 8 successes on the baseline, the failures on top.
     expect(succeeded).toHaveLength(1);
     expect(succeeded[0]).toHaveClass('chart-succeeded');
     expect(other).toHaveLength(1);
+    expect(succeeded[0]?.getAttribute('y')).toBe('20');
+    expect(succeeded[0]?.getAttribute('height')).toBe('80');
+    // 19 tall: the 2 failures above the successes, less a 1-unit gap.
     const [bar] = failed;
-    expect(bar?.getAttribute('y')).toBe('80');
-    expect(bar?.getAttribute('height')).toBe('20');
+    expect(bar?.getAttribute('y')).toBe('0');
+    expect(bar?.getAttribute('height')).toBe('19');
+    // The pattern only shows its hatch under forced colours; its gap is transparent otherwise.
     expect(bar?.getAttribute('fill')).toMatch(/^url\(#hatch-[A-Za-z0-9_-]+\)$/);
     expect(
       svg.querySelector(`pattern[id="${(bar?.getAttribute('fill') ?? '').slice(5, -1)}"]`),
     ).not.toBeNull();
-    // 79 tall: the 8 successes above the failed segment, less a 1-unit gap.
-    expect(succeeded[0]?.getAttribute('y')).toBe('0');
-    expect(succeeded[0]?.getAttribute('height')).toBe('79');
     // The last hour: 4 runs, none failed, 40% of the plot.
     expect(other[0]?.getAttribute('y')).toBe('60');
     expect(other[0]?.getAttribute('x')).toBe('232');
     expect(screen.getByText('10', { selector: 'figure span' })).toBeDefined();
   });
 
-  it('REQ-248: a column stacks failed, needs approval, succeeded, then the rest, from the baseline up (D-2286)', async () => {
+  it('REQ-248: a column stacks succeeded, the rest, needs approval, then failed, from the baseline up (D-3197)', async () => {
     const mixed = {
       ...zero,
       failed: 1,
@@ -460,16 +469,14 @@ describe('overview (signed in, REQ-248)', () => {
       ...(container.querySelector('figure svg')?.querySelectorAll('rect[data-series]') ?? []),
     ].filter((r) => r.getAttribute('data-series') !== 'empty');
     expect(rects.map((r) => r.getAttribute('data-series'))).toEqual([
-      'failed',
-      'waiting',
       'succeeded',
       'other',
+      'waiting',
+      'failed',
     ]);
     const ys = rects.map((r) => Number(r.getAttribute('y')));
     expect(ys).toEqual([...ys].sort((a, b) => b - a));
-    expect(rects[1]).toHaveClass('chart-waiting');
-    expect(screen.getByText('Needs approval', { selector: 'figcaption span' })).toBeDefined();
-    expect(screen.getByText('Succeeded', { selector: 'figcaption span' })).toBeDefined();
+    expect(rects[2]).toHaveClass('chart-waiting');
   });
 
   it('REQ-248: hovering or focusing a column shows its numbers; arrow keys, Home and End move', async () => {
@@ -623,61 +630,53 @@ describe('overview (signed in, REQ-248)', () => {
     ).toBeDefined();
   });
 
-  it('REQ-248: each waiting approval offers Review', async () => {
-    renderSignedIn({ hash: '', routes: routes() });
-    const section = await screen.findByRole('region', { name: 'Needs attention' });
-    const review = await waitFor(() => {
-      const found = within(section)
-        .getAllByRole('link')
-        .find(
-          (link) =>
-            link.getAttribute('href') === '#/approvals?approval=apr_old' &&
-            link.textContent.startsWith('Review'),
-        );
-      if (found === undefined) throw new Error('no Review action for apr_old');
-      return found;
-    });
-    expect(review).toHaveTextContent('Review Expense needs approval (apr_old)');
-    expect(review).toHaveClass('border-border-strong', 'text-sm');
-    expect(section).toHaveTextContent('Approve or reject to let the run go on.');
-  });
-
-  it('REQ-248: a failed run outside production offers Open run', async () => {
-    renderSignedIn({ hash: '', routes: routes() });
-    const section = await screen.findByRole('region', { name: 'Needs attention' });
-    const open = await waitFor(() => {
-      const found = within(section)
-        .getAllByRole('link')
-        .find(
-          (link) =>
-            link.getAttribute('href') === '#/runs/run_failed_1' &&
-            link.textContent.startsWith('Open run'),
-        );
-      if (found === undefined) throw new Error('no Open run action for run_failed_1');
-      return found;
-    });
-    expect(open).toHaveTextContent(`Open run ${failedRun.workflow_name}, run ${failedRun.run_id}`);
-    expect(open).toHaveClass('border-border-strong', 'text-sm');
-    expect(within(section).queryByRole('button', { name: /^Acknowledge/ })).toBeNull();
-  });
-
-  it('REQ-248: the attention list shows approvals waiting oldest first, then failed or cancelled runs', async () => {
+  it('REQ-248: Needs attention is one list whose rows are links, with a count in the head (D-3197)', async () => {
     renderSignedIn({ hash: '', routes: routes() });
     const section = await screen.findByRole('region', { name: 'Needs attention' });
     // The run list waits for the profile (REQ-372), so it can land after the approvals.
     await within(section).findByRole('link', { name: failedRun.workflow_name });
+    expect(within(section).getAllByRole('list')).toHaveLength(1);
+    expect(within(section).queryAllByRole('heading', { level: 3 })).toEqual([]);
     const links = within(section).getAllByRole('link');
     expect(links.map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
       ['Expense needs approval (apr_old)', '#/approvals?approval=apr_old'],
-      ['Review Expense needs approval (apr_old)', '#/approvals?approval=apr_old'],
       ['Expense needs approval (apr_new)', '#/approvals?approval=apr_new'],
-      ['Review Expense needs approval (apr_new)', '#/approvals?approval=apr_new'],
-      ['All approvals waiting', '#/approvals'],
       [failedRun.workflow_name, '#/runs/run_failed_1'],
-      [`Open run ${failedRun.workflow_name}, run ${failedRun.run_id}`, '#/runs/run_failed_1'],
+      ['All approvals waiting', '#/approvals'],
       ['All failed or cancelled runs', '#/runs?range=24h&status=failed%2Ccancelled'],
     ]);
+    // Each row's link covers the row, as the preview's rows are links.
+    expect(links[0]).toHaveClass('after:absolute', 'after:inset-0');
+    expect(links[0]?.closest('li')).toHaveClass('relative');
     expect(section.textContent).toContain('HTTP 502 from the ledger');
+    expect(within(section).getByText('3', { selector: 'h2 ~ span' })).toHaveClass('font-mono');
+    // Outside production there is no Acknowledge, and no Review or Open run buttons either.
+    expect(within(section).queryByRole('button')).toBeNull();
+  });
+
+  it('REQ-248: rows lead with an icon tile tinted for what they are about (D-3197)', async () => {
+    renderSignedIn({ hash: '', routes: routes() });
+    const section = await screen.findByRole('region', { name: 'Needs attention' });
+    const run = (await within(section).findByText('run_failed_1')).closest<HTMLElement>('li');
+    const approvalRow = within(section)
+      .getByRole('link', { name: 'Expense needs approval (apr_old)' })
+      .closest<HTMLElement>('li');
+    expect(run?.querySelector('span[aria-hidden="true"]')).toHaveClass('bg-status-failed-bg');
+    expect(approvalRow?.querySelector('span[aria-hidden="true"]')).toHaveClass(
+      'bg-status-waiting-approval-bg',
+    );
+  });
+
+  it('REQ-248: a failed list says so in the preview callout, not a red box (D-3197)', async () => {
+    renderSignedIn({
+      hash: '',
+      routes: routes({
+        [`GET ${PENDING}`]: () => apiError(403, 'forbidden', 'Approvals are not readable'),
+      }),
+    });
+    const section = await screen.findByRole('region', { name: 'Needs attention' });
+    const alert = await within(section).findByRole('alert');
+    expect(alert).toHaveClass('border-l-2', 'border-l-danger-solid', 'bg-danger-subtle');
   });
 
   it('REQ-248: with nothing waiting and nothing failed the attention list says so', async () => {
