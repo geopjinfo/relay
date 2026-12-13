@@ -1,5 +1,5 @@
 import type { Route } from './router.js';
-import { shortRunId } from '../components/id-cell.js';
+import { shortRunId } from '../components/short-id.js';
 import { SETTINGS_PAGES } from './settings.js';
 import type { View } from './view.js';
 

@@ -7,7 +7,7 @@ import { formatDuration } from '../components/time.js';
 import { FactStrip, FactTile } from '../components/fact-strip.js';
 import { PageHeader } from '../components/page-header.js';
 import { CopyButton } from '../components/copy-button.js';
-import { shortRunId } from '../components/id-cell.js';
+import { shortRunId } from '../components/short-id.js';
 import { Panel } from '../components/panel.js';
 import { EmptyState } from '../components/empty-state.js';
 import { ErrorBanner } from '../components/error-banner.js';
