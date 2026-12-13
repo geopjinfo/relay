@@ -9739,3 +9739,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** in production, a section whose flag `/ops/flags` reports as off shows the off state naming that flag and loads nothing, whatever `RELAY_ADMIN_INTEGRATIONS` says. A flag the api does not report at all counts as off only with that opt-in, so an older api keeps endpoint-based availability. Graded and demo-token tabs are unchanged.
 - **Why:** the boot flags already say the routes are absent, so calling them can only fail; the off state tells an operator which flag to turn on instead of showing a routing error.
 - **Trade-off:** `RELAY_ADMIN_INTEGRATIONS` now matters only for unreported flags. It stays in the registry, since removing it changes the flags contract; retiring it is left for a later change.
+
+## D-3252 The styles test compares console source paths with `/` on every OS (REQ-303)
+- **Date:** 2026-12-13
+- **Context:** "REQ-303: corners are 2 px, and 4 px only on dialogs" passes on Linux but failed on Windows: the test builds source paths with `path.join`, which gives backslashes there, so `file.endsWith('components/dialog-frame.ts')` never matched and the shared dialog frame (which holds `rounded-dialog` without a `Dialog.Popup`) tripped the check.
+- **Decision:** the REQ-303 block's source list keeps each path with every `\` turned into `/`; files are still read through the original path. No assertion, title or exception changes. The other path uses in the file only read files or name them in messages, so they need nothing.
+- **Why:** the exception names a path, and a path written with `/` should mean the same file on every OS the lanes run on.
+- **Trade-off:** failure messages in that block now show `/` paths on Windows too.
