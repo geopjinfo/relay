@@ -86,7 +86,8 @@ export const TRIAL_LIMITS_OVERRIDE: Readonly<Partial<PlanLimits>> = Object.freez
   runs_per_month: 500,
   steps_per_month: 5_000,
   ai_spend_micros_per_month: 0,
-  members: 1,
+  // The org's owner and the one shared login: both count, and an invite is still refused.
+  members: 2,
   workspaces: 1,
   workflows: 10,
   storage_bytes: 100 * MIB,

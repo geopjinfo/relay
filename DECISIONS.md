@@ -9732,3 +9732,11 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the console keeps the button on every row and turns the 404 into the quiet note "No prompt was stored for this call. Capture was off when it ran, or its text has expired.", with no alert and nothing on `console.error`. A REQ-424 test pins all three.
 - **Why:** the note already tells the admin what happened. Hiding the button needs a `content_stored` field end to end: the gateway's list query, the shared contract, the api, `openapi.production.json` and the generated SDK. That is a contract change across four packages, not a console fix.
 - **Trade-off:** the 404 still happens at the network level, so a browser's network log and the crawl still show one failed load per click on such a row. The full fix, a `content_stored` field on the row that hides "Show prompt" when false, is deferred.
+
+## D-3254 Plan limit messages agree in number, and the trial org seats its owner and the shared login (REQ-752, REQ-719)
+- **Date:** 2026-12-13
+- **Context:** a refused member invite on the demo org read "This organization's plan allows 1 members and 2 are used", and its usage showed Members 2 of 1. D-2195 set the trial override to `members: 1` for "one shared login", but RUNBOOK's trial setup also makes an owner login in the demo org for whoever holds the provider key, so the org starts with two members and is over its own plan before anyone invites.
+- **Decision:** `planAdmits` names the limit in the singular when it is 1 ("1 member", "1 workflow", "1 run per month", "1 workspace") and says "1 is used" for a count of one. `TRIAL_LIMITS_OVERRIDE.members` becomes 2: the owner and the shared login. The seed was right; the plan was wrong.
+- **Why:** the message is read by people deciding what to remove, and the trial org should sit at its limit, not past it. At 2 of 2, an invite is still refused, so "no invites" from D-2195 holds.
+- **Trade-off:** `trial-org` inserts the plan row only when it is absent, so an existing demo org keeps `members: 1` until an operator sets its override to 2 in the operator console; this change does not touch a running stack. Other plan messages (queued runs, storage bytes) still use the plural, since their limits are never 1 in practice.
+
