@@ -97,3 +97,58 @@ describe('section entrances (REQ-399, D-3142)', () => {
     }
   });
 });
+
+describe('depth between sections (REQ-399, D-3143)', () => {
+  const layered = ['.features', '.use-cases', '.closing'];
+
+  it('REQ-399: features, use cases and the closing call have a dot-grid layer behind them that holds no text', () => {
+    const layer = block(css, layered.map((s) => `${s}::before`).join(',\n'));
+    expect(layer).toMatch(/content: '';/);
+    expect(layer).toMatch(/z-index: -1;/);
+    expect(layer).toMatch(/pointer-events: none;/);
+    expect(layer).toMatch(
+      /background-image: radial-gradient\(var\(--border\) 1px, transparent 1\.2px\);/,
+    );
+    // The layer reaches 2.5rem (40 px) past the section, so its 20 px drift never shows an edge.
+    expect(layer).toMatch(/inset: -2\.5rem calc\(50% - 50vw\);/);
+    const section = block(css, layered.join(',\n'));
+    expect(section).toMatch(/isolation: isolate;/);
+    expect(section).toMatch(/overflow-y: clip;/);
+    expect(section).toMatch(/view-timeline-name: --section;/);
+    // A pseudo-element, so the sections gain no markup, and so no text, for the layer.
+    const doc = page();
+    for (const s of layered) expect(doc.querySelector(`main > section${s}`), s).not.toBeNull();
+  });
+
+  it('REQ-399: the dot grid moves at most 40 px on its section view timeline, only with motion on', () => {
+    const depth = keyframes('depth');
+    const ys = [...depth.matchAll(/translateY\((-?\d+)px\)/g)].map((m) => Number(m[1]));
+    expect(ys).toEqual([-20, 20]);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThanOrEqual(40);
+    for (const prop of depth.matchAll(/([a-z-]+):/g)) expect(prop[1]).toBe('transform');
+    const rule = block(scrollMotion, layered.map((s) => `${gate} ${s}::before`).join(',\n    '));
+    expect(rule).toMatch(/animation: depth linear both;/);
+    expect(rule).toMatch(/animation-timeline: --section;/);
+    expect(rule).toMatch(/animation-range: cover 0% cover 100%;/);
+  });
+
+  it('REQ-399: the closing call reuses the hero glow and its drift', () => {
+    const glow = block(css, '.hero-glow,\n.closing::after');
+    expect(glow).toMatch(
+      /radial-gradient\(\s*circle,\s*color-mix\(in srgb, var\(--accent\) 26%, transparent\),/,
+    );
+    // Its own rule puts it behind the copy as an empty layer.
+    const own = [...css.matchAll(/\n\.closing::after \{([^}]*)\}/g)].map((m) => m[1] ?? '');
+    expect(
+      own.some((r) => /content: '';[\s\S]*z-index: -1;|z-index: -1;[\s\S]*content: '';/.test(r)),
+    ).toBe(true);
+    // Edge to edge and clipped like the hero, so the wide glow never scrolls the page sideways.
+    expect(css).toMatch(
+      /\n\.closing \{\s*margin-inline: calc\(50% - 50vw\);\s*padding-inline: max\(1\.75rem, calc\(50vw - 36\.25rem\)\);\s*overflow: clip;/,
+    );
+    const rule = block(scrollMotion, `${gate} .closing::after`);
+    expect(rule).toMatch(/animation: drift-far linear both;/);
+    expect(rule).toMatch(/animation-timeline: --section;/);
+    expect(rule).toMatch(/animation-range: entry 0% cover 50%;/);
+  });
+});
