@@ -111,4 +111,26 @@ describe('README product top (REQ-797)', () => {
     const pitch = readme.slice(0, readme.indexOf('\n## For reviewers\n'));
     expect(pitch).not.toMatch(/graded|capstone|\bpack\b|assignment/i);
   });
+  it('REQ-797: "Who sees my data?" keeps self-hosting apart from the hosted trial, in the README and on the landing', () => {
+    const plain = (t: string): string =>
+      t
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const fromReadme = plain(
+      /<summary><b>Who sees my data\?<\/b><\/summary>([\s\S]*?)<\/details>/.exec(readme)?.[1] ?? '',
+    ).replace(/ Proof$/, '');
+    const landing = readFileSync(join(repoDir, 'apps/site/index.html'), 'utf8');
+    const fromLanding = plain(
+      /<div class="faq-item" id="faq-data">[\s\S]*?<p>([\s\S]*?)<\/p>/.exec(landing)?.[1] ?? '',
+    );
+    for (const answer of [fromReadme, fromLanding]) {
+      expect(answer).toMatch(/^When you self-host, you do\./);
+      expect(answer).toMatch(/your own Postgres/);
+      expect(answer).toMatch(/hosted trial .*demo org on the project's server/);
+      expect(answer).not.toMatch(/\b(we|our|us)\b/i);
+    }
+    expect(fromReadme).toBe(fromLanding);
+  });
 });
