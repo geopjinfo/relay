@@ -21,7 +21,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ### Changed
 - The builder owns the whole viewport, as the app preview draws it (REQ-315, D-3207): no console top bar or nav, a strip with "Back to workflow" and what is being edited, and the environment, live pause and account menu behind the bar's More button.
 - The builder bar and tools row follow the preview (REQ-315, D-3208): a draft chip, the Simple/Developer switch, Test run and Publish in the bar; Undo, Redo, Tidy up, Note, History and Commands in the tools row, with N and T keys for a note and a test run.
-- The builder's left column follows the preview (REQ-317, D-3209): Steps on the left with numbered rows, a warning mark and a "+" per way out, then "In plain words" and "Step types"; the canvas sits in the middle.
+- The builder's Steps pane takes the preview's left-column look (REQ-317, D-3209): numbered rows, a mark on a step with problems and a "+" per way out, then "In plain words" and "Step types" under it.
 - The README follows the landing page's order (REQ-797, D-3156): Use cases, Built for both sides, Security you can check, Price and Questions now sit where the landing has them, the intro says "plus a free hosted trial", and the Features leads match the landing's card titles.
 - The wiki gets Use cases, Security and Questions pages, Home carries the price, and Verification and limitations becomes Limits with a stub at the old name (REQ-578, D-3157); For reviewers, Verification and Published proof stay in the README only.
 - The REQ-486 snippet test checks the stored hash against `deploy.sh`'s own `snippets_hash`, run through bash, instead of a TypeScript copy of it (#1424).

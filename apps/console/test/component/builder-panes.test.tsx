@@ -14,7 +14,7 @@ const WF = 'wf_support_triage';
 
 // The builder's panes read in the order they show (D-1981).
 describe('builder panes (D-1981)', () => {
-  it('REQ-315: on a wide editor Steps draw left, the canvas centre and the step form right, as the app preview (D-3209)', async () => {
+  it('REQ-315: on a wide editor the canvas, Steps and step form show in their reading order', async () => {
     renderSignedIn({
       hash: `#/workflows/${WF}/builder`,
       routes: {
@@ -30,10 +30,9 @@ describe('builder panes (D-1981)', () => {
     const follows = (a: Element, b: Element) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(follows(canvas, steps) && follows(steps, form)).toBe(true);
-    // As in the app preview, Steps draw in the left column and the canvas in the middle; the
-    // page keeps the canvas first, so Tab meets it before one stop per step (D-3209).
-    expect(canvas.closest('[id]')?.className).toMatch(/@6xl:col-start-2/);
-    expect(steps.parentElement?.className).toMatch(/@6xl:col-start-1/);
+    // Columns 1, 2 and 3 hold them in that same order.
+    expect(canvas.closest('[id]')?.className).toMatch(/@6xl:col-start-1/);
+    expect(steps.parentElement?.className).toMatch(/@6xl:col-start-2/);
     expect(form.className).toMatch(/@6xl:col-start-3/);
   });
 

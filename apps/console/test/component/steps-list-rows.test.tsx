@@ -151,6 +151,10 @@ describe('Steps list on a large flow (REQ-326)', () => {
       'opacity-0',
       'group-focus-within:opacity-100',
       'focus-visible:opacity-100',
+      'pointer-coarse:opacity-100',
+      'group-has-aria-pressed:opacity-100',
+      // Out of sight, it takes no tap meant for the row.
+      'pointer-events-none',
     );
 
     sentence.mockClear();
@@ -163,8 +167,9 @@ describe('Steps list on a large flow (REQ-326)', () => {
       }),
     );
     expect(sentence).toHaveBeenCalledTimes(2);
-    expect(row(2)?.querySelector('svg.text-danger-text')).not.toBeNull();
-    expect(row(3)?.querySelector('svg.text-warning-text')).not.toBeNull();
+    // A shape per kind, not colour alone: a cross to fix, a triangle to check.
+    expect(row(2)?.querySelector('svg.lucide-circle-x.text-danger-text')).not.toBeNull();
+    expect(row(3)?.querySelector('svg.lucide-triangle-alert.text-warning-text')).not.toBeNull();
     expect(
       document.getElementById(row(2)?.getAttribute('aria-describedby') ?? ''),
     ).toHaveTextContent(/ 1 to fix\.$/);

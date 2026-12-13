@@ -3763,7 +3763,7 @@ apps/console/test/component/spend-anomalies.test.tsx > REQ-598: spend anomaly pa
 apps/console/test/component/step-categories.test.tsx > step categories (REQ-510) > REQ-510: each row of the step picker shows its category, Other for no overlay
 apps/console/test/component/step-categories.test.tsx > step categories (REQ-510) > REQ-510: each step card in the builder shows its category, and the trigger its icon
 apps/console/test/component/step-categories.test.tsx > step categories (REQ-510) > REQ-510: eight categories in the contract order, each with an icon and a label
-apps/console/test/component/step-categories.test.tsx > step categories (REQ-510) > REQ-510: the builder has a Step types legend of all eight categories, in the left column under Steps (REQ-317, D-3209)
+apps/console/test/component/step-categories.test.tsx > step categories (REQ-510) > REQ-510: the builder has a Step types legend of all eight categories, under Steps with In plain words (REQ-317, D-3209)
 apps/console/test/component/step-categories.test.tsx > step categories (REQ-510) > REQ-510: the read-only graph view shows no categories and reads no catalog
 apps/console/test/component/step-comments.test.tsx > review comments on steps (REQ-331) > REQ-331: a list that fails to load says so and Try again reads it again
 apps/console/test/component/step-comments.test.tsx > review comments on steps (REQ-331) > REQ-331: a refused comment keeps the text and says why

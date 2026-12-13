@@ -80,11 +80,11 @@ describe('step categories (REQ-510)', () => {
     }
   });
 
-  it('REQ-510: the builder has a Step types legend of all eight categories, in the left column under Steps (REQ-317, D-3209)', async () => {
+  it('REQ-510: the builder has a Step types legend of all eight categories, under Steps with In plain words (REQ-317, D-3209)', async () => {
     const { container } = await openBuilder();
     const pane = screen.getByRole('region', { name: 'Steps' });
     const column = pane.parentElement;
-    if (column === null) throw new Error('no left column');
+    if (column === null) throw new Error('no Steps column');
     const legend = await within(column).findByRole('region', { name: 'Step types' });
     const story = within(column).getByRole('region', { name: 'In plain words' });
     const follows = (a: Element, b: Element) =>
@@ -136,6 +136,7 @@ describe('step categories (REQ-510)', () => {
     expect(row.children[0]).toHaveAttribute('aria-hidden', 'true');
     expect(row.children[1]).toHaveClass('bg-cat-ai-bg');
     expect(row).toHaveTextContent(/^1AI.*classify/);
+    expect(row).toHaveAccessibleName(/^AI/);
   });
 
   it('REQ-510: the read-only graph view shows no categories and reads no catalog', async () => {

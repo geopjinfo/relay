@@ -20,7 +20,7 @@ import { stepVendor } from '../components/integration-vendor.js';
 import { useStepMarkFiles } from './imported-marks.js';
 import { CategoryContext, CategoryMark, CategoryTile, categoryLabel } from './categories.js';
 import type { EdgeRef } from './edits.js';
-import { Plus, TriangleAlert } from '../components/icons.js';
+import { CircleX, Plus, TriangleAlert } from '../components/icons.js';
 import type { IssueCount } from './issues.js';
 import { stepRows, type StepRow, type WayOutRow } from './steps-order.js';
 
@@ -29,10 +29,10 @@ export const TARGET = 'min-h-6 min-w-6';
 // Quiet dashed adds, as in builder-preview: the step rows are the content, not the add buttons.
 const ADD = `${TARGET} rounded-control border border-dashed border-border-strong bg-transparent px-2 text-xs font-normal text-fg-muted hover:bg-hover hover:text-fg`;
 /*
- * The app preview's row "+" (D-3209): shown on hover, on focus anywhere in the row and on the
- * selected row, so a keyboard always sees the one it is on.
+ * The app preview's row "+" (D-3209): shown on hover, on focus anywhere in the row, on the
+ * selected row and always on a touch screen, which has no hover.
  */
-const ROW_ADD = `${TARGET} inline-flex shrink-0 items-center justify-center gap-0.5 rounded-control border border-dashed border-border-strong bg-surface px-1 text-xs text-fg-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-has-aria-pressed:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100`;
+const ROW_ADD = `${TARGET} inline-flex shrink-0 items-center justify-center gap-0.5 rounded-control border border-dashed border-border-strong bg-surface px-1 text-xs text-fg-muted pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-has-aria-pressed:pointer-events-auto pointer-coarse:pointer-events-auto group-focus-within:opacity-100 group-has-aria-pressed:opacity-100 hover:bg-hover pointer-coarse:opacity-100 hover:text-fg focus-visible:opacity-100`;
 // Literal class names, so Tailwind finds them; deeper nesting stops indenting.
 const INDENT = ['pl-0', 'pl-4', 'pl-8', 'pl-12', 'pl-16', 'pl-20'] as const;
 const KEYS: readonly (readonly [string, string])[] = [
@@ -83,6 +83,11 @@ export function StepsList(props: {
   const categoryOf = useContext(CategoryContext);
   const rows = useMemo(() => stepRows(definition), [definition]);
   const firstNever = rows.findIndex((r) => !r.reachable);
+  // Run order counts the steps that run; a step that never runs, or a repeated id, has no place.
+  const numbers = useMemo(() => {
+    let n = 0;
+    return rows.map((r) => (r.reachable && !r.repeated ? ++n : 0));
+  }, [rows]);
 
   const choose = (row: StepRow, toggle: boolean): void => {
     if (!toggle) onSelect([row.id]);
@@ -156,7 +161,7 @@ export function StepsList(props: {
             <StepRowItem
               key={row.index}
               row={row}
-              number={i + 1}
+              number={numbers[i] ?? 0}
               count={props.counts?.get(row.id)}
               node={definition.nodes[row.index]}
               name={props.names[row.id]}
@@ -284,7 +289,7 @@ const StepRowItem = memo(function StepRowItem(props: RowProps): JSX.Element {
                 aria-hidden="true"
                 className="w-4 shrink-0 text-right font-mono text-2xs text-fg-muted"
               >
-                {props.number}
+                {props.number > 0 ? props.number : null}
               </span>
               <CategoryTile category={props.category} />
               <span className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1">
@@ -306,10 +311,14 @@ const StepRowItem = memo(function StepRowItem(props: RowProps): JSX.Element {
                 )}
               </span>
               {problems !== '' && (
-                <TriangleAlert
-                  aria-hidden="true"
-                  className={`ml-auto size-4 shrink-0 ${fix > 0 ? 'text-danger-text' : 'text-warning-text'}`}
-                />
+                // A shape per kind as well as a colour (WCAG 1.4.1): a cross to fix, a triangle to check.
+                <span title={problems} className="ml-auto inline-flex shrink-0">
+                  {fix > 0 ? (
+                    <CircleX aria-hidden="true" className="size-4 text-danger-text" />
+                  ) : (
+                    <TriangleAlert aria-hidden="true" className="size-4 text-warning-text" />
+                  )}
+                </span>
               )}
             </button>
             {row.ways.map((way) => (
