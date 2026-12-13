@@ -178,3 +178,20 @@ export function WindowPicker(props: {
     </div>
   );
 }
+
+/** The chart's key, naming only what the chart draws. */
+export function Legend(props: { forecast: boolean; budget: boolean }): JSX.Element {
+  const key = (swatch: string, text: string): JSX.Element => (
+    <span className="inline-flex items-center gap-1.5">
+      <i aria-hidden="true" className={`inline-block h-2 w-2.5 ${swatch}`} />
+      {text}
+    </span>
+  );
+  return (
+    <span className="flex flex-wrap gap-3 text-xs text-fg-muted">
+      {key('bg-accent', 'Actual')}
+      {props.forecast && key('bg-accent/15', 'Forecast range')}
+      {props.budget && key('bg-fg', 'Budget')}
+    </span>
+  );
+}

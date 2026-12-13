@@ -4938,13 +4938,17 @@ Part five, the app preview layout (D-2490):
 
 - The page opens with a header (the eyebrow "AI · Model calls, tokens and cost" until part six moved the name into it, the "AI usage" h1 and, once the cost ledger is on, a "Budgets and routes" link to Admin AI) and one sentence on the month from the forecast: on track, heading past the budget, or budget reached (spend at the limit, or the api marking the workspace budget hit), with the projection in whole dollars and never below the spend so far; without a workspace budget or a projection it says only what it knows. The colour of the verdict repeats the words.
 - The window is a segmented group named "Window" with the chosen one pressed (its windows are in part six). The window's totals sit in one joined KPI strip, each tile with a number by day showing its trend once the splits load and cover two days or more (part six lists the tiles).
-- Spend by day is a column chart with dollar gridlines and the dearest day marked, beside last week's insights when those are on; the day table stays for assistive tech. Every block (workflows with a cost bar, models, steps, dearest runs, this month with budget bars, spend flags, past weeks) is a titled panel. A failed split read shows its error once, in the day panel.
+- Spend by day is a chart (cumulative since part seven) with dollar gridlines, beside last week's insights when those are on; the day table stays for assistive tech. Every block (workflows with a cost bar, models, steps, dearest runs, this month with budget bars, spend flags, past weeks) is a titled panel. A failed split read shows its error once, in the day panel.
 
 Part six, the preview's head, window and tiles (D-3214):
 
 - The page's name is the eyebrow ("AI usage", still the one h1, then "Usage and cost · all providers") and the month's sentence is the headline under it. The window switch and a "Budgets and routes" button sit at the head's far end.
 - The window is 7d, MTD or 90d, MTD by default. Month to date reads from the UTC month's start, as the forecast's month does. 90d is listed, `aria-disabled` and described as over the api's 31-day cap, and reads nothing. `?range=` takes `7d` or `mtd`; anything else, the old `1h`, `24h` and `30d` included, falls back to the month.
 - Six tiles: spend for the window (unpriced calls under it), the month-end forecast with its range and a bar of the month so far and the forecast against the workspace budget, tokens (in compact form, with calls and in / out under it), cache hit rate, fallbacks and schema repairs. The forecast tile says "loading" or "couldn't load" until the forecast is in, and clamps the projection and its range to the spend so far, as the headline does; the forecast panel and the month's meter clamp it the same way. Cache hit rate shows a dash read as "unknown" with "needs the AI gateway" when the window has no hit and the gateway is off; fallbacks and schema repairs always do, with why, since the cost ledger records neither.
+
+Part seven, the cumulative chart (D-3214):
+
+- The day chart is the window's cumulative spend, titled "Cumulative spend against the budget". For the month it also draws the forecast, clamped to the spend so far as the headline is, as a dashed line to month end inside its range, and the workspace budget as a solid rule labelled in whole dollars (above the rule at the left on a phone). The line's end carries the spend so far. Its key names only what it draws: a week draws the line alone. The day table stays for assistive tech.
 
 ### REQ-422 Exact-match cache for Relay's AI calls (v2 Could, G8, size S)
 

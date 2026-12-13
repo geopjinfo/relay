@@ -1,10 +1,10 @@
 import { FeatureOff } from '../components/feature-off.js';
 import { useState, type JSX, type ReactNode } from 'react';
-import { leadText } from '../app/ai-forecast.js';
+import { leadText, projectedTotal } from '../app/ai-forecast.js';
 import { Panel, PANEL_PAD } from '../components/panel.js';
-import { SpendDays } from './ai-spend-days.js';
-import { Tiles, WindowPicker } from './ai-usage-tiles.js';
-import type { AiSpend, AiSpendBreakdown } from '@relay/contract';
+import { drawsForecast, SpendDays, type MonthOutlook } from './ai-spend-days.js';
+import { Legend, Tiles, WindowPicker } from './ai-usage-tiles.js';
+import type { AiSpend, AiSpendBreakdown, AiSpendForecast } from '@relay/contract';
 import { ApiError } from '../api/api-fetch.js';
 import { formatMicros } from '../app/ai-request-filter.js';
 import {
@@ -295,6 +295,17 @@ function SplitError(props: { split: ReturnType<typeof useAiSpendBreakdown> }): J
   return <ErrorBanner error={props.split.error} onRetry={() => void props.split.refetch()} />;
 }
 
+/** What the chart draws past today; the projection is clamped as the headline's is. */
+function outlookOf(f: AiSpendForecast): MonthOutlook {
+  return {
+    monthEnd: f.month_end,
+    projected: projectedTotal(f.total),
+    low: f.total.low_micros,
+    high: f.total.high_micros,
+    budget: f.budgets.find((b) => b.scope === 'workspace')?.limit_micros ?? null,
+  };
+}
+
 /**
  * The window's numbers (REQ-418): tiles, the day chart beside `aside`, then where the spend
  * went by workflow, run, model and step, each in its own panel as in the app preview (D-2490).
@@ -310,6 +321,7 @@ function Usage(props: {
   // One read with the page's headline: the same query key, so no second call.
   const forecastQuery = useAiSpendForecast();
   const forecast = forecastQuery.data;
+  const outlook = props.range === 'mtd' && forecast !== undefined ? outlookOf(forecast) : null;
   // The window split by UTC day, model and step (REQ-418 part four), read beside the roll-up.
   const split = useAiSpendBreakdown(props.params);
   const days = split.data === undefined ? null : fillDays(split.data);
@@ -339,7 +351,19 @@ function Usage(props: {
         </p>
       )}
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Panel titleId="ai-days-title" title="Spend by day, UTC" flush>
+        <Panel
+          titleId="ai-days-title"
+          title="Cumulative spend against the budget"
+          actions={
+            days === null ? undefined : (
+              <Legend
+                forecast={drawsForecast(days, outlook)}
+                budget={outlook !== null && outlook.budget !== null}
+              />
+            )
+          }
+          flush
+        >
           {split.isError ? (
             <div className={PANEL_PAD}>
               <SplitError split={split} />
@@ -351,7 +375,7 @@ function Usage(props: {
           ) : (
             <>
               <div className="px-4 pt-4 pb-2">
-                <SpendDays days={days} />
+                <SpendDays days={days} outlook={outlook} />
               </div>
               {/* The chart is for the eye; every day's figures are here for assistive tech. */}
               <div className="visually-hidden">
