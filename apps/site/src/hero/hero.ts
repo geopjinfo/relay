@@ -33,7 +33,7 @@ export function pointerShift(
   size: { readonly width: number; readonly height: number },
 ): { readonly px: number; readonly py: number } {
   const clamp = (v: number): number => Math.max(-0.5, Math.min(0.5, v));
-  // A layer's depth is at most 12, so -0.5..0.5 keeps every shift within ADR-0013's 12 px.
+  // Depth is at most 40, so -0.5..0.5 keeps every shift within 20 px (ADR-0013's landing cap: 40).
   return {
     px: Number((-clamp(x / size.width - 0.5) * 2).toFixed(3)) / 2,
     py: Number((-clamp(y / size.height - 0.5) * 2).toFixed(3)) / 2,
@@ -58,8 +58,9 @@ export function mountHero(doc: Document, host: HeroHost = browserHost()): () => 
     };
   }
 
-  const stage = doc.querySelector<HTMLElement>('.hero-stage');
-  if (stage !== null && view !== null) {
+  // On the hero itself, so the glow behind the copy follows the pointer as well as the stage.
+  const hero = doc.querySelector<HTMLElement>('.hero');
+  if (hero !== null && view !== null) {
     let queued = false;
     let last = { px: 0, py: 0 };
     view.addEventListener(
@@ -70,8 +71,8 @@ export function mountHero(doc: Document, host: HeroHost = browserHost()): () => 
         queued = true;
         host.frame(() => {
           queued = false;
-          stage.style.setProperty('--px', String(last.px));
-          stage.style.setProperty('--py', String(last.py));
+          hero.style.setProperty('--px', String(last.px));
+          hero.style.setProperty('--py', String(last.py));
         });
       },
       { passive: true, signal },

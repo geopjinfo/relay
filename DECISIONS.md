@@ -9524,3 +9524,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** `up` makes a new file with `mktemp` beside the old one under `umask 077`, writes the hash, chmods it to 600 and moves it over `edge-snippets`. Any failure removes the temp file, keeps the old hash and stops with "couldn't store the edge's snippet hash", like the hash and recreate failures in D-3111. When the hash is unchanged, `up` chmods the existing file to 600 instead, so one left group-readable by an older `deploy.sh` is fixed on the next `up`; a failed chmod stops it with a message too.
 - **Why:** the file is 600 from its first byte whatever the old file's mode, and the move means a reader sees the old hash or the new one, never a half-written file.
 - **Trade-off:** the chmod is redundant after `mktemp`, which already makes the file 600; it stays as a guard and costs one call.
+
+## D-3140 ADR-0013 gains a landing-only section: decoration may move 40 px with the pointer and 96 px with the scroll (REQ-399)
+- **Date:** 2026-12-13
+- **Context:** George asked for more parallax and motion on the landing page. ADR-0013's 12 px cap was written for the console and the landing together, and at 12 px the hero's run card and chips barely move next to the App Preview's landing.
+- **Decision:** a landing-only section in ADR-0013. Decorative layers with no reading text may move up to 40 px with the pointer and 96 px with the scroll; reading text stays at 12 px or less; entrances may rise 24 px; `filter: blur()` is allowed on the headline entrance only. The console rules don't change.
+- **Why:** the cap protects reading. Text that moves far is hard to follow, while an empty card or chip moving further reads as depth and costs nothing to read.
+- **Trade-off:** two caps to keep apart in review instead of one; the unit and browser tests measure each layer against its own cap.
+
+## D-3141 The hero moves at five depths, with the pointer and the scroll (REQ-399)
+- **Date:** 2026-12-13
+- **Context:** the hero's layers all moved within 12 px (D-3041), so the run card and chips read as one flat block.
+- **Decision:** the run card and chips get the App Preview's pointer depths (card 14, chips 34, 26 and 40) and the glow follows at depth 18; a layer moves by up to half its depth, as in the preview, so 20 px at most. The script now sets `--px` and `--py` on the hero rather than the stage, so the glow inherits them. As the hero scrolls away, each stage layer runs its own `scatter-*` keyframes on the hero's view timeline in the preview's order of speeds (card 24 px, chips 48, 72 and 96 px, trailing the scroll), as a second animation beside the time-based fade in. The headline's words rise 24 px out of a 6 px blur, 60 ms apart.
+- **Why:** different speeds per layer are what read as depth; one `--depth` per layer keeps the pointer side to one rule. The preview's scroll speeds would carry the chips over 190 px, so they are scaled to ADR-0013's 96 px cap.
+- **Trade-off:** the scatter waits for the script's `motion-ready` class, like the entrances, so without the script the stage stays still while the copy and background still drift.

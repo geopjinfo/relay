@@ -81,7 +81,7 @@ describe('landing motion (REQ-399)', () => {
   const lift = (page: Page): Promise<number> =>
     page.locator('.hero-copy').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m42);
 
-  it('REQ-399: the hero copy drifts against the scroll, by at most 12 px, as the hero leaves', async () => {
+  it('REQ-399: the hero copy drifts against the scroll, by at most 12 px, and each stage layer by its own distance, as the hero leaves', async () => {
     const page = await open('no-preference');
     expect(await lift(page)).toBe(0);
     const height = await page.locator('.hero').evaluate((el) => el.getBoundingClientRect().height);
@@ -93,14 +93,22 @@ describe('landing motion (REQ-399)', () => {
       window.scrollTo(0, 4000);
     });
     await expect.poll(() => lift(page)).toBe(-8);
-    // No layer moves further than ADR-0013's 12 px.
-    const moved = await page.evaluate(() =>
-      ['.hero-bg', '.hero-glow', '.hero-copy'].map((s) => {
-        const el = document.querySelector(s);
-        return el === null ? 0 : Math.abs(new DOMMatrix(getComputedStyle(el).transform).m42);
-      }),
-    );
-    for (const px of moved) expect(px).toBeLessThanOrEqual(12);
+    // Travel per layer: the copy and background stay inside 12 px; the decoration on the stage
+    // leaves at its own speed, inside ADR-0013's 96 px landing cap (D-3140, D-3141).
+    const travel = (selectors: string[]) =>
+      page.evaluate(
+        (list) =>
+          list.map((s) => {
+            const el = document.querySelector(s);
+            return el === null ? NaN : new DOMMatrix(getComputedStyle(el).transform).m42;
+          }),
+        selectors,
+      );
+    for (const px of await travel(['.hero-bg', '.hero-glow', '.hero-copy'])) {
+      expect(Math.abs(px)).toBeLessThanOrEqual(12);
+    }
+    const stage = ['.run-card', '.chip-re', '.chip-ok', '.chip-bad'];
+    await expect.poll(() => travel(stage)).toEqual([24, 48, 72, 96]);
     await page.close();
   }, 60_000);
 
@@ -110,6 +118,36 @@ describe('landing motion (REQ-399)', () => {
       window.scrollTo(0, 300);
     });
     expect(await lift(page)).toBe(0);
+    // The stage and glow stay put too, whatever the pointer does.
+    await page.mouse.move(200, 200);
+    await page.mouse.move(0, 0);
+    const still = await page.evaluate(() =>
+      ['.run-card', '.chip-ok', '.hero-glow'].flatMap((s) => {
+        const el = document.querySelector(s);
+        if (el === null) return [NaN];
+        const style = getComputedStyle(el);
+        const moved = style.translate === 'none' ? [0] : style.translate.split(' ').map(parseFloat);
+        return [new DOMMatrix(style.transform).m42, ...moved];
+      }),
+    );
+    for (const px of still) expect(px).toBe(0);
+    await page.close();
+  }, 60_000);
+
+  it('REQ-399: with motion on, each hero layer follows the pointer by half its depth, the deepest by 20 px', async () => {
+    const page = await open('no-preference');
+    // The top left corner is half the depth (pointerShift gives 0.5, 0.5).
+    await page.mouse.move(200, 200);
+    await page.mouse.move(0, 0);
+    const shift = (selector: string) =>
+      page.locator(selector).evaluate((el) =>
+        getComputedStyle(el)
+          .translate.split(' ')
+          .map((v) => Number.parseFloat(v)),
+      );
+    await expect.poll(() => shift('.chip-re')).toEqual([20, 20]);
+    expect(await shift('.hero-glow')).toEqual([9, 9]);
+    expect(await shift('.run-card')).toEqual([7, 7]);
     await page.close();
   }, 60_000);
 

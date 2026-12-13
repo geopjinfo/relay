@@ -5445,7 +5445,7 @@ apps/site/test/unit/faq.test.ts > FAQ and footer (REQ-402) > REQ-402: each answe
 apps/site/test/unit/faq.test.ts > FAQ and footer (REQ-402) > REQ-402: the footer links docs, changelog, security and licence
 apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: leads with the product promise, accented, and one paragraph on what Relay does
 apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: offers See it run and Read the docs, with See it live between them on a hosted console
-apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: the entrance and parallax animate transform and opacity only, and stop under reduced motion
+apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: the entrance and parallax animate transform and opacity, plus the headline blur, and stop under reduced motion
 apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: the run card and chips are decoration, built from classes with no inline style
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > Nothing is sent
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: clips follow the scroll, play once, and only move opacity and transform
