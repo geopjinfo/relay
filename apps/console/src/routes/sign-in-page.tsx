@@ -1,11 +1,15 @@
 import type { AuthMethods, LoginRequest, SessionView, SignInError } from '@relay/contract';
-import { useEffect, useId, useState, type JSX, type SyntheticEvent } from 'react';
+import { useEffect, useId, useRef, useState, type JSX, type SyntheticEvent } from 'react';
 import { ApiError } from '../api/api-fetch.js';
 import { markFreshSignIn } from '../app/fresh-sign-in.js';
 import { pendingInvite, rememberInvite } from '../app/pending-invite.js';
 import { Button, buttonClass } from '../components/button.js';
+import { ICON, Shield } from '../components/icons.js';
 import { ProviderLink } from '../components/provider-link.js';
+import { AuthCallout } from './access/auth-callout.js';
 import { AuthFrame, AuthTitle } from './access/auth-frame.js';
+import { ProviderMark } from './access/provider-mark.js';
+import { SignInCodeStep } from './sign-in-code-step.js';
 import { useSignInExtras } from '../hooks/use-access.js';
 import { useSignIn } from '../hooks/use-sign-in.js';
 
@@ -60,9 +64,11 @@ export function providerError(code: string | null): string | null {
 }
 
 /**
- * Console sign-in (REQ-211): email, password and the authenticator code when local login is on,
- * a provider button when OIDC is. Plain labelled fields, so paste and password managers work
- * (WCAG 3.3.8, REQ-084); the code field asks for the one-time code autofill.
+ * Console sign-in (REQ-211), in the preview's two steps (D-3180): email and password, then the
+ * authenticator code on its own screen. The password waits in this component's state only, and
+ * one login call carries all three, so the api contract is unchanged. Plain labelled fields, so
+ * paste and password managers work (WCAG 3.3.8, REQ-084). The demo account signs in from step
+ * one, since it has no code (REQ-652).
  */
 export function SignInPage(props: {
   methods: AuthMethods;
@@ -74,10 +80,16 @@ export function SignInPage(props: {
   const signIn = useSignIn();
   // v3 sign-up, providers and reset; null (and nothing extra shown) on an api without them.
   const extra = useSignInExtras();
-  const ids = { email: useId(), password: useId(), code: useId() };
-  const [form, setForm] = useState({ email: '', password: '', code: '' });
+  const ids = { email: useId(), password: useId() };
+  const [form, setForm] = useState({ email: '', password: '' });
+  const [step, setStep] = useState<'credentials' | 'code'>('credentials');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [throttled, setThrottled] = useState<string | null>(null);
+  // Counts refusals, so the code step starts over with empty boxes after each one.
+  const [attempt, setAttempt] = useState(0);
+  const passwordField = useRef<HTMLInputElement>(null);
+  const cameBack = useRef(false);
   // A provider sign-in refused on the way to an invite comes back with `&invite=` (REQ-722):
   // kept in memory for after sign-in and taken out of the address bar.
   const [invite] = useState(() => {
@@ -87,32 +99,53 @@ export function SignInPage(props: {
   useEffect(() => {
     dropInviteFromHash();
   }, []);
+  // Back from the code step lands on the password, the field most likely to be wrong.
+  useEffect(() => {
+    if (step === 'credentials' && cameBack.current) passwordField.current?.focus();
+  }, [step]);
   const notice = props.ended ? 'Your session ended. Sign in again.' : providerError(props.error);
   // The hosted trial's shared account signs in without a code (REQ-652).
   const demoEmail = props.methods.demo_account?.email;
   const demo = demoEmail !== undefined && form.email.trim().toLowerCase() === demoEmail;
 
-  const submit = (event: SyntheticEvent<HTMLFormElement>): void => {
-    event.preventDefault();
+  const login = (code: string | null): void => {
     if (busy) return;
     setBusy(true);
     setFailure(null);
+    setThrottled(null);
     const body: LoginRequest = {
       email: form.email.trim(),
       password: form.password,
-      ...(demo ? {} : { code: form.code.trim() }),
+      ...(code === null ? {} : { code }),
     };
     signIn(body)
       .then(({ session, runEventSession }) => {
         markFreshSignIn();
+        // A finished sign-in keeps no password in memory.
+        setForm((f) => ({ ...f, password: '' }));
         props.onSignedIn(session, runEventSession);
       })
       .catch((err: unknown) => {
-        setFailure(err instanceof ApiError ? err.message : "Couldn't sign in. Try again.");
-        // A code is good once; the next attempt needs the next one.
-        setForm((f) => ({ ...f, code: '' }));
+        const text = err instanceof ApiError ? err.message : "Couldn't sign in. Try again.";
+        // Locked out or rate limited: no code will work yet, so it's a callout, not a box error.
+        if (err instanceof ApiError && (err.status === 429 || err.code === 'rate_limited')) {
+          if (code === null) setFailure(text);
+          else setThrottled(text);
+        } else setFailure(text);
+        setAttempt((n) => n + 1);
         setBusy(false);
       });
+  };
+
+  const proceed = (event: SyntheticEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    if (demo) {
+      login(null);
+      return;
+    }
+    setFailure(null);
+    cameBack.current = false;
+    setStep('code');
   };
 
   const field = (name: keyof typeof form) => ({
@@ -122,51 +155,82 @@ export function SignInPage(props: {
     },
   });
 
+  if (step === 'code') {
+    return (
+      <AuthFrame shell="sign-in" art="sign-in" step="code">
+        <SignInCodeStep
+          key={attempt}
+          email={form.email.trim()}
+          busy={busy}
+          failure={failure}
+          throttled={throttled}
+          onSubmit={login}
+          onBack={() => {
+            setFailure(null);
+            setThrottled(null);
+            cameBack.current = true;
+            setStep('credentials');
+          }}
+        />
+      </AuthFrame>
+    );
+  }
+
+  const providers = extra?.providers ?? [];
+  const sso = props.methods.oidc || props.methods.saml === true;
   return (
-    <AuthFrame shell="sign-in">
+    <AuthFrame shell="sign-in" art="sign-in" step="credentials">
       <div className="grid gap-1.5">
         <AuthTitle>Sign in to Relay</AuthTitle>
         <p className="m-0 text-fg-muted">
           Runs that finish once, with a person in the loop where it matters.
         </p>
       </div>
-      {notice !== null && <p role="alert">{notice}</p>}
-      {invite !== null && <p>Your invite opens once you&apos;re signed in.</p>}
-      {extra !== null && extra.providers.length > 0 && (
+      {notice !== null && <AuthCallout>{notice}</AuthCallout>}
+      {invite !== null && <p className="m-0">Your invite opens once you&apos;re signed in.</p>}
+      {providers.length > 0 && (
         <ul
-          className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2"
+          className="m-0 grid list-none gap-2 p-0 min-[760px]:grid-cols-2"
           aria-label="Sign in with a provider"
         >
-          {extra.providers.map((provider) => (
-            <li key={provider}>
-              <ProviderLink
-                provider={provider === 'google' ? 'Google' : 'GitHub'}
-                href={
-                  invite === null
-                    ? `/auth/${provider}/start`
-                    : `/auth/${provider}/start?invite=${encodeURIComponent(invite)}`
-                }
-                label={`Continue with ${provider === 'google' ? 'Google' : 'GitHub'}`}
-              />
-            </li>
-          ))}
+          {providers.map((provider) => {
+            const name = provider === 'google' ? 'Google' : 'GitHub';
+            return (
+              <li key={provider}>
+                <ProviderLink
+                  provider={name}
+                  className="h-11"
+                  icon={<ProviderMark provider={provider} />}
+                  shortLabel={name}
+                  href={
+                    invite === null
+                      ? `/auth/${provider}/start`
+                      : `/auth/${provider}/start?invite=${encodeURIComponent(invite)}`
+                  }
+                  label={`Continue with ${name}`}
+                />
+              </li>
+            );
+          })}
         </ul>
       )}
-      {(props.methods.oidc || props.methods.saml === true) && (
-        <div className="grid gap-2">
+      {sso && (
+        <div className="grid gap-1">
           {props.methods.oidc && (
             <a
-              className={buttonClass('secondary', 'w-full')}
+              className={buttonClass('ghost', 'w-full')}
               href={OIDC_START_PATH}
               onClick={() => {
                 markFreshSignIn(true);
               }}
             >
-              Sign in with SSO
+              <Shield {...ICON} />
+              Sign in with your company SSO
             </a>
           )}
           {props.methods.saml === true && (
-            <a className={buttonClass('secondary', 'w-full')} href={SAML_START_PATH}>
+            <a className={buttonClass('ghost', 'w-full')} href={SAML_START_PATH}>
+              <Shield {...ICON} />
               Sign in with SAML
             </a>
           )}
@@ -174,83 +238,79 @@ export function SignInPage(props: {
       )}
       {props.methods.local && (
         <>
-          {(props.methods.oidc ||
-            props.methods.saml === true ||
-            (extra !== null && extra.providers.length > 0)) && (
-            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-sm text-fg-muted">
+          {(sso || providers.length > 0) && (
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-xs text-fg-subtle">
               <span className="border-t border-border" aria-hidden="true" />
               <span>or with email</span>
               <span className="border-t border-border" aria-hidden="true" />
             </div>
           )}
-          <form className="grid gap-3" onSubmit={submit} aria-label="Sign in with email">
-            {failure !== null && <p role="alert">{failure}</p>}
+          <form className="grid gap-3.5" onSubmit={proceed} aria-label="Sign in with email">
+            {failure !== null && <AuthCallout>{failure}</AuthCallout>}
             {demoEmail !== undefined && (
-              <p>
+              <p className="m-0">
                 Demo account: <strong>{demoEmail}</strong>. It signs in with its password alone, and
                 its workflows and runs are reset every night.
               </p>
             )}
-            <label htmlFor={ids.email}>Email</label>
-            <input
-              id={ids.email}
-              className="w-full"
-              name="email"
-              type="email"
-              autoComplete="username"
-              required
-              {...field('email')}
-            />
-            <div className="flex items-baseline justify-between gap-3">
-              <label htmlFor={ids.password}>Password</label>
-              {extra?.password_reset === true && (
-                <a className="text-sm" href="#/reset">
-                  Forgot your password?
-                </a>
-              )}
+            <div className="grid gap-1.5">
+              <label htmlFor={ids.email}>Work email</label>
+              <input
+                id={ids.email}
+                className="w-full"
+                name="email"
+                type="email"
+                autoComplete="username"
+                required
+                {...field('email')}
+              />
             </div>
-            <input
-              id={ids.password}
-              className="w-full"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              {...field('password')}
-            />
-            {!demo && (
-              <>
-                <label htmlFor={ids.code}>Authenticator code</label>
-                <input
-                  id={ids.code}
-                  className="w-full"
-                  name="code"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  pattern="[0-9]{6}"
-                  maxLength={6}
-                  required
-                  {...field('code')}
-                />
-              </>
-            )}
-            <Button variant="primary" type="submit" disabled={busy}>
-              {busy ? 'Signing in...' : 'Sign in'}
+            <div className="grid gap-1.5">
+              <div className="flex items-baseline justify-between gap-3">
+                <label htmlFor={ids.password}>Password</label>
+                {extra?.password_reset === true && (
+                  <a className="text-xs" href="#/reset">
+                    Forgot it?
+                  </a>
+                )}
+              </div>
+              <input
+                ref={passwordField}
+                id={ids.password}
+                className="w-full"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                {...field('password')}
+              />
+            </div>
+            <Button variant="primary" type="submit" className="h-11 w-full" disabled={busy}>
+              {busy ? 'Signing in...' : demo ? 'Sign in' : 'Continue'}
             </Button>
           </form>
         </>
       )}
-      {extra?.signup === true && (
-        <p>
-          New to Relay? <a href="#/signup">Create an account</a>
+      <div className="grid gap-2 text-xs">
+        {extra?.signup === true && (
+          <p className="m-0 text-fg-muted">
+            New to Relay?{' '}
+            <a className="underline underline-offset-2" href="#/signup">
+              Create an account
+            </a>
+          </p>
+        )}
+        <p className="m-0 text-fg-subtle">
+          Graded mode still accepts the bearer token.{' '}
+          <button
+            type="button"
+            className="inline min-h-6 border-0 bg-transparent p-0 font-normal text-link underline underline-offset-2"
+            onClick={props.onUseToken}
+          >
+            Paste a token instead
+          </button>
         </p>
-      )}
-      <p>
-        <Button variant="link" onClick={props.onUseToken}>
-          Use an API token instead
-        </Button>
-      </p>
+      </div>
     </AuthFrame>
   );
 }

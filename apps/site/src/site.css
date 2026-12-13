@@ -474,13 +474,13 @@ main {
 }
 
 .chip-ok {
-  --depth: 34;
+  --depth: 20;
   top: 0;
   right: 0;
 }
 
 .chip-bad {
-  --depth: 26;
+  --depth: 16;
   bottom: 3.75rem;
   left: -1.5rem;
 }
@@ -490,7 +490,7 @@ main {
 }
 
 .chip-re {
-  --depth: 40;
+  --depth: 24;
   right: 0.625rem;
   bottom: 0.25rem;
 }
@@ -1680,13 +1680,15 @@ code {
 /*
  * The hero's entrance and parallax (ADR-0013, D-3041), stylesheet only: the headline's words
  * rise in turn out of a blur, the run card and chips fade in, the step bars draw, and as the hero
- * scrolls away its layers drift apart: reading text by at most 12 px, decoration by at most 96 px
+ * scrolls away its layers drift apart by at most 12 px, since every layer carries reading text
  * (ADR-0013's landing section). Reduced motion, from the system or the page's own setting, shows
  * everything in place.
  */
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion='reduce']) .hero h1 .w {
     animation: rise var(--dur-slow) var(--ease-enter, cubic-bezier(0.2, 0.8, 0.2, 1)) both;
+    /* lift adds 12 px to rise's 12 px (24 px, D-3140) and unblur the blur, on rise's timing. */
+    animation-name: rise, lift, unblur;
     animation-delay: calc(100ms + var(--i, 0) * 60ms);
   }
 
@@ -1756,7 +1758,20 @@ code {
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(24px);
+    transform: translateY(12px);
+  }
+}
+
+/* The headline's extra lift rides on translate, which composes with rise's transform. */
+@keyframes lift {
+  from {
+    translate: 0 12px;
+  }
+}
+
+/* Kept apart from rise so the headline's blur is the only filter the hero animates (D-3140). */
+@keyframes unblur {
+  from {
     filter: blur(6px);
   }
 }
@@ -1848,28 +1863,28 @@ code {
   }
 }
 
-/* The stage's layers trail the scroll, the far chip most: decoration only, 96 px at most. */
+/* The stage's layers trail the scroll, the far chip most: they carry text, so 12 px at most. */
 @keyframes scatter-card {
   to {
-    transform: translateY(24px);
+    transform: translateY(3px);
   }
 }
 
 @keyframes scatter-near {
   to {
-    transform: translateY(48px);
+    transform: translateY(6px);
   }
 }
 
 @keyframes scatter-mid {
   to {
-    transform: translateY(72px);
+    transform: translateY(9px);
   }
 }
 
 @keyframes scatter-far {
   to {
-    transform: translateY(96px);
+    transform: translateY(12px);
   }
 }
 

@@ -928,9 +928,18 @@ export { needsReindex, reindexAfterLibcChange, type DatabaseCollation } from './
 export type { Database } from './schema/tables.js';
 export { CANCEL_REASON_ERRORS, CANCEL_REASONS, type CancelReason } from './schema/tables.js';
 export { loadSeeds, SeedError, type SeedInput, type SeedResult } from './seed/load-seeds.js';
+export { DEMO_GITHUB_URL, SHOWCASE_SEED_IDS, showcaseSeeds } from './seed/demo-showcase.js';
+export {
+  DEMO_MOCK_WORLD_URL,
+  packSeedsWithFreshSecrets,
+  seedDemoWorkflows,
+  type DemoSeedInput,
+  type DemoSeedResult,
+} from './seed/demo-seeds.js';
 export { newTenantId, newWorkflowId } from './seed/workflow-id.js';
 export {
   orgOfWorkspace,
+  orgRequiresMemberTotp,
   provisionOrg,
   type ProvisionOrgInput,
   type ProvisionOrgResult,

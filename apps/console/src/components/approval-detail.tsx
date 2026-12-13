@@ -171,15 +171,19 @@ export function nextStepText(
 export function ApprovalDetail(props: {
   approval: Approval;
   now: number;
-  closeHref: string;
+  /** Null on Pending, where the oldest opens by itself and closing would only reopen it. */
+  closeHref: string | null;
+  /** False when the pane opened by itself on arrival: focus stays where the route put it. */
+  takeFocus?: boolean;
   /** Opens the confirm; offered only while the approval is pending. */
   onDecide: (decision: Decision) => void;
 }): JSX.Element {
   const { approval, now, onDecide } = props;
   const title = useRef<HTMLHeadingElement>(null);
+  const takeFocus = props.takeFocus !== false;
   useEffect(() => {
-    title.current?.focus();
-  }, [approval.id]);
+    if (takeFocus) title.current?.focus();
+  }, [approval.id, takeFocus]);
   const pending = approval.status === 'pending';
   const simple = useView() === 'simple';
   const runHref = hrefFor({ name: 'run', runId: approval.run_id });
@@ -203,8 +207,8 @@ export function ApprovalDetail(props: {
             {simple ? 'Approval' : `Approval ${approval.id}`}
           </h2>
           <span className="ml-auto flex gap-3 text-sm">
-            <a href={hrefFor({ name: 'approval_card', approvalId: approval.id })}>Card view</a>
-            <a href={props.closeHref}>Close</a>
+            <a href={hrefFor({ name: 'approval_card', approvalId: approval.id })}>Phone view</a>
+            {props.closeHref !== null && <a href={props.closeHref}>Close</a>}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">

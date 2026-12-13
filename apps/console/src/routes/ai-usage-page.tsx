@@ -1,11 +1,9 @@
 import { FeatureOff } from '../components/feature-off.js';
 import { useState, type JSX, type ReactNode } from 'react';
 import { leadText } from '../app/ai-forecast.js';
-import { KpiStrip, Kpi } from '../components/kpi-strip.js';
-import { PageHeader } from '../components/page-header.js';
 import { Panel, PANEL_PAD } from '../components/panel.js';
-import { Spark } from '../components/spark.js';
 import { SpendDays } from './ai-spend-days.js';
+import { Tiles, WindowPicker } from './ai-usage-tiles.js';
 import type { AiSpend, AiSpendBreakdown } from '@relay/contract';
 import { ApiError } from '../api/api-fetch.js';
 import { formatMicros } from '../app/ai-request-filter.js';
@@ -13,16 +11,16 @@ import {
   barPercent,
   cutLists,
   fillDays,
-  hitRate,
   parseUsageRange,
   shareOf,
   SPEND_LIST_MAX,
+  USAGE_RANGES,
   usageCsv,
   usageParams,
+  type ReadableRange,
 } from '../app/ai-usage.js';
-import { TIME_RANGES, toTimeRange, type TimeRange } from '../app/run-filter.js';
 import { hrefFor } from '../app/router.js';
-import { Button } from '../components/button.js';
+import { Button, buttonClass } from '../components/button.js';
 import { EmptyState } from '../components/empty-state.js';
 import { ErrorBanner } from '../components/error-banner.js';
 import { Loading } from '../components/loading.js';
@@ -32,6 +30,7 @@ import { SpendForecast } from './ai-forecast-panel.js';
 import { SpendAnomalies } from './spend-anomaly-panel.js';
 import { SpendInsights } from './ai-insights-panel.js';
 import {
+  aiGatewayEnabled,
   aiInsightsEnabled,
   costLedgerEnabled,
   spendAnomaliesEnabled,
@@ -99,7 +98,7 @@ const dearestOf = (rows: readonly { cost_micros: string }[]): string =>
 
 const ROW = 'max-md:block max-md:rounded-control max-md:border max-md:border-border max-md:p-2';
 
-function download(spend: AiSpend, range: TimeRange): void {
+function download(spend: AiSpend, range: ReadableRange): void {
   const url = URL.createObjectURL(new Blob([usageCsv(spend)], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
@@ -109,55 +108,6 @@ function download(spend: AiSpend, range: TimeRange): void {
   setTimeout(() => {
     URL.revokeObjectURL(url);
   }, 0);
-}
-
-const toDollars = (micros: string): number => Number(BigInt(micros)) / 1e6;
-
-/** The window's key numbers in one strip, each with its trend by day when the split is in. */
-function Tiles(props: { spend: AiSpend; days: readonly DaySpendRow[] | null }): JSX.Element {
-  const { total } = props.spend;
-  const days = props.days ?? [];
-  const spark = (
-    values: number[],
-    tone: 'ink' | 'success' | 'accent' = 'ink',
-  ): JSX.Element | undefined =>
-    days.length < 2 ? undefined : <Spark values={values} tone={tone} />;
-  return (
-    <KpiStrip>
-      <Kpi
-        label="Spend"
-        spark={spark(
-          days.map((d) => toDollars(d.cost_micros)),
-          'accent',
-        )}
-      >
-        {formatMicros(total.cost_micros)}
-      </Kpi>
-      <Kpi label="Model calls" spark={spark(days.map((d) => d.calls))}>
-        {count(total.calls)}
-      </Kpi>
-      <Kpi
-        label="Tokens in / out"
-        spark={spark(days.map((d) => d.prompt_tokens + d.completion_tokens))}
-      >
-        {count(total.prompt_tokens)} / {count(total.completion_tokens)}
-      </Kpi>
-      {total.cache_hits > 0 && (
-        <Kpi
-          label="Cache hits"
-          spark={spark(
-            days.map((d) => d.cache_hits),
-            'success',
-          )}
-        >
-          {count(total.cache_hits)} ({hitRate(total.cache_hits, total.calls)})
-        </Kpi>
-      )}
-      <Kpi label="Unpriced calls" spark={spark(days.map((d) => d.unpriced_calls))}>
-        {count(total.unpriced_calls)}
-      </Kpi>
-    </KpiStrip>
-  );
 }
 
 type DaySpendRow = ReturnType<typeof fillDays>[number];
@@ -349,8 +299,17 @@ function SplitError(props: { split: ReturnType<typeof useAiSpendBreakdown> }): J
  * The window's numbers (REQ-418): tiles, the day chart beside `aside`, then where the spend
  * went by workflow, run, model and step, each in its own panel as in the app preview (D-2490).
  */
-function Usage(props: { spend: AiSpend; params: URLSearchParams; aside: ReactNode }): JSX.Element {
+function Usage(props: {
+  spend: AiSpend;
+  params: URLSearchParams;
+  aside: ReactNode;
+  range: ReadableRange;
+  gateway: boolean;
+}): JSX.Element {
   const { spend } = props;
+  // One read with the page's headline: the same query key, so no second call.
+  const forecastQuery = useAiSpendForecast();
+  const forecast = forecastQuery.data;
   // The window split by UTC day, model and step (REQ-418 part four), read beside the roll-up.
   const split = useAiSpendBreakdown(props.params);
   const days = split.data === undefined ? null : fillDays(split.data);
@@ -365,7 +324,14 @@ function Usage(props: { spend: AiSpend; params: URLSearchParams; aside: ReactNod
     );
   return (
     <>
-      <Tiles spend={spend} days={days} />
+      <Tiles
+        spend={spend}
+        days={days}
+        range={props.range}
+        forecast={forecast}
+        forecastFailed={forecastQuery.isError}
+        gateway={props.gateway}
+      />
       {spend.total.unpriced_calls > 0 && (
         <p className="m-0 text-sm text-fg-muted">
           Unpriced calls had no provider cost and no price for their model, so they add nothing to
@@ -427,51 +393,13 @@ function Usage(props: { spend: AiSpend; params: URLSearchParams; aside: ReactNod
   );
 }
 
-/** The window as one segmented control, as the preview's 7d / MTD / 90d switch. */
-function WindowPicker(props: {
-  range: TimeRange;
-  onRange: (range: TimeRange) => void;
-}): JSX.Element {
-  return (
-    <div
-      role="group"
-      aria-label="Window"
-      className="inline-flex flex-wrap gap-0.5 rounded-control border border-border-strong bg-surface p-0.5"
-    >
-      {Object.keys(TIME_RANGES).map((name) => {
-        const key = toTimeRange(name);
-        if (key === null) return null;
-        const current = key === props.range;
-        return (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={current}
-            title={TIME_RANGES[key].label}
-            className={`rounded-control px-2 py-0.5 font-mono text-sm ${
-              current
-                ? 'border-0 bg-primary text-on-primary'
-                : 'border-0 bg-transparent text-fg hover:bg-hover'
-            }`}
-            onClick={() => {
-              if (!current) props.onRange(key);
-            }}
-          >
-            {key}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 /**
  * Spend for one window (REQ-418 part one). Remounted per window by the page, so the window's
  * start belongs to one read and moving between windows never mixes two snapshots.
  */
 export function AiUsage(props: {
-  range: TimeRange;
-  onRange: (range: TimeRange) => void;
+  range: ReadableRange;
+  gateway: boolean;
   /** What sits beside the day chart: insights, or the month. */
   aside?: ReactNode;
 }): JSX.Element {
@@ -486,7 +414,7 @@ export function AiUsage(props: {
     <div className="grid min-w-0 content-start gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <p className="m-0 min-w-0 flex-[1_1_16rem] label-caps text-fg-muted">
-          {TIME_RANGES[range].label}
+          {USAGE_RANGES[range].label}
           {data !== undefined && (
             <span className="normal-case tracking-normal">
               {' '}
@@ -494,7 +422,6 @@ export function AiUsage(props: {
             </span>
           )}
         </p>
-        <WindowPicker range={range} onRange={props.onRange} />
         {data !== undefined && data.total.calls > 0 && (
           <Button
             variant="secondary"
@@ -519,7 +446,13 @@ export function AiUsage(props: {
             {props.aside}
           </>
         ) : (
-          <Usage spend={data} params={params} aside={props.aside} />
+          <Usage
+            spend={data}
+            params={params}
+            aside={props.aside}
+            range={range}
+            gateway={props.gateway}
+          />
         ))}
     </div>
   );
@@ -538,7 +471,7 @@ function Lead(): JSX.Element | null {
   if (q.data === undefined) return null;
   const lead = leadText(q.data);
   return (
-    <p data-lead="" className="m-0 -mt-2 max-w-3xl text-lg font-semibold text-pretty">
+    <p data-lead="" className="m-0 max-w-4xl text-xl font-semibold text-balance">
       <span className={LEAD_TONE[lead.tone]}>{lead.verdict}</span>
       {lead.rest}
     </p>
@@ -558,29 +491,46 @@ export function AiUsagePage(props: {
   const on = flags.data !== undefined && costLedgerEnabled(flags.data);
   return (
     <section aria-labelledby="ai-usage-title" className="grid min-w-0 content-start gap-4">
-      <PageHeader
-        titleId="ai-usage-title"
-        title="AI usage"
-        eyebrow="AI · Model calls, tokens and cost"
-        actions={
-          on ? (
-            <a href={hrefFor({ name: 'settings', page: 'ai' })}>Budgets and routes</a>
-          ) : undefined
-        }
-      />
+      {/* The preview's head (D-3214): the page's name as the eyebrow, the month's sentence as
+          the headline, and the window and budgets at the far end. */}
+      <div data-page-header="" className="flex flex-wrap items-end gap-x-4 gap-y-2">
+        <div className="grid min-w-0 flex-[1_1_24rem] gap-1">
+          <div data-eyebrow="" className="flex flex-wrap gap-x-1 label-caps text-fg-muted">
+            <h1 id="ai-usage-title" tabIndex={-1} className="m-0 label-caps font-normal">
+              AI usage
+            </h1>
+            <span aria-hidden="true">·</span>
+            <span>Usage and cost · all providers</span>
+          </div>
+          {on && <Lead />}
+        </div>
+        {on && (
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <WindowPicker
+              range={range}
+              onRange={(next) => {
+                props.onChange({ range: next });
+              }}
+            />
+            <a
+              className={buttonClass('secondary')}
+              href={hrefFor({ name: 'settings', page: 'ai' })}
+            >
+              Budgets and routes
+            </a>
+          </div>
+        )}
+      </div>
       {flags.isPending ? (
         <Loading />
       ) : flags.isError ? (
         <ErrorBanner error={flags.error} onRetry={() => void flags.refetch()} />
       ) : costLedgerEnabled(flags.data) ? (
         <>
-          <Lead />
           <AiUsage
             key={range}
             range={range}
-            onRange={(next) => {
-              props.onChange({ range: next });
-            }}
+            gateway={aiGatewayEnabled(flags.data)}
             aside={aiInsightsEnabled(flags.data) ? <SpendInsights /> : null}
           />
           <SpendForecast />

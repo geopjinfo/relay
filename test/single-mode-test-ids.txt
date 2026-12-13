@@ -2688,7 +2688,7 @@ apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418
 apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: a failed split read shows its own error and retry and keeps the totals
 apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: a refused read says the sign-in can't read usage
 apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: a token tab gets no nav link and the page asks for a session, calling nothing
-apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: an unknown window in the URL falls back to 30 days
+apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: an unknown window in the URL falls back to the month to date
 apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: no spend in the window reads no splits
 apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: the empty state passes axe too
 apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: the page passes axe with totals and both tables
@@ -2696,7 +2696,7 @@ apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418
 apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: the window lives in the URL and a new window reads once more
 apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: with the gateway on too, only the page you are on is the current AI link
 apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-418: with the ledger on, the nav links the page and it shows totals, workflows and runs
-apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-422: a window with cache hits shows how many calls the cache answered, and none shows no tile
+apps/console/test/component/ai-usage.test.tsx > REQ-418: AI usage page > REQ-422: a window with cache hits shows the share the cache answered
 apps/console/test/component/app-shell.test.tsx > app shell > REQ-241, REQ-084: the shell has no axe violations when signed in
 apps/console/test/component/app-shell.test.tsx > app shell > REQ-241, REQ-084: the shell has no axe violations with a token
 apps/console/test/component/app-shell.test.tsx > app shell > REQ-241: a modified click on the skip link is left to the browser
@@ -3271,7 +3271,7 @@ apps/console/test/component/illustration.test.tsx > empty-state illustrations (R
 apps/console/test/component/inline-help.test.tsx > inline help and glossary (REQ-364) > REQ-364: a \"?\" beside the heading explains the concept with an example, by keyboard
 apps/console/test/component/inline-help.test.tsx > inline help and glossary (REQ-364) > REQ-364: a token tab has no Help menu
 apps/console/test/component/inline-help.test.tsx > inline help and glossary (REQ-364) > REQ-364: the Help menu lists every glossary term, and Close goes back to Help
-apps/console/test/component/inline-help.test.tsx > inline help and glossary (REQ-364) > REQ-364: the Help menu opens the keyboard shortcuts and links the API reference and README
+apps/console/test/component/inline-help.test.tsx > inline help and glossary (REQ-364) > REQ-364: the Help menu opens the keyboard shortcuts and links the API reference and the docs wiki
 apps/console/test/component/inline-help.test.tsx > inline help and glossary (REQ-364) > REQ-364: the developer term shows in the Developer view only
 apps/console/test/component/inline-help.test.tsx > inline help and glossary (REQ-364) > REQ-364: the page with its \"?\" and Help button has no axe violations
 apps/console/test/component/inline-help.test.tsx > inline help and glossary (REQ-364) > REQ-364: the runs and approvals pages explain their concept too
@@ -3392,16 +3392,16 @@ apps/console/test/component/overview-motion.test.tsx > overview motion (REQ-357)
 apps/console/test/component/overview-motion.test.tsx > overview motion (REQ-357) > REQ-357: the numbers and the words for each column are the same with motion cut
 apps/console/test/component/overview-motion.test.tsx > overview motion (REQ-357) > REQ-357: under reduced motion a changed tile shows a static updated mark instead
 apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: 30 days draws 30 daily columns, labelled every fifth day
-apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: KPI tiles show runs, success rate, failed, p50 and p95, approvals waiting and AI tokens
+apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: the preview five tiles: runs, success rate, waiting on people, p95 duration and AI tokens (D-3196)
 apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: a list that fails shows its error and never reads as nothing needing attention
 apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: a session lands on the overview at #/, titled and marked in the nav
 apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: a stats failure blanks the tiles and chart and says so; the lists still work
 apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: a token tab keeps v1 workflows at #/ and never asks for the overview
 apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: an unknown range falls back to 24 hours
-apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: bars are drawn to scale, failed on the baseline with its hatch, other runs above
+apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: bars are drawn to scale, succeeded on the baseline and failed on top, solid (D-3197)
 apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: hovering or focusing a column shows its numbers; arrow keys, Home and End move
 apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: recent runs shows the newest 10 and links to every run
-apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: the attention list shows approvals waiting oldest first, then failed or cancelled runs
+apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: Needs attention is one list whose rows are links, with a count in the head (D-3197)
 apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: the chart has one column per hour, empty hours filled, each described in words
 apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: the overview has no axe violations
 apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: the range is in the URL; 7 days asks for daily buckets and draws 7 columns
@@ -3704,9 +3704,9 @@ apps/console/test/component/setup-wizard.test.tsx > REQ-431, REQ-435: an invitat
 apps/console/test/component/setup-wizard.test.tsx > REQ-431: a setup another tab finished replaces the wizard without a stale conflict banner
 apps/console/test/component/setup-wizard.test.tsx > REQ-431: setup stays hidden for $profile with flag value $enabled
 apps/console/test/component/setup-wizard.test.tsx > REQ-431: the owner can confirm %s sign-in, invite with REQ-435 when OIDC is configured, and resume after skipping
-apps/console/test/component/sign-in.test.tsx > console sign-in > REQ-211, REQ-217: the email form signs in with the CSRF header; a refusal shows the api message and clears the code
+apps/console/test/component/sign-in.test.tsx > console sign-in > REQ-211, REQ-217, REQ-722: the code step signs in with the CSRF header; a refusal shows the api message and clears the boxes
 apps/console/test/component/sign-in.test.tsx > console sign-in > REQ-211, REQ-248: signing in from #/sign-in moves to the overview
-apps/console/test/component/sign-in.test.tsx > console sign-in > REQ-211: \"Use an API token instead\" opens the token prompt
+apps/console/test/component/sign-in.test.tsx > console sign-in > REQ-211: \"Paste a token instead\" opens the token prompt
 apps/console/test/component/sign-in.test.tsx > console sign-in > REQ-211: a 401 from an /auth route does not end a cookie session
 apps/console/test/component/sign-in.test.tsx > console sign-in > REQ-211: a 401 on a data call ends the session: back to sign-in, the cache emptied
 apps/console/test/component/sign-in.test.tsx > console sign-in > REQ-211: a failed logout stays signed in and says so; a good one empties the cache
@@ -3763,7 +3763,7 @@ apps/console/test/component/spend-anomalies.test.tsx > REQ-598: spend anomaly pa
 apps/console/test/component/step-categories.test.tsx > step categories (REQ-510) > REQ-510: each row of the step picker shows its category, Other for no overlay
 apps/console/test/component/step-categories.test.tsx > step categories (REQ-510) > REQ-510: each step card in the builder shows its category, and the trigger its icon
 apps/console/test/component/step-categories.test.tsx > step categories (REQ-510) > REQ-510: eight categories in the contract order, each with an icon and a label
-apps/console/test/component/step-categories.test.tsx > step categories (REQ-510) > REQ-510: the builder has a legend of all eight categories, in the Steps pane (REQ-317)
+apps/console/test/component/step-categories.test.tsx > step categories (REQ-510) > REQ-510: the builder has a Step types legend of all eight categories, under Steps with In plain words (REQ-317, D-3209)
 apps/console/test/component/step-categories.test.tsx > step categories (REQ-510) > REQ-510: the read-only graph view shows no categories and reads no catalog
 apps/console/test/component/step-comments.test.tsx > review comments on steps (REQ-331) > REQ-331: a list that fails to load says so and Try again reads it again
 apps/console/test/component/step-comments.test.tsx > review comments on steps (REQ-331) > REQ-331: a refused comment keeps the text and says why
@@ -4093,7 +4093,7 @@ apps/console/test/unit/app/ai-usage.test.ts > REQ-418: AI usage page helpers > R
 apps/console/test/unit/app/ai-usage.test.ts > REQ-418: AI usage page helpers > REQ-418: every UTC day the window touches is listed, oldest first, with zeros for quiet days
 apps/console/test/unit/app/ai-usage.test.ts > REQ-418: AI usage page helpers > REQ-418: the CSV holds the total, every workflow and every run with exact dollars
 apps/console/test/unit/app/ai-usage.test.ts > REQ-418: AI usage page helpers > REQ-418: the page is on only under production with RELAY_COST_LEDGER on
-apps/console/test/unit/app/ai-usage.test.ts > REQ-418: AI usage page helpers > REQ-418: the window defaults to 30 days and an unknown range falls back to it
+apps/console/test/unit/app/ai-usage.test.ts > REQ-418: AI usage page helpers > REQ-418: the window defaults to the month to date and an unknown range falls back to it
 apps/console/test/unit/app/ai-usage.test.ts > REQ-418: AI usage page helpers > REQ-422: the hit rate is a whole percent rounded down, and 0% with no calls
 apps/console/test/unit/app/approval-filter.test.ts > approvals inbox filter > REQ-247: after a decision the next row opens, else the one before, else none
 apps/console/test/unit/app/approval-filter.test.ts > approvals inbox filter > REQ-247: each list asks for one status, or none for every decided one
@@ -5445,7 +5445,7 @@ apps/site/test/unit/faq.test.ts > FAQ and footer (REQ-402) > REQ-402: each answe
 apps/site/test/unit/faq.test.ts > FAQ and footer (REQ-402) > REQ-402: the footer links docs, changelog, security and licence
 apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: leads with the product promise, accented, and one paragraph on what Relay does
 apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: offers See it run and Read the docs, with See it live between them on a hosted console
-apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: the entrance and parallax animate transform and opacity, plus the headline blur, and stop under reduced motion
+apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: the entrance and parallax animate transform and opacity only, and stop under reduced motion
 apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: the run card and chips are decoration, built from classes with no inline style
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > Nothing is sent
 apps/site/test/unit/how.test.ts > how it works in three steps (REQ-394) > REQ-394: clips follow the scroll, play once, and only move opacity and transform
