@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-02 -->
+<!-- doc: vetted 2026-12-13 -->
 # Throughput and capacity
 
 How much work one Relay deployment takes, what sets the limit, and how to turn the measurements into the figures people ask for. Every measured number here comes from [EXPERIMENTS.md](../EXPERIMENTS.md): E-012, E-013, E-024 and E-029 for one install, E-031 to E-034 for one tenant beside another. Anything else is an estimate, marked as one, with its assumptions written down.
@@ -87,7 +87,7 @@ These apply the sizing rule beyond the measured range. None of them is measured,
 
 ## Webhooks
 
-Webhooks weren't load-tested on their own. A webhook does the same write as a manual trigger (one run row and one job) after checking the workflow's secret, so its latency should be close to the trigger's, but that's unmeasured. Under the production profile the rate limits bite first: each 60 s window allows 600 accepted hooks per workflow (10 a second on average) and 300 per client address (5 a second), with 429 `rate_limited` past either ([RUNBOOK, Rate limits](RUNBOOK.md#rate-limits)). The windows are fixed, so a burst can use a whole window's allowance at once. The graded profile has no rate limits.
+Webhooks weren't load-tested on their own. A webhook does the same write as a manual trigger (one run row and one job) after checking the workflow's secret, so its latency should be close to the trigger's, but that's unmeasured. Under the production profile the rate limits bite first: each 60 s window allows 600 accepted hooks per workflow (10 a second on average) and 300 per client address (5 a second), with 429 `rate_limited` past either ([RUNBOOK, Rate limits](RUNBOOK.md#rate-limits)). The windows are fixed, so a burst can use a whole window's allowance at once. The `graded` profile has no rate limits.
 
 ## Live event streams
 
