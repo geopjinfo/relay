@@ -119,7 +119,7 @@ export function AppShell(props: {
   );
   return (
     <div
-      className={`flex min-h-screen flex-col bg-bg text-fg md:grid md:transition-[grid-template-columns] md:duration-(--dur-base) md:ease-(--ease) motion-cut:transition-none ${focus ? 'md:grid-cols-1' : rail ? 'md:grid-cols-[3.5rem_minmax(0,1fr)]' : 'md:grid-cols-[14.5rem_minmax(0,1fr)]'}`}
+      className={`flex min-h-screen flex-col bg-bg text-fg md:grid ${focus ? 'md:grid-cols-1' : rail ? 'md:grid-cols-[3.5rem_minmax(0,1fr)]' : 'md:grid-cols-[14.5rem_minmax(0,1fr)]'}`}
     >
       {/* An href of #main would be read as a console route, so the link moves focus itself. */}
       <a
