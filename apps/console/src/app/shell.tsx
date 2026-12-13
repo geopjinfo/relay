@@ -18,6 +18,7 @@ import { notifyRunEventSignOut } from '../api/run-events.js';
 import { probeSession } from '../api/session-probe.js';
 import type { SessionStore } from '../api/session-store.js';
 import { AppShell, EnvironmentBadge } from '../components/app-shell.js';
+import { WorkspaceCard } from '../components/workspace-card.js';
 import { usePendingApprovalCount } from '../hooks/use-pending-approvals.js';
 import { CircleQuestionMark, ICON } from '../components/icons.js';
 import { Button, buttonClass } from '../components/button.js';
@@ -381,6 +382,7 @@ export function Shell(): JSX.Element {
         ) : null
       }
       user={user}
+      workspace={signedIn ? <WorkspaceCard /> : null}
       // The top bar names the page for a session; a token tab keeps v1's bar (D-2282).
       title={signedIn ? barTitleFor(route) : undefined}
       // Only a session gets the builder; a token tab's notice keeps the frame (REQ-315).

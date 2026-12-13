@@ -17,6 +17,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The multi-tenant api gets a purge login (REQ-218, REQ-782, D-3073, no issue): `compose.multi.yaml` sets `DATABASE_PURGE_URL` to the relay login in the `relay_purge` role, so retention and erasure run instead of logging "run retention is on but DATABASE_PURGE_URL is not set".
 
 ### Changed
+- The console nav's Off mark is the app preview's neutral badge, mono and sentence case on the subtle fill, the same shape as the new Approvals count, and Operator uses the preview's chip icon (REQ-241, D-3136).
 - The REQ-486 snippet test checks the stored hash against `deploy.sh`'s own `snippets_hash`, run through bash, instead of a TypeScript copy of it (#1424).
 - The REQ-486 snippet test edits a temp copy of the edge snippet folders, through the new `RELAY_VPS_SNIPPETS_DIR` in `deploy.sh` (D-3116, #1426), and checks the checkout's snippet folders are unchanged, so a killed run no longer leaves a stray snippet behind.
 - The REQ-486 snippet test's failing `sha256sum` stand-in logs its calls, so the test checks it ran and that the early hash came before the build (#1426).
@@ -28,6 +29,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The repository is now `geopjinfo/relay` (D-3070): every link in the console, CLI, site, docs, Helm chart, image labels and example workflows points at the new name. GitHub redirects the old `relay-capstone` URLs and git remotes.
 
 ### Added
+- The console sidebar shows the app preview's workspace card under the product row (REQ-241, D-3135): the org and workspace in multi mode, from the switcher's existing read, and "Single workspace" with the profile in single mode, which reads nothing new.
 - The console's Approvals nav item shows how many approvals wait (REQ-241, REQ-247, D-3130), as in the app preview: an amber count named "Approvals, 3 waiting", "50+" past the first page, hidden at 0. The overview now reads the pending approvals under the inbox's key, so the count, the overview and the inbox share one polled read; other signed-in pages add that one read. Token tabs read nothing new.
 - Admin > System > Add-ons (REQ-798, D-3100, no issue): one card each for the Prism AI gateway, the NL workflow compiler and TrustDesk support triage, with on or off and its source from the boot flags, what it depends on, links to Admin > AI, Start from plain English, the workflows and the Support desk, and the env-only settings by name, read-only and without values.
 - The landing page ends on a Free block, a closing block and a Reduce motion toggle (REQ-402, REQ-399, D-3053, D-3054, no issue): the Free block offers free self-hosting and a free hosted trial with no paid tier, the closing block lists the four commands that end in `docker compose up`, and the footer's toggle sets `data-motion="reduce"` and remembers it. The page's one script applies a saved choice before the hero's entrances may start.

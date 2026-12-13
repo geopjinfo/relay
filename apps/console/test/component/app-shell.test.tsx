@@ -356,6 +356,17 @@ describe('app shell', () => {
     expect(workflows).toHaveClass('min-h-8', 'text-fg-muted', 'aria-[current=page]:text-fg');
   });
 
+  it("REQ-241: the Off mark is the app preview's neutral badge: mono 11/18, at least 20 px wide, on the subtle fill", async () => {
+    renderSignedIn({ 'GET /ops/flags': () => json(200, FLAGS) });
+    const main = await screen.findByRole('navigation', { name: 'Main' });
+    const templates = await within(main).findByRole('link', { name: 'Templates, Off' });
+    const off = templates.querySelector('[data-nav-off]');
+    expect(off).toHaveTextContent(/^Off$/);
+    expect(off).toHaveClass('ml-auto', 'min-w-5', 'font-mono', 'text-2xs', 'leading-4.5');
+    expect(off).toHaveClass('bg-subtle', 'text-fg-muted');
+    expect(off).not.toHaveClass('label-caps', 'border');
+  });
+
   it('REQ-241: a viewer gets no Builder or Audit log, and Tab walks the nav in the order shown', async () => {
     const user = userEvent.setup();
     renderSignedIn({ 'GET /ops/flags': () => json(200, FLAGS) }, '#/workflows', {

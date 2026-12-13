@@ -20,6 +20,9 @@ export interface NavItem {
   count?: string;
 }
 
+/** The app preview's nav `.badge`: mono 11/18, at least 20 px, 5 px sides, at the row's end. */
+const NAV_BADGE = 'ml-auto min-w-5 px-1.25 text-center font-mono text-2xs leading-4.5 max-md:ml-1';
+
 /**
  * The profile the api runs under, as a small mono label (brand C section labels). Production
  * takes the danger colours, so a real deployment never looks like a test one (#662).
@@ -76,6 +79,8 @@ export function AppShell(props: {
   nav: readonly NavItem[];
   /** The environment badge, when known. */
   environment?: ReactNode;
+  /** The workspace card under the brand row (D-3135); a session's only. */
+  workspace?: ReactNode;
   user: ReactNode;
   /** The page's name for the top bar; absent on a token tab, which keeps v1's bar. */
   title?: string | undefined;
@@ -125,6 +130,7 @@ export function AppShell(props: {
         >
           {brand}
         </p>
+        {props.workspace}
         {/* One scrolling strip on a phone; below 24rem (320 px, 400% zoom) it wraps, as reflow (WCAG 1.4.10) asks. */}
         <nav
           ref={nav}
@@ -157,9 +163,15 @@ export function AppShell(props: {
                     <>
                       {/* A real space between, so every reader names it "Templates, Off". */}
                       <span className="sr-only">,</span>{' '}
-                      <span className="ml-auto rounded-control border border-border px-1 label-caps font-normal text-fg-muted max-md:ml-1">
+                      <Badge
+                        tone="neutral"
+                        look="soft"
+                        size="none"
+                        data-nav-off=""
+                        className={NAV_BADGE}
+                      >
                         Off
-                      </span>
+                      </Badge>
                     </>
                   )}
                   {item.off !== true && item.count !== undefined && (
@@ -172,7 +184,7 @@ export function AppShell(props: {
                         size="none"
                         aria-hidden="true"
                         data-nav-count=""
-                        className="ml-auto min-w-5 px-1.25 text-center font-mono text-2xs leading-4.5 max-md:ml-1"
+                        className={NAV_BADGE}
                       >
                         {item.count}
                       </Badge>
