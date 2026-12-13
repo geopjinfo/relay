@@ -8,7 +8,7 @@ import {
   type AiRequestContent,
   type AiRequestEntry,
 } from '@relay/contract';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { axeViolations } from '../support/axe.js';
 import { apiError, json, type Recorded, type Responder } from '../support/fake-api.js';
 import { renderSignedIn, TEST_SESSION } from '../support/render.js';
@@ -320,6 +320,23 @@ describe('REQ-424: prompt capture on the AI request log', () => {
     answer = () => apiError(500, 'internal_error', 'Internal error');
     await user.click(screen.getByRole('button', { name: /^Show prompt/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Internal error');
+  });
+
+  it('REQ-424: a call with capture off gets the quiet note, no alert and nothing on console.error', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const user = userEvent.setup();
+      render('admin', {
+        'GET /ai/capture': () => json(200, OFF),
+        [`GET ${contentPath}`]: () => apiError(404, 'not_found', 'No stored content'),
+      });
+      await user.click(await screen.findByRole('button', { name: /^Show prompt/ }));
+      await screen.findByText(/^No prompt was stored for this call\./);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+    }
   });
 
   it('REQ-424: the page passes axe with the panel on and a row open', async () => {

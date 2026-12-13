@@ -9725,3 +9725,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** Skip for now stores the time in localStorage `relay.two-step-skip.<user id>`; a sign-in within 14 days doesn't ask, a later one does. A `totp_enrolment_required` refusal shows the guide without Skip whatever the skip says, and opening `#/two-step` on purpose clears the skip.
 - **Why:** two weeks re-asks about twice a month of regular use, which keeps the nudge alive without asking at every sign-in.
 - **Trade-off:** the window is fixed in the console, not a setting.
+
+## D-3250 "Show prompt" on a call with no stored text stays a quiet note; a stored flag on the row is deferred (REQ-424)
+- **Date:** 2026-12-13
+- **Context:** in the AI request log, "Show prompt" reads `GET /ai/requests/{id}/content`, which answers 404 "No stored content" when capture was off for that call. The browser logs each 404 as a failed resource load, and a crawl of the console counts it as a problem. `AiRequestEntry` has no field that says whether text was stored, so the console can't know before it asks.
+- **Decision:** the console keeps the button on every row and turns the 404 into the quiet note "No prompt was stored for this call. Capture was off when it ran, or its text has expired.", with no alert and nothing on `console.error`. A REQ-424 test pins all three.
+- **Why:** the note already tells the admin what happened. Hiding the button needs a `content_stored` field end to end: the gateway's list query, the shared contract, the api, `openapi.production.json` and the generated SDK. That is a contract change across four packages, not a console fix.
+- **Trade-off:** the 404 still happens at the network level, so a browser's network log and the crawl still show one failed load per click on such a row. The full fix, a `content_stored` field on the row that hides "Show prompt" when false, is deferred.
