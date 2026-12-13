@@ -3,6 +3,7 @@ import { useRouter } from '@tanstack/react-router';
 import type { MyOrgs } from '@relay/contract';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import { clearFreshSignIn, isFreshSignIn } from '../app/fresh-sign-in.js';
+import { useTwoStepPrompt } from '../app/two-step-prompt.js';
 import {
   findWorkspaceAddress,
   replaceWorkspaceSearch,
@@ -81,6 +82,8 @@ export function OrgSwitcher(): JSX.Element | null {
   const toast = useToast();
   // Read in render (a pure read) and spent in an effect, so StrictMode's second render agrees.
   const [asking, setAsking] = useState(isFreshSignIn);
+  // Two-step is account-wide, so its guide comes first and the org ask waits for it (REQ-799).
+  const twoStep = useTwoStepPrompt();
   useEffect(() => {
     clearFreshSignIn();
   }, []);
@@ -310,22 +313,28 @@ export function OrgSwitcher(): JSX.Element | null {
           />
         </Suspense>
       )}
-      {asking && data.orgs.length > 1 && creating === null && prompt === null && (
-        <OrgPicker
-          orgs={data}
-          current={here.org.id}
-          onCancel={closePicker}
-          onPick={(orgId) => {
-            closePicker();
-            if (orgId === here.org.id) return;
-            // The org's last used workspace isn't known here, so its first open one is taken.
-            const workspace = data.orgs
-              .find((o) => o.id === orgId)
-              ?.workspaces.find((w) => !w.archived);
-            if (workspace !== undefined) enter(workspace.id);
-          }}
-        />
-      )}
+      {asking &&
+        // Held while the two-step check is still deciding, not just while the guide shows.
+        !twoStep.check &&
+        !twoStep.showing &&
+        data.orgs.length > 1 &&
+        creating === null &&
+        prompt === null && (
+          <OrgPicker
+            orgs={data}
+            current={here.org.id}
+            onCancel={closePicker}
+            onPick={(orgId) => {
+              closePicker();
+              if (orgId === here.org.id) return;
+              // The org's last used workspace isn't known here, so its first open one is taken.
+              const workspace = data.orgs
+                .find((o) => o.id === orgId)
+                ?.workspaces.find((w) => !w.archived);
+              if (workspace !== undefined) enter(workspace.id);
+            }}
+          />
+        )}
       {creating !== null && (
         <CreateSpaceDialog
           kind={creating}

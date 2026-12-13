@@ -23,6 +23,8 @@ export type Route =
   /** Where Relay's Slack link lands (REQ-461); a signed-in session only, so not v1's. */
   | { name: 'slack_link'; code: string }
   | { name: 'teams_link'; code: string }
+  /** Guided two-step set-up (REQ-799); a signed-in session only, `from` is where to return. */
+  | { name: 'two_step'; from: string | null }
   | { name: 'audit' }
   /** The AI gateway's request log (REQ-419); a signed-in session's page, not v1's. */
   | { name: 'ai_requests' }
@@ -147,6 +149,10 @@ export function hrefFor(route: Exclude<Route, { name: 'not_found' }>): string {
       return `#/link/slack/${encodeURIComponent(route.code)}`;
     case 'teams_link':
       return `#/link/teams/${encodeURIComponent(route.code)}`;
+    case 'two_step':
+      return route.from === null
+        ? '#/two-step'
+        : `#/two-step?${new URLSearchParams({ from: route.from }).toString()}`;
     case 'settings':
       return route.page === 'appearance' || route.page === 'account' || route.page === 'admin'
         ? `#/settings/${route.page}`

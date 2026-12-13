@@ -224,7 +224,7 @@ describe('moves are edits: undo and redo take them back (REQ-518 part one)', () 
     await waitFor(() => {
       expect(placeOf(canvas, 'notify_support').x).toBe(at('notify_support').x + 300);
     });
-    await user.click(within(canvas).getByRole('button', { name: 'Tidy' }));
+    await user.click(screen.getByRole('button', { name: 'Tidy up' }));
     await waitFor(() => {
       expect(placeOf(canvas, 'notify_support')).toEqual(at('notify_support'));
     });

@@ -6,7 +6,7 @@ import type { MyOrgs } from '@relay/contract';
 import { afterEach, describe, expect, it } from 'vitest';
 import { axeViolations } from '../support/axe.js';
 import { apiError, json, type Recorded, type Responder } from '../support/fake-api.js';
-import { pageHeading, renderSignedIn, shellSettled } from '../support/render.js';
+import { OVERVIEW_HEADING, pageHeading, renderSignedIn, shellSettled } from '../support/render.js';
 import { currentSpace } from '../../src/hooks/use-org-settings.js';
 import { clearFreshSignIn, markFreshSignIn } from '../../src/app/fresh-sign-in.js';
 import { cacheWorkspace } from '../../src/app/query-client.js';
@@ -74,7 +74,7 @@ describe('v3 org and workspace switcher (REQ-731)', () => {
     const user = userEvent.setup();
     open();
     // The lazy Overview page, not the passing h1 before it: axe must see headings that stay put.
-    await pageHeading('Overview');
+    await pageHeading(OVERVIEW_HEADING);
     const trigger = await switcher(/Organization and workspace:\s*Acme \/ Production/);
     await shellSettled();
     expect(await axeViolations(document.body)).toEqual([]);
@@ -375,7 +375,7 @@ describe('v3 org and workspace switcher (REQ-731)', () => {
     });
     await user.click(screen.getByRole('button', { name: 'Ops' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
-    await screen.findByRole('button', { name: /Sign in/ });
+    await screen.findByRole('heading', { name: 'Sign in to Relay' });
     expect(window.sessionStorage.getItem('relay.workspace')).toBeNull();
   });
 
@@ -580,7 +580,7 @@ describe('console tenancy (REQ-718)', () => {
     });
     await user.click(screen.getByRole('button', { name: 'Ops' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
-    await screen.findByRole('button', { name: /Sign in/ });
+    await screen.findByRole('heading', { name: 'Sign in to Relay' });
     expect(cacheWorkspace(view.queryClient)).toBe('');
     const leftover = view.queryClient
       .getQueryCache()

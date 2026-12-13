@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-10 -->
+<!-- doc: vetted 2026-12-13 -->
 # ADR-0013: Expressive motion behind one switch
 
 - **Status:** Accepted. Supersedes ADR-0005's "mechanical, no overshoot" stance and its library tiers where this record says so; everything else in ADR-0005 stands.
@@ -50,6 +50,14 @@ The REQ-348 setting and `prefers-reduced-motion` are hard requirements for every
 - The CSP constraints: no injected `<style>`, CSSOM and Web Animations only.
 - `popLayout` stays banned.
 - `motion/react` stays in the builder and graph chunk.
+
+## Landing amendment (2026-12-13, D-3140)
+George asked for more parallax and motion on the landing page on 2026-12-13. Next to the App Preview's landing, the 12 px cap leaves the hero's run card and chips barely moving. This section applies to the landing page only; the console rules above don't change.
+- **Decoration** (layers with no reading text, `aria-hidden` or empty): may move up to 40 px with the pointer and up to 96 px with the scroll.
+- **Reading text** (headings, paragraphs, labels, figures): still moves 12 px or less with the pointer or the scroll.
+- **Entrances** may rise up to 24 px as they fade in, once, or tied to the scroll as a section enters view.
+- **`filter: blur()`** is allowed on the hero headline's entrance only, at most 6 px, and gone when the entrance ends.
+- Every effect still sits behind `prefers-reduced-motion: no-preference` and the page's own Reduce motion setting (`data-motion`), and scroll effects behind `@supports (animation-timeline: ...)`, so reduced motion and browsers without scroll timelines show the page as it was.
 
 ## Budgets
 - The four named imports may add at most 6 KB gzip to the console's first load.

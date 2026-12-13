@@ -126,7 +126,7 @@ describe('approval card', () => {
   it('REQ-363: the inbox detail pane links to the card', async () => {
     const routes = world([a1]);
     renderSignedIn({ hash: '#/approvals?approval=apr_1', routes });
-    expect(await screen.findByRole('link', { name: 'Card view' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Phone view' })).toHaveAttribute(
       'href',
       '#/approve/apr_1',
     );
