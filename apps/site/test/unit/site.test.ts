@@ -105,6 +105,9 @@ describe('site app (REQ-390)', () => {
       expect(hero, page).toMatch(/<p class="label">[^<]+<\/p>/);
       expect(hero, page).toMatch(/<h1 id="[\w-]+">[\s\S]*<em>[\s\S]*<\/em>\s*<\/h1>/);
       expect(hero, page).toMatch(/<p class="lead">/);
+      // Only the hero is named by the headline, so no two regions share a name.
+      const id = /aria-labelledby="([\w-]+)"/.exec(hero)?.[1] ?? '';
+      expect(main.split(`aria-labelledby="${id}"`), page).toHaveLength(2);
       // Its grid and glow are pseudo-elements: no decoration element, so nothing to read.
       expect(hero, page).not.toMatch(/aria-hidden|hero-bg|hero-glow/);
       // The closing band is the last section, with the commands and its two actions.
