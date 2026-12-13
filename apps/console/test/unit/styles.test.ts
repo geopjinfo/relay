@@ -719,6 +719,21 @@ describe('brand C typography (REQ-302)', () => {
       }
     }
   });
+
+  it('REQ-302: form field labels are 13/20 sentence-case sans over a 36 px field, as in the app preview (D-3218)', async () => {
+    const { SETTINGS_INPUT, SETTINGS_LABEL } =
+      await import('../../src/routes/settings-controls.js');
+    const label = SETTINGS_LABEL.split(' ');
+    expect(label).not.toContain('label-caps');
+    expect(label).toEqual(expect.arrayContaining(['text-label', 'font-medium', 'text-fg']));
+    expect(SETTINGS_INPUT.split(' ')).toEqual(
+      expect.arrayContaining(['min-h-9', 'font-sans', 'font-normal', 'text-sm']),
+    );
+    const css = await compiled(['text-label']);
+    const rule = /\.text-label\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/font-size:\s*13px/);
+    expect(rule).toMatch(/line-height:[^;]*20px/);
+  });
 });
 
 describe('brand C shape, borders, elevation and focus (REQ-303)', () => {
@@ -740,9 +755,10 @@ describe('brand C shape, borders, elevation and focus (REQ-303)', () => {
       .filter((f) => /\.tsx?$/.test(f))
       .map((f) => join(consoleDir, 'src', dir, f)),
   );
-  // Comments dropped, so prose like "rounded toward zero" isn't read as a class.
+  // Comments dropped, so prose like "rounded toward zero" isn't read as a class. Paths use `/` on
+  // every OS, so the checks below that match on a path hold on Windows too.
   const sources = sourceFiles.map((file) => ({
-    file,
+    file: file.replaceAll('\\', '/'),
     text: readFileSync(file, 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/^\s*\/\/.*$/gm, ''),
