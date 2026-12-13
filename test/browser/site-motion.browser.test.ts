@@ -93,8 +93,8 @@ describe('landing motion (REQ-399)', () => {
       window.scrollTo(0, 4000);
     });
     await expect.poll(() => lift(page)).toBe(-8);
-    // Travel per layer: the copy and background stay inside 12 px; the decoration on the stage
-    // leaves at its own speed, inside ADR-0013's 96 px landing cap (D-3140, D-3141).
+    // Travel per layer: the copy and background stay inside 12 px; the stage layers carry text, so
+    // each leaves at its own speed inside the same 12 px (D-3140, D-3141).
     const travel = (selectors: string[]) =>
       page.evaluate(
         (list) =>
@@ -108,7 +108,7 @@ describe('landing motion (REQ-399)', () => {
       expect(Math.abs(px)).toBeLessThanOrEqual(12);
     }
     const stage = ['.run-card', '.chip-re', '.chip-ok', '.chip-bad'];
-    await expect.poll(() => travel(stage)).toEqual([24, 48, 72, 96]);
+    await expect.poll(() => travel(stage)).toEqual([3, 6, 9, 12]);
     await page.close();
   }, 60_000);
 
@@ -134,7 +134,7 @@ describe('landing motion (REQ-399)', () => {
     await page.close();
   }, 60_000);
 
-  it('REQ-399: with motion on, each hero layer follows the pointer by half its depth, the deepest by 20 px', async () => {
+  it('REQ-399: with motion on, each hero layer follows the pointer by half its depth, the deepest by 12 px', async () => {
     const page = await open('no-preference');
     // The top left corner is half the depth (pointerShift gives 0.5, 0.5).
     await page.mouse.move(200, 200);
@@ -145,7 +145,7 @@ describe('landing motion (REQ-399)', () => {
           .translate.split(' ')
           .map((v) => Number.parseFloat(v)),
       );
-    await expect.poll(() => shift('.chip-re')).toEqual([20, 20]);
+    await expect.poll(() => shift('.chip-re')).toEqual([12, 12]);
     expect(await shift('.hero-glow')).toEqual([9, 9]);
     expect(await shift('.run-card')).toEqual([7, 7]);
     await page.close();
