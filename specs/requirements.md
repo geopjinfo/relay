@@ -6516,6 +6516,7 @@ Decisions D-3070 onward. Relay is open source and free to self-host, with a host
 - The README banner (`docs/assets/banner.svg`, its `<title>` and `aria-label`) and its `alt` text say "Relay: automate the work that can't go wrong twice", the landing's headline, instead of the old "survive kill -9" tagline (D-3158).
 
 - Docs links in the console and CLI go to the wiki, never to README.md (D-3160); the CLI's licence link goes to the `LICENSE` file on main (D-3161). A unit test fails on any `README.md` or `#readme` in `apps/console/src` or `apps/cli/src`.
+- Docs that walk through the console follow its current screens (D-3167): a settings path reads Settings → the page as the settings nav names it (Settings is one sidebar item, so there is no Admin step), sign-in is email and password then a six-box code step, the builder has no sidebar or top bar, and Approvals Pending opens the oldest waiting approval. Core compose and the video script keep the token prompt, which core still shows.
 
 
 ### REQ-798 Admin > Add-ons (v2 Should, G7)
