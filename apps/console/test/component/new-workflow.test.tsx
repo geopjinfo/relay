@@ -25,14 +25,19 @@ const flag = (name: string, value: boolean) => ({
   graded: 'forced_off',
   description: name,
 });
-// OpenAPI import follows templates: both on, or both off on the graded profile.
-const flags = (profile: string, compiler: boolean, templates: boolean): Response =>
+// OpenAPI import follows templates unless a test sets it apart.
+const flags = (
+  profile: string,
+  compiler: boolean,
+  templates: boolean,
+  imports = templates,
+): Response =>
   json(200, {
     profile,
     flags: [
       flag('NL_COMPILER_ENABLED', compiler),
       flag('RELAY_TEMPLATES', templates),
-      flag('RELAY_OPENAPI_IMPORT', templates),
+      flag('RELAY_OPENAPI_IMPORT', imports),
     ],
   });
 
@@ -94,14 +99,15 @@ afterEach(() => {
 
 function open(
   routes: Record<string, Responder> = {},
-  options: { compiler?: boolean; templates?: boolean; profile?: string } = {},
+  options: { compiler?: boolean; templates?: boolean; imports?: boolean; profile?: string } = {},
 ) {
   const { compiler = true, templates = true, profile = 'production' } = options;
+  const imports = options.imports ?? templates;
   let created: Workflow | null = null;
   const view = renderSignedIn({
     hash: '#/new',
     routes: {
-      'GET /ops/flags': () => flags(profile, compiler, templates),
+      'GET /ops/flags': () => flags(profile, compiler, templates, imports),
       'GET /templates': () => json(200, { templates: TEMPLATES }),
       'POST /workflows': (call) => {
         created = stored(call);
@@ -124,7 +130,7 @@ const section = (name: string) => screen.findByRole('region', { name });
 const TITLE = 'How do you want to start?';
 // The Blank workflow card is one button; its status and any error sit just under it.
 const blankCard = async () => {
-  const button = await screen.findByRole('button', { name: /^Blank workflow/ });
+  const button = await screen.findByRole('button', { name: /^Blank workflow / });
   const holder = button.parentElement;
   if (holder === null) throw new Error('no blank card holder');
   return { button, holder };
@@ -152,24 +158,26 @@ describe('new workflow start screen', () => {
     const describe = await section('Describe it in English');
     expect(within(describe).getByText('drafts only')).toBeInTheDocument();
     const { button } = await blankCard();
-    const template = screen.getByRole('link', { name: /^Start from a template/ });
+    const template = screen.getByRole('link', { name: /^Start from a template / });
     const follows = (a: Element, b: Element) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(follows(describe, template) && follows(template, button)).toBe(true);
     expect(template.getAttribute('href')).toBe('#/templates');
-    const imports = screen.getByRole('link', { name: /^Import an OpenAPI spec/ });
+    const imports = screen.getByRole('link', { name: /^Import an OpenAPI spec / });
     expect(follows(button, imports)).toBe(true);
     expect(imports.getAttribute('href')).toBe('#/integrations');
   });
 
   it('REQ-519: the template card links the gallery, and the page reads no template list (D-3216)', async () => {
     const { calls } = open();
-    const template = await screen.findByRole('link', { name: /^Start from a template/ });
-    expect(template).toHaveTextContent(
-      'Tested flows: refunds, triage, incident rollback and more.',
+    const template = await screen.findByRole('link', { name: /^Start from a template / });
+    expect(template).toHaveAccessibleName(
+      'Start from a template Tested flows: refunds, triage, incident rollback and more.',
     );
     expect(template.getAttribute('href')).toBe('#/templates');
     await blankCard();
+    // Long enough for a read made on mount to have been sent.
+    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(calls.some((c) => c.path === '/templates')).toBe(false);
     expect(screen.queryByRole('link', { name: 'Refund with no double charge' })).toBeNull();
   });
@@ -193,16 +201,78 @@ describe('new workflow start screen', () => {
         .map((a) => a.getAttribute('href')),
     ).toEqual(['#/settings/admin/features']);
     expect(within(describe).queryByRole('textbox')).toBeNull();
-    expect(screen.queryByRole('link', { name: /^Start from a template/ })).toBeNull();
-    expect(screen.getByText(/Templates are off/)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /^Import an OpenAPI spec/ })).toBeNull();
-    expect(screen.getByText(/OpenAPI import is off/)).toBeInTheDocument();
+    expect(within(describe).getByText(/NL_COMPILER_ENABLED/)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /^Start from a template / })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^Import an OpenAPI spec / })).toBeNull();
+    // Each off card is still its own framed region, naming its flag and linking only Features.
+    for (const [name, words] of [
+      [
+        'Start from a template',
+        /Templates are off here.*production profile with RELAY_TEMPLATES on/,
+      ],
+      [
+        'Import an OpenAPI spec',
+        /OpenAPI import is off here.*production profile with RELAY_OPENAPI_IMPORT on/,
+      ],
+    ] as const) {
+      const card = await section(name);
+      expect(card).toHaveTextContent(words);
+      expect(
+        within(card)
+          .getAllByRole('link')
+          .map((a) => a.getAttribute('href')),
+      ).toEqual(['#/settings/admin/features']);
+    }
     expect(calls.some((c) => c.path === '/templates')).toBe(false);
+    expect(await axeViolations(document.body)).toEqual([]);
 
     await user.click((await blankCard()).button);
     await waitFor(() => {
       expect(window.location.hash).toBe(`#/workflows/${BLANK}/builder`);
     });
+  });
+
+  it('REQ-519: the template and import cards follow their own flags (D-3216)', async () => {
+    const view = open({}, { templates: true, imports: false });
+    expect(
+      await screen.findByRole('link', { name: /^Start from a template / }),
+    ).toBeInTheDocument();
+    expect(await section('Import an OpenAPI spec')).toHaveTextContent(/OpenAPI import is off/);
+    expect(screen.queryByRole('link', { name: /^Import an OpenAPI spec / })).toBeNull();
+    view.unmount();
+
+    open({}, { templates: false, imports: true });
+    expect(
+      await screen.findByRole('link', { name: /^Import an OpenAPI spec / }),
+    ).toBeInTheDocument();
+    expect(await section('Start from a template')).toHaveTextContent(/Templates are off/);
+    expect(screen.queryByRole('link', { name: /^Start from a template / })).toBeNull();
+  });
+
+  it('REQ-519: a refusal in the describe panel is a subsection of it, its heading an h3 under the panel h2 (D-3216)', async () => {
+    const { user } = open({
+      'POST /workflows/compile': () =>
+        json(200, {
+          refusal: {
+            reason: 'The catalog has no step that renders PDF invoices.',
+            missing_capabilities: ['render PDF invoices'],
+          },
+        }),
+    });
+    const describe = await section('Describe it in English');
+    await user.type(
+      await within(describe).findByRole('textbox', { name: 'What should the workflow do?' }),
+      'Refund each order with no double charge and a PDF invoice',
+    );
+    await user.click(within(describe).getByRole('button', { name: 'Draft the steps' }));
+    const card = await within(describe).findByRole('region', {
+      name: "Relay can't build this one",
+    });
+    const heading = within(card).getByRole('heading', { level: 3 });
+    await waitFor(() => {
+      expect(heading).toHaveFocus();
+    });
+    await within(card).findByRole('heading', { level: 4, name: 'Templates that come close' });
   });
 
   it('REQ-519: Blank workflow stores one unpublished workflow with no steps and opens its builder', async () => {
@@ -279,14 +349,14 @@ describe('new workflow start screen', () => {
     });
     const page = await screen.findByRole('region', { name: TITLE });
     expect(await within(page).findByRole('status')).toHaveTextContent(/Loading/);
-    expect(within(page).queryByRole('button', { name: /^Blank workflow/ })).toBeNull();
+    expect(within(page).queryByRole('button', { name: /^Blank workflow / })).toBeNull();
     await waitFor(() => {
       expect(answer).toBeDefined();
     });
     act(() => answer?.());
     const retry = await within(page).findByRole('button', { name: 'Try again' });
     expect(within(page).getByRole('alert')).toHaveTextContent('Flags are unavailable');
-    expect(within(page).queryByRole('button', { name: /^Blank workflow/ })).toBeNull();
+    expect(within(page).queryByRole('button', { name: /^Blank workflow / })).toBeNull();
     fail = false;
     answer = undefined;
     await user.click(retry);
@@ -314,7 +384,7 @@ describe('new workflow start screen', () => {
     });
     // Busy, still focused, and a second press stores nothing more.
     expect(button.getAttribute('aria-disabled')).toBe('true');
-    expect(button).toHaveTextContent(/^Blank workflowStarting…$/);
+    expect(button).toHaveAccessibleName('Blank workflow Starting…');
     expect(document.activeElement).toBe(button);
     await user.click(button);
     expect(calls.filter((c) => c.method === 'POST' && c.path === '/workflows')).toHaveLength(1);
