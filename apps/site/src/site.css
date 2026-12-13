@@ -1186,7 +1186,6 @@ code {
   gap: 0.625rem;
   align-content: start;
   padding: 1.75rem;
-  overflow: hidden;
   background: var(--surface);
 }
 
@@ -1210,6 +1209,45 @@ code {
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion='reduce']) .feature::before {
     transition: transform var(--dur-slow, 420ms) cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+/*
+ * Feature and use-case cards lift on hover and keyboard focus (D-3145). The deeper shadow is a
+ * layer under the card that fades in, so only translate and opacity move.
+ */
+.feature,
+.use-case {
+  isolation: isolate;
+}
+
+.feature::after,
+.use-case::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  box-shadow: 0 36px 64px -24px rgb(10 11 14 / 0.34);
+  opacity: 0;
+  content: '';
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='reduce']) :is(.feature, .use-case) {
+    transition: translate 200ms ease;
+  }
+
+  :root:not([data-motion='reduce']) :is(.feature, .use-case)::after {
+    transition: opacity 200ms ease;
+  }
+
+  :root:not([data-motion='reduce']) :is(.feature, .use-case):is(:hover, :focus-within) {
+    z-index: 1;
+    translate: 0 -4px;
+  }
+
+  :root:not([data-motion='reduce']) :is(.feature, .use-case):is(:hover, :focus-within)::after {
+    opacity: 1;
   }
 }
 
@@ -1324,6 +1362,7 @@ code {
 }
 
 .use-case {
+  position: relative;
   display: grid;
   gap: 0.75rem;
   align-content: start;
@@ -1594,6 +1633,30 @@ code {
   margin: 0;
   font-size: 1.125rem;
   font-weight: 500;
+}
+
+/* An answer opens with a short fade and height where the browser can size to auto (D-3145). */
+@supports (interpolate-size: allow-keywords) and selector(::details-content) {
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-motion='reduce']) .faq-item details {
+      interpolate-size: allow-keywords;
+    }
+
+    :root:not([data-motion='reduce']) .faq-item details::details-content {
+      block-size: 0;
+      overflow-y: clip;
+      opacity: 0;
+      transition:
+        block-size 250ms var(--ease),
+        opacity 250ms var(--ease),
+        content-visibility 250ms allow-discrete;
+    }
+
+    :root:not([data-motion='reduce']) .faq-item details[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+    }
+  }
 }
 
 .faq-item p {
