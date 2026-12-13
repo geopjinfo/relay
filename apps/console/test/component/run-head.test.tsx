@@ -62,7 +62,7 @@ describe('run page head as in the app preview (D-3203, D-3204)', () => {
     expect(document.querySelector('[data-page-title]')).toHaveTextContent('Runs / b73e0c21');
     const header = heading.closest<HTMLElement>('[data-page-header]');
     if (header === null) throw new Error('no page header');
-    expect(within(header).getByRole('button', { name: 'Copy run id' })).toBeInTheDocument();
+    expect(await within(header).findByRole('button', { name: 'Copy run id' })).toBeInTheDocument();
   });
 
   it('REQ-359: the Simple view titles the page "Run" and the top bar names only the section', async () => {
