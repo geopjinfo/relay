@@ -1,14 +1,26 @@
-import { useState, type JSX } from 'react';
-import { runFilterSearch, type RunFilter, type TimeRange } from '../app/run-filter.js';
+import { Popover } from '@base-ui/react/popover';
+import { useRef, useState, type JSX } from 'react';
+import {
+  ID_PREFIX,
+  runFilterSearch,
+  TIME_RANGES,
+  toRunSort,
+  toTimeRange,
+  type RunFilter,
+  type TimeRange,
+} from '../app/run-filter.js';
 import { stringifySearch } from '../app/search.js';
 import type { SavedView } from '../hooks/use-saved-views.js';
 import { Button, buttonClass } from './button.js';
-import { FIELD_INPUT } from './field.js';
+import { POPOVER } from './card.js';
+import { FIELD_CODE, FIELD_INPUT, FILTER_LABEL } from './field.js';
 import { FormDialog } from './form-dialog.js';
-import { Funnel, ICON, TriangleAlert } from './icons.js';
+import { ArrowDown, Funnel, ICON, TriangleAlert } from './icons.js';
+import { heldTarget, keepFocus, type Held } from './runs-rail.js';
 
 /** The preview's range switch: the three windows people pick most, the rest stay under Created. */
 const SEGMENTS = ['1h', '24h', '7d'] as const satisfies readonly TimeRange[];
+const SEGMENT_KEYS: ReadonlySet<TimeRange> = new Set(SEGMENTS);
 
 /** The window as the preview's segmented `1h / 24h / 7d` in the page head (D-3200). */
 export function RangeSegments(props: {
@@ -179,5 +191,138 @@ export function RunViews(props: {
         </a>
       )}
     </div>
+  );
+}
+
+/** A typed id with no prefix is the short id the table shows, so the search adds `run_`. */
+export function toIdPrefix(text: string): string {
+  return text.startsWith('run_') ? text : `run_${text}`;
+}
+
+/** The box shows the short id the table shows; the prefix is added again on search. */
+export function fromIdPrefix(idPrefix: string | null): string {
+  return (idPrefix ?? '').replace(/^run_/, '');
+}
+
+/**
+ * The preview's one id search in the list's head: Enter searches. A short id from the table
+ * ("c21f09aa") finds its run, since the prefix is added for it.
+ */
+export function RunSearch(props: {
+  initial: string;
+  onSearch: (idPrefix: string | null) => void;
+}): JSX.Element {
+  const [q, setQ] = useState(props.initial);
+  // Checked as sent, prefix included, so the api's 64-character limit holds too.
+  const invalid = q !== '' && !ID_PREFIX.test(toIdPrefix(q));
+  return (
+    <form
+      role="search"
+      aria-label="Find runs"
+      className="order-first grid min-w-0 flex-[999_1_12rem] gap-1"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (invalid) return;
+        props.onSearch(q === '' ? null : toIdPrefix(q));
+      }}
+    >
+      <label className="visually-hidden" htmlFor="run-q">
+        Find a run by id
+      </label>
+      <input
+        id="run-q"
+        className={`${FIELD_CODE} h-8 w-full max-w-75 border-border-strong bg-surface`}
+        placeholder="Run id, e.g. c21f09aa"
+        value={q}
+        maxLength={64}
+        spellCheck={false}
+        enterKeyHint="search"
+        aria-invalid={invalid}
+        aria-describedby={invalid ? 'run-q-error' : undefined}
+        onChange={(e) => {
+          setQ(e.currentTarget.value);
+        }}
+      />
+      {invalid && (
+        <p id="run-q-error" className="m-0 text-sm text-danger-text">
+          Use letters, digits, _ or - only.
+        </p>
+      )}
+    </form>
+  );
+}
+
+const MENU_SELECT = 'font-sans text-sm normal-case tracking-normal text-fg field-sizing-content';
+
+/** Created and Sort behind one small "Sort" menu in the list's head (keep, restyle; D-3201). */
+export function SortMenu(props: {
+  filter: RunFilter;
+  onChange: (filter: RunFilter) => void;
+  held: Held;
+}): JSX.Element {
+  const { filter, onChange, held } = props;
+  const popup = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const on = filter.sort !== 'newest' || (filter.range !== null && !SEGMENT_KEYS.has(filter.range));
+  return (
+    // Held by the route: a new window remounts the list, and the menu stays open on Created.
+    <Popover.Root
+      open={held.value.open === 'sort'}
+      onOpenChange={(open) => {
+        held.set({ open: open ? 'sort' : null, focus: null });
+      }}
+    >
+      <Popover.Trigger ref={trigger} className={buttonClass('ghost', 'gap-1.5 px-2 text-xs')}>
+        <ArrowDown {...ICON} />
+        Sort
+        {/* Spoken only: the name keeps its visible word first (WCAG 2.5.3). */}
+        {on && <span className="visually-hidden">, changed</span>}
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner side="bottom" align="end" sideOffset={4} className="z-20">
+          <Popover.Popup
+            ref={popup}
+            className={`grid gap-3 ${POPOVER}`}
+            initialFocus={() => heldTarget(popup.current, held.value.focus)}
+            finalFocus={trigger}
+            onFocus={keepFocus(held, 'sort')}
+          >
+            <Popover.Title className="m-0 text-sm font-semibold">Sort and window</Popover.Title>
+            <label className={FILTER_LABEL}>
+              Created
+              <select
+                className={MENU_SELECT}
+                data-keep="created"
+                value={filter.range ?? ''}
+                onChange={(e) => {
+                  onChange({ ...filter, range: toTimeRange(e.currentTarget.value) });
+                }}
+              >
+                <option value="">Any time</option>
+                {Object.entries(TIME_RANGES).map(([key, r]) => (
+                  <option key={key} value={key}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={FILTER_LABEL}>
+              Sort
+              <select
+                className={MENU_SELECT}
+                data-keep="sort"
+                value={filter.sort}
+                onChange={(e) => {
+                  onChange({ ...filter, sort: toRunSort(e.currentTarget.value) });
+                }}
+              >
+                <option value="newest">Newest first</option>
+                <option value="longest">Longest first (loaded runs)</option>
+              </select>
+            </label>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }

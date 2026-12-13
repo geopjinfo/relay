@@ -1,15 +1,9 @@
-import { useId, useState, type JSX, type SyntheticEvent } from 'react';
+import { useState, type JSX } from 'react';
 import type { RunSummary } from '@relay/contract';
 import {
-  ID_PREFIX,
   isFiltered,
   rangeStart,
-  RUN_STATUS_FILTERS,
   SLOW_RUN_MS,
-  RUN_TRIGGER_FILTERS,
-  TIME_RANGES,
-  toRunSort,
-  toTimeRange,
   type RunFilter,
   type TimeRange,
 } from '../app/run-filter.js';
@@ -25,16 +19,18 @@ import { ConceptHelp } from '../components/concept-help.js';
 import { TeachingEmptyState } from '../components/teaching-empty-state.js';
 import { EMPTY_STATES } from '../copy/copy.js';
 import { ErrorBanner } from '../components/error-banner.js';
-import { FacetGroup } from '../components/facet-group.js';
-import { SavedViews } from '../components/saved-views.js';
 import { LiveStatusChip } from '../components/live-status-chip.js';
 import { RelativeTime } from '../components/relative-time.js';
 import {
   RangeSegments,
+  fromIdPrefix,
+  RunSearch,
   RunViews,
   SaveViewButton,
+  SortMenu,
   type RunPreset,
 } from '../components/runs-head.js';
+import { FiltersSheet, RunsFacets, type Held } from '../components/runs-rail.js';
 import { useRunCounts, useRunHistory } from '../hooks/use-runs.js';
 import { useSavedViews } from '../hooks/use-saved-views.js';
 import { TableSkeleton } from '../components/table-skeleton.js';
@@ -49,14 +45,8 @@ import { useView } from '../app/view.js';
 import { explainRunError } from '../copy/errors.js';
 import { PageHeader } from '../components/page-header.js';
 import { Panel, PANEL_PAD } from '../components/panel.js';
-import { STATUS_SWATCH } from '../components/status-chip.js';
 import { FailureGroups } from '../components/failure-groups.js';
 import { useFailureRoutingOn } from '../hooks/use-failure-groups.js';
-import { FILTER_LABEL } from '../components/field.js';
-
-const CONTROL = 'font-sans text-sm normal-case tracking-normal text-fg';
-// A select as wide as its chosen option, so its arrow sits by the text (#662).
-const SELECT = `${CONTROL} field-sizing-content`;
 // Under 768 px each row is a card: cells stack, each led by its column name.
 const CELL =
   'max-md:flex max-md:gap-2 max-md:border-0 max-md:py-0.5 max-md:before:w-24 ' +
@@ -246,6 +236,8 @@ export function RunsExplorer(props: {
   /** The filters as a URL query (`?…`), empty when none. */
   query: string;
   onChange: (filter: RunFilter) => void;
+  /** The open sheet or Sort menu, held by the route so a filter change keeps it open (D-3202). */
+  held: Held;
 }): JSX.Element {
   const { onChange } = props;
   // Only the production api reads the retrying and slow filters (REQ-369, REQ-227); elsewhere a
@@ -281,13 +273,10 @@ export function RunsExplorer(props: {
   // GET /stats counts every workflow, so a one-workflow list shows none rather than wrong ones.
   const counts = useRunCounts(filter.workflowId === null ? from : null);
   const views = useSavedViews('relay.views.runs');
-  // On a narrow page the facets fold behind one button, so the list starts on the first screen (D-3026).
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const filtersId = useId();
+  // On a phone the facets open in a sheet, so the list starts on the first screen (D-3026, D-3202).
+  const sheetOpen = props.held.value.open === 'sheet';
   const filtersOn =
     filter.status.length + (filter.trigger === null ? 0 : 1) + (filter.retrying ? 1 : 0);
-  const [q, setQ] = useState(filter.idPrefix ?? '');
-  const qInvalid = q !== '' && !ID_PREFIX.test(q);
 
   const { first } = history;
   useAnnounceChange(
@@ -307,11 +296,6 @@ export function RunsExplorer(props: {
   const byStatus = counts.data?.runs.by_status;
   const byTrigger: Partial<Record<string, number>> | undefined = counts.data?.runs.by_trigger;
 
-  const search = (e: SyntheticEvent<HTMLFormElement>): void => {
-    e.preventDefault();
-    if (qInvalid) return;
-    onChange({ ...filter, idPrefix: q === '' ? null : q });
-  };
   const clear = (): void => {
     onChange({
       ...filter,
@@ -324,6 +308,19 @@ export function RunsExplorer(props: {
     });
   };
   const columns = production ? [...RUN_COLUMNS, 'Steps'] : RUN_COLUMNS;
+  const facetsAs = (layout: 'side' | 'column'): JSX.Element => (
+    <RunsFacets
+      layout={layout}
+      filter={filter}
+      onChange={onChange}
+      production={production}
+      byStatus={byStatus}
+      byTrigger={byTrigger}
+      countsError={counts.isError}
+      query={props.query}
+      views={views}
+    />
+  );
   // The slow view needs production's duration filter; it is the one preset left out elsewhere.
   const presets = production ? PRESETS : PRESETS.filter((p) => !p.slow);
 
@@ -377,97 +374,15 @@ export function RunsExplorer(props: {
           aria-label="Filters"
           className="grid content-start gap-2 border-b border-border pb-3 @5xl:border-b-0 @5xl:pb-0"
         >
-          <Button
-            variant="secondary"
-            aria-expanded={filtersOpen}
-            aria-controls={filtersId}
-            className="justify-self-start @2xl:hidden"
-            onClick={() => {
-              setFiltersOpen((was) => !was);
-            }}
-          >
-            <span>Filters</span>
-            {filtersOn > 0 && (
-              <span className="font-mono text-xs text-fg-muted tabular-nums">
-                <span className="sr-only">,</span> {`${String(filtersOn)} on`}
-              </span>
-            )}
-          </Button>
-          <div
-            id={filtersId}
-            className={`grid content-start gap-2 @5xl:gap-5 ${filtersOpen ? '' : '@max-2xl:hidden'}`}
-          >
-            <FacetGroup
-              layout="side"
-              legend="Status"
-              options={RUN_STATUS_FILTERS.map((s) => ({
-                value: s,
-                label: s,
-                count: byStatus?.[s],
-                swatch: STATUS_SWATCH[s],
-              }))}
-              selected={filter.status}
-              onChange={(status) => {
-                onChange({ ...filter, status });
-              }}
-            />
-            <FacetGroup
-              layout="side"
-              legend="Trigger"
-              single
-              anyLabel="Any"
-              options={RUN_TRIGGER_FILTERS.map((t) => ({
-                value: t,
-                label: t,
-                count: byTrigger?.[t],
-              }))}
-              selected={filter.trigger === null ? [] : [filter.trigger]}
-              onChange={([trigger]) => {
-                onChange({ ...filter, trigger: trigger ?? null });
-              }}
-            />
-            {production && (
-              <FacetGroup
-                layout="side"
-                legend="Retries"
-                options={[{ value: 'retrying', label: 'Has a step retrying' }]}
-                selected={filter.retrying ? ['retrying'] : []}
-                onChange={(picked) => {
-                  onChange({ ...filter, retrying: picked.includes('retrying') });
-                }}
-              />
-            )}
-            {filter.range === null ? (
-              // Counts need a range; one press picks the busiest-looking one instead of a hint alone.
-              <p className="m-0 text-sm text-fg-muted">
-                Counts need a time range.{' '}
-                <Button
-                  variant="link"
-                  onClick={() => {
-                    onChange({ ...filter, range: '24h' });
-                  }}
-                >
-                  Count the last 24 hours
-                </Button>
-              </p>
-            ) : (
-              <p className="m-0 text-sm text-fg-muted">
-                {filter.workflowId !== null
-                  ? 'Counts cover every workflow, so they are left out here.'
-                  : counts.isError
-                    ? 'Counts are unavailable right now.'
-                    : `Counts: every run created in the ${TIME_RANGES[filter.range].label.toLowerCase()}. Scheduled runs have no count yet.`}
-              </p>
-            )}
-            <SavedViews
-              views={views.views}
-              current={isFiltered(filter) ? props.query : ''}
-              hrefOf={(query) => `#/runs${query}`}
-              onSave={views.save}
-              onRemove={views.remove}
-              onMove={views.move}
-            />
-          </div>
+          <FiltersSheet held={props.held} on={filtersOn}>
+            {facetsAs('column')}
+          </FiltersSheet>
+          {/* Narrow, the facets live in the sheet alone, so the page never holds two copies. */}
+          {!sheetOpen && (
+            <div className="grid content-start gap-2 @max-2xl:hidden @5xl:gap-5">
+              {facetsAs('side')}
+            </div>
+          )}
         </aside>
         <div className="grid min-w-0 content-start gap-3">
           {/* Failed runs only: their errors grouped above the list (D-2275). */}
@@ -476,81 +391,32 @@ export function RunsExplorer(props: {
           )}
           <Panel
             titleId="run-list-title"
-            title="Matching runs"
+            // The preview's list head is the search and the count; the panel keeps its name.
+            title={<span className="visually-hidden">Matching runs</span>}
             flush
             actions={
-              first.isSuccess && (
-                <span className="font-mono text-xs text-fg-muted tabular-nums">
-                  {`${String(held.visible.length)}${history.hasMore ? '+' : ''} shown`}
-                </span>
-              )
-            }
-          >
-            <form
-              role="search"
-              aria-label="Find runs"
-              onSubmit={search}
-              className={`flex flex-wrap items-end gap-3 border-b border-border ${PANEL_PAD}`}
-            >
-              <label className={FILTER_LABEL}>
-                Run ID starts with
-                <input
-                  className={CONTROL}
-                  value={q}
-                  maxLength={64}
-                  spellCheck={false}
-                  aria-invalid={qInvalid}
-                  aria-describedby={qInvalid ? 'run-q-error' : undefined}
-                  onChange={(e) => {
-                    setQ(e.currentTarget.value);
+              <>
+                <RunSearch
+                  initial={fromIdPrefix(filter.idPrefix)}
+                  onSearch={(idPrefix) => {
+                    onChange({ ...filter, idPrefix });
                   }}
                 />
-              </label>
-              <label className={FILTER_LABEL}>
-                Created
-                <select
-                  className={SELECT}
-                  value={filter.range ?? ''}
-                  onChange={(e) => {
-                    onChange({ ...filter, range: toTimeRange(e.currentTarget.value) });
-                  }}
-                >
-                  <option value="">Any time</option>
-                  {Object.entries(TIME_RANGES).map(([key, r]) => (
-                    <option key={key} value={key}>
-                      {r.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className={FILTER_LABEL}>
-                Sort
-                <select
-                  className={SELECT}
-                  value={filter.sort}
-                  onChange={(e) => {
-                    onChange({ ...filter, sort: toRunSort(e.currentTarget.value) });
-                  }}
-                >
-                  <option value="newest">Newest first</option>
-                  <option value="longest">Longest first (loaded runs)</option>
-                </select>
-              </label>
-              <Button type="submit" variant="secondary">
-                Search
-              </Button>
-              {isFiltered(filter) && (
-                <Button variant="link" onClick={clear}>
-                  Clear filters
-                </Button>
-              )}
-            </form>
+                {isFiltered(filter) && (
+                  <Button variant="link" className="text-xs" onClick={clear}>
+                    Clear filters
+                  </Button>
+                )}
+                <SortMenu filter={filter} onChange={onChange} held={props.held} />
+                {first.isSuccess && (
+                  <span className="font-mono text-xs text-fg-muted tabular-nums">
+                    {`${String(held.visible.length)}${history.hasMore ? '+' : ''} run${held.visible.length === 1 && !history.hasMore ? '' : 's'}`}
+                  </span>
+                )}
+              </>
+            }
+          >
             <div className={`grid gap-3 empty:hidden ${PANEL_PAD}`}>
-              {qInvalid && (
-                <p id="run-q-error" className="m-0 text-sm text-danger-text">
-                  Use letters, digits, _ or - only.
-                </p>
-              )}
               {first.isPending && <TableSkeleton columns={columns} />}
               {first.isError && <ErrorBanner error={first.error} />}
               {first.isSuccess &&
