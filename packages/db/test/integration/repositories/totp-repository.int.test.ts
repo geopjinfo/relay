@@ -196,6 +196,35 @@ describe('TOTP set-up (REQ-725, D-2130)', () => {
     expect(await totp.mustEnrol(guest)).toBe(false);
   });
 
+  it('REQ-725: an org that turns off two-step for members lets its TOTP-less accounts in; an org that keeps it still counts (D-3235)', async () => {
+    const org = await soloOrg();
+    const owner = await withoutTotp();
+    await ownerPool.query('UPDATE org_memberships SET org_id = $2 WHERE user_id = $1', [
+      owner,
+      org,
+    ]);
+    await newUser(org);
+    const { rows } = await ownerPool.query<{ require_member_totp: boolean }>(
+      'SELECT require_member_totp FROM organizations WHERE id = $1',
+      [org],
+    );
+    expect(rows[0]?.require_member_totp).toBe(true);
+    expect(await totp.mustEnrol(owner)).toBe(true);
+    await ownerPool.query('UPDATE organizations SET require_member_totp = false WHERE id = $1', [
+      org,
+    ]);
+    expect(await totp.inSharedOrg(owner)).toBe(false);
+    expect(await totp.mustEnrol(owner)).toBe(false);
+    // A second shared org that keeps the default asks again.
+    const other = await soloOrg();
+    await ownerPool.query(
+      `INSERT INTO org_memberships (org_id, user_id, role) VALUES ($1, $2, 'member')`,
+      [other, owner],
+    );
+    await newUser(other);
+    expect(await totp.mustEnrol(owner)).toBe(true);
+  });
+
   it('REQ-725: credentials never hold both forms, and a set-up holds exactly one', async () => {
     const id = await withoutTotp();
     await expect(

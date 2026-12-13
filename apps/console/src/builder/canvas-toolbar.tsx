@@ -25,9 +25,11 @@ export type ViewKeyHandler = (event: KeyboardEvent) => boolean;
 export function CanvasToolbar(props: {
   onTidy?: () => void;
   keysRef: RefObject<ViewKeyHandler | null>;
+  /** Given, Tidy moves to the builder's tools row, which calls it through here (D-3208). */
+  tidyRef?: { current: (() => void) | null } | undefined;
 }): JSX.Element {
   const flow = useReactFlow();
-  const { onTidy, keysRef } = props;
+  const { onTidy, keysRef, tidyRef } = props;
   const [said, setSaid] = useState('');
   const zoom = useStore((s) => s.transform[2]);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -46,6 +48,29 @@ export function CanvasToolbar(props: {
       setSaid((before) => (before === text ? `${text}\u00a0` : text));
     }, duration + 20);
   };
+  const tidy = (): void => {
+    onTidy?.();
+    // After the tidy positions render, so the fit sees them.
+    requestAnimationFrame(
+      () => void flow.fitView({ duration: viewDuration(), padding: FIT_PADDING }),
+    );
+  };
+  const tidyNow = useRef(tidy);
+  useEffect(() => {
+    tidyNow.current = tidy;
+  });
+  const canTidy = onTidy !== undefined;
+  useEffect(() => {
+    if (tidyRef === undefined) return;
+    tidyRef.current = canTidy
+      ? () => {
+          tidyNow.current();
+        }
+      : null;
+    return () => {
+      tidyRef.current = null;
+    };
+  }, [tidyRef, canTidy]);
   const actRef = useRef(act);
   useEffect(() => {
     actRef.current = act;
@@ -70,17 +95,11 @@ export function CanvasToolbar(props: {
       aria-label="Canvas"
       className="flex max-w-[calc(100%-2rem)] flex-wrap items-center justify-end gap-1.5"
     >
-      {onTidy !== undefined && (
+      {canTidy && tidyRef === undefined && (
         <Button
           variant="secondary"
           className="min-h-8 px-2.5! py-0! text-xs shadow-card"
-          onClick={() => {
-            onTidy();
-            // After the tidy positions render, so the fit sees them.
-            requestAnimationFrame(
-              () => void flow.fitView({ duration: viewDuration(), padding: FIT_PADDING }),
-            );
-          }}
+          onClick={tidy}
         >
           Tidy
         </Button>

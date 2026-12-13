@@ -13,6 +13,7 @@ import {
   usageCsv,
   usageParams,
 } from '../../../src/app/ai-usage.js';
+import { projectedTotal } from '../../../src/app/ai-forecast.js';
 import { sectionOf, titleFor } from '../../../src/app/page-title.js';
 import { createConsoleRouter } from '../../../src/app/route-tree.js';
 import { routeFromState } from '../../../src/app/current-route.js';
@@ -46,16 +47,27 @@ describe('REQ-418: AI usage page helpers', () => {
     expect(sectionOf(route)).toBe('ai');
   });
 
-  it('REQ-418: the window defaults to 30 days and an unknown range falls back to it', () => {
-    expect(parseUsageRange(undefined)).toBe('30d');
+  it('REQ-418: the window defaults to the month to date and an unknown range falls back to it', () => {
+    expect(parseUsageRange(undefined)).toBe('mtd');
     expect(parseUsageRange('7d')).toBe('7d');
-    expect(parseUsageRange('1h')).toBe('1h');
-    expect(parseUsageRange('90d')).toBe('30d');
-    expect(usageParams('24h', NOW).toString()).toBe(
-      new URLSearchParams({ from: '2026-12-05T12:00:00.000Z' }).toString(),
+    expect(parseUsageRange('mtd')).toBe('mtd');
+    // D-3214: the old windows and 90 days (over the api's 31-day cap) read as the month.
+    for (const old of ['1h', '24h', '30d', '90d', 'MTD']) expect(parseUsageRange(old)).toBe('mtd');
+    expect(usageParams('7d', NOW).toString()).toBe(
+      new URLSearchParams({ from: '2026-11-29T12:00:00.000Z' }).toString(),
     );
-    expect(usageParams('30d', NOW).get('from')).toBe('2026-11-06T12:00:00.000Z');
-    expect([...usageParams('30d', NOW).keys()]).toEqual(['from']);
+    expect(usageParams('mtd', NOW).get('from')).toBe('2026-12-01T00:00:00.000Z');
+    expect(usageParams('mtd', Date.parse('2026-12-01T00:00:01.000Z')).get('from')).toBe(
+      '2026-12-01T00:00:00.000Z',
+    );
+    expect([...usageParams('mtd', NOW).keys()]).toEqual(['from']);
+  });
+
+  it('REQ-418: the month-end projection never reads below the month so far', () => {
+    const t = { month_to_date_micros: '3000000', low_micros: null, high_micros: null };
+    expect(projectedTotal({ ...t, projected_micros: '2900000' })).toBe('3000000');
+    expect(projectedTotal({ ...t, projected_micros: '9000000' })).toBe('9000000');
+    expect(projectedTotal({ ...t, projected_micros: null })).toBeNull();
   });
 
   it('REQ-418: the page is on only under production with RELAY_COST_LEDGER on', () => {

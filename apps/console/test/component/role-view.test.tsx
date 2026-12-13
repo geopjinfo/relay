@@ -9,6 +9,7 @@ import { axeViolations } from '../support/axe.js';
 import { json } from '../support/fake-api.js';
 import { runOf, stepOf } from '../support/fixtures.js';
 import { renderConsole, renderSignedIn, TEST_SESSION } from '../support/render.js';
+import { signInWithCode } from '../support/sign-in.js';
 
 const html = document.documentElement;
 
@@ -91,10 +92,11 @@ describe('role default view (REQ-359)', () => {
     expect(html).toHaveAttribute('data-view', 'developer');
     await user.click(await screen.findByRole('button', { name: 'Ops' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
-    await user.type(await screen.findByLabelText('Email'), 'ops@example.com');
-    await user.type(screen.getByLabelText('Password'), 'correct horse battery staple');
-    await user.type(screen.getByLabelText('Authenticator code'), '123456');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await signInWithCode(user, {
+      email: 'ops@example.com',
+      password: 'correct horse battery staple',
+      code: '123456',
+    });
     // The role comes from the sign-in answer itself: signed out, the default is Developer.
     await screen.findByRole('heading', { level: 1, name: 'Run' });
     expect(html).toHaveAttribute('data-view', 'simple');

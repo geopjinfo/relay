@@ -4,11 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { loadCatalog, loadSeedWorkflows, validateDefinition } from '@relay/engine';
-import {
-  DEMO_GITHUB_URL,
-  SHOWCASE_SEED_IDS,
-  showcaseSeeds,
-} from '../../../src/setup/demo-showcase.js';
+import { DEMO_GITHUB_URL, SHOWCASE_SEED_IDS, showcaseSeeds } from '@relay/db';
 
 const TEMPLATES = new URL('../../../../../templates/', import.meta.url);
 const readJson = (url: URL): unknown => JSON.parse(readFileSync(url, 'utf8'));

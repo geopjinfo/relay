@@ -1,20 +1,38 @@
 import type { AiSpend, AiSpendBreakdown } from '@relay/contract';
 import { dollarsFromMicros } from './format.js';
-import { TIME_RANGES, toTimeRange, type TimeRange } from './run-filter.js';
-
-/** A month-sized look by default; the api caps a window at 31 days (REQ-281). */
-export const DEFAULT_USAGE_RANGE: TimeRange = '30d';
-
-export function parseUsageRange(value: string | undefined): TimeRange {
-  return toTimeRange(value) ?? DEFAULT_USAGE_RANGE;
-}
 
 /**
- * Only `from`: the api ends the window at its own clock. A browser clock off by hours can still
- * make the api refuse the window (from after its now, or over 31 days); the error banner shows why.
+ * The page's windows, as the app preview's 7d / MTD / 90d switch (D-3214). 90 days is listed but
+ * can't be read: the api caps a window at 31 days (REQ-281).
  */
-export function usageParams(range: TimeRange, now: number): URLSearchParams {
-  return new URLSearchParams({ from: new Date(now - TIME_RANGES[range].ms).toISOString() });
+export const USAGE_RANGES = {
+  '7d': { label: 'Last 7 days', button: '7d' },
+  mtd: { label: 'Month to date', button: 'MTD' },
+  '90d': { label: 'Last 90 days', button: '90d' },
+} as const;
+export type UsageRange = keyof typeof USAGE_RANGES;
+/** The windows the api can read; 90 days is over its 31-day cap. */
+export type ReadableRange = Exclude<UsageRange, '90d'>;
+
+export const DEFAULT_USAGE_RANGE: ReadableRange = 'mtd';
+
+/** A window from the URL; an unknown value, an old one (1h, 24h, 30d) or 90d falls back. */
+export function parseUsageRange(value: string | undefined): ReadableRange {
+  return value === '7d' || value === 'mtd' ? value : DEFAULT_USAGE_RANGE;
+}
+
+const WEEK_MS = 7 * 86_400_000;
+
+/**
+ * Only `from`: the api ends the window at its own clock. Month to date starts at the UTC month,
+ * as the forecast's month does. A browser clock off by hours, or a page left open past the month,
+ * can still make the api refuse the window (from after its now, or over 31 days); the error
+ * banner shows why and reloading the page starts the new month.
+ */
+export function usageParams(range: ReadableRange, now: number): URLSearchParams {
+  const d = new Date(now);
+  const from = range === 'mtd' ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) : now - WEEK_MS;
+  return new URLSearchParams({ from: new Date(from).toISOString() });
 }
 
 /** Micro-dollar digits as exact dollars with six places; a float would lose cents on big totals. */

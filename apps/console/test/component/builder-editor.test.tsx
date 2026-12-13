@@ -276,7 +276,7 @@ describe('builder editing', () => {
 
   it('REQ-327: the builder narrates the workflow and the narration follows each edit', async () => {
     const { canvas, user } = await openBuilder();
-    const story = screen.getByRole('region', { name: 'What this workflow does' });
+    const story = screen.getByRole('region', { name: 'In plain words' });
     expect(story).toHaveTextContent('Starts when a webhook arrives.');
     expect(story).toHaveTextContent(
       'route Checks whether classify\'s category is "refund_request".',
@@ -307,7 +307,7 @@ describe('builder editing', () => {
         'GET /catalog': () => json(200, CATALOG),
       },
     });
-    const story = await screen.findByRole('region', { name: 'What this workflow does' });
+    const story = await screen.findByRole('region', { name: 'In plain words' });
     const shown = within(story).getByText(/^evil z+…$/);
     expect(shown.textContent).toHaveLength(80);
   });
