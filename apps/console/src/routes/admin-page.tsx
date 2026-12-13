@@ -1,5 +1,5 @@
 import { FeatureOff } from '../components/feature-off.js';
-import { Link } from '@tanstack/react-router';
+import { Link, useCanGoBack } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState, type JSX } from 'react';
 import type { FlagName, FlagsResponse } from '@relay/contract';
 import { ApiError } from '../api/api-fetch.js';
@@ -334,8 +334,12 @@ function AdminSettingsPage({ page }: { page: AdminPageId }): JSX.Element {
   const [checkedOnce, setCheckedOnce] = useState(false);
   if (verified !== undefined && !checkedOnce) setCheckedOnce(true);
   const heading = useRef<HTMLHeadingElement>(null);
+  // A page opened straight from the address bar keeps focus where it was, so the browser draws
+  // no ring on the title; a move inside the console still lands on the new heading (D-3213).
+  const navigated = useCanGoBack();
 
   useEffect(() => {
+    if (!navigated) return;
     // Let the router restore the scroll position before focus can scroll a stacked page.
     const previousFocus = document.activeElement;
     const frame = requestAnimationFrame(() => {
@@ -344,7 +348,7 @@ function AdminSettingsPage({ page }: { page: AdminPageId }): JSX.Element {
     return () => {
       cancelAnimationFrame(frame);
     };
-  }, [page]);
+  }, [page, navigated]);
 
   const graded = verified?.boot.profile === 'graded';
 

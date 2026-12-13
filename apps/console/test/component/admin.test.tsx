@@ -157,6 +157,14 @@ it('REQ-432: keyboard navigation lets the Admin heading scroll into view after r
   }
 });
 
+it('REQ-432: opening a settings page directly leaves focus alone, so the title shows no ring', async () => {
+  renderSignedIn({ hash: '#/settings/admin' });
+  const heading = await screen.findByRole('heading', { name: 'Admin' });
+  await screen.findByText('You can manage this workspace.');
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  expect(heading).not.toHaveFocus();
+});
+
 it('REQ-432: reopening Admin in the same session verifies a promoted role', async () => {
   const user = userEvent.setup();
   let admin = false;

@@ -9538,3 +9538,11 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** new pages Use-cases (Use cases, Built for both sides), Security and Questions; Home carries Quickstart, Features, Price and How a run moves. `README_ONLY` (For reviewers, Verification, Published proof) is accepted by the unmapped-section check and reaches no page. `Verification-and-limitations` becomes `Limits` (Throughput and capacity, Known limitations), and the old name stays as a one-line page linking Limits. Home's table and the sidebar follow the landing's order, with Throughput-and-capacity last since the landing has no place for it. The REQ-578 tests now expect `#known-limitations` to rewrite to `Limits#known-limitations`, because the page it lives on changed.
 - **Why:** old wiki links still land, and the graded gate and REQ test commands stay in the repo, where they are used.
 - **Trade-off:** the stub page stays in the wiki until someone removes it; the Limits page opens with the throughput text under no heading of its own, as every first section of a page does.
+
+## D-3213 A settings page opened from the address keeps focus where it was (REQ-432)
+
+- **Date:** 2026-12-13
+- **Context:** Admin pages focused their heading on every mount. With no pointer use yet, Chrome treats script focus as keyboard focus, so a fresh load or reload drew the 3 px ring around the title. The App Preview shows the title plain, and no other console page moves focus on arrival.
+- **Decision:** the heading takes focus only when the router can go back, that is after a move inside the console (`useCanGoBack`). A direct load leaves focus on the document. The REQ-084 ring itself is unchanged.
+- **Why:** screen reader and keyboard users still land on the new heading when they move between settings pages, which is what the focus move was for; a fresh load has nothing to announce past the page title.
+- **Trade-off:** a reload after moving around keeps the router's history index, so it still focuses the heading and shows the ring. That is the old behaviour and is rare.
