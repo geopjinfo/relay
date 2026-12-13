@@ -9561,6 +9561,73 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Trade-off:** an org with the setting off trusts passwords alone for its members, admins included unless the install requires TOTP for admins. Owners and admins of such an org may turn their own TOTP off unless `require_totp_for_admins` is on, so the RUNBOOK says to turn it on for the trial workspace. The live demo org predates the column, so the operator turns the setting off once in SQL (RUNBOOK) until the owner's switch lands, and clears a TOTP the shared login was given.
 - **SQL sign-off:** a separate cold reviewer read 0214_org_member_two_step.sql on George's behalf (2026-12-03 delegation): `lock_timeout` set; the `require_member_totp` column has a constant default, so adding it is metadata-only; `relay_user_in_shared_org(text)` keeps its signature, SECURITY DEFINER, pinned search_path and grants from 0145, and its body is unchanged when every org is on. Approved, 0 blockers.
 
+## D-3158 The README banner says the landing's headline (REQ-797)
+- **Date:** 2026-12-13
+- **Context:** the banner and its alt text still said "Relay: durable AI workflows that survive kill -9", the old tagline, above a README and a wiki Home that now open with "Automate the work that can't go wrong twice."
+- **Decision:** regenerate `docs/assets/banner.svg` with the README SVG generator, changing only the pitch line to "Automate the work that can't go wrong twice." and the `<title>` and `aria-label` to "Relay: automate the work that can't go wrong twice". The README's `alt` matches. The other generated SVGs are left as they are in the repo.
+- **Why:** the first thing a reader sees says what the landing says. The generator turns text into glyph paths, so GitHub renders it without web fonts.
+- **Trade-off:** the banner's two lines under the pitch and its diagram still describe the engine (Postgres queue, lease fencing, the kill -9 drill), which is accurate but more technical than the landing's hero.
+
+## D-3160 Console docs links open the wiki, not README.md (REQ-364, REQ-366, REQ-797)
+- **Date:** 2026-12-13
+- **Context:** Help > "How Relay works (README)" and the teaching empty states' "learn more" links opened `blob/main/README.md` and its anchors. The wiki is the reading copy of the same sections, split into pages.
+- **Decision:** both console files use `WIKI = 'https://github.com/geopjinfo/relay/wiki'`. Help's item is "Docs" and opens the wiki home. Workflows link `wiki/Setup#demo-workflows`, runs `wiki#how-a-run-moves` (Home), and both approvals tabs `wiki/Run-state-machine-and-recovery` with no anchor: "Run state machine" is that page's first README section, so the build makes it the page itself and writes no heading for it, the same way `wiki-build.mjs` maps the README's `#run-state-machine`. The links still open in a new tab.
+- **Why:** the wiki pages are shorter and in reading order; a unit test (REQ-578) checks each page and anchor against `buildWiki`, so a renamed page or section fails before the link breaks, and another (REQ-797) fails on any README.md link left in the console or CLI source. The REQ-366 copy test's link pattern changes with the requirement: a wiki page under `geopjinfo/relay/wiki`, its anchor optional, since the approvals link is a whole page.
+- **Trade-off:** the wiki is rebuilt at each gate exit, so a README change reaches these links one gate later than it reached the README.
+
+## D-3161 The CLI's licence link opens the LICENSE file (REQ-797)
+- **Date:** 2026-12-13
+- **Context:** `relay --version` printed `https://github.com/geopjinfo/relay#license`, the README's licence section, when not run from the bundle.
+- **Decision:** `LICENCE_URL` is `https://github.com/geopjinfo/relay/blob/main/LICENSE`.
+- **Why:** the licence is a file, not a doc page, so it goes to the file and not the wiki; the wiki's licence section only points back at LICENSE, NOTICE and THIRD_PARTY_NOTICES.md on main.
+- **Trade-off:** NOTICE and THIRD_PARTY_NOTICES.md are not linked from it; they sit beside LICENSE on main, and the bundle line still names all three.
+
+## D-3180 Sign-in matches the app preview: two steps, six code boxes, the preview's trace (REQ-722, REQ-211, REQ-652)
+- **Date:** 2026-12-13
+- **Context:** sign-in had drifted from the app preview: one form with the code field under the password, small left-aligned button, underlined links, SSO as a secondary button, one shared trace on every signed-out page without its axis, notes or result card, no art on phones and no footer. Earlier entries (D-2484) kept some of that as a deliberate difference. The preview is the spec, so those differences are fixes; this supersedes D-2484 where they disagree.
+- **Decision:** sign-in is the preview's two screens. Continue keeps the password in component state and moves to "Enter your code"; the code step posts email, password and code in one `POST /auth/login`, so the contract is unchanged. The code is six boxes from a shared `CodeBoxes` component, so two-step set-up can use the same input. The frame gets the preview's 28/34 headline, 36 px fields, 13 px labels, 44 px full-width primary button, plain accent links, a rise on entry and a blinking wordmark cursor, all cut by the motion preference. The trace art is the preview's sign-in trace, a 300 px band above the form on phones. The footer reads `GET /ready`.
+- **Why:** the preview's flow puts one decision on each screen, and the api answers a wrong password and a wrong code alike (it never confirms a password without the code), so splitting client-side loses nothing.
+- **Can't, with reasons:** the preview's version and build line (one build serves every environment, REQ-038, and the api's version is readable only when signed in); "Use a recovery code" (the product has no recovery codes, REQ-725), replaced by "Ask an organization admin to reset two-step sign-in" and a Back link; the `v3 · T2` tag (preview scaffolding); Google, GitHub and SSO stay shown only when the install offers them.
+- **Extrapolated:** the refused-code state (the preview's field error: a red line under the boxes, read out as an alert, boxes cleared with a red edge, focus on the first), the empty-code state ("Type all six digits."), a lockout or rate limit as the preview's callout above the boxes, and the degraded status line, from the preview's field error and callout patterns. The art leans toward the pointer as the preview's does, through two custom properties, and stays still under Reduced motion.
+- **Can't, refusal on step two:** the audit row asked a wrong password to send the person back to step one. The api answers a wrong password and a wrong code with the same `unauthorized`, on purpose, so the console can't tell which was wrong; the refusal stays on the code step with Back offered.
+- **Accessibility over the preview:** links inside a sentence ("Create an account", "Paste a token instead") keep an underline, since the accent on muted text is under 3:1 and colour alone would fail WCAG 1.4.1. Links that stand alone ("Forgot it?", Back) are plain accent as in the preview.
+- **Trade-off:** a wrong password is learnt on the second screen, not the first; Back keeps the email and focuses the password to make the fix one step.
+
+## D-3190 Approvals Pending opens the oldest approval by itself, without moving focus (REQ-247)
+- **Date:** 2026-12-13
+- **Context:** the App Preview is the spec for every console screen. Its inbox opens the oldest waiting approval on arrival, says how many wait in the eyebrow, and has no Close on the detail. D-2165 chose a prompt instead, because the detail pane moved focus to its heading when it opened and opening would have changed the address without a click.
+- **Decision:** supersedes D-2165. With nothing picked, Pending shows its first (oldest) row in the detail pane and marks that row current. The pane takes focus only when a person picks a row, and the address keeps no `approval=` until they do. The auto-opened approval is held while it shows, so a poll that drops it reads it on its own (as a link to an unlisted approval does) instead of swapping the next one under a person's cursor, and deciding it with none left focuses the page heading as before. Pending drops Close (it would only reopen the same approval); Decided keeps Close and the pick prompt. The eyebrow reads `N waiting` from the listed rows, with `+` when more pages remain. The card link is renamed Phone view, the preview's words.
+- **Why:** it matches the preview, and both of D-2165's reasons are handled: focus stays where the route put it, and Back still leaves the page in one step.
+- **Trade-off:** the oldest approval's run summary is read on arrival rather than on the first click. The preview's "median decision" in the eyebrow needs an all-workflow median that `GET /approvals/stats` doesn't return (it has one per workflow), so it is left out until the api has one.
+
+## D-3213 A settings page opened from the address keeps focus where it was (REQ-432)
+
+- **Date:** 2026-12-13
+- **Context:** Admin pages focused their heading on every mount. With no pointer use yet, Chrome treats script focus as keyboard focus, so a fresh load or reload drew the 3 px ring around the title. The App Preview shows the title plain.
+- **Decision:** the router marks itself the first time it moves to another path (`onBeforeNavigate` with a `fromLocation` and `pathChanged`, in `app/page-moves.ts`). A settings page takes focus to its heading when it mounts after such a move, or when it switches to another settings page; a direct load or reload leaves focus on the document. Back and Forward count as moves, query-only changes such as the workspace pin do not. The REQ-084 ring is unchanged.
+- **Why:** keyboard and screen reader users still land on the new heading whenever they move, in either direction. `useCanGoBack` was tried first, but it reads the history index, so Back to the first entry skipped the focus and a reload after moving still drew the ring.
+- **Trade-off:** the mark lives on the router, so it resets with each console mount; that is the point, since a fresh mount is a fresh load.
+
+## D-3243 New personal orgs get the demo workflows at creation, behind RELAY_SEED_DEMO=showcase (REQ-719)
+- **Date:** 2026-12-13
+- **Context:** reviewers now sign up themselves on the shared trial stack instead of sharing the demo login, and a new personal org is empty. The choice was seeding at org creation behind the existing demo flag, or an "Add demo workflows" action on the workflows empty state.
+- **Decision:** seed at creation. Sign-up (email and provider) starts `seedDemoWorkflows` from `@relay/db` after its transaction commits, without awaiting it so a new address answers as fast as a known one (D-2200), in the new workspace, only when the api has `RELAY_SEED_DEMO=showcase`. The pack and showcase seeding moved from the worker's `trial-org` into that function, so the demo org and every personal org get the same set.
+- **Why:** it is the smaller change (no route, no console button, no new permission) and self-host stays clean because the flag is off by default.
+- **Trade-off:** a reviewer can't opt out at sign-up, and a seeding fault leaves an empty org with only a log line; deleting the workflows is the way out. The incident showcase still needs a `GITHUB_TOKEN` secret the personal org doesn't have.
+
+## D-3244 RELAY_ORG_EGRESS_ALLOW takes `*` for every org (REQ-719)
+- **Date:** 2026-12-13
+- **Context:** the seeded notify and order_action steps fail `destination_blocked` in a personal org, because only `org_trial` may reach the mock world on the shared stack. Personal org ids are made at sign-up, so no env value can list them.
+- **Decision:** `*` in place of the org id names every org: any leased run takes the exception path for the listed exact `host:port` pairs, with its metadata, deny-network and protected-service checks unchanged. A call outside a lease still gets the plain guard. The trial compose default becomes `*=mock-world:9210,mock-github:9213`.
+- **Why:** smallest change with no migration; a per-org allow set written during seeding would need a table and a worker read per call.
+- **Trade-off:** on that stack every tenant can reach the mock world's admin routes and the mock GitHub (which still wants its token), and every org's calls to those pairs share one connection pool, so part two's separate pool per org no longer holds there; it reaches nothing more, since every org may reach the same pairs. Naming one org again shuts the others out and brings the separate pool back.
+
+## D-3245 Demo seeds call mock-world:9210, not the forwarder's localhost:9210 (REQ-719)
+- **Date:** 2026-12-13
+- **Context:** the pack's runaway and shipment seeds call `http://localhost:9210`, which only the single-mode loopback forwarder makes reachable; in multi mode it is loopback and always blocked.
+- **Decision:** `seedDemoWorkflows` moves every `http_request` URL under `http://localhost:9210/` to `http://mock-world:9210/` (overridable), for the demo org and new personal orgs. Migrate's single-mode seeding keeps the pack as written.
+- **Trade-off:** workflows `trial-org` already inserted keep the old URL, since seeding never overwrites; delete them once and rerun `trial-org` to pick up the change.
+
 ## D-3195 The overview's h1 is its sentence, with the preview's eyebrow and range keys (REQ-248)
 - **Date:** 2026-12-13
 - **Context:** the app preview is the source of truth for the overview. It makes the "4 approvals wait for a decision. 4 runs failed today." sentence the h1, with "Production · last 24 hours · updated 14:32" above it and a `24h / 7d / 30d` segmented control plus New workflow at the right. D-2285 kept an "Overview" h1 and put the sentence in a bold line under it.

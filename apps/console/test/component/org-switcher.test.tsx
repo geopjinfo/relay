@@ -375,7 +375,7 @@ describe('v3 org and workspace switcher (REQ-731)', () => {
     });
     await user.click(screen.getByRole('button', { name: 'Ops' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
-    await screen.findByRole('button', { name: /Sign in/ });
+    await screen.findByRole('heading', { name: 'Sign in to Relay' });
     expect(window.sessionStorage.getItem('relay.workspace')).toBeNull();
   });
 
@@ -580,7 +580,7 @@ describe('console tenancy (REQ-718)', () => {
     });
     await user.click(screen.getByRole('button', { name: 'Ops' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
-    await screen.findByRole('button', { name: /Sign in/ });
+    await screen.findByRole('heading', { name: 'Sign in to Relay' });
     expect(cacheWorkspace(view.queryClient)).toBe('');
     const leftover = view.queryClient
       .getQueryCache()

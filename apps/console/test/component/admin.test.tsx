@@ -157,6 +157,40 @@ it('REQ-432: keyboard navigation lets the Admin heading scroll into view after r
   }
 });
 
+it('REQ-432: opening a settings page directly leaves focus alone, so the title shows no ring', async () => {
+  renderSignedIn({ hash: '#/settings/admin' });
+  const heading = await screen.findByRole('heading', { name: 'Admin' });
+  await screen.findByText('You can manage this workspace.');
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  expect(heading).not.toHaveFocus();
+});
+
+it('REQ-432: Back to the settings page opened first moves focus to its heading', async () => {
+  const user = userEvent.setup();
+  renderSignedIn({ hash: '#/settings/admin' });
+  await screen.findByText('You can manage this workspace.');
+  screen.getByRole('link', { name: 'Runtime limits' }).focus();
+  await user.keyboard('{Enter}');
+  await waitFor(() => {
+    expect(screen.getByRole('heading', { name: 'Runtime limits' })).toHaveFocus();
+  });
+  window.history.back();
+  await waitFor(() => {
+    expect(screen.getByRole('heading', { name: 'Admin' })).toHaveFocus();
+  });
+});
+
+it('REQ-432: moving to Features, a page of its own, moves focus to its heading', async () => {
+  const user = userEvent.setup();
+  renderSignedIn({ hash: '#/settings/admin' });
+  await screen.findByText('You can manage this workspace.');
+  screen.getByRole('link', { name: 'Features' }).focus();
+  await user.keyboard('{Enter}');
+  await waitFor(() => {
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+});
+
 it('REQ-432: reopening Admin in the same session verifies a promoted role', async () => {
   const user = userEvent.setup();
   let admin = false;

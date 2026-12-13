@@ -1,9 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { createDb, createOrgPlanRepository, createPool } from '@relay/db';
+import { createDb, createOrgPlanRepository, createPool, SHOWCASE_SEED_IDS } from '@relay/db';
 import { catalogPlan, trialOrgLimits } from '@relay/engine';
-import { SHOWCASE_SEED_IDS } from '../../../src/setup/demo-showcase.js';
 import {
   provisionTrialOrg,
   TRIAL_ORG_ID,
