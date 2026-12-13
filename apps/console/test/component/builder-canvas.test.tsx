@@ -74,7 +74,7 @@ describe('builder canvas', () => {
     expect(within(canvas).getAllByText('End')).toHaveLength(2);
     expect(within(canvas).getByRole('button', { name: 'Tidy' })).toBeEnabled();
     expect(within(canvas).getByRole('img', { name: 'Map of the whole workflow' })).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Back to the workflow' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Back to workflow' })).toHaveAttribute(
       'href',
       `#/workflows/${WF}`,
     );
@@ -90,26 +90,65 @@ describe('builder canvas', () => {
       level: 1,
       name: `Builder: ${workflowFor(WF).name}`,
     });
-    // The nav column steps aside from md up; the wrapped mobile row stays, so a phone can leave.
-    expect(screen.getByRole('navigation', { name: 'Main' }).parentElement).toHaveClass('md:hidden');
+    // The builder owns the viewport (D-3207): no nav at any width and no shell top bar; the
+    // strip leads back to the workflow, as in the preview.
+    expect(screen.getByRole('navigation', { name: 'Main' }).parentElement).toHaveClass('hidden!');
     expect(screen.getByRole('main')).not.toHaveClass('max-w-[90rem]');
-    // One bar, like the preview (D-2364): the title row joins the shell's top bar, beside who is
-    // signed in, and the bar shows no second page title.
-    const bar = screen.getByRole('banner');
+    // The one header left is the builder's own bar.
+    expect(document.querySelectorAll('header')).toHaveLength(1);
+    expect(document.querySelector('[data-page-title]')).toBeNull();
+    const bar = element(document.body, '[data-builder-bar]');
     expect(bar).toContainElement(title);
-    expect(bar.querySelector('[data-page-title]')).toBeNull();
-    expect(await within(bar).findByRole('button', { name: 'Ops' })).toBeInTheDocument();
-    expect(within(bar).getByRole('link', { name: 'Back to the workflow' })).toHaveAttribute(
+    expect(element(bar, '[data-builder-strip]')).toHaveTextContent(
+      `Editing ${workflowFor(WF).name}`,
+    );
+    expect(within(bar).getByRole('link', { name: 'Back to workflow' })).toHaveAttribute(
       'href',
       `#/workflows/${WF}`,
     );
+    // Who is signed in, with sign-out, sits behind the bar's More button.
+    expect(within(bar).queryByRole('button', { name: 'Ops' })).toBeNull();
+    await userEvent.setup().click(within(bar).getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('button', { name: 'Ops' })).toBeInTheDocument();
     // Every other page keeps the nav column and the capped page.
     window.location.hash = `#/workflows/${WF}`;
     expect(await screen.findByRole('link', { name: 'Open in builder' })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Main' }).parentElement).not.toHaveClass(
-      'md:hidden',
+      'hidden!',
     );
+    expect(screen.getByRole('banner')).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveClass('max-w-[90rem]');
+  });
+
+  it('REQ-253a: in the builder the live pause and the account menu are reached by keyboard through More', async () => {
+    const user = userEvent.setup();
+    renderSignedIn({
+      hash: `#/workflows/${WF}/builder`,
+      routes: { [`GET /workflows/${WF}`]: () => json(200, workflowFor(WF)) },
+    });
+    await screen.findByRole('heading', { level: 1, name: `Builder: ${workflowFor(WF).name}` });
+    const bar = element(document.body, '[data-builder-bar]');
+    const more = within(bar).getByRole('button', { name: 'More' });
+    more.focus();
+    await user.keyboard('{Enter}');
+    const live = await screen.findByRole('button', { name: 'Live updates' });
+    expect(live).toHaveAttribute('aria-pressed', 'true');
+    // The open More panel itself passes axe.
+    expect(await axeViolations(element(document.body, '[data-builder-more]'))).toEqual([]);
+    live.focus();
+    await user.keyboard('{Enter}');
+    expect(live).toHaveAttribute('aria-pressed', 'false');
+    // Paused shows in the bar itself, so it never hides behind the closed menu (D-3207).
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(more).toHaveFocus();
+    });
+    expect(within(bar).getByText('Live updates paused')).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+    const account = await screen.findByRole('button', { name: 'Ops' });
+    account.focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('menuitem', { name: /Sign out/ })).toBeInTheDocument();
   });
 
   it('REQ-315: a token tab gets no builder and makes no call for it', async () => {

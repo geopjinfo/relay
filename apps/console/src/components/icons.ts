@@ -21,6 +21,7 @@ export {
   Command,
   Copy,
   CreditCard,
+  Ellipsis,
   Flag,
   FlaskConical,
   GitBranch,
