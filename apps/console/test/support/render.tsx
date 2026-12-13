@@ -48,7 +48,36 @@ const TEST_RUN_EVENT_SESSION = 'a'.repeat(64);
  * reads the newest runs and the approvals waiting. The overview's own `GET /stats` carries a
  * window from the clock, so a test that needs its numbers mocks it with a fixed time.
  */
+/** The Approvals nav count's read (D-3130): every signed-in page makes it, so a pinned list names it. */
+export const NAV_COUNT_READ = 'GET /approvals?status=pending&limit=50';
+
+/**
+ * The sidebar's queue footer (D-3131, D-3132): the default session is single mode's member on
+ * production, so every signed-in page reads `/ops/health` once; a pinned call list names it.
+ */
+export const QUEUE_FOOTER_READ = 'GET /ops/health';
+
 export const LANDING_ROUTES: Record<string, Responder> = {
+  [QUEUE_FOOTER_READ]: () =>
+    json(200, {
+      status: 'ok',
+      checked_at: '2026-11-29T10:00:00Z',
+      checks: [
+        {
+          name: 'queue',
+          status: 'ok',
+          summary: 'Nothing due',
+          details: { due: 0, live_workers: 1 },
+        },
+        { name: 'workers', status: 'ok', summary: '1 live worker', details: { live: 1 } },
+        {
+          name: 'leases',
+          status: 'ok',
+          summary: 'No leases',
+          details: { leased: 0, expired: 0, oldest_expired_seconds: null, reclaimed: 0 },
+        },
+      ],
+    }),
   'GET /runs': () => json(200, { runs: [], next_cursor: null }),
   'GET /approvals?status=pending&limit=50': () => json(200, { approvals: [], next_cursor: null }),
   'GET /workflows?limit=50': () => json(200, { workflows: [], next_cursor: null }),
