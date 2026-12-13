@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import type { Approval, RunSummary, Stats } from '@relay/contract';
+import type { RunSummary, Stats } from '@relay/contract';
 import {
   fillColumns,
   OVERVIEW_RANGE_KEYS,
