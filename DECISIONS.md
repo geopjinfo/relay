@@ -9525,6 +9525,20 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the file is 600 from its first byte whatever the old file's mode, and the move means a reader sees the old hash or the new one, never a half-written file.
 - **Trade-off:** the chmod is redundant after `mktemp`, which already makes the file 600; it stays as a guard and costs one call.
 
+## D-3156 The README follows the landing's section order, with the reviewer block kept high (REQ-797)
+- **Date:** 2026-12-13
+- **Context:** the landing page at relay.georgepj.me is the source of truth for product copy and section order. The README had the headline, Quickstart and Features but none of the landing's Use cases, Built for both sides, Security you can check, Price or Questions, and its intro left out the free hosted trial.
+- **Decision:** after Features the README carries Use cases, Built for both sides, Security you can check (six rows, each linking the doc the landing cell links and the landing's proof entry) and Price, then For reviewers, How a run moves and every graded section unchanged and in order, then Questions, Glossary, Docs and License. New sentences copy the landing's wording and link its proof page rather than adding README claim entries. The Price section's H2 is `Price` for a stable anchor, with the landing's h2 as its first bold line. The hosted trial says "Sign-in is shared on request."; the reviewer's sign-in sentence stays in For reviewers. The REQ-797 order test now pins this order instead of "quickstart, features, reviewers".
+- **Why:** a reader who comes from the landing finds the same sections in the same order, and a reviewer still reaches the graded sections from a block near the top.
+- **Trade-off:** the README repeats the landing's copy, so a landing edit needs the same edit here; linking the landing's proof entries keeps the claims lint to one entry per claim, but the README wording can drift without a test noticing.
+
+## D-3157 Wiki pages for the landing's sections; review and requirement sections stay README-only (REQ-578)
+- **Date:** 2026-12-13
+- **Context:** `wiki-build.mjs` throws on a README H2 with no page, so the new sections need a mapping in the same change, and the wiki should read as a product.
+- **Decision:** new pages Use-cases (Use cases, Built for both sides), Security and Questions; Home carries Quickstart, Features, Price and How a run moves. `README_ONLY` (For reviewers, Verification, Published proof) is accepted by the unmapped-section check and reaches no page. `Verification-and-limitations` becomes `Limits` (Throughput and capacity, Known limitations), and the old name stays as a one-line page linking Limits. Home's table and the sidebar follow the landing's order, with Throughput-and-capacity last since the landing has no place for it. The REQ-578 tests now expect `#known-limitations` to rewrite to `Limits#known-limitations`, because the page it lives on changed.
+- **Why:** old wiki links still land, and the graded gate and REQ test commands stay in the repo, where they are used.
+- **Trade-off:** the stub page stays in the wiki until someone removes it; the Limits page opens with the throughput text under no heading of its own, as every first section of a page does.
+
 ## D-3140 ADR-0013 gains a landing-only section: decoration may move 40 px with the pointer and 96 px with the scroll (REQ-399)
 - **Date:** 2026-12-13
 - **Context:** George asked for more parallax and motion on the landing page. ADR-0013's 12 px cap was written for the console and the landing together, and at 12 px the hero's run card and chips barely move next to the App Preview's landing.
