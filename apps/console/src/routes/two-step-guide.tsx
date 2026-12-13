@@ -150,7 +150,7 @@ function Guide({
             <EnrolmentKey enrolment={flow.enrolment} />
             <div className={buttons}>
               <Button type="submit" variant="primary">
-                I’ve added it
+                It’s added
               </Button>
               <Button variant="ghost" onClick={restart}>
                 Back
