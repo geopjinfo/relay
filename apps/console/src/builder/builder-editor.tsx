@@ -33,6 +33,7 @@ import { FormDialog } from '../components/form-dialog.js';
 import { useCatalog } from '../hooks/use-catalog.js';
 import { nlCompilerEnabled, useBootFlags } from '../hooks/use-profile.js';
 import { Narration } from '../narrator/narration.js';
+import { CategoryLegend } from './categories.js';
 import { overlayOf } from '../simulator/simulation.js';
 import { testRunOf } from '../simulator/test-run.js';
 import { TestRunCard, TestRunContext } from './test-run-overlay.js';
@@ -1355,7 +1356,7 @@ export function BuilderEditor(props: {
                   </IdempotencyContext.Provider>
                 </ImportedMarksContext.Provider>
               </div>
-              <div className="order-first md:order-none @6xl:col-start-2 @6xl:row-span-2 @6xl:row-start-1 @6xl:min-h-0 @6xl:border-l">
+              <div className="order-first grid content-start gap-3 md:order-none md:max-h-[70vh] md:overflow-auto @6xl:col-start-2 @6xl:row-span-2 @6xl:row-start-1 @6xl:max-h-none @6xl:min-h-0 @6xl:gap-0 @6xl:border-l">
                 <ImportedMarksContext.Provider value={importedMarks}>
                   <StepsList
                     definition={definition}
@@ -1370,7 +1371,18 @@ export function BuilderEditor(props: {
                     }}
                     onAdd={openPalette}
                     onDelete={startDelete}
+                    counts={counts}
                   />
+                  {/* As the preview's left column goes on: the flow in words, then the types (D-3209). */}
+                  <div className="grid content-start gap-3 @6xl:px-4 @6xl:pb-3">
+                    <Narration
+                      definition={definition}
+                      names={typeNames}
+                      heading="In plain words"
+                      {...(words === undefined ? {} : { words })}
+                    />
+                    <CategoryLegend />
+                  </div>
                 </ImportedMarksContext.Provider>
               </div>
             </div>
@@ -1742,11 +1754,6 @@ export function BuilderEditor(props: {
           }}
         />
       </div>
-      <Narration
-        definition={definition}
-        names={typeNames}
-        {...(words === undefined ? {} : { words })}
-      />
       <PublishDialog
         open={publishing}
         workflowId={props.workflowId}
