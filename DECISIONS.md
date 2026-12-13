@@ -10057,3 +10057,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** an invite error is about what was typed; once the person starts fixing it, the old words describe input that is no longer there. Scoping the reset to invite errors keeps a typed email from wiping another action's refusal.
 - **Rejected:** closing error toasts on every path change. The only error toasts are the org switcher's and an Undo failure, and an Undo failure is meant to outlive the page it came from (REQ-362).
 - **Trade-off:** someone who edits the form before reading the error loses it; the form still holds what they typed, and sending again brings the reason back.
+
+## D-3167 Docs name console settings by the page the settings nav shows, with no Admin step (REQ-797)
+- **Date:** 2026-12-14
+- **Context:** after the app preview parity work, Settings is one sidebar item under the Admin group and opens Workspace overview, with the settings nav and its search beside it. Docs still wrote paths like "Settings → Admin → Access → Members and roles", an Admin step a reader can no longer click, and described sign-in as one email, password and code form.
+- **Decision:** a settings path in the docs reads Settings → page name, using the page's name in the settings nav (Members and roles, Security, Runtime limits, Data and retention, Projects, System, AI providers and budgets, Outbound webhooks). Sign-in is described as the preview's two steps, and the RUNBOOK names the guided two-step set-up. The token prompt stays in the README quickstart and the video script, since core compose has no sign-in and still shows it; the script's click path needed no change. The README `## Console` section is left to the screenshot refresh that rewrites it.
+- **Why:** the nav search finds a page by that name, and the settings page's eyebrow and heading show it, so the path matches what a reader sees whichever way they arrive.
+- **Trade-off:** the group (Access, Automation and so on) is dropped from the path, so a reader scanning the nav by eye looks through the groups once.
