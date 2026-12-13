@@ -90,9 +90,13 @@ describe('FAQ and footer (REQ-402)', () => {
     expect(text(free)).not.toMatch(
       /[$€£]|per (month|year|seat|user)|\b(paid|upgrade|pro|team plan|business|enterprise)\b/i,
     );
-    // The trial link goes to the README, which names the trial's address.
-    expect(free).toContain(`href="${repo}#setup"`);
-    expect(free).toContain(`href="${repo}#readme"`);
+    // Each card ends in its action (D-3154): Set it up opens the wiki's Setup, and the trial card
+    // opens the wiki's Price section, since there is no public try page (D-3155).
+    const actions = [...free.matchAll(/<a\s+class="([^"]+)"\s+href="([^"]+)"\s*>([^<]+)<\/a\s*>/g)];
+    expect(actions.map((m) => [m[1], m[2], (m[3] ?? '').trim()])).toEqual([
+      ['btn-link small primary', `${repo}/wiki/Setup`, 'Set it up'],
+      ['btn-link small', `${repo}/wiki#price`, 'About the hosted trial'],
+    ]);
   });
 
   it('REQ-402: the page closes on the commands that start it, ending in docker compose up', () => {
@@ -113,7 +117,7 @@ describe('FAQ and footer (REQ-402)', () => {
       'docker compose up',
     ]);
     expect(text(closing)).toMatch(/RELAY_DEMO_TOKEN/);
-    expect(closing).toContain(`href="${repo}#setup"`);
+    expect(closing).toContain(`href="${repo}/wiki/Setup"`);
   });
 
   it('REQ-402: the footer links docs, changelog, security and licence', () => {

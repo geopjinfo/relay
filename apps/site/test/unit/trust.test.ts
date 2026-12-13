@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { README_PAGES } from '../../../../scripts/wiki-build.mjs';
 
 const repoDir = fileURLToPath(new URL('../../../../', import.meta.url));
 const html = readFileSync(join(repoDir, 'apps/site/index.html'), 'utf8');
@@ -34,8 +35,19 @@ function slug(heading: string): string {
     .replace(/ /g, '-');
 }
 
-/** The repo file and anchor a link points at, checked against the file as it is now. */
+/**
+ * The repo file and anchor a link points at, checked against the file as it is now. A wiki page is
+ * built from the README section of the same name (scripts/wiki-build.mjs), so it checks that one.
+ */
 function target(href: string): { file: string; anchor: string } {
+  const wiki = /^https:\/\/github\.com\/geopjinfo\/relay\/wiki\/([\w-]+)$/.exec(href);
+  if (wiki !== null) {
+    const page = wiki[1] ?? '';
+    // The page must be one the wiki build makes, and its first README section is its own.
+    const own = Object.entries(README_PAGES).find(([name]) => name === page)?.[1][0];
+    if (own === undefined) throw new Error(`no wiki page ${page}`);
+    return { file: 'README.md', anchor: slug(own) };
+  }
   const m = /^https:\/\/github\.com\/geopjinfo\/relay(?:\/blob\/main\/([^#]+))?#?(.*)$/.exec(href);
   if (m === null) throw new Error(`not a repo link: ${href}`);
   return { file: m[1] ?? 'README.md', anchor: m[2] ?? '' };
@@ -55,8 +67,15 @@ describe('security strip (REQ-397)', () => {
 
   it('REQ-397: each cell links to the doc that proves it, and the anchor exists', () => {
     for (const cell of cells()) {
-      const links = [...cell.body.matchAll(/<a\s+href="([^"]+)"/g)].map((m) => m[1] ?? '');
+      // The link is the cell's action: a compact button in a row under the text (D-3154).
+      const links = [
+        ...cell.body.matchAll(
+          /<p class="cell-actions">\s*<a\s+class="btn-link small"\s+href="([^"]+)"/g,
+        ),
+      ].map((m) => m[1] ?? '');
       expect(links, cell.id).toHaveLength(1);
+      // And it is the cell's only link: the text itself links nothing.
+      expect(cell.body.match(/<a\b/g), cell.id).toHaveLength(1);
       const { file, anchor } = target(links[0] ?? '');
       const path = join(repoDir, file);
       expect(existsSync(path), `${cell.id}: ${file}`).toBe(true);
