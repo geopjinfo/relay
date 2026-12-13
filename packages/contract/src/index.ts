@@ -289,6 +289,12 @@ export {
   teamsServiceUrl,
 } from './teams.js';
 export {
+  placeholdersOf,
+  renderEmailTemplate,
+  type EmailTemplateSet,
+  type RenderedTemplate,
+} from './email-templates.js';
+export {
   ApprovalAnswer,
   ApprovalPolicy,
   ApprovalPolicyList,

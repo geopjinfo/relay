@@ -31,10 +31,11 @@ describe.each(['api', 'worker'])('apps/%s/Dockerfile', (app) => {
     expect(lines.join('\n')).toMatch(/pnpm install --frozen-lockfile/);
     expect(lines.join('\n')).toMatch(new RegExp(`--filter @relay/${app} deploy --prod`));
     // The runtime stage copies only the deployed app, the pack data, the console bundle, the
-    // checked-in templates (REQ-341) and the licence files (REQ-485).
+    // checked-in templates (REQ-341), the email templates and their brand sources (REQ-728) and
+    // the licence files (REQ-485).
     for (const copy of runtime.filter((l) => l.startsWith('COPY ')))
       expect(copy).toMatch(
-        /--from=build \/(out|src\/pack\/data|src\/apps\/console\/dist|src\/templates |src\/LICENSE \/src\/NOTICE)/,
+        /--from=build \/(out|src\/pack\/data|src\/apps\/console\/(dist|src\/styles |src\/brand )|src\/templates |src\/packages\/clients\/email-templates |src\/LICENSE \/src\/NOTICE)/,
       );
   });
 
@@ -87,6 +88,23 @@ describe('showcase templates in the images', () => {
         'COPY --from=build /src/templates /relay/templates',
       );
     expect(instructions(read('.dockerignore'))).not.toContain('templates');
+  });
+});
+
+describe('email templates in the images', () => {
+  it('REQ-728: the api and worker ship the email templates and the console tokens, fonts and mark it is branded from', () => {
+    for (const app of ['api', 'worker']) {
+      const lines = instructions(read(`apps/${app}/Dockerfile`));
+      for (const dir of [
+        'packages/clients/email-templates',
+        'apps/console/src/styles',
+        'apps/console/src/brand',
+      ])
+        expect(lines, app).toContain(`COPY --from=build /src/${dir} /relay/${dir}`);
+    }
+    const ignored = instructions(read('.dockerignore'));
+    for (const dir of ['packages', 'packages/clients', 'apps', 'apps/console', 'apps/console/src'])
+      expect(ignored).not.toContain(dir);
   });
 });
 

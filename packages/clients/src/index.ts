@@ -39,6 +39,7 @@ export {
   type McpToolInfo,
   type McpToolResult,
 } from './mcp/mcp-client.js';
+export { loadEmailTemplates, type LoadedEmailTemplates } from './email/email-templates.js';
 export { ResendTransport, type ResendTransportConfig } from './email/resend-transport.js';
 export {
   exchangeAuthorizationCode,

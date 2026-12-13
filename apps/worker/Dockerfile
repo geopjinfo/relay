@@ -50,6 +50,11 @@ COPY --from=build /out/apps/worker ./
 COPY --from=build /src/LICENSE /src/NOTICE /src/THIRD_PARTY_NOTICES.md /relay/
 # dist/main.js reads ../../../pack/data, so the pack sits where it does in the repo.
 COPY --from=build /src/pack/data /relay/pack/data
+# dist/ reads the email templates when it starts, with the console tokens, fonts and mark they
+# take the brand from, so all three sit where they do in the repo (D-3080).
+COPY --from=build /src/packages/clients/email-templates /relay/packages/clients/email-templates
+COPY --from=build /src/apps/console/src/styles /relay/apps/console/src/styles
+COPY --from=build /src/apps/console/src/brand /relay/apps/console/src/brand
 # The showcase templates migrate seeds with RELAY_SEED_DEMO=true (REQ-509).
 COPY --from=build /src/templates /relay/templates
 USER node

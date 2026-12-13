@@ -1,12 +1,15 @@
 import {
   AI_DRIFT_EVENT_TYPE,
   AI_ENUM_DRIFT_EVENT_TYPE,
+  renderEmailTemplate,
   SLACK_APPROVE_ACTION,
   SLACK_REASON_ACTION,
   SLACK_REJECT_ACTION,
   SlackButtonValue,
   teamsLineCard,
   teamsPendingCard,
+  type EmailTemplateSet,
+  type RenderedTemplate,
 } from '@relay/contract';
 import type { ClaimedDelivery } from '@relay/db';
 import { isJsonObject } from '@relay/engine';
@@ -163,6 +166,74 @@ export function notificationText(payload: unknown): string {
     default:
       return `${subject} is now ${plain(data.to_status) ?? 'unknown'}.`;
   }
+}
+
+/** A pending approval's signed links for an email (REQ-464 part two). */
+export interface ApprovalEmailLinks {
+  readonly approve: string;
+  readonly reject: string;
+  /** The channel address the links are signed for. */
+  readonly to: string;
+  /** ISO time the links stop working. */
+  readonly expiresAt: string;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** An ISO time as `Dec 16, 2026, 10:00 UTC`, the same in every email and with no locale. */
+export function readableUtc(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) throw new Error('email expiry is not a time');
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  const month = MONTHS[d.getUTCMonth()];
+  if (month === undefined) throw new Error('email expiry month out of range');
+  return `${month} ${String(d.getUTCDate())}, ${String(d.getUTCFullYear())}, ${hh}:${mm} UTC`;
+}
+
+/**
+ * An email channel's text and HTML from the email templates (D-3080): the event line, then
+ * Approve and Reject for a pending approval and Open run when the console URL is known. The
+ * text part is the line, plus the REQ-464 link lines for an approval, as before.
+ */
+export function notificationEmail(
+  payload: unknown,
+  opts: {
+    readonly templates: EmailTemplateSet;
+    readonly consoleUrl: string | null;
+    readonly links: ApprovalEmailLinks | null;
+  },
+): RenderedTemplate {
+  const line = notificationText(payload);
+  const run = plain(record(record(payload).data).run_id);
+  const runUrl =
+    opts.consoleUrl === null || run === null ? null : `${opts.consoleUrl}/console/#/runs/${run}`;
+  const { links } = opts;
+  if (links !== null) {
+    // Links come only with a console URL and a gate's run id, so this is a bug, not an event.
+    if (runUrl === null) throw new Error('approval email links without a run link');
+    return renderEmailTemplate(
+      opts.templates,
+      'notification-approval',
+      {
+        line,
+        approve_url: links.approve,
+        reject_url: links.reject,
+        run_url: runUrl,
+        to: links.to,
+        expires_at: readableUtc(links.expiresAt),
+      },
+      'Relay',
+    );
+  }
+  if (runUrl !== null)
+    return renderEmailTemplate(
+      opts.templates,
+      'notification-run',
+      { line, run_url: runUrl },
+      'Relay',
+    );
+  return renderEmailTemplate(opts.templates, 'notification', { line }, 'Relay');
 }
 
 /** The run and gate node a waiting-for-approval event names, for an email's links (REQ-464). */

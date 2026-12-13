@@ -53,6 +53,11 @@ COPY --from=build /out/apps/api ./
 COPY --from=build /src/LICENSE /src/NOTICE /src/THIRD_PARTY_NOTICES.md /relay/
 # dist/main.js reads ../../../pack/data (the catalog), so the pack sits where it does in the repo.
 COPY --from=build /src/pack/data /relay/pack/data
+# dist/ reads the email templates when it starts, with the console tokens, fonts and mark they
+# take the brand from, so all three sit where they do in the repo (D-3080).
+COPY --from=build /src/packages/clients/email-templates /relay/packages/clients/email-templates
+COPY --from=build /src/apps/console/src/styles /relay/apps/console/src/styles
+COPY --from=build /src/apps/console/src/brand /relay/apps/console/src/brand
 # The api reads ../../console/dist from its own dist, so the bundle sits beside it.
 COPY --from=build /src/apps/console/dist /relay/apps/console/dist
 # With RELAY_TEMPLATES on, dist/main.js reads ../../../templates, so the set sits where it does in the repo.

@@ -1,3 +1,4 @@
+import { loadEmailTemplates } from '@relay/clients';
 import { describe, expect, it, vi } from 'vitest';
 import type { AccountExportSummary, CreateAccountExportOutcome, UnitOfWork } from '@relay/db';
 import {
@@ -7,7 +8,11 @@ import {
 } from '../../../src/services/account-export-service.js';
 
 const NOW = Date.parse('2026-12-10T12:00:00Z');
-const MAIL = { publicUrl: 'https://relay.example', product: 'Relay' };
+const MAIL = {
+  publicUrl: 'https://relay.example',
+  product: 'Relay',
+  templates: loadEmailTemplates(new URL('../../../../../', import.meta.url)),
+};
 
 function setup(outcome: CreateAccountExportOutcome, opts: { mail?: boolean } = {}) {
   const made: AccountExportSummary[] = [];

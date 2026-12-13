@@ -1,0 +1,6 @@
+{{line}}
+
+Open a link, sign in and confirm; opening it alone decides nothing.
+Approve: {{approve_url}}
+Reject: {{reject_url}}
+The links work only for {{to}} and expire {{expires_at}}.

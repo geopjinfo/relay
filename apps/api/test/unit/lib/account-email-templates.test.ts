@@ -1,8 +1,10 @@
+import { loadEmailTemplates } from '@relay/clients';
 import { describe, expect, it } from 'vitest';
 import { renderAccountEmail } from '../../../src/lib/account-email-templates.js';
 
 const TOKEN = 'A'.repeat(43);
-const opts = { publicUrl: 'https://relay.example', product: 'Relay' };
+const templates = loadEmailTemplates(new URL('../../../../../', import.meta.url));
+const opts = { publicUrl: 'https://relay.example', product: 'Relay', templates };
 
 describe('account email templates', () => {
   it('REQ-728: verify, reset and invite each link to their console page with the token', () => {
@@ -47,7 +49,7 @@ describe('account email templates', () => {
     expect(invite.subject).not.toMatch(/[\r\n]/);
     expect(invite.subject).toBe("You're invited to Evil Bcc: x@y.z <script> on Relay");
     expect(invite.html).not.toContain('<script>');
-    expect(invite.html).not.toContain('<img');
+    expect(invite.html).not.toContain('<img src=x');
     expect(invite.html).toContain('&lt;img src=x onerror=alert(1)&gt;');
     expect(invite.text.split('\n\n')[0]).not.toMatch(/\r|\n/);
   });
@@ -59,13 +61,13 @@ describe('account email templates', () => {
     expect(() =>
       renderAccountEmail(
         { template: 'reset_password', token: TOKEN },
-        { publicUrl: 'http://relay.example', product: 'Relay' },
+        { publicUrl: 'http://relay.example', product: 'Relay', templates },
       ),
     ).toThrow(/https/);
     expect(
       renderAccountEmail(
         { template: 'reset_password', token: TOKEN },
-        { publicUrl: 'http://localhost:3000/', product: 'Relay' },
+        { publicUrl: 'http://localhost:3000/', product: 'Relay', templates },
       ).text,
     ).toContain(`http://localhost:3000/console/#/reset?token=${TOKEN}`);
   });
@@ -98,5 +100,53 @@ describe('account email templates', () => {
         opts,
       ),
     ).toThrow(/not a minted id/);
+  });
+
+  it('REQ-728: all four account emails use the branded layout with a text part, links on the configured console URL and no remote images', () => {
+    const id = 'exp_0f8fad5b-d9cb-469f-a165-70867728950e';
+    const all = [
+      { template: 'verify_email', token: TOKEN, displayName: 'Ann' },
+      { template: 'reset_password', token: TOKEN },
+      { template: 'invite', token: TOKEN, orgName: 'Acme', invitedBy: 'Bo', role: 'member' },
+      { template: 'data_export', exportId: id, expiresAt: new Date('2026-12-17T10:00:00Z') },
+    ] as const;
+    for (const e of all) {
+      const r = renderAccountEmail(e, opts);
+      // The html as a browser reads it: runs of whitespace are one space.
+      const flat = r.html.replace(/\s+/g, ' ');
+      expect(r.text.length).toBeGreaterThan(0);
+      expect(flat).toContain('max-width: 600px');
+      expect(r.html).toContain('src="data:image/svg+xml;base64,');
+      expect(flat).toMatch(/<div style="display: none[^>]*>[^<]+<\/div>/);
+      expect(flat).toMatch(/You got this email because/);
+      expect(r.html).not.toMatch(/\{\{|<link|<script|url\(/i);
+      // Exactly one image, the mark, and every image source is a data URI (no fetched image).
+      const imgs = r.html.match(/<img\b[^>]*>/gi) ?? [];
+      expect(imgs).toHaveLength(1);
+      for (const img of imgs) expect(img).toMatch(/\ssrc="data:/);
+      const hrefs = [...r.html.matchAll(/href="([^"]+)"/g)].map((m) => m[1] ?? '');
+      expect(hrefs.length).toBeGreaterThan(0);
+      for (const h of hrefs) expect(h.startsWith('https://relay.example/console/#/')).toBe(true);
+      // The wording of the text part is the html's paragraphs, one for one.
+      for (const para of r.text.trim().split('\n\n').slice(0, -1)) expect(flat).toContain(para);
+    }
+  });
+
+  it('REQ-728: a hostile org name or inviter is text in the html, never markup, and the subject is unchanged', () => {
+    const r = renderAccountEmail(
+      {
+        template: 'invite',
+        token: TOKEN,
+        orgName: '"><svg onload=alert(1)>',
+        invitedBy: "</td></tr></table><a href='javascript:x'>",
+        role: 'member',
+      },
+      opts,
+    );
+    expect(r.subject).toBe(`You're invited to "><svg onload=alert(1)> on Relay`);
+    expect(r.html).not.toContain('<svg onload');
+    expect(r.html).not.toMatch(/href=.javascript/);
+    expect(r.html).toContain('&quot;&gt;&lt;svg onload=alert(1)&gt;');
+    expect(r.html).toContain('&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;');
   });
 });
