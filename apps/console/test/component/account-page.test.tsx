@@ -155,7 +155,7 @@ describe('v3 account settings (REQ-726)', () => {
     expect(confirm).toBeDisabled();
     await user.type(dialog.getByLabelText('Authenticator code'), '12345a6');
     await user.click(confirm);
-    expect(await screen.findByRole('button', { name: /Sign in/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Sign in to Relay' })).toBeInTheDocument();
     expect(sent(view.calls, 'DELETE', '/account')).toEqual({
       confirm_email: 'OPS@example.com',
       code: '123456',
@@ -180,7 +180,7 @@ describe('v3 account settings (REQ-726)', () => {
     await user.type(dialog.getByLabelText('Email'), 'ops@example.com');
     await user.click(dialog.getByRole('button', { name: 'Delete account' }));
     expect(await dialog.findByText(/The email does not match/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Sign in/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Sign in to Relay' })).toBeNull();
   });
 
   it('REQ-726: an ownership that appeared since the page loaded points to Organization members', async () => {
@@ -445,13 +445,13 @@ describe('v3 two-step sign-in on Account (REQ-725)', () => {
     expect(screen.queryByRole('form', { name: 'Turn off two-step' })).toBeNull();
   });
 
-  it('REQ-725: a plain 403 gets no account link', async () => {
+  it('REQ-799: a plain 403 gets no two-step link', async () => {
     renderSignedIn({
       hash: '#/runs',
       routes: { 'GET /runs': () => apiError(403, 'forbidden', 'Viewers cannot list runs') },
     });
     expect(await screen.findByText('Viewers cannot list runs')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Open your account page' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Set up two-step sign-in' })).toBeNull();
   });
 
   it('REQ-725: a provider-only account is asked to set a password first', async () => {
@@ -460,7 +460,7 @@ describe('v3 two-step sign-in on Account (REQ-725)', () => {
     expect(screen.queryByRole('form', { name: 'Set up two-step' })).toBeNull();
   });
 
-  it('REQ-725: a page refused for a missing authenticator links to the account page', async () => {
+  it('REQ-799: a page refused for a missing authenticator links to the guided set-up', async () => {
     renderSignedIn({
       hash: '#/runs',
       routes: {
@@ -472,13 +472,13 @@ describe('v3 two-step sign-in on Account (REQ-725)', () => {
           ),
       },
     });
-    expect(await screen.findByRole('link', { name: 'Open your account page' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Set up two-step sign-in' })).toHaveAttribute(
       'href',
-      '#/settings/account',
+      '#/two-step?from=%2Fruns',
     );
   });
 
-  it('REQ-725: Admin refused for a missing authenticator links to the account page too', async () => {
+  it('REQ-799: Admin refused for a missing authenticator links to the guided set-up too', async () => {
     renderSignedIn({
       hash: '#/settings/admin',
       routes: {
@@ -486,9 +486,9 @@ describe('v3 two-step sign-in on Account (REQ-725)', () => {
           apiError(403, 'totp_enrolment_required', 'Turn on TOTP on your account page first.'),
       },
     });
-    expect(await screen.findByRole('link', { name: 'Open your account page' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Set up two-step sign-in' })).toHaveAttribute(
       'href',
-      '#/settings/account',
+      '#/two-step?from=%2Fsettings%2Fadmin',
     );
   });
 });

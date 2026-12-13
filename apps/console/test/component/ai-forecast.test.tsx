@@ -234,6 +234,23 @@ describe('REQ-429: spend forecast panels', () => {
     );
   });
 
+  it('REQ-429: with the ledger on the overview AI tile shows the month in dollars from the same read (D-3196)', async () => {
+    const { calls } = renderSignedIn({
+      hash: '',
+      routes: { 'GET /ops/flags': () => flags(true), [FORECAST]: () => json(200, forecast) },
+    });
+    const term = await screen.findByText('AI spend', { selector: 'dt' });
+    const box = term.parentElement;
+    if (box === null) throw new Error('no AI spend tile');
+    const link = await within(box).findByRole('link');
+    expect(link).toHaveTextContent('$0.1174');
+    expect(link).toHaveAttribute('href', '#/ai/usage');
+    expect(screen.queryByText('AI tokens', { selector: 'dt' })).toBeNull();
+    // The tile and the AI spend panel share one forecast read.
+    await screen.findByRole('region', { name: 'AI spend this month' });
+    expect(forecastCalls(calls)).toHaveLength(1);
+  });
+
   it('REQ-429: with the ledger off the overview neither shows nor reads the forecast', async () => {
     const { calls } = renderSignedIn({
       hash: '',

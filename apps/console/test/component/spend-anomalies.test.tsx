@@ -307,15 +307,18 @@ describe('REQ-598: spend anomaly panels', () => {
     renderSignedIn({ hash: '', routes: routes() });
     const attention = await screen.findByRole('region', { name: 'Needs attention' });
     expect(
-      await within(attention).findByRole('heading', { name: 'AI spend flags, newest first' }),
+      await within(attention).findByRole('list', { name: 'AI spend flags, newest first' }),
     ).toBeDefined();
-    const texts = within(attention)
-      .getAllByRole('listitem')
-      .map((li) => li.textContent);
-    expect(texts).toEqual([
-      'wf_1 on Nov 19: spent $12.00 against a usual $2.00 a day. Cause: more runs than usual.',
-      'gpt-big on Nov 18: cost $0.40 a run against a usual $0.10. Cause: a pricier model answered.',
+    // Rows like the rest of Needs attention (D-3197): the sentence links to AI usage, the cause
+    // is the muted line, and an anomaly chip sits at the end.
+    const flagList = within(attention).getByRole('list', { name: 'AI spend flags, newest first' });
+    const rows = within(flagList).getAllByRole('listitem');
+    expect(rows.map((li) => within(li).getAllByRole('link')[0]?.textContent)).toEqual([
+      'wf_1 on Nov 19: spent $12.00 against a usual $2.00 a day.',
+      'gpt-big on Nov 18: cost $0.40 a run against a usual $0.10.',
     ]);
+    expect(rows[0]).toHaveTextContent('Cause: more runs than usual.');
+    expect(within(rows[0] ?? document.body).getByText('anomaly')).toBeDefined();
     expect(within(attention).getByRole('link', { name: 'All AI spend flags' })).toHaveAttribute(
       'href',
       '#/ai/usage',
@@ -331,7 +334,7 @@ describe('REQ-598: spend anomaly panels', () => {
     const attention = await screen.findByRole('region', { name: 'Needs attention' });
     expect(await within(attention).findByText(/^Nothing needs attention/)).toBeDefined();
     expect(
-      within(attention).queryByRole('heading', { name: 'AI spend flags, newest first' }),
+      within(attention).queryByRole('list', { name: 'AI spend flags, newest first' }),
     ).toBeNull();
   });
 
@@ -349,7 +352,7 @@ describe('REQ-598: spend anomaly panels', () => {
   it('REQ-598: the overview and usage page share one read', async () => {
     const { calls } = renderSignedIn({ hash: '', routes: routes() });
     const attention = await screen.findByRole('region', { name: 'Needs attention' });
-    await within(attention).findByRole('heading', { name: 'AI spend flags, newest first' });
+    await within(attention).findByRole('list', { name: 'AI spend flags, newest first' });
     window.location.hash = '#/ai/usage';
     const panel = await usagePanel();
     await within(panel).findAllByRole('listitem');
@@ -554,7 +557,7 @@ describe('REQ-598: spend anomaly panels', () => {
 
     const overviewLoaded = renderSignedIn({ hash: '', routes: routes() });
     const shown = await screen.findByRole('region', { name: 'Needs attention' });
-    await within(shown).findByRole('heading', { name: 'AI spend flags, newest first' });
+    await within(shown).findByRole('list', { name: 'AI spend flags, newest first' });
     expect(await axeViolations(overviewLoaded.container)).toEqual([]);
     overviewLoaded.unmount();
 

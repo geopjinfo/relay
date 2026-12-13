@@ -165,6 +165,23 @@ describe('console router', () => {
     expect(sectionOf(route)).toBeNull();
   });
 
+  it('REQ-799: #/two-step is the guided set-up for a session, keeping where to return', () => {
+    const at = (path: string, signedIn: boolean) => {
+      const router = createConsoleRouter(createMemoryHistory({ initialEntries: [path] }));
+      return routeFromState(router.state, signedIn);
+    };
+    const plain = { name: 'two_step', from: null } as const;
+    const back = { name: 'two_step', from: '/runs' } as const;
+    expect(hrefFor(plain)).toBe('#/two-step');
+    expect(hrefFor(back)).toBe('#/two-step?from=%2Fruns');
+    expect(at('/two-step', true)).toEqual(plain);
+    expect(at('/two-step?from=%2Fruns', true)).toEqual(back);
+    expect(at('/two-step', false)).toEqual({ name: 'not_found', hash: '#/two-step' });
+    expect(parseHash('#/two-step').name).toBe('not_found');
+    expect(titleFor(back)).toBe('Set up two-step sign-in · Relay');
+    expect(sectionOf(back)).toBeNull();
+  });
+
   it('REQ-462: #/link/teams/{code} is the Teams link page for a session and not found for a token tab', () => {
     const at = (path: string, signedIn: boolean) => {
       const router = createConsoleRouter(createMemoryHistory({ initialEntries: [path] }));

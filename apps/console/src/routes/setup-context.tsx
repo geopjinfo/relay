@@ -14,8 +14,8 @@ const EnabledSetup = lazy(async () => {
  * The wizard chunk sits above the page's own error boundary, so a failed chunk load (say, after a
  * deploy removed its hash) must fall back to the page rather than take down the whole shell.
  */
-class SetupChunkBoundary extends Component<
-  { fallback: ReactNode; children: ReactNode },
+export class SetupChunkBoundary extends Component<
+  { fallback: ReactNode; children: ReactNode; what?: string },
   { failed: boolean }
 > {
   override state = { failed: false };
@@ -25,7 +25,7 @@ class SetupChunkBoundary extends Component<
   }
 
   override componentDidCatch(error: unknown): void {
-    console.error('first-run setup failed to load', error);
+    console.error(`${this.props.what ?? 'first-run setup'} failed to load`, error);
   }
 
   override render(): ReactNode {

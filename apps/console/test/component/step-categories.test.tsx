@@ -80,10 +80,16 @@ describe('step categories (REQ-510)', () => {
     }
   });
 
-  it('REQ-510: the builder has a legend of all eight categories, in the Steps pane (REQ-317)', async () => {
+  it('REQ-510: the builder has a Step types legend of all eight categories, under Steps with In plain words (REQ-317, D-3209)', async () => {
     const { container } = await openBuilder();
     const pane = screen.getByRole('region', { name: 'Steps' });
-    const legend = await within(pane).findByRole('region', { name: 'Step categories' });
+    const column = pane.parentElement;
+    if (column === null) throw new Error('no Steps column');
+    const legend = await within(column).findByRole('region', { name: 'Step types' });
+    const story = within(column).getByRole('region', { name: 'In plain words' });
+    const follows = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(pane, story) && follows(story, legend)).toBe(true);
     const items = within(legend).getAllByRole('listitem');
     expect(
       items.map((li) => li.querySelector('[data-category]')?.getAttribute('data-category')),
@@ -125,8 +131,12 @@ describe('step categories (REQ-510)', () => {
     const pane = screen.getByRole('region', { name: 'Steps' });
     const row = pane.querySelector('[data-step-row="0"]');
     if (row === null) throw new Error('no first Steps row');
-    expect(row.firstElementChild).toHaveClass('bg-cat-ai-bg');
-    expect(row).toHaveTextContent(/^AI.*classify/);
+    // The preview's run-order number comes first, hidden from the row's name (D-3209).
+    expect(row.children[0]).toHaveTextContent('1');
+    expect(row.children[0]).toHaveAttribute('aria-hidden', 'true');
+    expect(row.children[1]).toHaveClass('bg-cat-ai-bg');
+    expect(row).toHaveTextContent(/^1AI.*classify/);
+    expect(row).toHaveAccessibleName(/^AI/);
   });
 
   it('REQ-510: the read-only graph view shows no categories and reads no catalog', async () => {
