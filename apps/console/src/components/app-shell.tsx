@@ -16,6 +16,8 @@ export interface NavItem {
   group?: string;
   /** The feature is off here: the item still shows, marked, and its page says how to turn it on. */
   off?: boolean;
+  /** How many wait here, as shown ("3", "50+"); absent at 0. Off wins over it (D-3130). */
+  count?: string;
 }
 
 /**
@@ -158,6 +160,22 @@ export function AppShell(props: {
                       <span className="ml-auto rounded-control border border-border px-1 label-caps font-normal text-fg-muted max-md:ml-1">
                         Off
                       </span>
+                    </>
+                  )}
+                  {item.off !== true && item.count !== undefined && (
+                    <>
+                      {/* One phrase for readers, so the link is named "Approvals, 3 waiting". */}
+                      <span className="sr-only">, {item.count} waiting</span>
+                      <Badge
+                        tone="warn"
+                        look="soft"
+                        size="none"
+                        aria-hidden="true"
+                        data-nav-count=""
+                        className="ml-auto min-w-5 px-1.25 text-center font-mono text-2xs leading-4.5 max-md:ml-1"
+                      >
+                        {item.count}
+                      </Badge>
                     </>
                   )}
                   {item.current && (
