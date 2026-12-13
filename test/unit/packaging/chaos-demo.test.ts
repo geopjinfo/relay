@@ -156,7 +156,7 @@ describe('REQ-490: the chaos demo deployment', () => {
     ]);
     // The seeds' GitHub host is the alias and port chaos serves the mock on.
     const seedUrl = /DEMO_GITHUB_URL = '([^']+)'/.exec(
-      read('apps/worker/src/setup/demo-showcase.ts'),
+      read('packages/db/src/seed/demo-showcase.ts'),
     )?.[1];
     expect(seedUrl).toBe('http://mock-github:9213');
     const aliases = record(record(service('chaos').networks)['default']).aliases;
