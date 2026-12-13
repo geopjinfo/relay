@@ -15,7 +15,10 @@ export function isHostPort(entry: string): boolean {
 
 export const ORG_ID = /^org_[a-z0-9_]{1,40}$/;
 
-/** `org_<id>=host:port,host:port`: exact pairs, no wildcards or ranges (REQ-719). */
+/** Every org, so self-serve personal orgs on the trial stack reach its mocks too (D-3244). */
+export const EVERY_ORG = '*';
+
+/** `org_<id>=host:port,host:port` or `*=...`: exact pairs, no wildcards or ranges (REQ-719). */
 export const ORG_EGRESS = z.string().transform((value, ctx) => {
   const at = value.indexOf('=');
   const orgId = value.slice(0, Math.max(at, 0)).trim();
@@ -24,11 +27,16 @@ export const ORG_EGRESS = z.string().transform((value, ctx) => {
     .split(',')
     .map((s) => s.trim().toLowerCase())
     .filter((s) => s !== '');
-  if (at === -1 || !ORG_ID.test(orgId) || entries.length === 0 || !entries.every(isHostPort)) {
+  if (
+    at === -1 ||
+    (orgId !== EVERY_ORG && !ORG_ID.test(orgId)) ||
+    entries.length === 0 ||
+    !entries.every(isHostPort)
+  ) {
     ctx.addIssue({
       code: 'custom',
       message:
-        'must be an org id, =, then comma-separated host:port pairs, e.g. org_demo=world.internal:8080',
+        'must be an org id or *, =, then comma-separated host:port pairs, e.g. org_demo=world.internal:8080',
     });
     return z.NEVER;
   }

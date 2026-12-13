@@ -189,6 +189,9 @@ export const API_ENV_SCHEMA = z
     // Public sign-up (REQ-720, REQ-724, D-2200): production, multi mode. `invite_only` takes only
     // sign-ups that carry an org invite. The Turnstile pair turns the bot check on.
     RELAY_SIGNUP: z.enum(['open', 'invite_only']).default('open'),
+    // The migrate service's demo flag (REQ-276); `showcase` also seeds the trial org's demo
+    // workflows into each new personal org (REQ-719 part four, D-3243).
+    RELAY_SEED_DEMO: z.preprocess(blankIsUnset, z.enum(['true', 'false', 'showcase']).optional()),
     RELAY_TURNSTILE_SITE_KEY: z.string().min(1).max(100).optional(),
     RELAY_TURNSTILE_SECRET: z.string().min(1).max(255).optional(),
     // Let sign-ups through while Cloudflare can't be reached, rather than pause them.
@@ -610,6 +613,8 @@ export interface ApiConfig {
   /** Public sign-up (REQ-720, REQ-724). The Turnstile secret is never logged. */
   readonly signup: {
     readonly mode: 'open' | 'invite_only';
+    /** RELAY_SEED_DEMO=showcase: a new personal org gets the demo workflows (REQ-719). */
+    readonly demoWorkflows: boolean;
     readonly turnstile: {
       readonly siteKey: string;
       readonly secret: string;
@@ -1273,6 +1278,7 @@ export function loadApiConfig(
     accessPolicy: accessPolicyOf(e),
     signup: {
       mode: e.RELAY_SIGNUP,
+      demoWorkflows: e.RELAY_SEED_DEMO === 'showcase',
       turnstile:
         e.RELAY_TURNSTILE_SITE_KEY !== undefined && e.RELAY_TURNSTILE_SECRET !== undefined
           ? {

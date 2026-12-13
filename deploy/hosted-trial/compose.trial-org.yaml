@@ -103,6 +103,9 @@ services:
       # What the old account api turned on for the showcases (compose.vps-account.yaml).
       RELAY_RECOVERY: "true"
       RELAY_AI_INPUT_GUARD: "true"
+      # Each self-serve sign-up's personal org starts with the demo org's workflows (REQ-719
+      # part four, D-3243).
+      RELAY_SEED_DEMO: showcase
       # Only the edge network's own subnet: the trial's edge there overwrites X-Forwarded-For with
       # the visitor's address, and a hop anywhere else can't name one (RUNBOOK).
       RELAY_TRUSTED_PROXIES: ${RELAY_TRIAL_ORG_SUBNET:-172.31.219.0/24}
@@ -118,13 +121,13 @@ services:
 
   # The showcases' notify and order_action steps call the stack's mock world, and the incident
   # showcase's revert calls the mock GitHub; multi mode's SSRF guard denies both to every tenant.
-  # This lets the demo org's runs alone reach them (REQ-719 part two, D-2324); every other org
-  # still gets destination_blocked. The demo org's model steps go to the scripted model, every
-  # other org's to the stack's own (part three, D-2710). Change the org id in both in the env file
-  # if trial-org runs with --org.
+  # `*` lets every org's runs reach exactly these two pairs (REQ-719 parts two and four, D-3244),
+  # so reviewers' own personal orgs run the seeded workflows too; any other private address
+  # still fails destination_blocked. The demo org's model steps go to the scripted model, every
+  # other org's to the stack's own (part three, D-2710).
   worker:
     environment:
-      RELAY_ORG_EGRESS_ALLOW: ${RELAY_ORG_EGRESS_ALLOW:-org_trial=mock-world:9210,mock-github:9213}
+      RELAY_ORG_EGRESS_ALLOW: ${RELAY_ORG_EGRESS_ALLOW:-*=mock-world:9210,mock-github:9213}
       RELAY_ORG_AI_BASE_URL: ${RELAY_ORG_AI_BASE_URL:-org_trial=http://trial-chaos:9212/v1}
     depends_on:
       trial-chaos: { condition: service_healthy }

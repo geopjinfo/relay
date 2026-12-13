@@ -54,12 +54,67 @@ interface Screen {
   // 'token' is the token prompt; 'pasted-token' is a token tab after Continue (no session).
   // 'org-admin' is a session that may manage the organization, not just the workspace.
   auth?: 'sign-in' | 'token' | 'pasted-token' | 'org-admin';
+  // Stubs set before the page opens, and steps taken once it's ready, to reach a screen no
+  // address opens on its own.
+  prepare?: (page: Page) => Promise<void>;
+  steps?: (page: Page) => Promise<void>;
+}
+
+/**
+ * The guided two-step set-up (REQ-799) for a password account with two-step off: the seeded
+ * sessions are SSO-only, so the account and the set-up answers are stubbed in the page.
+ */
+async function twoStepStubs(page: Page): Promise<void> {
+  const secret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+  await page.route('**/account', (route) =>
+    route.fulfill({
+      json: {
+        id: 'usr_two_step',
+        email: 'accessibility@example.com',
+        display_name: null,
+        email_verified: true,
+        has_password: true,
+        totp_enabled: false,
+        totp_required: true,
+        identities: [],
+        sole_owner_of: [],
+        created_at: '2026-12-01T10:00:00.000Z',
+      },
+    }),
+  );
+  await page.route('**/account/totp', (route) =>
+    route.fulfill({
+      status: 201,
+      json: {
+        secret,
+        otpauth_uri: `otpauth://totp/Relay:accessibility%40example.com?secret=${secret}`,
+        expires_at: new Date(Date.now() + 600_000).toISOString(),
+      },
+    }),
+  );
+  await page.route('**/account/totp/confirm', (route) => route.fulfill({ status: 204 }));
+}
+
+async function twoStep(page: Page, upTo: 1 | 2 | 3 | 4): Promise<void> {
+  await page.getByLabel('Current password').waitFor();
+  if (upTo === 1) return;
+  await page.getByLabel('Current password').fill('browser-a11y-password');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('heading', { name: 'Add Relay to your authenticator app' }).waitFor();
+  if (upTo === 2) return;
+  await page.getByRole('button', { name: 'It’s added' }).click();
+  await page.getByRole('heading', { name: 'Enter the code from the app' }).waitFor();
+  if (upTo === 3) return;
+  await page.getByLabel('Digit 1 of 6').fill('123456');
+  await page.getByRole('button', { name: 'Turn on two-step' }).click();
+  await page.getByRole('heading', { name: 'Two-step is on' }).waitFor();
 }
 
 const screens: Screen[] = [
   {
     path: '/',
-    heading: 'Overview',
+    // "Overview" while the numbers load, then the sentence of what waits and failed (D-3195).
+    heading: /^Overview$|for a decision\./,
     ready: 'figure ol',
     reveal: [{ trigger: 'figure summary', content: 'figure table' }],
   },
@@ -195,6 +250,13 @@ const screens: Screen[] = [
   { path: '/sign-in', heading: 'Sign in to Relay', auth: 'sign-in', ready: 'form' },
   { path: '/', heading: 'Relay console', auth: 'token', ready: 'form' },
   { path: '/page-that-does-not-exist', heading: 'Page not found' },
+  ...([1, 2, 3, 4] as const).map((step) => ({
+    // `step` only names the screen; the guide ignores it.
+    path: `/two-step?step=${String(step)}`,
+    heading: 'Set up two-step sign-in',
+    prepare: twoStepStubs,
+    steps: (page: Page) => twoStep(page, step),
+  })),
 ];
 
 const orderSchema = {
@@ -519,6 +581,7 @@ async function open(page: Page, screen: Screen, theme: (typeof themes)[number]):
     ]);
   }
   const path = screen.path.replace(':httpRun', httpRunId).replace(':run', runId);
+  await screen.prepare?.(page);
   if (screen.auth === 'pasted-token') {
     await page.goto(`${origin}/console/#/`);
     await page.getByLabel(/token/i).fill(TOKEN);
@@ -541,6 +604,7 @@ async function open(page: Page, screen: Screen, theme: (typeof themes)[number]):
     await page.locator(trigger).first().click();
     await page.locator(content).first().waitFor();
   }
+  await screen.steps?.(page);
   await page
     .getByText(/^Loading(?: .+)?\.\.\.$/)
     .first()
@@ -859,7 +923,7 @@ describe('top bar below xl', () => {
     for (const width of [768, 1024]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       try {
-        await open(page, { path: '/', heading: 'Overview' }, 'light');
+        await open(page, { path: '/', heading: /^Overview$|for a decision\./ }, 'light');
         // Compacted, not removed: the names stay for screen readers.
         const bar = page.locator('header').first();
         await bar.getByRole('button', { name: 'Help', exact: true }).waitFor();
@@ -922,7 +986,7 @@ describe('top bar below xl', () => {
       expect(Math.abs(publish.y - title.y)).toBeLessThanOrEqual(8);
       expect(bar.height).toBeLessThanOrEqual(64);
       // The way back to the workflow stays; the name is whole for anyone who hovers or reads it.
-      expect(await page.getByRole('link', { name: 'Back to the workflow' }).isVisible()).toBe(true);
+      expect(await page.getByRole('link', { name: 'Back to workflow' }).isVisible()).toBe(true);
       expect(await page.locator('#builder-title').getAttribute('title')).not.toBeNull();
     } finally {
       await page.close();

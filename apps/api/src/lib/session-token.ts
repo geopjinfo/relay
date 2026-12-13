@@ -96,4 +96,13 @@ export interface SessionVerifier {
    * used (REQ-731). Fire-and-forget and debounced like `touch`, so it never fails or slows a request.
    */
   rememberWorkspace?(userId: string, workspaceId: string): void;
+  /**
+   * Multi mode: the user of an unexpired session, before any workspace's idle and absolute
+   * limits are read; `find` still checks those once a workspace is chosen (REQ-718).
+   */
+  ownerOf?(tokenSha256: Buffer): Promise<string | null>;
+  /** Multi mode: where a request that names no workspace acts, and the user's role there. */
+  defaultWorkspace?(
+    userId: string,
+  ): Promise<{ readonly workspaceId: string; readonly role: WorkspaceRole } | null>;
 }

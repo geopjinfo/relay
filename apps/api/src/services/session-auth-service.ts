@@ -1,4 +1,7 @@
-import type { SessionRepository } from '@relay/db';
+import type { MyOrg, SessionRepository } from '@relay/db';
+import { defaultWorkspaceIn } from '../lib/default-workspace.js';
+import type { WorkspaceRole } from '@relay/contract';
+import type { AccessResolver } from '../lib/permissions.js';
 import type { Cache } from '@relay/platform';
 import type { SessionVerifier } from '../lib/session-token.js';
 import type { Logger } from '../observability/logger.js';
@@ -6,6 +9,25 @@ import type { SessionLifetimes } from './login-service.js';
 
 /** `last_seen_at` moves at most once a minute per session, so a busy console isn't a hot row. */
 export const SESSION_TOUCH_DEBOUNCE_SECONDS = 60;
+
+// Only for finding whose session it is: the workspace's own idle and absolute limits are checked
+// once a workspace is chosen. Ten years, so make_interval stays in range.
+const ANY_IDLE_SECONDS = 10 * 365 * 24 * 3600;
+
+/**
+ * The role a sign-in answers (REQ-359): in multi mode the one in the workspace a request that
+ * names none lands in (D-3231), since sign-in runs outside any workspace; else the served one.
+ */
+export async function signInRole(
+  sessions: SessionVerifier,
+  access: Pick<AccessResolver, 'accessOf'>,
+  userId: string,
+): Promise<WorkspaceRole | null> {
+  if (sessions.defaultWorkspace !== undefined) {
+    return (await sessions.defaultWorkspace(userId))?.role ?? null;
+  }
+  return (await access.accessOf(userId))?.role ?? null;
+}
 
 export interface SessionAuthDeps {
   readonly sessions: Pick<SessionRepository, 'findActive' | 'touch'>;
@@ -20,6 +42,8 @@ export interface SessionAuthDeps {
     readonly store: (userId: string, workspaceId: string) => Promise<void>;
     /** Process-local: when each user's workspace was last stored, for the debounce. */
     readonly last: Cache<string>;
+    /** The user's orgs as `/me/orgs` reads them, for a request that names no workspace. */
+    readonly orgs?: (userId: string) => Promise<readonly MyOrg[]>;
   };
   /** For tests; Date.now otherwise. */
   readonly now?: () => number;
@@ -50,6 +74,19 @@ export function createSessionAuth(deps: SessionAuthDeps): SessionVerifier {
             remember.store(userId, workspaceId).catch((err: unknown) => {
               deps.logger.warn({ err, user_id: userId }, 'could not remember the last workspace');
             });
+          },
+        }),
+    ...(deps.rememberWorkspace?.orgs === undefined
+      ? {}
+      : {
+          async ownerOf(hash: Buffer) {
+            const found = await deps.sessions.findActive(hash, ANY_IDLE_SECONDS);
+            return found === null ? null : found.user.id;
+          },
+          async defaultWorkspace(userId: string) {
+            const orgs = deps.rememberWorkspace?.orgs;
+            const picked = orgs === undefined ? null : defaultWorkspaceIn(await orgs(userId));
+            return picked === null ? null : { workspaceId: picked.workspaceId, role: picked.role };
           },
         }),
     async find(hash) {

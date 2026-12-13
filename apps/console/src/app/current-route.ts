@@ -59,6 +59,9 @@ export function routeOf(
     case '/link/teams/$code':
       if (signedIn) return { name: 'teams_link', code: params['code'] ?? '' };
       break;
+    case '/two-step':
+      if (signedIn) return { name: 'two_step', from: text(search['from']) ?? null };
+      break;
     case '/settings/admin':
       return { name: 'settings', page: 'admin' };
     case '/settings/admin/$page':

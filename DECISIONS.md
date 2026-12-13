@@ -9539,6 +9539,28 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** old wiki links still land, and the graded gate and REQ test commands stay in the repo, where they are used.
 - **Trade-off:** the stub page stays in the wiki until someone removes it; the Limits page opens with the throughput text under no heading of its own, as every first section of a page does.
 
+## D-3230 A session request with no workspace header acts in the user's last used or first active workspace (REQ-710, REQ-718)
+- **Date:** 2026-12-13
+- **Context:** on the hosted multi-tenant install a fresh password sign-in showed two 400s on the overview. REQ-710 refused any session request without `X-Relay-Workspace`, including `/ops/flags`, while REQ-718 and the console assumed the api serves the last used workspace when a tab hasn't picked one. The console learns multi mode from `/ops/flags`, so with that refused it never mounted the switcher, never asked `/me/orgs` and never pinned a workspace. Nothing recovered until sessionStorage was set by hand.
+- **Decision:** in multi mode a session request with no header acts in the user's last used active workspace, else the first active one in `/me/orgs` order, read outside any workspace like `/me/orgs`. The hook first finds the session's user without any workspace's idle limit (an ended session is 401 with `session_rejected`, as before), counts the request against the user's limit (REQ-787) once, then reads the orgs. Membership, lifetimes and TOTP are then checked in the chosen workspace as before, so a session idle past that workspace's limit is still 401. A malformed or empty header is still 400 and never falls back; a user with no active workspace still gets 400 naming the header. Single mode is unchanged. The console needs no change: with `/ops/flags` answering, it mounts the switcher, which pins the same workspace for the tab as before (D-2099).
+- **Why:** fixing only the console still needs `/ops/flags` to answer before it can know to pin, and exempting single routes would need each read outside a workspace; a default that the user already chose (or the only one they have) closes the deadlock at the hook. A console gate that held pages until the pin was tried and dropped: it delayed every page behind the flags read and changed the loading states REQ-598, REQ-419 and REQ-519 pin.
+- **Trade-off:** a header-less request costs a session read and an orgs read before the normal session read and its settings read, so the session is read twice. Only a tab's first calls and `/ops/flags` send no header, so it isn't cached. A user in several orgs who never picked one, or whose last used workspace was archived, lands in the first by name, which the switcher then shows; `relay_my_orgs` drops the last used mark of an archived workspace, so its org doesn't lead.
+
+## D-3231 A multi-mode sign-in answers the role of the workspace the session lands in (REQ-359, REQ-718)
+- **Date:** 2026-12-13
+- **Context:** `POST /auth/login` and `GET /auth/session` answer before any workspace is named, so in multi mode the role lookup ran with no tenant, logged an `UnscopedError` warning and left `workspace_role` out. The console then picked its default view without the role.
+- **Decision:** in multi mode the role comes from the user's orgs list (the same read as `/me/orgs`), for the workspace D-3230 picks for a header-less request, on both `POST /auth/login` and `GET /auth/session`. Single mode keeps the membership read in the served workspace.
+- **Why:** the console's first page lands in that workspace, so its role is the one the default view should follow, and the orgs list already carries it without a tenant.
+- **Trade-off:** a tab that later switches workspace keeps the default view chosen at sign-in until the next session answer, as before in single mode with a role change.
+
+## D-3235 An org can stop asking its members for two-step sign-in (REQ-725)
+- **Date:** 2026-12-13
+- **Context:** D-V3-6 makes a password account that shares an org set TOTP up before it acts. The hosted trial's reviewers share one login in the demo org, so that login hit 403 `totp_enrolment_required` and couldn't read anything; a shared login can't hold one person's authenticator.
+- **Decision:** `organizations.require_member_totp`, on by default. `relay_user_in_shared_org` now counts only orgs that ask, so an org that turns it off no longer makes its TOTP-less members enrol or keeps them from turning TOTP off; any other shared org they are in still does. The `require_totp_for_admins` runtime setting (per workspace, env default) is checked apart and still applies. The trial org is made with it off (insert-if-absent, so an existing org keeps its value), and `user-create --no-totp` makes a password-only account only in an org whose setting is off, and only as an org member with an editor role or lower, as D-2196 has for the shared login. The owner's switch on Organization settings, with its audit row, is a follow-up change.
+- **Why:** an org-level switch keeps the default strict and makes the exception visible and owned by the org, instead of a special case for one email.
+- **Trade-off:** an org with the setting off trusts passwords alone for its members, admins included unless the install requires TOTP for admins. Owners and admins of such an org may turn their own TOTP off unless `require_totp_for_admins` is on, so the RUNBOOK says to turn it on for the trial workspace. The live demo org predates the column, so the operator turns the setting off once in SQL (RUNBOOK) until the owner's switch lands, and clears a TOTP the shared login was given.
+- **SQL sign-off:** a separate cold reviewer read 0214_org_member_two_step.sql on George's behalf (2026-12-03 delegation): `lock_timeout` set; the `require_member_totp` column has a constant default, so adding it is metadata-only; `relay_user_in_shared_org(text)` keeps its signature, SECURITY DEFINER, pinned search_path and grants from 0145, and its body is unchanged when every org is on. Approved, 0 blockers.
+
 ## D-3158 The README banner says the landing's headline (REQ-797)
 - **Date:** 2026-12-13
 - **Context:** the banner and its alt text still said "Relay: durable AI workflows that survive kill -9", the old tagline, above a README and a wiki Home that now open with "Automate the work that can't go wrong twice."
@@ -9573,3 +9595,168 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** each doc is stripped before its links are rewritten, and links into a wiki page or within one follow a heading whose anchor changed to the stripped anchor. The final strip over every page stays, because links into `specs/` are only absolute once rewritten.
 - **Why:** links into the Runbook's REQ-tagged headings would otherwise land on a dead anchor while the build passes.
 - **Trade-off:** links to repo files keep GitHub's anchor with the ids in it, since the repo doc still has them. A heading inside a code fence is treated like a real one when anchors are mapped.
+
+## D-3160 Console docs links open the wiki, not README.md (REQ-364, REQ-366, REQ-797)
+- **Date:** 2026-12-13
+- **Context:** Help > "How Relay works (README)" and the teaching empty states' "learn more" links opened `blob/main/README.md` and its anchors. The wiki is the reading copy of the same sections, split into pages.
+- **Decision:** both console files use `WIKI = 'https://github.com/geopjinfo/relay/wiki'`. Help's item is "Docs" and opens the wiki home. Workflows link `wiki/Setup#demo-workflows`, runs `wiki#how-a-run-moves` (Home), and both approvals tabs `wiki/Run-state-machine-and-recovery` with no anchor: "Run state machine" is that page's first README section, so the build makes it the page itself and writes no heading for it, the same way `wiki-build.mjs` maps the README's `#run-state-machine`. The links still open in a new tab.
+- **Why:** the wiki pages are shorter and in reading order; a unit test (REQ-578) checks each page and anchor against `buildWiki`, so a renamed page or section fails before the link breaks, and another (REQ-797) fails on any README.md link left in the console or CLI source. The REQ-366 copy test's link pattern changes with the requirement: a wiki page under `geopjinfo/relay/wiki`, its anchor optional, since the approvals link is a whole page.
+- **Trade-off:** the wiki is rebuilt at each gate exit, so a README change reaches these links one gate later than it reached the README.
+
+## D-3161 The CLI's licence link opens the LICENSE file (REQ-797)
+- **Date:** 2026-12-13
+- **Context:** `relay --version` printed `https://github.com/geopjinfo/relay#license`, the README's licence section, when not run from the bundle.
+- **Decision:** `LICENCE_URL` is `https://github.com/geopjinfo/relay/blob/main/LICENSE`.
+- **Why:** the licence is a file, not a doc page, so it goes to the file and not the wiki; the wiki's licence section only points back at LICENSE, NOTICE and THIRD_PARTY_NOTICES.md on main.
+- **Trade-off:** NOTICE and THIRD_PARTY_NOTICES.md are not linked from it; they sit beside LICENSE on main, and the bundle line still names all three.
+
+## D-3180 Sign-in matches the app preview: two steps, six code boxes, the preview's trace (REQ-722, REQ-211, REQ-652)
+- **Date:** 2026-12-13
+- **Context:** sign-in had drifted from the app preview: one form with the code field under the password, small left-aligned button, underlined links, SSO as a secondary button, one shared trace on every signed-out page without its axis, notes or result card, no art on phones and no footer. Earlier entries (D-2484) kept some of that as a deliberate difference. The preview is the spec, so those differences are fixes; this supersedes D-2484 where they disagree.
+- **Decision:** sign-in is the preview's two screens. Continue keeps the password in component state and moves to "Enter your code"; the code step posts email, password and code in one `POST /auth/login`, so the contract is unchanged. The code is six boxes from a shared `CodeBoxes` component, so two-step set-up can use the same input. The frame gets the preview's 28/34 headline, 36 px fields, 13 px labels, 44 px full-width primary button, plain accent links, a rise on entry and a blinking wordmark cursor, all cut by the motion preference. The trace art is the preview's sign-in trace, a 300 px band above the form on phones. The footer reads `GET /ready`.
+- **Why:** the preview's flow puts one decision on each screen, and the api answers a wrong password and a wrong code alike (it never confirms a password without the code), so splitting client-side loses nothing.
+- **Can't, with reasons:** the preview's version and build line (one build serves every environment, REQ-038, and the api's version is readable only when signed in); "Use a recovery code" (the product has no recovery codes, REQ-725), replaced by "Ask an organization admin to reset two-step sign-in" and a Back link; the `v3 · T2` tag (preview scaffolding); Google, GitHub and SSO stay shown only when the install offers them.
+- **Extrapolated:** the refused-code state (the preview's field error: a red line under the boxes, read out as an alert, boxes cleared with a red edge, focus on the first), the empty-code state ("Type all six digits."), a lockout or rate limit as the preview's callout above the boxes, and the degraded status line, from the preview's field error and callout patterns. The art leans toward the pointer as the preview's does, through two custom properties, and stays still under Reduced motion.
+- **Can't, refusal on step two:** the audit row asked a wrong password to send the person back to step one. The api answers a wrong password and a wrong code with the same `unauthorized`, on purpose, so the console can't tell which was wrong; the refusal stays on the code step with Back offered.
+- **Accessibility over the preview:** links inside a sentence ("Create an account", "Paste a token instead") keep an underline, since the accent on muted text is under 3:1 and colour alone would fail WCAG 1.4.1. Links that stand alone ("Forgot it?", Back) are plain accent as in the preview.
+- **Trade-off:** a wrong password is learnt on the second screen, not the first; Back keeps the email and focuses the password to make the fix one step.
+
+## D-3190 Approvals Pending opens the oldest approval by itself, without moving focus (REQ-247)
+- **Date:** 2026-12-13
+- **Context:** the App Preview is the spec for every console screen. Its inbox opens the oldest waiting approval on arrival, says how many wait in the eyebrow, and has no Close on the detail. D-2165 chose a prompt instead, because the detail pane moved focus to its heading when it opened and opening would have changed the address without a click.
+- **Decision:** supersedes D-2165. With nothing picked, Pending shows its first (oldest) row in the detail pane and marks that row current. The pane takes focus only when a person picks a row, and the address keeps no `approval=` until they do. The auto-opened approval is held while it shows, so a poll that drops it reads it on its own (as a link to an unlisted approval does) instead of swapping the next one under a person's cursor, and deciding it with none left focuses the page heading as before. Pending drops Close (it would only reopen the same approval); Decided keeps Close and the pick prompt. The eyebrow reads `N waiting` from the listed rows, with `+` when more pages remain. The card link is renamed Phone view, the preview's words.
+- **Why:** it matches the preview, and both of D-2165's reasons are handled: focus stays where the route put it, and Back still leaves the page in one step.
+- **Trade-off:** the oldest approval's run summary is read on arrival rather than on the first click. The preview's "median decision" in the eyebrow needs an all-workflow median that `GET /approvals/stats` doesn't return (it has one per workflow), so it is left out until the api has one.
+
+## D-3213 A settings page opened from the address keeps focus where it was (REQ-432)
+
+- **Date:** 2026-12-13
+- **Context:** Admin pages focused their heading on every mount. With no pointer use yet, Chrome treats script focus as keyboard focus, so a fresh load or reload drew the 3 px ring around the title. The App Preview shows the title plain.
+- **Decision:** the router marks itself the first time it moves to another path (`onBeforeNavigate` with a `fromLocation` and `pathChanged`, in `app/page-moves.ts`). A settings page takes focus to its heading when it mounts after such a move, or when it switches to another settings page; a direct load or reload leaves focus on the document. Back and Forward count as moves, query-only changes such as the workspace pin do not. The REQ-084 ring is unchanged.
+- **Why:** keyboard and screen reader users still land on the new heading whenever they move, in either direction. `useCanGoBack` was tried first, but it reads the history index, so Back to the first entry skipped the focus and a reload after moving still drew the ring.
+- **Trade-off:** the mark lives on the router, so it resets with each console mount; that is the point, since a fresh mount is a fresh load.
+
+## D-3243 New personal orgs get the demo workflows at creation, behind RELAY_SEED_DEMO=showcase (REQ-719)
+- **Date:** 2026-12-13
+- **Context:** reviewers now sign up themselves on the shared trial stack instead of sharing the demo login, and a new personal org is empty. The choice was seeding at org creation behind the existing demo flag, or an "Add demo workflows" action on the workflows empty state.
+- **Decision:** seed at creation. Sign-up (email and provider) starts `seedDemoWorkflows` from `@relay/db` after its transaction commits, without awaiting it so a new address answers as fast as a known one (D-2200), in the new workspace, only when the api has `RELAY_SEED_DEMO=showcase`. The pack and showcase seeding moved from the worker's `trial-org` into that function, so the demo org and every personal org get the same set.
+- **Why:** it is the smaller change (no route, no console button, no new permission) and self-host stays clean because the flag is off by default.
+- **Trade-off:** a reviewer can't opt out at sign-up, and a seeding fault leaves an empty org with only a log line; deleting the workflows is the way out. The incident showcase still needs a `GITHUB_TOKEN` secret the personal org doesn't have.
+
+## D-3244 RELAY_ORG_EGRESS_ALLOW takes `*` for every org (REQ-719)
+- **Date:** 2026-12-13
+- **Context:** the seeded notify and order_action steps fail `destination_blocked` in a personal org, because only `org_trial` may reach the mock world on the shared stack. Personal org ids are made at sign-up, so no env value can list them.
+- **Decision:** `*` in place of the org id names every org: any leased run takes the exception path for the listed exact `host:port` pairs, with its metadata, deny-network and protected-service checks unchanged. A call outside a lease still gets the plain guard. The trial compose default becomes `*=mock-world:9210,mock-github:9213`.
+- **Why:** smallest change with no migration; a per-org allow set written during seeding would need a table and a worker read per call.
+- **Trade-off:** on that stack every tenant can reach the mock world's admin routes and the mock GitHub (which still wants its token), and every org's calls to those pairs share one connection pool, so part two's separate pool per org no longer holds there; it reaches nothing more, since every org may reach the same pairs. Naming one org again shuts the others out and brings the separate pool back.
+
+## D-3245 Demo seeds call mock-world:9210, not the forwarder's localhost:9210 (REQ-719)
+- **Date:** 2026-12-13
+- **Context:** the pack's runaway and shipment seeds call `http://localhost:9210`, which only the single-mode loopback forwarder makes reachable; in multi mode it is loopback and always blocked.
+- **Decision:** `seedDemoWorkflows` moves every `http_request` URL under `http://localhost:9210/` to `http://mock-world:9210/` (overridable), for the demo org and new personal orgs. Migrate's single-mode seeding keeps the pack as written.
+- **Trade-off:** workflows `trial-org` already inserted keep the old URL, since seeding never overwrites; delete them once and rerun `trial-org` to pick up the change.
+
+## D-3207 The builder owns the viewport: no console top bar, a strip that leads back (REQ-315, supersedes D-2364)
+- **Date:** 2026-12-13
+- **Context:** the app preview opens the builder full bleed with no app top bar at all, only a thin strip ("Back to workflow · Editing <name> · ...") over the builder's own bar. Since D-2364 the console put the builder's title row inside its top bar, so the environment badge, Live, search and the account menu crowded the builder bar.
+- **Decision:** in focus mode the shell draws neither its nav (at any width) nor its top bar. The builder draws the strip, then a bar with the mark, the "Workflows / name" crumb and its own actions. The environment badge, the live pause and the account menu move behind a "More" ghost icon button at the bar's end, passed down through `ShellChromeContext`. The strip says whether the workflow is published, not version numbers, because the workflow api returns no version.
+- **Why:** the preview is the source of truth for this screen; the live pause (WCAG 2.2.2) and sign-out still have to be reachable, so they move rather than go.
+- **Trade-off:** the live pause and the freshness line are one click further away in the builder; a phone leaves through the strip's back link instead of the nav strip. "draft v5 · live runs keep v4" can't be shown until the api reports versions.
+
+## D-3195 The overview's h1 is its sentence, with the preview's eyebrow and range keys (REQ-248)
+- **Date:** 2026-12-13
+- **Context:** the app preview is the source of truth for the overview. It makes the "4 approvals wait for a decision. 4 runs failed today." sentence the h1, with "Production · last 24 hours · updated 14:32" above it and a `24h / 7d / 30d` segmented control plus New workflow at the right. D-2285 kept an "Overview" h1 and put the sentence in a bold line under it.
+- **Decision:** supersedes D-2285's headline placement. The sentence is the h1 once the stats load; while they load or after they fail the h1 reads "Overview", in a box that holds the sentence's height. The tab title stays "Overview · Relay". The eyebrow joins the profile, the range and the stats read time. The range keys are the short ones in mono with hairlines between. New workflow shows for editors, admins and owners, as the workflows page's does.
+- **Why:** the page then opens with what needs doing, as in the preview, and the tab, nav and route keep the page's name for orientation.
+- **Trade-off:** the h1 text changes when the numbers arrive, so a screen reader that read "Overview" first hears the sentence only on a revisit; the range keys read as "24h" rather than "24 hours".
+
+## D-3196 The overview shows the preview's five KPI tiles (REQ-248)
+- **Date:** 2026-12-13
+- **Context:** the preview draws five tiles: Runs, Success rate, Waiting on people, p95 duration and AI spend today, each with a delta line and sparkline, the linked ones clickable across the tile. The console had six (Failed and p50 / p95 among them) and AI tokens with a note that cost comes later.
+- **Decision:** the five tiles in the preview's order. Failed leaves (the headline, chart and Needs attention carry failures); duration is p95 alone, with its change against the window before. AI spend shows the month to date in dollars from the forecast read the AI spend panel already makes, only where the usage ledger is on; elsewhere the tile is AI tokens in the range. A tile's link uses a stretched `::after` over the tile, so the link text stays the number.
+- **Why:** the preview's set reads as one row on a laptop and two-up on a phone, and every number shown is one the api serves today.
+- **Trade-off:** can't match the preview in three places: "today" spend needs a per-day read the overview doesn't make, so the tile says "This month"; "not counting waits" would be false because `/stats` times runs from start to finish, so the line says waits are included; Waiting on people and p95 have no sparkline because `/stats` has no series for either.
+
+## D-3197 The overview's chart and Needs attention take the preview's look (REQ-248)
+- **Date:** 2026-12-13
+- **Context:** the preview draws "Runs by status, per hour" as a panel with the legend in its head, solid stacked bars with succeeded at the bottom and failed on top, and one "8 failures at 03:00" annotation. Its Needs attention is one list of row links with a tinted icon tile, title, sub line and a chip, and a count badge in the head. The console had D-2286's order (failed hatched on the baseline), the legend in the figure caption, two captioned sub-lists with Review, Open run and Acknowledge buttons, and red-bordered error boxes.
+- **Decision:** supersedes D-2286's stack order and hatch. The chart takes the preview's order and solid fills; the failed segment keeps its pattern, whose gap is transparent except under forced colours, where every series is system ink. The legend moves to the panel head, outside the lazy chart chunk; the caption becomes screen-reader text. The table toggle stays as a ghost button. Needs attention becomes one list of row links (approvals, then runs), each title link stretched over its row, replacing the Review and Open run buttons; the open AI spend flags keep their own list after it in the same row look, since they come from a separate read with its own link, and the count badge counts approvals and runs only. Acknowledge stays for production as a ghost icon button with a tooltip, above the row link. Error boxes on the overview use a `callout` look of `ErrorBanner`, drawn from the preview's `.callout.b`.
+- **Why:** the preview is the source of truth for the screen, and every number and action the console had is still there, in its language.
+- **Trade-off:** failed is no longer measured from the baseline, so a failure count reads off the top of a stack rather than from zero; the table and the column words give exact counts. Two preview details can't be matched: approvals have no due time on `/approvals`, so their chip is the "Needs approval" status chip rather than a due chip, and runs have no failing step name in the list, so the row title is the workflow name with the error in the sub line.
+
+## D-3208 The builder bar and tools row follow the preview's order (REQ-315)
+- **Date:** 2026-12-13
+- **Context:** the preview's bar runs crumb, draft chip, issues pill, Simple/Developer, Test run and Publish; its tools row runs Undo, Redo, Tidy up, Note, History, Commands, with key hints at the end. The console had Tidy on the canvas, no draft chip, no View switch or Test run in the bar, and no Note or History in the tools row.
+- **Decision:** the bar gains a draft chip ("Draft, saved" while the editor matches what the server holds, "Draft, not published" after an edit), a Simple/Developer switch that saves the view as Appearance does, and Test run, which leads to the Simulation panel. The tools row gains Tidy up (the canvas's Tidy, called through a ref; the canvas then draws no button), Note (adds a note and focuses its words in the Notes list), History (leads to Compare with a version) and the hints "N note, T test, F fit, ? all keys", with N and T answered on the canvas and the Steps rows like `?`. JSON stays as a Developer view tool. The preview's Motion select stays out of the bar: motion is a console-wide choice in Appearance (REQ-348), not a builder one.
+- **Why:** the preview order is the default; each button leads to a capability the console already has rather than a copy of it.
+- **Trade-off:** Test run and History move focus to existing panels instead of opening the preview's overlay and history drawer; the label keeps "Publish…" because it opens a dialog.
+
+## D-3214 AI usage opens on the month, with the preview's head, six tiles and cumulative chart (REQ-418)
+- **Date:** 2026-12-13
+- **Context:** the app preview's AI usage head reads the month as one headline sentence with a 7d / MTD / 90d switch, six tiles (spend, forecast, tokens, cache hit, fallbacks, schema repairs) and cumulative spend against the budget. The console had a separate "AI usage" h1 over the sentence, a 1h / 24h / 7d / 30d window opening on 30 days, five tiles and a column chart (D-2490).
+- **Decision:** supersedes D-2490 where it differs. The sentence is the headline and "AI usage" stays the h1, set as the eyebrow, so the page's name, title and route stay as they are. The window is 7d / MTD / 90d, opening on month to date from the UTC month's start; 90d is listed but `aria-disabled` and reads nothing, since the api caps a window at 31 days, and any other `?range=` opens the month. The six tiles follow the preview; fallbacks and schema repairs show a dash with the reason because the cost ledger records neither, and cache hit rate does too when the window has no hit and the gateway is off. The chart adds the window's spend up day by day and, for the month, draws the forecast to month end inside its range and the workspace budget as a rule; it lands as its own change after the head and tiles. The forecast tile and the chart clamp the projection to the spend so far, as the headline does. Three pinned single-mode test names that named the 30-day default or the hidden cache tile are renamed in the pin file to the new behaviour.
+- **Why:** the preview is the source of truth for this screen's layout and copy; month to date matches the forecast and the budget, which are monthly, so the headline, tiles and chart all speak of one month.
+- **Trade-off:** 90 days waits on the api reading more than 31 days; the hour and 24-hour windows go (the request log still filters by them). A tile with no data source shows a dash instead of being left out, so the strip keeps the preview's shape.
+
+## D-3209 The builder's Steps pane takes the preview's left-column look (REQ-317)
+- **Date:** 2026-12-13
+- **Context:** the preview draws three columns: Steps, "In plain words" and "Step types" on the left, the canvas in the middle and the inspector on the right. Its step rows show a number, a tile, the name and a warning mark, with a "+" that appears on the row. The console's rows carried their full sentence and dashed "Add step after" buttons, and the narration sat at the foot of the page.
+- **Decision:** rows take the preview's run-order number (counting the steps that run), tile, name and problem mark: a red cross with something to fix, an amber triangle with something to check, so the kind never rests on colour alone. The sentence and the problem count stay the row's description, read but not shown. The add buttons become a "+" per way out at the row's end, shown on hover, on focus in the row, on the selected row and always on a touch screen, with their names unchanged; hidden, they take no click. The narration moves under the pane as "In plain words", and the legend follows as "Step types".
+- **Why:** the preview is the default, and the canvas's own "+" on each edge already adds a step where the preview does.
+- **Trade-off:** the pane stays in the middle column, as D-1981 keeps it. Drawing it on the left needs it first in the page too (WCAG 2.4.3, 1.3.2), and then a Tab stop per row and per way out, up to 400 on a large flow, would come before the canvas, which REQ-332's keyboard drills refuse. A one-stop Steps list would allow the move and is left for a later change. The steps row "menu" the preview hints at stays a "+" per way out, since a condition's Yes and No each need their own.
+
+## D-3140 ADR-0013 gains a landing-only section: decoration may move 40 px with the pointer and 96 px with the scroll (REQ-399)
+- **Date:** 2026-12-13
+- **Context:** George asked for more parallax and motion on the landing page. ADR-0013's 12 px cap was written for the console and the landing together, and at 12 px the hero's run card and chips barely move next to the App Preview's landing.
+- **Decision:** a landing-only section in ADR-0013. Decorative layers with no reading text may move up to 40 px with the pointer and 96 px with the scroll; reading text stays at 12 px or less; entrances may rise 24 px; `filter: blur()` is allowed on the headline entrance only. The console rules don't change.
+- **Why:** the cap protects reading. Text that moves far is hard to follow, while an empty card or chip moving further reads as depth and costs nothing to read.
+- **Trade-off:** two caps to keep apart in review instead of one; the unit and browser tests measure each layer against its own cap.
+
+## D-3141 The hero moves at five depths, with the pointer and the scroll (REQ-399)
+- **Date:** 2026-12-13
+- **Context:** the hero's layers all moved within 12 px (D-3041), so the run card and chips read as one flat block.
+- **Decision:** the run card and chips get pointer depths in the App Preview's order (card 14, chips 20, 16 and 24) and the glow follows at depth 18; a layer moves by up to half its depth, as in the preview, so the card and chips move 12 px at most. The script now sets `--px` and `--py` on the hero rather than the stage, so the glow inherits them. As the hero scrolls away, each stage layer runs its own `scatter-*` keyframes on the hero's view timeline in the preview's order of speeds (card 3 px, chips 6, 9 and 12 px, trailing the scroll), as a second animation beside the time-based fade in. The headline's words rise 24 px out of a 6 px blur, 60 ms apart: `rise` keeps its 12 px, a `lift` keyframe adds 12 px on `translate`, and an `unblur` keyframe holds the blur, so REQ-391's pinned test keeps its id and its check.
+- **Why:** different speeds per layer are what read as depth; one `--depth` per layer keeps the pointer side to one rule. The card and chips show sentences, labels and figures that a sighted reader reads although the stage is `aria-hidden`, so they are reading text under D-3140 and keep the 12 px cap; the preview's depths and speeds are scaled down to it, and only the glow, with no text, goes further.
+- **Trade-off:** the scatter waits for the script's `motion-ready` class, like the entrances, so without the script the stage stays still while the copy and background still drift.
+
+## D-3142 Section heads settle in on scroll, and card rows arrive a column at a time (REQ-399)
+- **Date:** 2026-12-13
+- **Context:** only the cards settled in as they scrolled into view, by 8 px, so the section headings above them were already there and the rows arrived all at once. The App Preview raises each section's head and staggers its cards.
+- **Decision:** `main > section > .label`, `h2` and the paragraph right after the `h2` get the cards' `settle` on `view()`, entry 0 to 60 %. The settle rise goes from 8 px to 24 px. In the three-column rows `nth-child(3n + 2)` starts 6 % and `nth-child(3n)` 12 % later in the entry; in the two-column rows `nth-child(2n)` starts 6 % later. Each range ends by entry 72 %.
+- **Why:** an offset on the scroll range keeps the stagger scroll-linked, with no script and no delay that would play on its own. Child selectors leave the hero and the pinned story and gallery, which have their own motion, alone.
+- **Trade-off:** the column count is the desktop one; on a phone, where the rows stack, the second and third cards still start a little later in their own entry, which reads as a slightly slower settle rather than a stagger.
+
+## D-3170 The guided two-step set-up is its own route on the Account card's flow (REQ-799)
+- **Date:** 2026-12-13
+- **Context:** new accounts only met two-step on the Account page or as a 403 on a shared org. George asked for a guided step after sign-in. The Account card already did set-up well (the key held by the form alone, focus per step, lapsed set-ups, a cleared refused code), and the app preview has no enrolment screen.
+- **Decision:** a signed-in `#/two-step` route, lazily loaded with the QR code, shows Why, Scan, Confirm and Done under the first-run wizard's stepper, which moves to `components/step-strip.tsx` for both. The begin, confirm, lapse and start-again state moves from the card into `routes/two-step-flow.tsx`, which the card and the guide both run, so the card's behaviour and tests are unchanged. The guide's code entry is the sign-in code screen's six single-digit boxes (`components/code-boxes.tsx`, one shared component); the card keeps its single field. Turning two-step on re-reads every query, and the shared-org 403 banner links the guide with the refused page as `from`, where Done returns.
+- **Why:** one flow means one place for the secret-handling rules REQ-725 pins, and a route lets the banner, the card and next the sign-in prompt all open the same screen.
+- **Trade-off:** the two screens draw the same flow differently (one field against six boxes), so a change to the code entry is made twice until the card moves to the boxes too; the 403 banner's link text and target change, so its two REQ-725 tests now expect the guide.
+
+## D-3171 The two-step guide is offered from the browser, not a server flag (REQ-799)
+- **Date:** 2026-12-13
+- **Context:** George asked for a guided set-up right after first sign-in. The api has no "first sign-in" or "prompted" flag, and the shared-org 403 already makes two-step unavoidable for the people who must have it.
+- **Decision:** the console offers the guide after any sign-in in the tab (a mark set by `markFreshSignIn`, kept apart from the org picker's, which the shell spends at once) and whenever a query or mutation is refused with `totp_enrolment_required` (flagged per query client). Only then does the shell load the gate's chunk and read `GET /account`. The gate sits beside the page, takes its place only while the guide shows and unmounts once it has decided, so nothing keeps watching the account; the org picker waits until it has decided, and signing out clears the mark and the refusal.
+- **Why:** no migration, no new column the api role would have to write, and no extra request on an ordinary page load, so every pinned-call test stands.
+- **Trade-off:** a skip lives in one browser, so a second browser asks again; an account with two-step on or no password costs one account read per sign-in to learn that.
+
+## D-3172 The hosted trial's demo account, the core profile and token tabs never get the guide (REQ-799)
+- **Date:** 2026-12-13
+- **Context:** the demo account is shared by every trial visitor; the core profile is the graded build; a token tab has no account.
+- **Decision:** the gate passes through when the session's email is `methods.demo_account.email`, when the profile isn't production, and on token tabs, spending the sign-in mark so it can't ask later. It also leaves `#/settings/account` and `#/two-step` alone, since both offer set-up.
+- **Why:** the first trial visitor to turn two-step on would lock every other visitor out of the shared demo account, and the graded build keeps its calls exactly.
+- **Trade-off:** a demo or core-profile session refused with the 403 still gets only the banner's link to the guide.
+
+## D-3173 An optional skip lasts 14 days; a refusal wins over it (REQ-799)
+- **Date:** 2026-12-13
+- **Context:** people whose organizations don't require two-step should be nudged, not nagged.
+- **Decision:** Skip for now stores the time in localStorage `relay.two-step-skip.<user id>`; a sign-in within 14 days doesn't ask, a later one does. A `totp_enrolment_required` refusal shows the guide without Skip whatever the skip says, and opening `#/two-step` on purpose clears the skip.
+- **Why:** two weeks re-asks about twice a month of regular use, which keeps the nudge alive without asking at every sign-in.
+- **Trade-off:** the window is fixed in the console, not a setting.
+
+## D-3250 "Show prompt" on a call with no stored text stays a quiet note; a stored flag on the row is deferred (REQ-424)
+- **Date:** 2026-12-13
+- **Context:** in the AI request log, "Show prompt" reads `GET /ai/requests/{id}/content`, which answers 404 "No stored content" when capture was off for that call. The browser logs each 404 as a failed resource load, and a crawl of the console counts it as a problem. `AiRequestEntry` has no field that says whether text was stored, so the console can't know before it asks.
+- **Decision:** the console keeps the button on every row and turns the 404 into the quiet note "No prompt was stored for this call. Capture was off when it ran, or its text has expired.", with no alert and nothing on `console.error`. A REQ-424 test pins all three.
+- **Why:** the note already tells the admin what happened. Hiding the button needs a `content_stored` field end to end: the gateway's list query, the shared contract, the api, `openapi.production.json` and the generated SDK. That is a contract change across four packages, not a console fix.
+- **Trade-off:** the 404 still happens at the network level, so a browser's network log and the crawl still show one failed load per click on such a row. The full fix, a `content_stored` field on the row that hides "Show prompt" when false, is deferred.
