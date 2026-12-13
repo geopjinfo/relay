@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- The multi-tenant api gets a purge login (REQ-218, REQ-782, D-3073, no issue): `compose.multi.yaml` sets `DATABASE_PURGE_URL` to the relay login in the `relay_purge` role, so retention and erasure run instead of logging "run retention is on but DATABASE_PURGE_URL is not set".
+
 ### Changed
 - Console product wording (REQ-797, D-3072): the graded profile reads as "the core profile" on screen, Features availability says "Core and production", Templates and the new-workflow page group the lead templates as "Featured", and the first-run wizard offers "Start with a featured workflow". A source scan keeps graded and showcase wording out of console text.
 - The README opens with the product (REQ-797, D-3071): headline, what Relay does, a three-command quickstart and the feature list, then a "For reviewers" section linking every graded section, the verification report and the demo script. The graded sections are unchanged.
