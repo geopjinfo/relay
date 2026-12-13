@@ -6040,7 +6040,7 @@ Part one (D-2003): the request carries its workspace.
 - Concurrent requests keep their own workspace; nothing set in one request is visible in another or after it ends.
 Part two (D-2005): multi mode serves every workspace.
 - An API key acts in its own workspace from the moment it is found, its rate limit included; single mode keeps refusing a key of another workspace with 403 as before.
-- A session names its workspace on every request with `X-Relay-Workspace` (`WORKSPACE_HEADER` in `@relay/contract`). The session's lifetimes and the membership are read in that workspace. A missing or malformed header is 400 `invalid_request`; a workspace the user isn't a member of is 404 `not_found`, never 403. Single mode ignores the header and answers exactly as before.
+- A session names its workspace on every request with `X-Relay-Workspace` (`WORKSPACE_HEADER` in `@relay/contract`). The session's lifetimes and the membership are read in that workspace. A missing header acts in the user's last used active workspace, else the first active one in `/me/orgs` order (D-3230); a missing header with no such workspace, or a malformed or empty one, is 400 `invalid_request`, and one whose session has ended is 401; a workspace the user isn't a member of is 404 `not_found`, never 403. Single mode ignores the header and answers exactly as before.
 - At boot, the session-limit check runs as tenant one (`ws_default`); each workspace's limits are validated when written.
 - The org id joins the context with the org APIs (REQ-730).
 
@@ -6274,7 +6274,7 @@ Decisions D-2191, D-2192. Depends on REQ-711; the second org is made in SQL, so 
 - A single-mode api refuses to start while the database holds more than one org, with an error that names the org count, `RELAY_TENANCY=multi` as the fix and RUNBOOK "Switch a single install to multi mode". One org, or multi mode, starts as before; multi mode never counts.
 - The count comes from an owner's function, `relay_org_count()` (migration 0168), so an api held by row-level security counts every org while it still sees only its own.
 - Upgrade drill (`pnpm drill:single-to-multi`), with the real api and worker entrypoints as processes: a production single-mode install gets two published workflows (one on a schedule), a run waiting on its approval, an API key and a signed-in session.
-- Restarted in multi mode on the RLS-held logins, `org_default` is tenant one: the old key lists both workflows, the waiting approval is approved and its run succeeds, a new run is triggered, approved and succeeds, the schedule fires a run that succeeds, a session without `X-Relay-Workspace` is a 400 naming the header and with `ws_default` named is a 200, and every run is still in `ws_default` under `org_default`, the only org.
+- Restarted in multi mode on the RLS-held logins, `org_default` is tenant one: the old key lists both workflows, the waiting approval is approved and its run succeeds, a new run is triggered, approved and succeeds, the schedule fires a run that succeeds, a session without `X-Relay-Workspace` acts in its only workspace (D-3230) and with `ws_default` named is a 200, and every run is still in `ws_default` under `org_default`, the only org.
 - Restarted back in single mode with one org, the api starts and the key and the session work with no header.
 - With a second org added, the single-mode api exits with code 1 and the refusal above, and the multi-mode api still starts on the same database.
 
