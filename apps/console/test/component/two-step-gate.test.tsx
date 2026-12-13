@@ -215,6 +215,15 @@ describe('two-step guide after sign-in (REQ-799)', () => {
     expect(screen.queryByRole('heading', { name: 'Set up two-step sign-in' })).toBeNull();
   });
 
+  it('REQ-799: opening the guide on purpose clears a skip', async () => {
+    window.localStorage.setItem(SKIP_KEY, new Date().toISOString());
+    open(ACCOUNT, {}, '#/two-step');
+    await guide();
+    await waitFor(() => {
+      expect(window.localStorage.getItem(SKIP_KEY)).toBeNull();
+    });
+  });
+
   it('REQ-799: someone in two orgs sees the two-step guide first, then the org ask', async () => {
     const user = userEvent.setup();
     const orgs: MyOrgs = {

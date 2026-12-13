@@ -6,6 +6,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Added
+- The two-step guide comes to people (REQ-799, D-3171, D-3172, D-3173, no issue): right after a sign-in, and on any page refused until two-step is on. Someone who must have it gets the guide on every page until it's on, keeping Sign out; someone it's optional for can skip it for 14 days on that browser. The demo account, the core profile and token tabs are never asked, and someone in several orgs picks one after the guide.
 - Guided two-step set-up (REQ-799, D-3170, no issue): `#/two-step` walks a signed-in person through why, scan, confirm and done, with a stepper, six code boxes and Skip for now when no organization requires it. The Account card offers "Use the guided set-up", and a page refused until two-step is on links to the guide and loads again once it is.
 
 ### Fixed

@@ -212,12 +212,14 @@ describe('guided two-step set-up (REQ-799)', () => {
     expect(screen.queryByText(/JBSW Y3DP/)).toBeNull();
   });
 
-  it('REQ-799: a page refused for two-step links to the guide and loads once it is on', async () => {
+  it('REQ-799: in the core profile a refused page links to the guide and loads once it is on', async () => {
     const user = userEvent.setup();
     let enabled = false;
     const view = renderSignedIn({
       hash: '#/runs',
       routes: {
+        // The production profile puts the guide in the page's place instead (two-step-gate test).
+        'GET /ops/flags': () => json(200, { profile: 'graded', flags: [] }),
         'GET /runs': () =>
           enabled
             ? json(200, { runs: [], next_cursor: null })
