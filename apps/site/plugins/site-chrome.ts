@@ -75,7 +75,10 @@ export function withSiteChrome(html: string, path: string): string {
   for (const marker of [HEADER_MARKER, FOOTER_MARKER]) {
     if (html.split(marker).length !== 2) throw new Error(`${path} needs exactly one ${marker}`);
   }
-  return html.replace(HEADER_MARKER, siteHeader(path)).replace(FOOTER_MARKER, siteFooter(path));
+  // Functions, so a `$` in the markup is never read as a replacement pattern.
+  return html
+    .replace(HEADER_MARKER, () => siteHeader(path))
+    .replace(FOOTER_MARKER, () => siteFooter(path));
 }
 
 export function siteChrome(): Plugin {

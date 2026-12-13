@@ -130,7 +130,8 @@ main {
   text-decoration: none;
 }
 
-.bar nav a:hover {
+.bar nav a:hover,
+.bar nav a[aria-current='page'] {
   color: var(--fg);
 }
 
