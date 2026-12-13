@@ -172,7 +172,7 @@ function chipsFor(kind: AccessArtKind, invite: InviteArt | undefined): readonly 
 /**
  * The access pages' art, as the preview's `authArt()` draws it: a soft accent glow, two ghost
  * cards stacked behind, the page's own card and a few chips around it. Every figure is the
- * product's own (24 h verify links, 1 h reset links, 5 resends an hour: D-2050).
+ * product's own (24 h verify links, 1 h reset links, 5 reset mails an hour: D-2050).
  */
 export function AccessCards(props: { kind: AccessArtKind; invite?: InviteArt }): JSX.Element {
   const chips = chipsFor(props.kind, props.invite);
