@@ -55,13 +55,13 @@ export function CheckInboxPage(props: {
       lead={
         props.justSent === true ? (
           <>
-            We sent a link to{' '}
+            A link is on its way to{' '}
             <b className="font-medium text-fg">{props.email ?? 'your email address'}</b>. Open it on
             this device to finish.
           </>
         ) : (
           <>
-            Open the link we sent to{' '}
+            Open the link sent to{' '}
             <b className="font-medium text-fg">{props.email ?? 'your email address'}</b>, or send a
             new one.
           </>

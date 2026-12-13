@@ -57,7 +57,7 @@ export function ResetRequestPage(): JSX.Element {
         lead={
           <>
             If <b className="font-medium text-fg">{email.trim()}</b> has an account, a reset link is
-            on its way. For privacy we show this message either way.
+            on its way. For privacy, this message reads the same either way.
           </>
         }
       >

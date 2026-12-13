@@ -256,7 +256,7 @@ export function InvitePage(props: { token: string }): JSX.Element {
             ? 'Joining...'
             : signedIn
               ? 'Accept invite'
-              : 'I already have an account, sign in'}
+              : 'Already have an account? Sign in'}
         </Button>
       </div>
       <p className="m-0 text-xs text-fg-subtle">

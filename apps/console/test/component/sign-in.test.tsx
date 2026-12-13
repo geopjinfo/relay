@@ -459,7 +459,7 @@ describe('console sign-in', () => {
       `#/invite/${invite}`,
     );
     await screen.findByRole('heading', { name: 'Ada Lovelace invited you to Acme' });
-    await user.click(screen.getByRole('button', { name: 'I already have an account, sign in' }));
+    await user.click(screen.getByRole('button', { name: 'Already have an account? Sign in' }));
     expect(await screen.findByText(/Your invite opens once you.re signed in/)).toBeInTheDocument();
     await signInWithCode(user, {
       email: 'grace@acme.io',

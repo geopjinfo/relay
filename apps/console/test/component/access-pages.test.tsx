@@ -350,7 +350,7 @@ describe('v3 sign-up (REQ-720)', () => {
       screen.getByText('After verifying, open the invite link from your email again to join.'),
     ).toBeInTheDocument();
     // The first link just went out, so the resend waits out the api's cooldown.
-    expect(screen.getByText(/We sent a link to/)).toBeInTheDocument();
+    expect(screen.getByText(/A link is on its way to/)).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: `Resend in ${String(RESEND_COOLDOWN_S)} s` }),
     ).toBeInTheDocument();
@@ -445,7 +445,7 @@ describe('v3 email verification (REQ-721)', () => {
       });
       // Opened from a link (an invite's "Send it again"), nothing was just sent: resend is ready.
       const ready = await screen.findByRole('button', { name: 'Resend email' });
-      expect(screen.getByText(/Open the link we sent to/)).toBeInTheDocument();
+      expect(screen.getByText(/Open the link sent to/)).toBeInTheDocument();
       expect(screen.queryByText(/We sent a link/)).not.toBeInTheDocument();
       await user.click(ready);
       await screen.findByText(/Sent\./);
@@ -628,7 +628,7 @@ describe('v3 accept invite (REQ-732)', () => {
     const art = document.querySelector('[data-auth-art]');
     expect(art).toHaveTextContent('Acme');
     expect(art).toHaveTextContent('Invitation to Acme');
-    await user.click(screen.getByRole('button', { name: 'I already have an account, sign in' }));
+    await user.click(screen.getByRole('button', { name: 'Already have an account? Sign in' }));
     expect(await screen.findByRole('heading', { name: 'You joined Acme' })).toHaveFocus();
     expect(view.queryClient.getQueryState(['me', 'orgs'])?.isInvalidated).toBe(true);
     expect(view.calls.map((c) => `${c.method} ${c.path}`)).toContain(`POST ${path}/accept`);
@@ -641,7 +641,7 @@ describe('v3 accept invite (REQ-732)', () => {
       [`POST ${path}/accept`]: () => apiError(401, 'unauthorized', 'No session'),
     });
     await user.click(
-      await screen.findByRole('button', { name: 'I already have an account, sign in' }),
+      await screen.findByRole('button', { name: 'Already have an account? Sign in' }),
     );
     // The button says it signs in: a signed-out press goes to sign-in, which opens the invite again.
     await waitFor(() => {
@@ -658,7 +658,7 @@ describe('v3 accept invite (REQ-732)', () => {
       [`POST ${path}/accept`]: () => apiError(409, 'conflict', 'This invite was already used'),
     });
     await user.click(
-      await screen.findByRole('button', { name: 'I already have an account, sign in' }),
+      await screen.findByRole('button', { name: 'Already have an account? Sign in' }),
     );
     expect(await screen.findByRole('alert')).toHaveTextContent('This invite was already used');
     expect(screen.queryByText(/already in/i)).not.toBeInTheDocument();
@@ -672,7 +672,7 @@ describe('v3 accept invite (REQ-732)', () => {
         apiError(403, 'email_unverified', 'Verify your email before accepting'),
     });
     await user.click(
-      await screen.findByRole('button', { name: 'I already have an account, sign in' }),
+      await screen.findByRole('button', { name: 'Already have an account? Sign in' }),
     );
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Verify grace@acme.io first. The link is in the email Relay sent when the account was made.',
@@ -690,7 +690,7 @@ describe('v3 accept invite (REQ-732)', () => {
       [`POST ${path}/accept`]: () => apiError(403, 'forbidden', 'Wrong address'),
     });
     await user.click(
-      await screen.findByRole('button', { name: 'I already have an account, sign in' }),
+      await screen.findByRole('button', { name: 'Already have an account? Sign in' }),
     );
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'This invite went to grace@acme.io. Sign in as that address to accept it.',
@@ -706,7 +706,7 @@ describe('v3 accept invite (REQ-732)', () => {
       [`POST ${path}/accept`]: () => apiError(409, 'already_member', 'Already a member'),
     });
     await user.click(
-      await screen.findByRole('button', { name: 'I already have an account, sign in' }),
+      await screen.findByRole('button', { name: 'Already have an account? Sign in' }),
     );
     expect(await screen.findByRole('heading', { name: "You're already in Acme" })).toHaveFocus();
     expect(screen.getByRole('link', { name: 'Open Relay' })).toHaveAttribute('href', '#/');

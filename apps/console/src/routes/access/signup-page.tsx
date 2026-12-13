@@ -223,7 +223,7 @@ export function SignupPage(props: {
               }}
             />
             <span>
-              I agree to the{' '}
+              Accept the{' '}
               <a className="underline underline-offset-2" href="/legal/terms">
                 terms
               </a>{' '}
