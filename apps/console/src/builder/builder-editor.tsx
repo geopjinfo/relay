@@ -33,6 +33,7 @@ import { FormDialog } from '../components/form-dialog.js';
 import { useCatalog } from '../hooks/use-catalog.js';
 import { nlCompilerEnabled, useBootFlags } from '../hooks/use-profile.js';
 import { Narration } from '../narrator/narration.js';
+import { CategoryLegend } from './categories.js';
 import { overlayOf } from '../simulator/simulation.js';
 import { testRunOf } from '../simulator/test-run.js';
 import { TestRunCard, TestRunContext } from './test-run-overlay.js';
@@ -1296,11 +1297,11 @@ export function BuilderEditor(props: {
         <div
           ref={panes}
           // Measured, not a fixed budget: a tip or notice above would push the canvas off-screen.
-          className="grid gap-3 @6xl:h-[calc(100dvh-var(--page-top,7.5rem))] @6xl:min-h-[34rem] @6xl:grid-cols-[minmax(0,1fr)_17rem_24rem] @6xl:grid-rows-[minmax(0,1fr)_auto] @6xl:gap-0 @6xl:border-y @6xl:bg-surface"
+          className="grid gap-3 @6xl:h-[calc(100dvh-var(--page-top,7.5rem))] @6xl:min-h-[34rem] @6xl:grid-cols-[16rem_minmax(0,1fr)_22rem] @6xl:grid-rows-[minmax(0,1fr)_auto] @6xl:gap-0 @6xl:border-y @6xl:bg-surface"
         >
           <InsertContext.Provider value={insertHere}>
             <div
-              className="grid gap-3 md:grid-cols-[minmax(0,1fr)_22rem] @6xl:contents"
+              className="grid gap-3 md:grid-cols-[18rem_minmax(0,1fr)] @6xl:contents"
               onKeyDown={onKeyDown}
               onCopy={(e) => {
                 const text = copySteps(definition, picked);
@@ -1318,7 +1319,7 @@ export function BuilderEditor(props: {
             >
               <div
                 id={canvasId}
-                className={`@6xl:col-start-1 @6xl:row-start-1 @6xl:min-h-0 ${showCanvas ? '' : 'hidden md:block'}`}
+                className={`@6xl:col-start-2 @6xl:row-start-1 @6xl:min-h-0 ${showCanvas ? '' : 'hidden md:block'}`}
               >
                 <ImportedMarksContext.Provider value={importedMarks}>
                   <IdempotencyContext.Provider value={badges}>
@@ -1355,7 +1356,11 @@ export function BuilderEditor(props: {
                   </IdempotencyContext.Provider>
                 </ImportedMarksContext.Provider>
               </div>
-              <div className="order-first md:order-none @6xl:col-start-2 @6xl:row-span-2 @6xl:row-start-1 @6xl:min-h-0 @6xl:border-l">
+              {/*
+               * The preview's left column (D-3209). It stays after the canvas in the page, so Tab
+               * meets the canvas before one stop per step; the grid draws it on the left.
+               */}
+              <div className="order-first grid content-start gap-3 md:max-h-[70vh] md:overflow-auto @6xl:col-start-1 @6xl:row-span-2 @6xl:row-start-1 @6xl:max-h-none @6xl:min-h-0 @6xl:gap-0 @6xl:border-r">
                 <ImportedMarksContext.Provider value={importedMarks}>
                   <StepsList
                     definition={definition}
@@ -1370,14 +1375,25 @@ export function BuilderEditor(props: {
                     }}
                     onAdd={openPalette}
                     onDelete={startDelete}
+                    counts={counts}
                   />
+                  {/* The preview's left column goes on with the flow in words, then the types. */}
+                  <div className="grid content-start gap-3 @6xl:px-4 @6xl:pb-3">
+                    <Narration
+                      definition={definition}
+                      names={typeNames}
+                      heading="In plain words"
+                      {...(words === undefined ? {} : { words })}
+                    />
+                    <CategoryLegend />
+                  </div>
                 </ImportedMarksContext.Provider>
               </div>
             </div>
           </InsertContext.Provider>
           <p
             role="status"
-            className="m-0 min-h-5 text-sm @6xl:col-start-1 @6xl:row-start-2 @6xl:border-t @6xl:px-4 @6xl:py-1.5 @6xl:text-xs @6xl:text-fg-muted"
+            className="m-0 min-h-5 text-sm @6xl:col-start-2 @6xl:row-start-2 @6xl:border-t @6xl:px-4 @6xl:py-1.5 @6xl:text-xs @6xl:text-fg-muted"
           >
             {said.text}
             {said.n % 2 === 1 ? '\u00a0' : ''}
@@ -1742,11 +1758,6 @@ export function BuilderEditor(props: {
           }}
         />
       </div>
-      <Narration
-        definition={definition}
-        names={typeNames}
-        {...(words === undefined ? {} : { words })}
-      />
       <PublishDialog
         open={publishing}
         workflowId={props.workflowId}
