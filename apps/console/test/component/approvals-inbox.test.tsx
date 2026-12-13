@@ -127,7 +127,8 @@ describe('approvals inbox', () => {
       'aria-current',
       'page',
     );
-    expect(screen.getByText('Pick an approval to see its message and context.')).toBeVisible();
+    // The oldest opens by itself (D-3190); its context reads go to /runs, not /approvals.
+    expect(await screen.findByRole('complementary', { name: 'Approval apr_1' })).toBeVisible();
     expect(approvalCalls(calls)).toEqual([`GET ${PENDING}`]);
   });
 
@@ -334,6 +335,57 @@ describe('approvals inbox', () => {
       expect(within(list()).getAllByRole('link')).toHaveLength(2);
     });
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+  });
+
+  it('REQ-247: deciding the approval Pending opened by itself, with none left, focuses the page heading', async () => {
+    const user = userEvent.setup();
+    renderSignedIn({ hash: '#/approvals', routes: inbox([a1]) });
+    const pane = await screen.findByRole('complementary', { name: 'Approval apr_1' });
+    await user.click(within(pane).getByRole('button', { name: 'Approve' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Approve apr_1?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Approve' }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: 'Approvals' })).toHaveFocus();
+    });
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+  });
+
+  it('REQ-247: picking the row Pending opened by itself moves focus into it', async () => {
+    const user = userEvent.setup();
+    renderSignedIn({ hash: '#/approvals', routes: inbox([a1, a2]) });
+    await screen.findByRole('complementary', { name: 'Approval apr_1' });
+    expect(screen.getByRole('heading', { name: 'Approval apr_1' })).not.toHaveFocus();
+    const row = list().querySelector<HTMLElement>('[data-approval-link="apr_1"]');
+    if (row === null) throw new Error('no row');
+    await user.click(row);
+    expect(await screen.findByRole('heading', { name: 'Approval apr_1' })).toHaveFocus();
+    expect(window.location.hash).toBe('#/approvals?approval=apr_1');
+  });
+
+  it('REQ-247: a poll that drops the approval Pending opened by itself reads it, not the next one', async () => {
+    let rows = [a1, a2];
+    const taken = approval('apr_1', {
+      status: 'approved',
+      decided_by: 'usr_9',
+      decided_at: '2026-11-30T11:59:00.000Z',
+    });
+    const { queryClient, calls } = renderSignedIn({
+      hash: '#/approvals',
+      routes: {
+        ...inbox([a1, a2]),
+        [`GET ${PENDING}`]: () => json(200, page(rows)),
+        'GET /approvals/apr_1': () => json(200, taken),
+      },
+    });
+    await screen.findByRole('complementary', { name: 'Approval apr_1' });
+    rows = [a2];
+    await queryClient.refetchQueries({ queryKey: ['approvals', 'inbox', 'pending'] });
+    const pane = await screen.findByRole('complementary', { name: 'Approval apr_1' });
+    await waitFor(() => {
+      expect(within(pane).queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    });
+    expect(screen.queryByRole('complementary', { name: 'Approval apr_2' })).not.toBeInTheDocument();
+    expect(approvalCalls(calls)).toContain('GET /approvals/apr_1');
   });
 
   it('REQ-247: a poll that lands before the answer does not bring the row back', async () => {
