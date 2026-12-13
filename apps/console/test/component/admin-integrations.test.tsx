@@ -48,10 +48,12 @@ const SECTIONS = [
 
 function boot({
   disabled,
+  unreported,
   optIn = true,
   profile = 'production',
 }: {
   disabled?: (typeof SECTIONS)[number]['flag'];
+  unreported?: (typeof SECTIONS)[number]['flag'];
   optIn?: boolean;
   profile?: 'production' | 'graded';
 } = {}): Response {
@@ -59,7 +61,10 @@ function boot({
     profile,
     flags: [
       { name: 'RELAY_ADMIN_INTEGRATIONS', value: optIn },
-      ...SECTIONS.map(({ flag }) => ({ name: flag, value: flag !== disabled })),
+      ...SECTIONS.filter(({ flag }) => flag !== unreported).map(({ flag }) => ({
+        name: flag,
+        value: flag !== disabled,
+      })),
     ].map((flag) => ({ ...flag, source: 'env', graded: 'forced_off', description: flag.name })),
   });
 }
@@ -97,6 +102,20 @@ it.each(SECTIONS)(
     });
 
     expect(await screen.findByText(flag)).toBeInTheDocument();
+    expect(calls.some((call) => call.path === path)).toBe(false);
+  },
+);
+
+it.each(SECTIONS)(
+  'REQ-437: $heading shows its off state when its own flag is off, without the integrations opt-in (D-3251)',
+  async ({ page, flag, path }) => {
+    const { calls } = renderSignedIn({
+      hash: `#/settings/admin/${page}`,
+      routes: { 'GET /ops/flags': () => boot({ optIn: false, disabled: flag }) },
+    });
+
+    expect(await screen.findByText(flag)).toBeInTheDocument();
+    expect(screen.getByText(/This section is disabled for this deployment/)).toBeInTheDocument();
     expect(calls.some((call) => call.path === path)).toBe(false);
   },
 );
@@ -219,11 +238,11 @@ it('REQ-437: an Admin can pause and resume an enabled schedule using the existin
   ]);
 });
 
-it('REQ-437: opting out preserves endpoint-based availability', async () => {
+it('REQ-437: opting out keeps endpoint-based availability for a flag the api does not report (D-3251)', async () => {
   const { calls } = renderSignedIn({
     hash: '#/settings/admin/api-keys',
     routes: {
-      'GET /ops/flags': () => boot({ optIn: false, disabled: 'RELAY_API_KEYS' }),
+      'GET /ops/flags': () => boot({ optIn: false, unreported: 'RELAY_API_KEYS' }),
       'GET /api-keys': () => apiError(404, 'not_found', 'Disabled'),
     },
   });
