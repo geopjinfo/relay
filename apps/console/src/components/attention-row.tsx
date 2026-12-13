@@ -1,16 +1,7 @@
 import type { JSX, ReactNode } from 'react';
+import { attentionTone, type AttentionTone } from './badge.js';
 import { ICON, type LucideIcon } from './icons.js';
 import { PANEL_ROW } from './panel.js';
-
-/** The row's icon tile, tinted by what it is about, as the preview's Needs attention draws it. */
-export type AttentionTone = 'waiting' | 'failed' | 'accent';
-
-// Literal classes, so Tailwind finds them.
-const TONE: Readonly<Record<AttentionTone, string>> = {
-  waiting: 'bg-status-waiting-approval-bg text-status-waiting-approval-fg',
-  failed: 'bg-status-failed-bg text-status-failed-fg',
-  accent: 'bg-info-subtle text-info-text',
-};
 
 /**
  * One Needs attention row, as in the app preview (D-3197): a tinted icon tile, the title over a
@@ -35,7 +26,7 @@ export function AttentionRow(props: {
     >
       <span
         aria-hidden="true"
-        className={`row-span-2 grid size-7 place-items-center rounded-control ${TONE[props.tone]}`}
+        className={`row-span-2 grid size-7 place-items-center rounded-control ${attentionTone(props.tone)}`}
       >
         <Icon {...ICON} size={16} />
       </span>
