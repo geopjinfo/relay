@@ -437,7 +437,8 @@ describe('webhook sender', () => {
           from: 'relay@example.com',
           to: 'ops@example.com',
           subject: `Relay: ${line}`,
-          text: line,
+          // REQ-728: the line, then the footer; with no console URL there is no settings link.
+          text: `${line}\n\nSent by Relay.\nYou got this email because this address is a notification channel of a Relay workspace.`,
           html,
         },
         options: {
@@ -486,6 +487,7 @@ describe('webhook sender', () => {
         id,
         {
           type: 'run.waiting_approval',
+          timestamp: '2026-12-05T00:00:00.000Z',
           data: {
             run_id: 'run_7',
             workflow_id: 'wf_pay',
@@ -515,7 +517,10 @@ describe('webhook sender', () => {
     expect(asked).toEqual([`${WS}/run_7/gate`, `${WS}/run_7/gate`]);
     const [withLinks, without] = sent;
     const line = 'Run run_7 of workflow wf_pay is waiting for approval at step gate.';
-    expect(without?.text).toBe(line);
+    // REQ-728: a gate decided before the send is a plain run email: details and View run, no links.
+    expect(without?.text.split('\n')[0]).toBe(line);
+    expect(without?.text).toContain('Step: gate');
+    expect(without?.text).not.toContain('approvals/confirm');
     const text = withLinks?.text ?? '';
     expect(text.startsWith(line)).toBe(true);
     expect(text).toContain('opening it alone decides nothing');
@@ -540,6 +545,7 @@ describe('webhook sender', () => {
     expect(hrefs).toEqual([
       ...tokens.map((t) => `https://relay.example.com/console/#/approvals/confirm?t=${t}`),
       'https://relay.example.com/console/#/runs/run_7',
+      'https://relay.example.com/console/#/settings/outbound-webhooks',
     ]);
     expect(without?.html).not.toContain('approvals/confirm');
   });
@@ -585,6 +591,7 @@ describe('webhook sender', () => {
       id,
       {
         type: 'run.waiting_approval',
+        timestamp: '2026-12-05T00:00:00.000Z',
         data: { run_id: 'run_9', to_status: 'waiting_approval', current_node_id: 'gate' },
       },
     ]);
@@ -634,6 +641,7 @@ describe('webhook sender', () => {
         id,
         {
           type: 'run.waiting_approval',
+          timestamp: '2026-12-05T00:00:00.000Z',
           data: { run_id: 'run_8', to_status: 'waiting_approval', current_node_id: 'gate' },
         },
       ]);
@@ -676,7 +684,10 @@ describe('webhook sender', () => {
         [id],
       );
       expect(await sender({ email, approvalLinks }).pass()).toBe(1);
-      expect(bodies[3]).toBe('Run run_8 of workflow unknown is waiting for approval at step gate.');
+      expect(bodies[3]?.split('\n')[0]).toBe(
+        'Run run_8 of workflow unknown is waiting for approval at step gate.',
+      );
+      expect(bodies[3]).not.toContain('approvals/confirm');
     } finally {
       await db.pool.query(
         `UPDATE webhook_endpoints SET kind = 'standard', url = $2 WHERE id = $1`,

@@ -1,10 +1,15 @@
 import { loadEmailTemplates } from '@relay/clients';
 import { describe, expect, it } from 'vitest';
-import { renderAccountEmail } from '../../../src/lib/account-email-templates.js';
+import {
+  ACCOUNT_LINK_LIFETIME_SECONDS,
+  renderAccountEmail,
+} from '../../../src/lib/account-email-templates.js';
+import { ACCOUNT_TOKEN_TTL_SECONDS } from '../../../src/services/account-token-service.js';
 
 const TOKEN = 'A'.repeat(43);
 const templates = loadEmailTemplates(new URL('../../../../../', import.meta.url));
-const opts = { publicUrl: 'https://relay.example', product: 'Relay', templates };
+const NOW = new Date('2026-12-13T09:30:00Z');
+const opts = { publicUrl: 'https://relay.example', product: 'Relay', templates, now: () => NOW };
 
 describe('account email templates', () => {
   it('REQ-728: verify, reset and invite each link to their console page with the token', () => {
@@ -95,7 +100,7 @@ describe('account email templates', () => {
     );
     expect(mail.subject).toBe('Your Relay data export is ready');
     expect(mail.text).toContain(`https://relay.example/console/#/settings/account?export=${id}`);
-    expect(mail.text).toContain('until 2026-12-17 (UTC)');
+    expect(mail.text).toContain('until Dec 17, 2026, 10:00 UTC, then it is deleted');
     expect(mail.html).toContain('Download export');
     expect(() =>
       renderAccountEmail(
@@ -130,8 +135,9 @@ describe('account email templates', () => {
       const hrefs = [...r.html.matchAll(/href="([^"]+)"/g)].map((m) => m[1] ?? '');
       expect(hrefs.length).toBeGreaterThan(0);
       for (const h of hrefs) expect(h.startsWith('https://relay.example/console/#/')).toBe(true);
-      // The wording of the text part is the html's paragraphs, one for one.
-      for (const para of r.text.trim().split('\n\n').slice(0, -1)) expect(flat).toContain(para);
+      // The wording of the text part is the html's, line for line; a bare link is the button's.
+      for (const l of r.text.split('\n').filter((x) => x !== '' && !/^https?:\/\/\S+$/.test(x)))
+        expect(flat).toContain(l);
     }
   });
 
@@ -151,5 +157,49 @@ describe('account email templates', () => {
     expect(r.html).not.toMatch(/href=.javascript/);
     expect(r.html).toContain('&quot;&gt;&lt;svg onload=alert(1)&gt;');
     expect(r.html).toContain('&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;');
+  });
+
+  it('REQ-728: verify, reset and invite end with the security line, the lifetime of their token and its expiry as a date', () => {
+    const cases = [
+      [
+        { template: 'verify_email', token: TOKEN, displayName: null },
+        '24 hours',
+        'Dec 14, 2026, 09:30 UTC',
+      ],
+      [{ template: 'reset_password', token: TOKEN }, '1 hour', 'Dec 13, 2026, 10:30 UTC'],
+      [
+        { template: 'invite', token: TOKEN, orgName: 'A', invitedBy: 'B', role: 'viewer' },
+        '7 days',
+        'Dec 20, 2026, 09:30 UTC',
+      ],
+    ] as const;
+    for (const [e, lifetime, at] of cases) {
+      const r = renderAccountEmail(e, opts);
+      const security = `Didn't ask for this? Ignore it. The link expires in ${lifetime}, on ${at}.`;
+      expect(r.text, e.template).toContain(security);
+      expect(r.html.replace(/\s+/g, ' '), e.template).toContain(security);
+    }
+  });
+
+  it('REQ-728: the link lifetimes the emails state are the lifetimes the tokens are minted with', () => {
+    expect(ACCOUNT_LINK_LIFETIME_SECONDS).toEqual(ACCOUNT_TOKEN_TTL_SECONDS);
+  });
+
+  it('REQ-728: an invite names who invited, the role, the organization and when it expires, and its footer names the organization', () => {
+    const r = renderAccountEmail(
+      { template: 'invite', token: TOKEN, orgName: 'Acme', invitedBy: 'Bo', role: 'admin' },
+      opts,
+    );
+    for (const l of [
+      'Invited by: Bo',
+      'Role: admin',
+      'Organization: Acme',
+      'Expires: Dec 20, 2026, 09:30 UTC',
+      'Sent by Relay for Acme.',
+    ]) {
+      expect(r.text).toContain(l);
+      expect(r.html.replace(/\s+/g, ' ')).toContain(l);
+    }
+    expect(r.html).toMatch(/<h1\b[^>]*>\s*Join Acme on Relay\s*<\/h1>/);
   });
 });
