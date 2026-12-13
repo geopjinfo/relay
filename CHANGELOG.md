@@ -6,7 +6,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
-- Opening a settings page straight from its address no longer draws the focus ring around its title (REQ-432, D-3213). The page now leaves focus where it was on a fresh load, as the other console pages do, and moving between settings pages inside the console still takes focus to the new heading.
+- Opening a settings page straight from its address no longer draws the focus ring around its title (REQ-432, D-3213). A fresh load or reload now leaves focus where it was, and any move to a settings page inside the console, Back and Forward included, still takes focus to the new heading.
 - The verify, reset, invite and data export emails no longer split ordinary words at the line end (REQ-728, #1424): the "Didn't ask for this?" line had copied `word-break:break-all` from the link line. Only the written-out link now wraps anywhere, through `overflow-wrap:anywhere` on the link itself.
 - `deploy.sh up` stores the edge snippet hash taken after the build or pull (REQ-486, D-3111, #1424), so a snippet edited during a long build is the one recorded; before, it was hashed before the build.
 - `deploy.sh up` stops with a message and keeps the old snippet hash when either the hash or the edge recreate fails (REQ-486, D-3111, #1424), so the next `up` recreates the edge in both cases.

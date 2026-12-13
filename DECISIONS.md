@@ -9542,7 +9542,7 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 ## D-3213 A settings page opened from the address keeps focus where it was (REQ-432)
 
 - **Date:** 2026-12-13
-- **Context:** Admin pages focused their heading on every mount. With no pointer use yet, Chrome treats script focus as keyboard focus, so a fresh load or reload drew the 3 px ring around the title. The App Preview shows the title plain, and no other console page moves focus on arrival.
-- **Decision:** the heading takes focus only when the router can go back, that is after a move inside the console (`useCanGoBack`). A direct load leaves focus on the document. The REQ-084 ring itself is unchanged.
-- **Why:** screen reader and keyboard users still land on the new heading when they move between settings pages, which is what the focus move was for; a fresh load has nothing to announce past the page title.
-- **Trade-off:** a reload after moving around keeps the router's history index, so it still focuses the heading and shows the ring. That is the old behaviour and is rare.
+- **Context:** Admin pages focused their heading on every mount. With no pointer use yet, Chrome treats script focus as keyboard focus, so a fresh load or reload drew the 3 px ring around the title. The App Preview shows the title plain.
+- **Decision:** the router marks itself the first time it moves to another path (`onBeforeNavigate` with a `fromLocation` and `pathChanged`, in `app/page-moves.ts`). A settings page takes focus to its heading when it mounts after such a move, or when it switches to another settings page; a direct load or reload leaves focus on the document. Back and Forward count as moves, query-only changes such as the workspace pin do not. The REQ-084 ring is unchanged.
+- **Why:** keyboard and screen reader users still land on the new heading whenever they move, in either direction. `useCanGoBack` was tried first, but it reads the history index, so Back to the first entry skipped the focus and a reload after moving still drew the ring.
+- **Trade-off:** the mark lives on the router, so it resets with each console mount; that is the point, since a fresh mount is a fresh load.
