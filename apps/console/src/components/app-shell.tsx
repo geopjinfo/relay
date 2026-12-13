@@ -299,7 +299,7 @@ function SidebarToggle(props: {
       aria-controls={props.controls}
       title={props.rail ? label : undefined}
       onClick={props.onToggle}
-      className={`flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-none border-x-0 border-t border-b-0 border-border bg-surface py-0 text-sm font-normal text-fg-muted hover:bg-subtle hover:text-fg ${props.rail ? 'justify-center px-0' : 'px-4'}`}
+      className={`flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-control border-x-0 border-t border-b-0 border-border bg-surface py-0 text-sm font-normal text-fg-muted hover:bg-subtle hover:text-fg ${props.rail ? 'justify-center px-0' : 'px-4'}`}
     >
       <Icon {...ICON} size={16} className="shrink-0" />
       <span className={props.rail ? 'sr-only' : undefined}>{label}</span>
