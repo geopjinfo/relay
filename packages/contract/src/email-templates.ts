@@ -76,7 +76,9 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export function readableUtc(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) throw new Error('email time is not a time');
+  const month = MONTHS[d.getUTCMonth()];
+  if (month === undefined) throw new Error('email time month out of range');
   const hh = String(d.getUTCHours()).padStart(2, '0');
   const mm = String(d.getUTCMinutes()).padStart(2, '0');
-  return `${MONTHS[d.getUTCMonth()] ?? ''} ${String(d.getUTCDate())}, ${String(d.getUTCFullYear())}, ${hh}:${mm} UTC`;
+  return `${month} ${String(d.getUTCDate())}, ${String(d.getUTCFullYear())}, ${hh}:${mm} UTC`;
 }
