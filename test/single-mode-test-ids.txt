@@ -3400,7 +3400,7 @@ apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > 
 apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: an unknown range falls back to 24 hours
 apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: bars are drawn to scale, succeeded on the baseline and failed on top, solid (D-3197)
 apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: hovering or focusing a column shows its numbers; arrow keys, Home and End move
-apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: recent runs shows the newest 10 and links to every run
+apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: recent runs is the preview table of the newest 10, with a live chip and All runs (D-3198)
 apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: Needs attention is one list whose rows are links, with a count in the head (D-3197)
 apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: the chart has one column per hour, empty hours filled, each described in words
 apps/console/test/component/overview.test.tsx > overview (signed in, REQ-248) > REQ-248: the overview has no axe violations
