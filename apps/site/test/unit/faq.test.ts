@@ -60,8 +60,9 @@ describe('FAQ and footer (REQ-402)', () => {
     );
     expect(faq('faq-ai').answer).toMatch(/^It can only choose from the options you set\./);
     expect(faq('faq-ai').answer).toMatch(/one more try/);
-    expect(faq('faq-data').answer).toMatch(/^You do\./);
+    expect(faq('faq-data').answer).toMatch(/^When you self-host, you do\./);
     expect(faq('faq-data').answer).toMatch(/your own Postgres/);
+    expect(faq('faq-data').answer).toMatch(/hosted trial is a demo org on the project's server/);
     expect(faq('faq-self-host').answer).toContain('docker compose up');
     // compose's api refuses to start without a strong token, so the answer says to set one.
     expect(faq('faq-self-host').answer).toMatch(/RELAY_DEMO_TOKEN .*docker compose up/);

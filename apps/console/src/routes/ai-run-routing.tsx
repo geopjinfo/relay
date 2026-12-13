@@ -158,7 +158,7 @@ function DefaultRoute(props: { writable: boolean }): JSX.Element {
         <label className={SETTINGS_LABEL}>
           Route
           <select
-            className={`${SETTINGS_INPUT} min-h-8`}
+            className={SETTINGS_INPUT}
             value={choice}
             onChange={(event) => {
               setPicked(event.currentTarget.value);
