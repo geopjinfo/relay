@@ -9509,4 +9509,18 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Context:** D-3110 hashed the edge snippets before the build or pull and stored that hash after the recreate, so a snippet edited during a long build was not the one recorded. A failed recreate stopped `up` with the old hash kept, while a failed hash could only happen before anything started.
 - **Decision:** `up` hashes again after the build or pull, just before comparing, and stores that hash after a successful recreate. The early hash stays only to fail before a long build. A failed late hash and a failed recreate both stop `up` with a message and leave `edge-snippets` as it was, so the next `up` recreates the edge.
 - **Why:** hashing before the recreate rather than after it means the stored hash never names snippets the container did not load; an edit in the moment between hash and recreate only costs one more recreate on the next `up`.
-- **Trade-off:** the snippets are hashed twice per `up`, which costs milliseconds.
+- **Trade-off:** the snippets are hashed twice per `up`, which costs milliseconds. The late hash runs after `compose up`, so when it fails the other services already run the new images while the edge keeps its old snippets and `ready` is not checked; the next `up` builds or pulls again before it recreates the edge.
+
+## D-3116 deploy.sh hashes the snippet folders named by RELAY_VPS_SNIPPETS_DIR, so the snippet test edits a copy (REQ-486, #1426)
+- **Date:** 2026-12-13
+- **Context:** the REQ-486 snippet test added `zz-added.caddy` and `zz-during-build.caddy` to the tracked `vps/edge-try` folder and removed them in `finally`, so a run killed in between left a stray snippet in the checkout that the next deploy would serve.
+- **Decision:** `snippets_hash` reads `edge-site` and `edge-try` under `RELAY_VPS_SNIPPETS_DIR`, defaulting to `deploy/hosted-trial/vps`. The test copies both folders into its temp dir, points the variable there, and checks the checkout's snippet folders and their `git status` are unchanged during and after the run.
+- **Why:** one variable in one function is the smaller change; running `deploy.sh` against a temp copy of the repository would also need its compose files, git checks and paths.
+- **Trade-off:** the variable changes only what is hashed, not what the edge mounts, so pointing it elsewhere on a real host would make the stored hash name other snippets. Nothing documents it for operators; it is for tests.
+
+## D-3117 deploy.sh writes the snippet hash through a new owner-only file moved into place (REQ-486, #1426)
+- **Date:** 2026-12-13
+- **Context:** the hash was written into the existing `edge-snippets` under `umask 077` and then chmodded to 600. A redirect keeps an older file's mode, so a file left readable by others stayed so until the chmod, and a failed write or chmod stopped `up` through `set -e` with no message.
+- **Decision:** `up` makes a new file with `mktemp` beside the old one under `umask 077`, writes the hash, chmods it to 600 and moves it over `edge-snippets`. Any failure removes the temp file, keeps the old hash and stops with "couldn't store the edge's snippet hash", like the hash and recreate failures in D-3111.
+- **Why:** the file is 600 from its first byte whatever the old file's mode, and the move means a reader sees the old hash or the new one, never a half-written file.
+- **Trade-off:** the chmod is redundant after `mktemp`, which already makes the file 600; it stays as a guard and costs one call.
