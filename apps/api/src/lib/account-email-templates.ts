@@ -1,5 +1,6 @@
 import {
   ACCOUNT_EXPORT_ID_PATTERN,
+  readableUtc,
   renderEmailTemplate,
   type EmailTemplateSet,
 } from '@relay/contract';
@@ -44,6 +45,32 @@ export interface RenderOptions {
   readonly product: string;
   /** The email templates and the brand, loaded once by the composition root (D-3080). */
   readonly templates: EmailTemplateSet;
+  /** The clock the stated expiry counts from; the token is minted just before. */
+  readonly now?: () => Date;
+}
+
+/**
+ * How long each link works, as the emails state it. The token service mints with its own
+ * ACCOUNT_TOKEN_TTL_SECONDS, which lib can't import; a test keeps the two equal (D-3075).
+ */
+export const ACCOUNT_LINK_LIFETIME_SECONDS = {
+  verify_email: 24 * 3_600,
+  reset_password: 3_600,
+  invite: 7 * 86_400,
+} as const;
+
+/** "1 hour", "24 hours", "7 days": a whole number of days from two days up, else hours. */
+function lifetime(seconds: number): string {
+  const hours = seconds / 3_600;
+  if (hours >= 48 && hours % 24 === 0) return `${String(hours / 24)} days`;
+  return hours === 1 ? '1 hour' : `${String(hours)} hours`;
+}
+
+/** The lifetime and the expiry as a date, counted from the send, to the minute. */
+function expiry(opts: RenderOptions, purpose: keyof typeof ACCOUNT_LINK_LIFETIME_SECONDS) {
+  const seconds = ACCOUNT_LINK_LIFETIME_SECONDS[purpose];
+  const at = (opts.now?.() ?? new Date()).getTime() + seconds * 1_000;
+  return { expires_in: lifetime(seconds), expires_at: readableUtc(new Date(at).toISOString()) };
 }
 
 // One line, no control characters, so a name can't add a header or fake a second paragraph.
@@ -78,6 +105,7 @@ export function renderAccountEmail(email: AccountEmail, opts: RenderOptions): Re
         ...render('verify-email', {
           greeting: name === '' ? 'Hi,' : `Hi ${name},`,
           action_url: url,
+          ...expiry(opts, 'verify_email'),
         }),
       };
     }
@@ -85,7 +113,7 @@ export function renderAccountEmail(email: AccountEmail, opts: RenderOptions): Re
       const url = link(opts, 'reset?token={token}', email.token);
       return {
         subject: `Reset your ${product} password`,
-        ...render('reset-password', { action_url: url }),
+        ...render('reset-password', { action_url: url, ...expiry(opts, 'reset_password') }),
       };
     }
     case 'invite': {
@@ -98,6 +126,7 @@ export function renderAccountEmail(email: AccountEmail, opts: RenderOptions): Re
           org_name: org,
           role: line(email.role, 40),
           action_url: url,
+          ...expiry(opts, 'invite'),
         }),
       };
     }
@@ -105,10 +134,12 @@ export function renderAccountEmail(email: AccountEmail, opts: RenderOptions): Re
       if (!ACCOUNT_EXPORT_ID_PATTERN.test(email.exportId))
         throw new Error('account email export id is not a minted id');
       const url = consoleUrl(opts, `settings/account?export=${email.exportId}`);
-      const until = email.expiresAt.toISOString().slice(0, 10);
       return {
         subject: `Your ${product} data export is ready`,
-        ...render('data-export', { until, action_url: url }),
+        ...render('data-export', {
+          expires_at: readableUtc(email.expiresAt.toISOString()),
+          action_url: url,
+        }),
       };
     }
   }

@@ -69,3 +69,14 @@ export function renderEmailTemplate(
   const all = { ...set.brand, 'brand.name': product, ...values };
   return { html: fill(html, all, true), text: fill(text, all, false) };
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** An ISO time as `Dec 16, 2026, 10:00 UTC`, the same in every email and with no locale. */
+export function readableUtc(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) throw new Error('email time is not a time');
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  return `${MONTHS[d.getUTCMonth()] ?? ''} ${String(d.getUTCDate())}, ${String(d.getUTCFullYear())}, ${hh}:${mm} UTC`;
+}
