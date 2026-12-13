@@ -9567,3 +9567,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** regenerate `docs/assets/banner.svg` with the README SVG generator, changing only the pitch line to "Automate the work that can't go wrong twice." and the `<title>` and `aria-label` to "Relay: automate the work that can't go wrong twice". The README's `alt` matches. The other generated SVGs are left as they are in the repo.
 - **Why:** the first thing a reader sees says what the landing says. The generator turns text into glyph paths, so GitHub renders it without web fonts.
 - **Trade-off:** the banner's two lines under the pitch and its diagram still describe the engine (Postgres queue, lease fencing, the kill -9 drill), which is accurate but more technical than the landing's hero.
+
+## D-3160 Console docs links open the wiki, not README.md (REQ-364, REQ-366, REQ-797)
+- **Date:** 2026-12-13
+- **Context:** Help > "How Relay works (README)" and the teaching empty states' "learn more" links opened `blob/main/README.md` and its anchors. The wiki is the reading copy of the same sections, split into pages.
+- **Decision:** both console files use `WIKI = 'https://github.com/geopjinfo/relay/wiki'`. Help's item is "Docs" and opens the wiki home. Workflows link `wiki/Setup#demo-workflows`, runs `wiki#how-a-run-moves` (Home), and both approvals tabs `wiki/Run-state-machine-and-recovery` with no anchor: "Run state machine" is that page's first README section, so the build makes it the page itself and writes no heading for it, the same way `wiki-build.mjs` maps the README's `#run-state-machine`. The links still open in a new tab.
+- **Why:** the wiki pages are shorter and in reading order; a unit test (REQ-578) checks each page and anchor against `buildWiki`, so a renamed page or section fails before the link breaks, and another (REQ-797) fails on any README.md link left in the console or CLI source. The REQ-366 copy test's link pattern changes with the requirement: a wiki page under `geopjinfo/relay/wiki`, its anchor optional, since the approvals link is a whole page.
+- **Trade-off:** the wiki is rebuilt at each gate exit, so a README change reaches these links one gate later than it reached the README.
+
+## D-3161 The CLI's licence link opens the LICENSE file (REQ-797)
+- **Date:** 2026-12-13
+- **Context:** `relay --version` printed `https://github.com/geopjinfo/relay#license`, the README's licence section, when not run from the bundle.
+- **Decision:** `LICENCE_URL` is `https://github.com/geopjinfo/relay/blob/main/LICENSE`.
+- **Why:** the licence is a file, not a doc page, so it goes to the file and not the wiki; the wiki's licence section only points back at LICENSE, NOTICE and THIRD_PARTY_NOTICES.md on main.
+- **Trade-off:** NOTICE and THIRD_PARTY_NOTICES.md are not linked from it; they sit beside LICENSE on main, and the bundle line still names all three.
