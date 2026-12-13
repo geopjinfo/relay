@@ -1,9 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { createDb, createOrgPlanRepository, createPool } from '@relay/db';
+import { createDb, createOrgPlanRepository, createPool, SHOWCASE_SEED_IDS } from '@relay/db';
 import { catalogPlan, trialOrgLimits } from '@relay/engine';
-import { SHOWCASE_SEED_IDS } from '../../../src/setup/demo-showcase.js';
 import {
   provisionTrialOrg,
   TRIAL_ORG_ID,
@@ -167,6 +166,32 @@ describe('the hosted trial demo org (REQ-719)', () => {
     }
     expect((await run()).inserted).toEqual([gone]);
     expect((await trialWorkflows()).map((r) => r.slug)).toEqual(SEED_IDS);
+  });
+
+  it("REQ-725: the trial org doesn't ask its shared members for two-step; the default org still does (D-3235)", async () => {
+    const { rows } = await db.pool.query<{ id: string; require_member_totp: boolean }>(
+      `SELECT id, require_member_totp FROM organizations WHERE id IN ($1, 'org_default') ORDER BY id`,
+      [TRIAL_ORG_ID],
+    );
+    expect(rows).toEqual([
+      { id: 'org_default', require_member_totp: true },
+      { id: TRIAL_ORG_ID, require_member_totp: false },
+    ]);
+  });
+
+  it('REQ-725: a second run keeps the two-step setting the org has (D-3235)', async () => {
+    await db.pool.query(`UPDATE organizations SET require_member_totp = true WHERE id = $1`, [
+      TRIAL_ORG_ID,
+    ]);
+    await run();
+    const { rows } = await db.pool.query<{ require_member_totp: boolean }>(
+      `SELECT require_member_totp FROM organizations WHERE id = $1`,
+      [TRIAL_ORG_ID],
+    );
+    expect(rows[0]?.require_member_totp).toBe(true);
+    await db.pool.query(`UPDATE organizations SET require_member_totp = false WHERE id = $1`, [
+      TRIAL_ORG_ID,
+    ]);
   });
 
   it('REQ-719: the default org is untouched, so single mode is unaffected', async () => {

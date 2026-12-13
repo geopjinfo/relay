@@ -1,11 +1,11 @@
-import { Fragment, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useRef, type JSX, type ReactNode } from 'react';
 import type { RelayProfile } from '@relay/contract';
 import { animate } from '../motion/animate.js';
 import { openPalette } from '../app/shortcut-help.js';
 import { Badge } from './badge.js';
 import { ICON, Search, type LucideIcon } from './icons.js';
 import { TraceMark } from './trace-mark.js';
-import { ShellSlotContext } from './shell-slot.js';
+import { ShellChromeContext } from './shell-slot.js';
 
 export interface NavItem {
   label: string;
@@ -42,7 +42,7 @@ export function EnvironmentBadge(props: { profile: RelayProfile }): JSX.Element 
 }
 
 /** The top bar's search box: opens the command palette, as Ctrl+K does (D-2282). */
-function SearchBox(props: { compact: boolean }): JSX.Element {
+function SearchBox(): JSX.Element {
   return (
     <button
       type="button"
@@ -50,7 +50,7 @@ function SearchBox(props: { compact: boolean }): JSX.Element {
       onClick={(event) => {
         openPalette(event.currentTarget);
       }}
-      className={`hidden h-8 w-52 cursor-pointer items-center gap-2 rounded-control border border-border bg-bg px-2.5 text-left text-sm text-fg-subtle hover:border-border-strong xl:w-72 ${props.compact ? '2xl:flex' : 'lg:flex'}`}
+      className="hidden h-8 w-52 cursor-pointer items-center gap-2 rounded-control border border-border bg-bg px-2.5 text-left text-sm text-fg-subtle hover:border-border-strong lg:flex xl:w-72"
     >
       <Search {...ICON} size={16} className="shrink-0" />
       <span className="flex-1">Search or jump to…</span>
@@ -77,14 +77,13 @@ export function AppShell(props: {
   user: ReactNode;
   /** The page's name for the top bar; absent on a token tab, which keeps v1's bar. */
   title?: string | undefined;
-  /** A full-bleed page (the builder): no nav column from md up and no width cap (D-1984). */
+  /** A full-bleed page (the builder): no nav, no top bar and no width cap (D-1984, D-3207). */
   focus?: boolean;
   children: ReactNode;
 }): JSX.Element {
   const focus = props.focus === true;
   const main = useRef<HTMLElement>(null);
   const nav = useRef<HTMLElement>(null);
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
   useSlidingMark(nav, props.nav.find((item) => item.current)?.href ?? null);
   const brand = (
     <>
@@ -115,7 +114,8 @@ export function AppShell(props: {
       </a>
       {/* A phone shows this column's nav as a strip under the top bar (order-2); md up, a sidebar. */}
       <div
-        className={`order-2 contents md:order-none md:flex md:min-h-screen md:flex-col md:border-r md:border-border md:bg-surface ${focus ? 'md:hidden' : ''}`}
+        // The builder owns the whole viewport, as in the preview; its strip leads back (D-3207).
+        className={`order-2 contents md:order-none md:flex md:min-h-screen md:flex-col md:border-r md:border-border md:bg-surface ${focus ? 'hidden!' : ''}`}
       >
         <p
           aria-hidden="true"
@@ -174,33 +174,24 @@ export function AppShell(props: {
         </nav>
       </div>
       <div className="order-1 contents md:order-none md:flex md:min-w-0 md:flex-col">
-        <header className="order-1 flex min-h-13 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface px-4 py-2 max-sm:gap-x-2 md:min-h-14 md:px-6">
-          <span
-            // A phone's builder bar keeps the title row first, in reading order, over the account row.
-            className={`inline-flex items-center gap-1.5 font-mono text-sm font-medium lowercase ${focus ? 'max-md:hidden' : 'md:hidden'}`}
-          >
-            {brand}
-          </span>
-          {/* A full-bleed page puts its own title row here, so it keeps one bar (D-2364). */}
-          {focus && (
-            <div
-              ref={setSlot}
-              data-shell-slot=""
-              className="flex min-w-0 flex-1 empty:hidden max-md:basis-full"
-            />
-          )}
-          {props.title !== undefined && !focus && (
-            <span data-page-title="" className="hidden text-sm font-semibold md:inline">
-              {props.title}
+        {/* A full-bleed page draws its own bar; the shell's would be a second one (D-3207). */}
+        {!focus && (
+          <header className="order-1 flex min-h-13 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface px-4 py-2 max-sm:gap-x-2 md:min-h-14 md:px-6">
+            <span className="inline-flex items-center gap-1.5 font-mono text-sm font-medium lowercase md:hidden">
+              {brand}
             </span>
-          )}
-          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 max-sm:gap-x-2">
-            {/* The builder's title row needs the room below 2xl; Ctrl K still opens the palette. */}
-            {props.title !== undefined && <SearchBox compact={focus} />}
-            {props.environment}
-            {props.user}
-          </div>
-        </header>
+            {props.title !== undefined && (
+              <span data-page-title="" className="hidden text-sm font-semibold md:inline">
+                {props.title}
+              </span>
+            )}
+            <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 max-sm:gap-x-2">
+              {props.title !== undefined && <SearchBox />}
+              {props.environment}
+              {props.user}
+            </div>
+          </header>
+        )}
         {/* Capped but left-aligned, so a wide screen's spare room sits at the far edge, not between the nav and the page (#662). */}
         <main
           id="main"
@@ -208,7 +199,11 @@ export function AppShell(props: {
           tabIndex={-1}
           className={`relative order-3 w-full min-w-0 flex-1 px-4 py-4 wrap-anywhere md:px-7 md:py-6 ${focus ? '' : 'max-w-[90rem]'}`}
         >
-          <ShellSlotContext value={focus ? slot : null}>{props.children}</ShellSlotContext>
+          <ShellChromeContext
+            value={focus ? { environment: props.environment, user: props.user } : null}
+          >
+            {props.children}
+          </ShellChromeContext>
         </main>
       </div>
     </div>

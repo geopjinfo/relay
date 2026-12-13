@@ -465,7 +465,7 @@ describe('the builder under its CSP while editing on the canvas (REQ-332, G7b)',
       const dragged = await card('s2').boundingBox();
       expect(dragged?.x).not.toBe(before.x);
 
-      await page.getByRole('button', { name: 'Tidy' }).click();
+      await page.getByRole('button', { name: 'Tidy up' }).click();
       await expect.poll(async () => (await card('s2').boundingBox())?.x).not.toBe(dragged?.x);
 
       // The Simple view's Steps row names s1 in words, without its id and type.

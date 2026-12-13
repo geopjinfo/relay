@@ -1,8 +1,9 @@
 import { FeatureOff } from '../components/feature-off.js';
-import { Link } from '@tanstack/react-router';
+import { Link, useRouter } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState, type JSX } from 'react';
 import type { FlagName, FlagsResponse } from '@relay/contract';
 import { ApiError } from '../api/api-fetch.js';
+import { hasMovedInConsole } from '../app/page-moves.js';
 import { SETTINGS_PAGES, type AdminSectionId } from '../app/settings.js';
 import { Button } from '../components/button.js';
 import { ErrorBanner, needsAccountTotp } from '../components/error-banner.js';
@@ -334,15 +335,28 @@ function AdminSettingsPage({ page }: { page: AdminPageId }): JSX.Element {
   const [checkedOnce, setCheckedOnce] = useState(false);
   if (verified !== undefined && !checkedOnce) setCheckedOnce(true);
   const heading = useRef<HTMLHeadingElement>(null);
+  // A page opened straight from the address bar keeps focus where it was, so the browser draws
+  // no ring on the title. A move to another settings page, Back and Forward included, or an
+  // arrival from another console page lands on the new heading (D-3213).
+  const arrivedInApp = useRef(hasMovedInConsole(useRouter()));
+  const shownPage = useRef<AdminPageId | null>(null);
 
   useEffect(() => {
+    const before = shownPage.current;
+    shownPage.current = page;
+    const moved = before !== null && before !== page;
+    if (!moved && !(before === null && arrivedInApp.current)) return;
     // Let the router restore the scroll position before focus can scroll a stacked page.
     const previousFocus = document.activeElement;
+    let ran = false;
     const frame = requestAnimationFrame(() => {
+      ran = true;
       if (document.activeElement === previousFocus) heading.current?.focus();
     });
     return () => {
       cancelAnimationFrame(frame);
+      // A cancelled move is redone by the next run, as StrictMode's second mount does.
+      if (!ran) shownPage.current = before;
     };
   }, [page]);
 

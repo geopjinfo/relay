@@ -323,7 +323,7 @@ describe('runs list v2', () => {
       within(empty)
         .getByRole('link', { name: /How a run moves/ })
         .getAttribute('href'),
-    ).toMatch(/README\.md#how-a-run-moves$/);
+    ).toBe('https://github.com/geopjinfo/relay/wiki#how-a-run-moves');
     expect(await axeViolations(empty)).toEqual([]);
     await user.click(within(empty).getByRole('link', { name: 'Go to workflows' }));
     expect(window.location.hash).toBe('#/workflows');
