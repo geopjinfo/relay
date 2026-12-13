@@ -57,7 +57,7 @@ describe('builder step names in the Simple view (REQ-359)', () => {
     expect(row).toHaveAccessibleDescription(
       "Checks whether the input's Amount USD is more than 100. Yes: Finance gate, No: Auto ok.",
     );
-    const story = screen.getByRole('region', { name: 'What this workflow does' });
+    const story = screen.getByRole('region', { name: 'In plain words' });
     expect(story).toHaveTextContent("Is large Checks whether the input's Amount USD");
     expect(story).not.toHaveTextContent('is_large');
   });

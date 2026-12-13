@@ -55,10 +55,11 @@ function client(
   allow: readonly string[],
   guard: Partial<SsrfGuardOptions> = {},
   services: readonly string[] = [],
+  orgId = 'org_trial',
 ): HttpSideEffectClient {
   dispatcher = createOrgEgressDispatcher({
     guard: { allow: [], ...guard },
-    exception: { orgId: 'org_trial', allow, services },
+    exception: { orgId, allow, services },
     orgOf: () => current,
   });
   return new HttpSideEffectClient({ timeoutMs: 2_000, maxResponseBytes: 1024, dispatcher });
@@ -210,6 +211,45 @@ describe('org egress exception', () => {
     expect(await refusal(c, `http://127.0.0.1:${String(port)}/x`)).toMatchObject({
       code: 'destination_blocked',
     });
+    expect(hits).toBe(0);
+  });
+
+  it('REQ-719: with the * default every org reaches the listed host:port; a call outside any run does not', async () => {
+    const c = client(
+      [`mock-world:${String(port)}`],
+      { resolve: toLoopback, deny: ['mock-world'] },
+      [],
+      '*',
+    );
+    for (const org of ['org_trial', 'org_01jnewpersonal', 'org_other']) {
+      current = org;
+      expect((await call(c, `http://mock-world:${String(port)}/orders/1`)).status, org).toBe(200);
+    }
+    current = undefined;
+    expect(await refusal(c, `http://mock-world:${String(port)}/orders/1`)).toMatchObject({
+      code: 'destination_blocked',
+    });
+    expect(hits).toBe(3);
+  });
+
+  it('REQ-719: with the * default private, reserved and metadata addresses stay blocked for every org', async () => {
+    const c = client([`mock-world:${String(port)}`], { resolve: toLoopback }, [], '*');
+    for (const org of ['org_trial', 'org_01jnewpersonal']) {
+      current = org;
+      for (const url of [
+        `http://127.0.0.1:${String(port)}/x`,
+        `http://other.test:${String(port)}/x`,
+        `http://mock-world:${String(port + 1)}/x`,
+        'http://10.0.0.5/x',
+        'http://192.168.1.1/x',
+        'http://169.254.169.254/latest/meta-data/',
+        'http://[::1]/x',
+      ]) {
+        expect(await refusal(c, url), `${org} ${url}`).toMatchObject({
+          code: 'destination_blocked',
+        });
+      }
+    }
     expect(hits).toBe(0);
   });
 

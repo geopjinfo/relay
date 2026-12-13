@@ -195,7 +195,7 @@ describe('command palette and shortcuts (REQ-254)', () => {
     const user = userEvent.setup();
     renderSignedIn({ hash: '#/runs', routes: runsRoute });
     await pageHeading('Runs');
-    await user.click(screen.getByRole('textbox', { name: 'Run ID starts with' }));
+    await user.click(screen.getByRole('textbox', { name: 'Find a run by id' }));
     await openPalette(user);
   });
 
@@ -218,7 +218,7 @@ describe('command palette and shortcuts (REQ-254)', () => {
     const user = userEvent.setup();
     renderSignedIn({ hash: '#/runs', routes: runsRoute });
     await pageHeading('Runs');
-    const search = screen.getByRole('textbox', { name: 'Run ID starts with' });
+    const search = screen.getByRole('textbox', { name: 'Find a run by id' });
     await user.keyboard('g');
     search.focus();
     await user.keyboard('w');
@@ -269,7 +269,7 @@ describe('command palette and shortcuts (REQ-254)', () => {
     const user = userEvent.setup();
     renderSignedIn({ hash: '#/runs', routes: runsRoute });
     await pageHeading('Runs');
-    const search = screen.getByRole('textbox', { name: 'Run ID starts with' });
+    const search = screen.getByRole('textbox', { name: 'Find a run by id' });
     await user.click(search);
     await user.keyboard('gw?j');
     expect(search).toHaveFocus();

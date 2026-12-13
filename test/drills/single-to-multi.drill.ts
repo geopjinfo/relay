@@ -372,10 +372,10 @@ describe('REQ-783: single to multi upgrade drill', () => {
         if (Date.now() > deadline) throw new Error(`schedule run is ${String(rows[0]?.status)}`);
         await new Promise((r) => setTimeout(r, 250));
       }
-      // A session now names its workspace on every request.
+      // A session names its workspace per request; one that names none acts in the user's
+      // last used or only workspace, here the one the install had (REQ-718).
       const bare = await api.call('GET', '/workflows', sessionAuth);
-      expect(bare.status).toBe(400);
-      expect(await bare.text()).toContain(WORKSPACE_HEADER);
+      expect(bare.status).toBe(200);
       const named = await api.call('GET', '/workflows', {
         ...sessionAuth,
         [WORKSPACE_HEADER]: 'ws_default',

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,7 @@ import {
   rewriteLinks,
   sadMap,
   sections,
+  slug,
 } from '../../../scripts/wiki-build.mjs';
 
 const repo = fileURLToPath(new URL('../../..', import.meta.url));
@@ -25,10 +26,14 @@ describe('wiki build', () => {
         'Design-decisions',
         'Glossary',
         'Home',
+        'Limits',
+        'Questions',
         'Run-state-machine-and-recovery',
         'Runbook',
+        'Security',
         'Setup',
         'Throughput-and-capacity',
+        'Use-cases',
         'Verification-and-limitations',
         'Verification-report',
         '_Sidebar',
@@ -41,9 +46,43 @@ describe('wiki build', () => {
       expect(text, name).not.toContain('<!-- doc:');
     }
     expect(pages.get('Architecture')).toContain('## Design document map');
-    expect(pages.get('Verification-and-limitations')).toContain('## Known limitations');
-    expect(pages.get('Verification-and-limitations')).toContain('## Throughput and capacity');
+    expect(pages.get('Limits')).toContain('## Known limitations');
+    expect(pages.get('Limits')).toMatch(/^On one shared 4 vCPU box/);
     expect(pages.get('Throughput-and-capacity')).toContain('## Estimates past what was measured');
+  });
+
+  it('REQ-578: the new landing sections get their own wiki pages and Home carries the price', () => {
+    const pages = buildWiki(repo, R);
+    expect(pages.get('Use-cases')).toContain('**Finance.**');
+    expect(pages.get('Use-cases')).toContain('## Built for both sides');
+    expect(pages.get('Security')).toContain('| **Audit log** |');
+    expect(pages.get('Questions')).toContain('Can the AI go off script?');
+    const home = pages.get('Home') ?? '';
+    expect(home).toContain('## Price');
+    expect(home).toContain('**Open source and free to self-host, plus a free hosted trial**');
+    expect(home.indexOf('## Features')).toBeLessThan(home.indexOf('## Price'));
+    for (const page of ['Use-cases', 'Security', 'Questions', 'Limits'])
+      expect(home, page).toContain(`](${page}) |`);
+    // README-only sections reach no page, and the old page name still lands somewhere.
+    for (const [name, text] of pages) {
+      expect(text, name).not.toContain('## For reviewers');
+      expect(text, name).not.toContain('## Published proof');
+      expect(text, name).not.toMatch(/^## Verification$/m);
+      // A page's first section loses its heading, so the bodies are checked too.
+      expect(text, name).not.toContain('Every graded section is below');
+      expect(text, name).not.toContain('| What | Result | Date | Commit | Command | Record |');
+      expect(text, name).not.toContain('Requirements and the test that proves each are in');
+    }
+    expect(pages.get('Verification-and-limitations')).toBe(
+      'This page moved to [Limits](Limits).\n',
+    );
+    const sidebar = (pages.get('_Sidebar') ?? '').split('\n').filter((l) => l.startsWith('- '));
+    expect(sidebar.slice(0, 3)).toEqual([
+      '- [Use cases](Use-cases)',
+      '- [Security](Security)',
+      '- [Setup](Setup)',
+    ]);
+    expect(sidebar.join('\n')).not.toContain('Verification-and-limitations');
   });
 
   it('REQ-578: links to wiki pages stay wiki links; repo files go to blob, folders to tree, images to raw', () => {
@@ -54,7 +93,7 @@ describe('wiki build', () => {
       '<img src="docs/assets/banner.svg"> <a href="#api-documentation">API</a> <a href="LICENSE">L</a>',
     ].join('\n');
     expect(rewriteLinks(text, 'README.md', R).split('\n')).toEqual([
-      '[s](Setup) [k](Verification-and-limitations#known-limitations) [d](Demo#scene-1) [v](Verification-report)',
+      '[s](Setup) [k](Limits#known-limitations) [d](Demo#scene-1) [v](Verification-report)',
       '[sad](https://github.com/o/r/blob/main/docs/architecture/SAD.md#6-engine-internals) [p](https://github.com/o/r/tree/main/pack/) [web](https://x.test/a.md)',
       '![pic](https://raw.githubusercontent.com/o/r/main/docs/images/a.png) [![pic](https://raw.githubusercontent.com/o/r/main/docs/images/b.png)](https://github.com/o/r/blob/main/docs/images/b.png)',
       '<img src="https://raw.githubusercontent.com/o/r/main/docs/assets/banner.svg"> <a href="API">API</a> <a href="https://github.com/o/r/blob/main/LICENSE">L</a>',
@@ -75,6 +114,27 @@ describe('wiki build', () => {
     );
     expect(() => sadMap(`${sad}## 19. New\n`, R)).toThrow(/add sections 19, drop none/);
     expect(() => sadMap(sad.replace('## 3. Part 3\n', ''), R)).toThrow(/add sections none, drop 3/);
+  });
+
+  it('REQ-578: every wiki anchor the console links exists in the built wiki', () => {
+    const WIKI = 'https://github.com/geopjinfo/relay/wiki';
+    const sources = ['apps/console/src/copy/copy.ts', 'apps/console/src/components/help-menu.tsx'];
+    const links = sources.flatMap((file) => {
+      const text = readFileSync(join(repo, file), 'utf8');
+      expect(text, file).toContain(`const WIKI = '${WIKI}';`);
+      return [...text.matchAll(/\$\{WIKI\}([^`]*)`|href=\{WIKI\}/g)].map((m) => m[1] ?? '');
+    });
+    // Help, the workflows and runs empty states, and both approvals tabs.
+    expect(links).toHaveLength(5);
+    const pages = buildWiki(repo, 'geopjinfo/relay');
+    for (const link of links) {
+      const [, page = 'Home', anchor] = /^(?:\/([^#]+))?(?:#(.+))?$/.exec(link) ?? [];
+      const text = pages.get(page);
+      expect(text, link).toBeDefined();
+      if (anchor === undefined) continue;
+      const anchors = [...(text ?? '').matchAll(/^#{1,6} (.+)$/gm)].map((m) => slug(m[1] ?? ''));
+      expect(anchors, link).toContain(anchor);
+    }
   });
 
   it('REQ-578: H2 sections ignore headings inside code fences', () => {

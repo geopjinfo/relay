@@ -250,6 +250,8 @@ describe('Steps list editor (REQ-317)', () => {
     const { pane } = await openBuilder({ ...base, definition }, 'first');
     expect(within(pane).getByRole('heading', { name: 'Never runs' })).toBeInTheDocument();
     expect(rowsOf(pane)).toHaveLength(2);
+    // Run order numbers the steps that run; the one that never runs has none (D-3209).
+    expect(rowsOf(pane).map((r) => r.children[0]?.textContent)).toEqual(['1', '']);
     expect(within(pane).getByText(/repeats an id another step has/)).toBeInTheDocument();
   });
 

@@ -28,11 +28,60 @@ const section = (name: string): string => {
 };
 
 describe('README product top (REQ-797)', () => {
-  it('REQ-797: opens with the headline, then quickstart, features and the reviewers section', () => {
+  it('REQ-797: follows the landing order: headline, quickstart, features, use cases, both sides, security and price, then the reviewers section', () => {
     const top = readme.slice(readme.indexOf('\n# Relay\n'));
     expect(top).toMatch(/^\n# Relay\n\n\*\*Automate the work that can't go wrong twice\.\*\*/);
-    expect(headings.slice(1, 4)).toEqual(['Quickstart', 'Features', 'For reviewers']);
-    expect(readme).toContain('open source (Apache-2.0) and free to self-host');
+    expect(headings.slice(1, 9)).toEqual([
+      'Quickstart',
+      'Features',
+      'Use cases',
+      'Built for both sides',
+      'Security you can check',
+      'Price',
+      'For reviewers',
+      'How a run moves',
+    ]);
+    // H2 only: the bash blocks under Setup and API carry `# ` comment lines.
+    const h2 = readme
+      .split('\n')
+      .filter((l) => l.startsWith('## '))
+      .map((l) => l.slice(3));
+    const graded = h2.slice(h2.indexOf('How a run moves') + 1, h2.indexOf('Questions'));
+    expect(graded).toEqual([
+      'Setup',
+      'Console',
+      'Demo workflows',
+      'API documentation',
+      'Architecture',
+      'Deployment view',
+      'Design decisions',
+      'Run state machine',
+      'Exactly-once recovery approach',
+      'Verification',
+      'Published proof',
+      'Throughput and capacity',
+      'Known limitations',
+    ]);
+    expect(headings.slice(-4)).toEqual(['Questions', 'Glossary', 'Docs', 'License']);
+  });
+
+  it('REQ-797: the README carries the landing price line and never shows a trial login', () => {
+    const pricing = 'Open source and free to self-host, plus a free hosted trial';
+    expect(readme).toContain(
+      'Relay is open source and free to self-host, plus a free hosted trial.',
+    );
+    expect(section('Price')).toContain(`**${pricing}**`);
+    // Case-sensitive, so the GRAFANA_ADMIN_PASSWORD variable name in Deployment view stays allowed.
+    expect(readme).not.toMatch(/password|demo@|\/#\/try|Try it/);
+  });
+
+  it('REQ-797: the banner and its alt text carry the headline, not the old tagline', () => {
+    const headline = "Relay: automate the work that can't go wrong twice";
+    const banner = readFileSync(join(repoDir, 'docs/assets/banner.svg'), 'utf8');
+    expect(banner).toContain(`aria-label="${headline}"`);
+    expect(banner).toContain(`<title>${headline}</title>`);
+    expect(banner).not.toMatch(/survive kill -9/);
+    expect(readme).toContain(`<img alt="${headline}" src="docs/assets/banner.svg"`);
   });
 
   it('REQ-797: every graded section is still there, after the reviewers section, and linked from it', () => {

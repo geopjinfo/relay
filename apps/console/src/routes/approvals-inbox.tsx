@@ -11,7 +11,7 @@ import { stringifySearch } from '../app/search.js';
 import { useView } from '../app/view.js';
 import { plainStepName } from '../components/plain-names.js';
 import { ApprovalDetail } from '../components/approval-detail.js';
-import { Button, buttonClass } from '../components/button.js';
+import { Button } from '../components/button.js';
 import { DecisionDialog, type DecisionRequest } from '../components/decision-dialog.js';
 import { EmptyState } from '../components/empty-state.js';
 import { ConceptHelp } from '../components/concept-help.js';
@@ -118,37 +118,14 @@ function ApprovalRow(props: {
   );
 }
 
-/**
- * The detail pane before anything is open. It fills the pane, so a wide screen doesn't end in a
- * void, and on Pending it offers the oldest approval, the one that has waited longest. It never
- * opens one by itself: that would move focus off the page heading on arrival.
- */
-function PickPrompt(props: {
-  oldest: Approval | null;
-  count: number;
-  more: boolean;
-  href: (id: string) => string;
-  now: number;
-}): JSX.Element {
-  const { oldest } = props;
+/** The Decided tab's detail pane before anything is open; Pending opens its oldest instead. */
+function PickPrompt(): JSX.Element {
   return (
     <div
       data-approval-prompt=""
       className="grid min-h-48 content-center justify-items-start gap-3 p-6 max-md:min-h-0 max-md:p-4"
     >
       <p className="m-0 text-sm text-fg-muted">Pick an approval to see its message and context.</p>
-      {oldest !== null && (
-        <>
-          <p className="m-0 text-sm">
-            {props.count}
-            {props.more ? '+' : ''} waiting. The oldest came in{' '}
-            <RelativeTime value={oldest.created_at} now={props.now} />.
-          </p>
-          <a href={props.href(oldest.id)} className={buttonClass('secondary')} data-open-oldest="">
-            Open the oldest
-          </a>
-        </>
-      )}
     </div>
   );
 }
@@ -167,20 +144,33 @@ function InboxPanes(props: {
   onDecide: (request: InboxRequest) => void;
   /** The approval opened by the last decision, which slides in once. */
   enterId: string | null;
+  /** How many wait on Pending, for the page head; null until the list is in. */
+  onCount: (label: string | null) => void;
 }): JSX.Element {
   const { filter, onChange, sending } = props;
   const inbox = useApprovalInbox(approvalListStatus(filter));
   const sla = useApprovalSla();
   const rows = inbox.approvals.filter((a) => !sending.has(a.id));
-  const listed = filter.approval === null ? null : rows.find((a) => a.id === filter.approval);
+  // Pending opens the oldest by itself, as the app preview does; a link or a click still picks.
+  // The pick is held, so a poll that drops it shows it as decided instead of swapping in another.
+  const [autoId, setAutoId] = useState<string | null>(null);
+  const first = rows[0]?.id ?? null;
+  const autoFree = autoId === null || sending.has(autoId);
+  if (filter.tab === 'pending' && filter.approval === null && autoFree && first !== null) {
+    setAutoId(first);
+  } else if (filter.approval !== null && autoId !== null) {
+    // A pick replaces it; coming back to nothing picked opens the oldest again.
+    setAutoId(null);
+  }
+  const target =
+    filter.approval ??
+    (filter.tab === 'pending' && autoId !== null && !sending.has(autoId) ? autoId : null);
+  const listed = target === null ? null : rows.find((a) => a.id === target);
   // A link can name an approval this list doesn't hold; read it on its own once the list is in.
   // Never one being sent: the page is already moving on from it.
   const lookup = useApproval(
-    filter.approval !== null &&
-      inbox.isSuccess &&
-      listed === undefined &&
-      !sending.has(filter.approval)
-      ? filter.approval
+    target !== null && inbox.isSuccess && listed === undefined && !sending.has(target)
+      ? target
       : null,
   );
   // While a poll's removal waits for the lookup, keep showing what was there, so the pane
@@ -188,7 +178,7 @@ function InboxPanes(props: {
   const [kept, setKept] = useState<Approval | null>(null);
   const fresh = listed ?? lookup.data ?? null;
   if (fresh !== null && fresh !== kept) setKept(fresh);
-  const selected = fresh ?? (kept !== null && kept.id === filter.approval ? kept : null);
+  const selected = fresh ?? (kept !== null && kept.id === target ? kept : null);
 
   // After a decision the next approval slides in, once; opening or switching rows stays still.
   const enter = useRef<HTMLDivElement>(null);
@@ -214,6 +204,11 @@ function InboxPanes(props: {
       ? 'Pending approvals, oldest first'
       : 'Decided approvals, newest first';
   const count = filter.tab === 'pending' && inbox.isSuccess ? rows.length : null;
+  const countLabel = count === null ? null : `${String(count)}${inbox.hasMore ? '+' : ''}`;
+  const { onCount } = props;
+  useEffect(() => {
+    onCount(countLabel);
+  }, [onCount, countLabel]);
   return (
     <div
       data-approval-inbox=""
@@ -312,7 +307,7 @@ function InboxPanes(props: {
                 key={a.id}
                 approval={a}
                 href={pageHref({ ...filter, approval: a.id })}
-                selected={a.id === filter.approval}
+                selected={a.id === target}
                 now={inbox.updatedAt}
                 due={dueOf(sla, a.id)}
               />
@@ -337,30 +332,23 @@ function InboxPanes(props: {
           <ApprovalDetail
             approval={selected}
             now={inbox.updatedAt}
-            closeHref={pageHref({ ...filter, approval: null })}
+            closeHref={filter.tab === 'pending' ? null : pageHref({ ...filter, approval: null })}
+            takeFocus={filter.approval !== null}
             onDecide={(decision) => {
               // The row to open next is the one beside it now, before it leaves the list.
               props.onDecide({ approval: selected, decision, next: nextAfter(rows, selected.id) });
             }}
           />
-        ) : filter.approval !== null && lookup.isError ? (
+        ) : target !== null && lookup.isError ? (
           <div className="p-6 max-md:p-4">
             <ErrorBanner error={lookup.error} />
           </div>
-        ) : filter.approval !== null && lookup.isFetching ? (
+        ) : target !== null && lookup.isFetching ? (
           <div className="p-6 max-md:p-4">
             <Loading />
           </div>
         ) : (
-          rows.length > 0 && (
-            <PickPrompt
-              oldest={filter.tab === 'pending' ? (rows[0] ?? null) : null}
-              count={rows.length}
-              more={inbox.hasMore}
-              href={(id) => pageHref({ ...filter, approval: id })}
-              now={inbox.updatedAt}
-            />
-          )
+          rows.length > 0 && <PickPrompt />
         )}
       </div>
     </div>
@@ -385,6 +373,7 @@ export function ApprovalsInbox(props: {
   const [confirming, setConfirming] = useState<InboxRequest | null>(null);
   const [outcome, setOutcome] = useState<DecisionOutcome | null>(null);
   const [enterId, setEnterId] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const focusHeading = useRef(false);
   const ownDecisions = useRef(new Set<string>());
@@ -422,18 +411,21 @@ export function ApprovalsInbox(props: {
     }
   });
 
-  // Nothing left to open after a decision: focus goes to the page heading (REQ-041).
+  // Nothing left to open after a decision: focus goes to the page heading (REQ-041). The tick
+  // reruns this when the decided approval had opened by itself, as the address doesn't change.
+  const [decidedTick, setDecidedTick] = useState(0);
   useEffect(() => {
     if (focusHeading.current && filter.approval === null) {
       focusHeading.current = false;
       heading.current?.focus();
     }
-  }, [filter.approval]);
+  }, [filter.approval, decidedTick]);
 
   const confirm = (request: InboxRequest, comment: string | undefined): void => {
     setConfirming(null);
     const next = request.next;
     focusHeading.current = next === null;
+    setDecidedTick((t) => t + 1);
     setEnterId(next?.id ?? null);
     setSending((ids) => new Set([...ids, request.approval.id]));
     onChange({ ...filter, approval: next?.id ?? null });
@@ -455,7 +447,13 @@ export function ApprovalsInbox(props: {
         titleId="approvals-title"
         title="Approvals"
         headingRef={heading}
-        eyebrow={filter.tab === 'pending' ? 'Waiting on a decision' : 'Decided'}
+        eyebrow={
+          filter.tab !== 'pending'
+            ? 'Decided'
+            : waiting === null
+              ? 'Waiting on a decision'
+              : `${waiting} waiting`
+        }
         help={<ConceptHelp term="Approval" />}
       />
       <ContextualHint screen="approvals" heading={() => heading.current} />
@@ -473,6 +471,7 @@ export function ApprovalsInbox(props: {
         sending={sending}
         onDecide={setConfirming}
         enterId={enterId}
+        onCount={setWaiting}
       />
       <DecisionDialog
         request={confirming}

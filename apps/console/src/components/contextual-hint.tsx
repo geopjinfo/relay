@@ -14,6 +14,8 @@ export function ContextualHint(props: {
   heading: () => HTMLElement | null;
   /** Roles the tip doesn't apply to, such as a viewer for a tip about editing. */
   hiddenFor?: readonly WorkspaceRole[];
+  /** `callout`: the app preview's accent callout with a quiet dismiss (D-3200). */
+  look?: 'note' | 'callout';
 }): JSX.Element | null {
   const signedIn = useSignedIn();
   const role = useWorkspaceRole();
@@ -38,19 +40,21 @@ export function ContextualHint(props: {
   }, [screen]);
   if (!signedIn || dismissed) return null;
   if (role !== null && props.hiddenFor?.includes(role) === true) return null;
+  const callout = props.look === 'callout';
   return (
     <div
       ref={note}
       role="note"
       aria-label="Tip"
-      className="flex flex-wrap items-center gap-2 rounded-control border border-border bg-subtle px-3 py-2 text-sm"
+      data-callout={callout ? 'accent' : undefined}
+      className={`flex flex-wrap items-center gap-2 rounded-control border border-border text-sm ${callout ? 'mb-4 border-l-2 border-l-accent bg-accent-subtle px-3.5 py-2.5' : 'bg-subtle px-3 py-2'}`}
     >
       <p className="m-0 min-w-0 flex-1">
         <span className="font-medium">Tip: </span>
         {HINTS[props.screen]}
       </p>
       <Button
-        variant="secondary"
+        variant={callout ? 'ghost' : 'secondary'}
         onClick={() => {
           // Focus moves before the note goes, so it never falls back to the page body.
           // Each screen's heading carries tabIndex -1 for this.
