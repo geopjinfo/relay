@@ -80,7 +80,7 @@ describe('step categories (REQ-510)', () => {
     }
   });
 
-  it('REQ-510: the builder has a "Step types" legend of all eight categories, in the left column under Steps (REQ-317, D-3209)', async () => {
+  it('REQ-510: the builder has a Step types legend of all eight categories, in the left column under Steps (REQ-317, D-3209)', async () => {
     const { container } = await openBuilder();
     const pane = screen.getByRole('region', { name: 'Steps' });
     const column = pane.parentElement;
