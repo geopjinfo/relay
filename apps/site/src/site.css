@@ -972,6 +972,29 @@ code {
   margin: 0;
 }
 
+/* The run clock: the real value, and a copy that ticks with the story where it plays (D-3144). */
+.story-clock {
+  position: relative;
+  margin-left: auto;
+  /* Seconds stay a lowercase s, not the label's capitals. */
+  text-transform: none;
+}
+
+.story-clock-tick {
+  display: none;
+}
+
+.story-clock-tick::after {
+  content: counter(whole) '.' counter(tenth) ' s';
+}
+
+/* Registered as a whole number so the scroll can interpolate it; tenths of a second. */
+@property --t {
+  syntax: '<integer>';
+  inherits: false;
+  initial-value: 584;
+}
+
 .story-row {
   display: grid;
   grid-template-columns: 6rem 1fr;
@@ -2090,6 +2113,22 @@ code {
         animation-range: contain 90% contain 96%;
       }
 
+      /* The real value keeps its box under the ticking copy; without the script it simply shows. */
+      :root.motion-ready:not([data-motion='reduce']) .story-clock-value {
+        color: transparent;
+      }
+
+      :root.motion-ready:not([data-motion='reduce']) .story-clock-tick {
+        display: block;
+        position: absolute;
+        inset: 0;
+        text-align: right;
+        counter-reset: whole round(down, var(--t) / 10, 1) tenth mod(var(--t), 10);
+        animation: clock linear both;
+        animation-timeline: --story;
+        animation-range: contain 0% contain 90%;
+      }
+
       :root:not([data-motion='reduce']) .story-kill {
         animation: show linear both;
         animation-timeline: --story;
@@ -2335,6 +2374,22 @@ code {
 @keyframes slide {
   to {
     transform: translateX(calc(-100% + min(100vw, 76rem) - 3.5rem));
+  }
+}
+
+@keyframes clock {
+  from {
+    --t: 0;
+  }
+  to {
+    --t: 584;
+  }
+}
+
+/* Forced colours override the transparent value, so only the real one shows. */
+@media (forced-colors: active) {
+  :root .story-clock .story-clock-tick {
+    display: none;
   }
 }
 

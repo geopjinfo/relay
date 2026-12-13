@@ -11,6 +11,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The landing hero has depth (REQ-399, D-3140, D-3141): the run card, chips and glow follow the pointer at their own depths, the chips scatter off the card at their own speeds as the hero scrolls away, and the headline's words rise out of a short blur. The card and chips carry text, so they stay within the 12 px reading cap. ADR-0013 gains a landing-only section for these caps; reduced motion still shows the hero still.
 - Landing sections settle in as they scroll into view (REQ-399, D-3142): each section's label, heading and lead rise 24 px with a fade, and cards in a row arrive one column after another. The existing card settle rises 24 px instead of 8 px.
 - A dot-grid layer sits behind the features, the use cases and the closing call, and trails each by up to 40 px as it scrolls (REQ-399, D-3143); the closing call takes the hero's glow and drift.
+- The crash story's trace shows its run clock, which counts from 0.0 s to 58.4 s as the story scrolls, with no script (REQ-399, D-3144); screen readers, reduced motion and no-JS readers get the static 58.4 s.
 
 ### Fixed
 - Opening a settings page straight from its address no longer draws the focus ring around its title (REQ-432, D-3213). A fresh load or reload now leaves focus where it was, and any move to a settings page inside the console, Back and Forward included, still takes focus to the new heading.

@@ -152,3 +152,47 @@ describe('depth between sections (REQ-399, D-3143)', () => {
     expect(rule).toMatch(/animation-range: entry 0% cover 50%;/);
   });
 });
+
+describe('story clock (REQ-399, D-3144)', () => {
+  const pinned = block(scrollMotion, '@media (min-width: 75rem) and (min-height: 47rem)');
+
+  it('REQ-399: the run clock reads 58.4 s as text, beside an empty ticking copy hidden from screen readers', () => {
+    const doc = page();
+    const clock = doc.querySelector('.story-trace-head .story-clock');
+    expect(clock?.querySelector('.story-clock-value')?.textContent).toBe('58.4 s');
+    const tick = clock?.querySelector('.story-clock-tick');
+    expect(tick?.getAttribute('aria-hidden')).toBe('true');
+    expect(tick?.textContent).toBe('');
+    // Without the story's motion or the script the copy is gone, so the clock reads 58.4 s.
+    expect(block(css, '\n.story-clock-tick')).toMatch(/display: none;/);
+  });
+
+  it('REQ-399: the clock counts 0.0 s to 58.4 s on the story scroll timeline, with no script', () => {
+    expect(block(css, '@property --t')).toMatch(
+      /syntax: '<integer>';\s*inherits: false;\s*initial-value: 584;/,
+    );
+    const clock = keyframes('clock');
+    expect(clock).toMatch(/from \{\s*--t: 0;\s*\}\s*to \{\s*--t: 584;\s*\}/);
+    // It waits for the script's motion-ready too, so without the script the clock reads 58.4 s.
+    const ready = ":root.motion-ready:not([data-motion='reduce'])";
+    const tick = block(pinned, `${ready} .story-clock-tick`);
+    expect(tick).toMatch(/display: block;/);
+    expect(tick).toMatch(/animation: clock linear both;/);
+    expect(tick).toMatch(/animation-timeline: --story;/);
+    expect(tick).toMatch(/animation-range: contain 0% contain 90%;/);
+    expect(tick).toMatch(
+      /counter-reset: whole round\(down, var\(--t\) \/ 10, 1\) tenth mod\(var\(--t\), 10\);/,
+    );
+    expect(block(css, '.story-clock-tick::after')).toMatch(
+      /content: counter\(whole\) '\.' counter\(tenth\) ' s';/,
+    );
+    // The real value keeps its box and turns transparent under the copy, so nothing shifts.
+    expect(block(pinned, `${ready} .story-clock-value`)).toMatch(/color: transparent;/);
+  });
+
+  it('REQ-399: forced colours show only the real value', () => {
+    expect(block(css, '@media (forced-colors: active)', css.indexOf('@keyframes clock'))).toMatch(
+      /:root \.story-clock \.story-clock-tick \{\s*display: none;/,
+    );
+  });
+});
