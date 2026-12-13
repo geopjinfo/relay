@@ -106,7 +106,7 @@ function RunRow(props: {
   // Unfinished runs show their time so far, muted, as the preview does.
   const elapsed =
     run.duration_ms === null && run.started_at !== null && LIVE.has(run.status)
-      ? Math.max(0, props.now - Date.parse(run.started_at))
+      ? props.now - Date.parse(run.started_at)
       : null;
   return (
     <tr
@@ -116,6 +116,8 @@ function RunRow(props: {
       // The whole row opens the run, as in the preview; the id link stays the keyboard target.
       onClick={(e) => {
         if (e.target instanceof Element && e.target.closest('a, button') !== null) return;
+        // A modified click is for a new tab or window; only the id link offers that.
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         if (window.getSelection()?.isCollapsed === false) return;
         window.location.hash = href;
       }}
@@ -190,11 +192,11 @@ function RunRow(props: {
         data-label="Duration"
         className={`${CELL} md:text-right md:whitespace-nowrap`}
       >
-        {elapsed === null ? (
+        {elapsed === null || !Number.isFinite(elapsed) ? (
           <Duration ms={run.duration_ms} />
         ) : (
           <span className="text-fg-muted">
-            <Duration ms={elapsed} />
+            <Duration ms={Math.max(0, elapsed)} />
           </span>
         )}
       </td>

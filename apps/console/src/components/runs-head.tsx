@@ -59,9 +59,11 @@ export function SaveViewButton(props: {
       <Button
         variant="secondary"
         className="gap-1.5"
-        disabled={empty}
-        title={empty ? 'Filter the list first' : undefined}
+        // Focusable while off, so keyboard and screen reader users hear why.
+        aria-disabled={empty}
+        aria-describedby={empty ? 'save-view-off' : undefined}
         onClick={() => {
+          if (empty) return;
           setName('');
           setOpen(true);
         }}
@@ -69,6 +71,11 @@ export function SaveViewButton(props: {
         <Funnel {...ICON} />
         Save view
       </Button>
+      {empty && (
+        <span id="save-view-off" className="visually-hidden">
+          Filter the list first.
+        </span>
+      )}
       <FormDialog
         open={open}
         title="Save this view"

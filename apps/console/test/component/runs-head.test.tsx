@@ -57,7 +57,9 @@ describe('runs head and table as the app preview (REQ-246, D-3200)', () => {
         .map((b) => b.textContent),
     ).toEqual(['1h', '24h', '7d']);
     // An unfiltered list is the page itself, so there is nothing to save yet.
-    expect(screen.getByRole('button', { name: 'Save view' })).toBeDisabled();
+    const save = screen.getByRole('button', { name: 'Save view' });
+    expect(save).toHaveAttribute('aria-disabled', 'true');
+    expect(save).toHaveAccessibleDescription('Filter the list first.');
     await user.click(within(range).getByRole('button', { name: '1h' }));
     await waitFor(() => {
       expect(window.location.hash).toBe('#/runs?range=1h');
@@ -92,12 +94,17 @@ describe('runs head and table as the app preview (REQ-246, D-3200)', () => {
     expect(second).not.toHaveTextContent('rejected');
   });
 
-  it('REQ-246: a click anywhere on a row opens its run', async () => {
+  it('REQ-246: a plain click anywhere on a row opens its run', async () => {
     const user = userEvent.setup();
     renderSignedIn({ hash: '#/runs', routes: { 'GET /runs': () => page() } });
     await screen.findByRole('table');
     const [first] = bodyRows();
     if (first === undefined) throw new Error('a row expected');
+    // A modified click is for a new tab, which only the id link offers.
+    await user.keyboard('{Control>}');
+    await user.click(within(first).getByText('Expense approval'));
+    await user.keyboard('{/Control}');
+    expect(window.location.hash).toBe('#/runs');
     await user.click(within(first).getByText('Expense approval'));
     expect(window.location.hash).toBe(`#/runs/${failed.run_id}`);
   });
