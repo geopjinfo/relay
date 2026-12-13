@@ -66,6 +66,16 @@
   margin-top: 3.5rem;
 }
 
+/* The first-visit tip (D-3211) keeps clear of the map beside it, and takes the width once it hides. */
+.graph-canvas .graph-tip {
+  max-width: min(26rem, calc(100% - 15rem));
+}
+@container (max-width: 30rem) {
+  .graph-canvas .graph-tip {
+    max-width: calc(100% - 2rem);
+  }
+}
+
 .graph-canvas .react-flow__handle {
   opacity: 0;
 }

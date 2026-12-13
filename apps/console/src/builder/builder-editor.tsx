@@ -10,6 +10,7 @@ import {
   type JSX,
   type KeyboardEvent,
 } from 'react';
+import { ContextualHint } from '../components/contextual-hint.js';
 import type { WorkflowDefinition, WorkflowUi } from '@relay/contract';
 import type { UndoAction } from '@relay/contract/undo-handler';
 import { createPortal } from 'react-dom';
@@ -1349,6 +1350,15 @@ export function BuilderEditor(props: {
                               })}
                           showRef={showCard}
                           tidyRef={tidyCanvas}
+                          // Inside the canvas, on the first visit only (D-3211); a viewer can't save moves.
+                          tip={
+                            <ContextualHint
+                              screen="builder"
+                              heading={() => document.getElementById('builder-title')}
+                              hiddenFor={['viewer']}
+                              callout
+                            />
+                          }
                         />
                       </TestRunContext.Provider>
                     </DraftedContext.Provider>

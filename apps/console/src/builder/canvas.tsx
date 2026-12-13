@@ -14,6 +14,7 @@ import {
   useState,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
 } from 'react';
 import {
   applyNodeChanges,
@@ -232,6 +233,8 @@ export interface CanvasProps {
   readonly showRef?: { current: ((id: string) => void) | null };
   /** Filled with the canvas's Tidy, for the builder's tools row; the canvas then draws no button. */
   readonly tidyRef?: { current: (() => void) | null };
+  /** A first-visit tip, drawn as a callout in the canvas's bottom left (D-3211). */
+  readonly tip?: ReactNode;
 }
 
 function placed(
@@ -1208,6 +1211,11 @@ export function Canvas(props: CanvasProps): JSX.Element {
                 >
                   {editing && <FindStep steps={findable} onGo={goTo} developer={developer} />}
                 </CanvasToolbar>
+                {props.tip !== undefined && (
+                  <Panel position="bottom-left" className="graph-tip">
+                    {props.tip}
+                  </Panel>
+                )}
                 {editing && <CanvasMap />}
               </ReactFlow>
             )}

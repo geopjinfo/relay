@@ -54,6 +54,18 @@ describe('contextual hints (REQ-367)', () => {
     expect(tip()).toHaveTextContent(HINTS.builder);
   });
 
+  it("REQ-315: the builder's tip is a callout inside the canvas, not a bar above the panes", async () => {
+    const wf = workflowFor('wf_support_triage');
+    renderSignedIn({
+      hash: `#/workflows/${wf.id}/builder`,
+      routes: { [`GET /workflows/${wf.id}`]: () => json(200, wf) },
+    });
+    const canvas = await screen.findByRole('group', { name: 'Builder canvas' });
+    const note = await within(canvas).findByRole('note', { name: 'Tip' });
+    expect(note).toHaveTextContent(HINTS.builder);
+    expect(within(note).getByRole('button', { name: 'Got it' })).toBeInTheDocument();
+  });
+
   it('REQ-367: the builder shows no tip when the workflow fails to load', async () => {
     renderSignedIn({
       hash: '#/workflows/wf_missing/builder',
