@@ -74,6 +74,8 @@ export interface ApiDeps {
   readonly rateLimiter?: RateLimiter;
   /** The request workspace's org, for the org bucket in multi mode (REQ-756). */
   readonly orgOf?: () => Promise<string | null>;
+  /** Multi mode: a session's workspace when its request names none (REQ-718). */
+  readonly defaultWorkspace?: (sessionToken: string) => Promise<string | null>;
 }
 
 /** Fastify's default, set explicitly so the 413 rule is visible here (SAD 11, REQ-071). */
@@ -418,6 +420,7 @@ export function buildApi(config: ApiConfig, deps: ApiDeps): RelayFastify {
     events: deps.securityEvents ?? null,
     rateLimiter: deps.rateLimiter ?? null,
     orgOf: deps.orgOf ?? null,
+    defaultWorkspace: deps.defaultWorkspace ?? null,
     routePermissions: createMemoryCache(),
   });
   // In production /docs takes the same credentials as a platform route (REQ-269).

@@ -6,6 +6,8 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
+- A multi-tenant sign-in answers `workspace_role` again (REQ-359, D-3231, no issue): the role is the one in the workspace the session lands in, read without a tenant, instead of a lookup that failed with "no tenant context" and left the role out.
+- A fresh multi-tenant sign-in no longer shows "A signed-in request needs the x-relay-workspace header" on the overview (REQ-710, REQ-718, D-3230, no issue). A session request with no workspace header now acts in the user's last used workspace, else the first active one, as the console already expected. Before, `/ops/flags` was refused too, so the console never learned it was multi-tenant and never opened the switcher that pins a workspace. A malformed header is still 400.
 - The verify, reset, invite and data export emails no longer split ordinary words at the line end (REQ-728, #1424): the "Didn't ask for this?" line had copied `word-break:break-all` from the link line. Only the written-out link now wraps anywhere, through `overflow-wrap:anywhere` on the link itself.
 - `deploy.sh up` stores the edge snippet hash taken after the build or pull (REQ-486, D-3111, #1424), so a snippet edited during a long build is the one recorded; before, it was hashed before the build.
 - `deploy.sh up` stops with a message and keeps the old snippet hash when either the hash or the edge recreate fails (REQ-486, D-3111, #1424), so the next `up` recreates the edge in both cases.

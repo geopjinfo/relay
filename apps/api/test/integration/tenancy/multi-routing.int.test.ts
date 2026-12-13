@@ -39,16 +39,18 @@ async function key(workspaceId: string, scopes: string[]) {
   return { authorization: `Bearer ${minted.key}` };
 }
 
-async function member(workspaceId: string) {
+async function member(workspaceId: string | null) {
   const id = `usr_${randomUUID()}`;
   await h.db
     .insertInto('users')
     .values({ id, email: `${id}@example.com` })
     .execute();
-  await h.db
-    .insertInto('workspace_memberships')
-    .values({ workspace_id: workspaceId, user_id: id, role: 'admin' })
-    .execute();
+  if (workspaceId !== null) {
+    await h.db
+      .insertInto('workspace_memberships')
+      .values({ workspace_id: workspaceId, user_id: id, role: 'admin' })
+      .execute();
+  }
   const minted = mintSessionToken();
   await createSessionRepository(h.db).create({
     id: `ses_${randomUUID()}`,
@@ -150,18 +152,24 @@ describe('multi mode tenant routing (REQ-710)', () => {
       }),
     });
     expect(res.statusCode, res.body).toBe(200);
+    // The role is the one in the workspace a header-less request lands in (REQ-359, D-3231).
+    expect(JSON.parse(res.body)).toMatchObject({ workspace_role: 'owner' });
   });
 
   it('REQ-710: a session names its workspace per request; a workspace it is not a member of is a 404', async () => {
     const inB = await member(B);
+    // No header acts in the user's only workspace (REQ-718), never in the default one.
     const missing = await h.app.inject({ url: '/workflows', headers: inB });
-    expect(missing.statusCode).toBe(400);
-    expect(missing.body).toContain(WORKSPACE_HEADER);
+    expect(missing.statusCode, missing.body).toBe(200);
+    const nowhere = await h.app.inject({ url: '/workflows', headers: await member(null) });
+    expect(nowhere.statusCode).toBe(400);
+    expect(nowhere.body).toContain(WORKSPACE_HEADER);
     const own = await h.app.inject({
       url: '/workflows',
       headers: { ...inB, [WORKSPACE_HEADER]: B },
     });
     expect(own.statusCode).toBe(200);
+    expect(missing.body).toBe(own.body);
     const other = await h.app.inject({
       url: '/workflows',
       headers: { ...inB, [WORKSPACE_HEADER]: DEFAULT_WORKSPACE_ID },

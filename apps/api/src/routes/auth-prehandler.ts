@@ -55,6 +55,11 @@ export interface PlatformAuthOptions {
   readonly orgOf?: (() => Promise<string | null>) | null;
   /** Metadata for registered routes. Access checks still use the current actor. */
   readonly routePermissions?: Cache<RoutePermission>;
+  /**
+   * Multi mode: the workspace a session acts in when its request names none, the user's last
+   * used or first active one, or null (REQ-718). Absent, a missing header is always 400.
+   */
+  readonly defaultWorkspace?: ((sessionToken: string) => Promise<string | null>) | null;
 }
 
 const actors = new WeakMap<FastifyRequest, Actor>();
@@ -179,6 +184,7 @@ export function createPlatformAuth(
           rateLimiter,
           countOrg,
           routePermissions: opts.routePermissions,
+          defaultWorkspace: opts.defaultWorkspace ?? null,
         },
         req,
         reply,
@@ -287,6 +293,7 @@ async function sessionAuth(
     readonly rateLimiter: RateLimiter | null;
     readonly countOrg: (req: FastifyRequest, reply: FastifyReply) => Promise<boolean>;
     readonly routePermissions: Cache<RoutePermission> | undefined;
+    readonly defaultWorkspace: ((sessionToken: string) => Promise<string | null>) | null;
   },
   req: FastifyRequest,
   reply: FastifyReply,
@@ -303,7 +310,13 @@ async function sessionAuth(
   if (multi) {
     // A session spans the user's workspaces, so each request names the one it acts in; the
     // session's limits and the membership are read there (REQ-710). Single mode ignores it.
-    const workspaceId = requestedWorkspace(req);
+    // A request that names none, such as a fresh tab's first reads, acts in the user's last used
+    // or first active workspace (REQ-718); a malformed header is refused, never guessed past.
+    const named = requestedWorkspace(req);
+    const workspaceId =
+      named === null && req.headers[WORKSPACE_HEADER] === undefined && deps.defaultWorkspace
+        ? await deps.defaultWorkspace(token)
+        : named;
     if (workspaceId === null) {
       return reply.code(ERROR_STATUS.invalid_request).send(
         errorBody({
