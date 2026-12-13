@@ -8,6 +8,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ### Added
 - The landing hero has depth (REQ-399, D-3140, D-3141): the run card, chips and glow follow the pointer at their own depths (up to 20 px), the chips scatter off the card at their own speeds as the hero scrolls away, and the headline's words rise out of a short blur. ADR-0013 gains a landing-only section for these caps; reduced motion still shows the hero still.
 - Landing sections settle in as they scroll into view (REQ-399, D-3142): each section's label, heading and lead rise 24 px with a fade, and cards in a row arrive one column after another. The existing card settle rises 24 px instead of 8 px.
+- A dot-grid layer sits behind the features, the use cases and the closing call, and trails each by up to 40 px as it scrolls (REQ-399, D-3143); the closing call takes the hero's glow and drift.
 
 ### Fixed
 - The verify, reset, invite and data export emails no longer split ordinary words at the line end (REQ-728, #1424): the "Didn't ask for this?" line had copied `word-break:break-all` from the link line. Only the written-out link now wraps anywhere, through `overflow-wrap:anywhere` on the link itself.

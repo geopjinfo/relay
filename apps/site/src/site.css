@@ -222,7 +222,8 @@ main {
   inset: -7.5rem 0;
 }
 
-.hero-glow {
+.hero-glow,
+.closing::after {
   position: absolute;
   top: -12.5rem;
   left: 50%;
@@ -1475,6 +1476,45 @@ code {
   padding: 3rem 0 1rem;
 }
 
+/*
+ * A dot grid behind the features, the use cases and the closing call, a layer below the cards,
+ * so the page reads in depth as it scrolls (D-3143). Pseudo-elements, so it never holds text.
+ */
+.features,
+.use-cases,
+.closing {
+  position: relative;
+  isolation: isolate;
+  overflow-y: clip;
+  view-timeline-name: --section;
+}
+
+.features::before,
+.use-cases::before,
+.closing::before {
+  position: absolute;
+  inset: -2.5rem calc(50% - 50vw);
+  z-index: -1;
+  background-image: radial-gradient(var(--border) 1px, transparent 1.2px);
+  background-size: 16px 16px;
+  content: '';
+  pointer-events: none;
+}
+
+/* Edge to edge and clipped like the hero, so its glow never widens the page on a phone. */
+.closing {
+  margin-inline: calc(50% - 50vw);
+  padding-inline: max(1.75rem, calc(50vw - 36.25rem));
+  overflow: clip;
+}
+
+/* The closing call takes the hero's glow, behind its copy. */
+.closing::after {
+  z-index: -1;
+  content: '';
+  pointer-events: none;
+}
+
 :is(.audiences, .trust, .free, .faq, .closing) h2 {
   max-width: 40rem;
   margin: 0.5rem 0 1.5rem;
@@ -2124,6 +2164,21 @@ code {
       animation-range: entry 12% entry 72%;
     }
 
+    /* The dot grid trails its section by up to 40 px, and the closing glow drifts like the hero's. */
+    :root:not([data-motion='reduce']) .features::before,
+    :root:not([data-motion='reduce']) .use-cases::before,
+    :root:not([data-motion='reduce']) .closing::before {
+      animation: depth linear both;
+      animation-timeline: --section;
+      animation-range: cover 0% cover 100%;
+    }
+
+    :root:not([data-motion='reduce']) .closing::after {
+      animation: drift-far linear both;
+      animation-timeline: --section;
+      animation-range: entry 0% cover 50%;
+    }
+
     .clip .frame {
       animation: settle linear both;
       animation-timeline: --clip;
@@ -2265,6 +2320,15 @@ code {
 @keyframes slide {
   to {
     transform: translateX(calc(-100% + min(100vw, 76rem) - 3.5rem));
+  }
+}
+
+@keyframes depth {
+  from {
+    transform: translateY(-20px);
+  }
+  to {
+    transform: translateY(20px);
   }
 }
 

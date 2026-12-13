@@ -214,7 +214,7 @@ describe('deep hero (REQ-399)', () => {
     }
     expect(Math.max(...depths)).toBe(40);
     expect(css).toMatch(
-      /\n\.hero-glow \{[^}]*translate: calc\(var\(--px, 0\) \* 18px\) calc\(var\(--py, 0\) \* 18px\);/,
+      /\n\.hero-glow(?:,\n[^{]+)? \{[^}]*translate: calc\(var\(--px, 0\) \* 18px\) calc\(var\(--py, 0\) \* 18px\);/,
     );
     // The page's own Reduce setting stills the glow at once, like the layers.
     expect(css).toMatch(/:root\[data-motion='reduce'\] \.hero-glow \{\s*translate: none;/);
