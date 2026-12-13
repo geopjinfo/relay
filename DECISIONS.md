@@ -9503,3 +9503,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** every `up` hashes both folders (sorted file list, `sha256sum` of each file with its name, hashed once more) before it starts anything, and after a successful `up` compares it with `edge-snippets` beside the env file. On a difference, or no stored hash, it runs `compose up -d --wait --no-build --no-deps --force-recreate demo-edge` and then stores the new hash.
 - **Why:** the hash lives with the other host state deploy.sh keeps, needs no compose change, and recreates only the edge, so the api, workers and database stay up.
 - **Trade-off:** a first `up` on a host recreates the edge once even when nothing changed; an edit made between the hash and the recreate is picked up by the container but stored under the older hash, so the next `up` recreates once more.
+
+## D-3111 deploy.sh takes the stored snippet hash after the build, and either failure keeps the old one (REQ-486, #1424)
+- **Date:** 2026-12-13
+- **Context:** D-3110 hashed the edge snippets before the build or pull and stored that hash after the recreate, so a snippet edited during a long build was not the one recorded. A failed recreate stopped `up` with the old hash kept, while a failed hash could only happen before anything started.
+- **Decision:** `up` hashes again after the build or pull, just before comparing, and stores that hash after a successful recreate. The early hash stays only to fail before a long build. A failed late hash and a failed recreate both stop `up` with a message and leave `edge-snippets` as it was, so the next `up` recreates the edge.
+- **Why:** hashing before the recreate rather than after it means the stored hash never names snippets the container did not load; an edit in the moment between hash and recreate only costs one more recreate on the next `up`.
+- **Trade-off:** the snippets are hashed twice per `up`, which costs milliseconds.
