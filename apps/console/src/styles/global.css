@@ -17,6 +17,9 @@
   /* The brand caption size (11/16), as label-caps and table heads use; a utility for the rest. */
   --text-2xs: 11px;
   --text-2xs--line-height: 16px;
+  /* The signed-out pages' headline (28/34), as the app preview sets it. */
+  --text-auth: 28px;
+  --text-auth--line-height: 34px;
   --color-*: initial;
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -253,18 +256,6 @@
     min-height: 24px;
   }
 
-  /* The sign-in form: one field per line, label above. */
-  form[aria-label='Sign in with email'] {
-    display: grid;
-    gap: 0.25rem;
-    max-width: 24rem;
-  }
-
-  form[aria-label='Sign in with email'] button {
-    justify-self: start;
-    margin-top: 0.5rem;
-  }
-
   input {
     padding: 0.25rem 0.5rem;
     font: inherit;
@@ -419,10 +410,9 @@
   }
 
   /*
-   * The overview's runs chart (REQ-248, D-412). Failed runs carry a hatch as well as their
-   * colour, so the two series differ without colour too: the legend's swatch draws it with a
-   * gradient, the chart's SVG with a pattern whose parts use these fills. Forced colours keep
-   * both series in system ink, still told apart by the hatch.
+   * The overview's runs chart (REQ-248, D-412, D-3197). Every series is a solid fill, as in the
+   * app preview; the chart's failed segment is still a pattern, whose gap is transparent until
+   * forced colours, where every series is system ink and only the hatch tells failed apart.
    */
   /* An empty bucket's baseline tick (D-1988): structure, so the hairline colour, not a series. */
   .chart-empty {
@@ -445,11 +435,7 @@
   }
 
   .chart-failed {
-    background: repeating-linear-gradient(
-      135deg,
-      var(--chart-failed) 0 5px,
-      var(--surface) 5px 7px
-    );
+    background: var(--chart-failed);
   }
 
   .chart-failed-ink {
@@ -457,7 +443,7 @@
   }
 
   .chart-hatch-gap {
-    stroke: var(--surface);
+    stroke: transparent;
   }
 
   @media (forced-colors: active) {
@@ -1301,6 +1287,15 @@
 .waterfall-bar {
   transform-box: fill-box;
   transform-origin: 0 50%;
+}
+
+/* The preview's track behind each bar: a hairline every tenth of the run (D-3205). */
+.waterfall-track {
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(10% - 1px),
+    var(--border) calc(10% - 1px) 10%
+  );
 }
 
 /* Replay at 4x (D-2390): each bar draws from its own start, timed in run-waterfall.tsx. */

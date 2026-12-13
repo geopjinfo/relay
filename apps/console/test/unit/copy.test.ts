@@ -250,7 +250,10 @@ describe('teaching empty states (REQ-366)', () => {
       expect(e.action.label).not.toBe('');
       expect(e.action.href).toMatch(/^(#\/|\/docs$)/);
       expect(e.link.label).not.toBe('');
-      expect(e.link.href).toMatch(/^https:\/\/github\.com\/[^#]+#[a-z-]+$/);
+      // A wiki page, with an anchor unless the concept is the whole page (D-3160).
+      expect(e.link.href).toMatch(
+        /^https:\/\/github\.com\/geopjinfo\/relay\/wiki(\/[A-Za-z-]+)?(#[a-z-]+)?$/,
+      );
     }
   });
 

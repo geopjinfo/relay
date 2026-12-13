@@ -14,7 +14,10 @@ import {
   openAnomalies,
 } from '../app/spend-anomaly.js';
 import { useSessionUserId, useWorkspaceRole } from '../app/use-signed-in.js';
+import { AttentionRow } from '../components/attention-row.js';
+import { Badge } from '../components/badge.js';
 import { Button } from '../components/button.js';
+import { Sparkles } from '../components/icons.js';
 import { Loading } from '../components/loading.js';
 import { Panel, PANEL_LIST, PANEL_PAD, PANEL_ROW } from '../components/panel.js';
 import {
@@ -227,15 +230,33 @@ export function useOpenSpendAnomalies(gate: 'off' | 'unknown' | 'failed' | 'on')
     loading: false,
     view: (
       <>
-        <h3 className="m-0 text-sm font-medium">AI spend flags, newest first</h3>
-        <ul className="m-0 grid list-none gap-1 p-0 text-sm">
+        {/* Rows like the rest of Needs attention (D-3197), each opening AI usage. */}
+        <ul
+          aria-label="AI spend flags, newest first"
+          className={`border-t border-border ${PANEL_LIST}`}
+        >
           {rows.map((a) => (
-            <li key={a.id}>
-              <Sentence anomaly={a} />
-            </li>
+            <AttentionRow
+              key={a.id}
+              tone="accent"
+              icon={Sparkles}
+              href={hrefFor({ name: 'ai_usage' })}
+              title={
+                <>
+                  <span className="font-mono">{a.subject}</span> on {formatDay(a.day)}:{' '}
+                  {amountText(a)}.
+                </>
+              }
+              sub={<>Cause: {driverText(a.driver)}.</>}
+              chip={
+                <Badge tone="info" look="soft">
+                  anomaly
+                </Badge>
+              }
+            />
           ))}
         </ul>
-        <a href={hrefFor({ name: 'ai_usage' })} className="text-sm">
+        <a href={hrefFor({ name: 'ai_usage' })} className={`text-sm ${PANEL_PAD}`}>
           All AI spend flags
         </a>
       </>

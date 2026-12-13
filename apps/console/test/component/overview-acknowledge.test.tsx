@@ -75,9 +75,10 @@ describe('overview attention acknowledgement (REQ-372)', () => {
       '#/runs/run_old',
       expect.stringContaining('#/runs?'),
     ]);
-    expect(
-      within(list).getByText('Failed or cancelled, not yet acknowledged, newest first'),
-    ).toBeDefined();
+    // Acknowledge is a ghost icon button with its name in a tooltip (D-3197).
+    const ack = await button('run_old');
+    expect(ack).toHaveAttribute('title', 'Acknowledge');
+    expect(ack.textContent).toBe('');
     expect(paths(calls)).toContain(`GET ${OPEN}`);
     expect(paths(calls).some((p) => p.includes('createdFrom'))).toBe(false);
   });

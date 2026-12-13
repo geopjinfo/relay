@@ -15,7 +15,7 @@ import {
   scriptedModel,
   SCRIPTED_MODEL,
 } from '../../apps/chaos/src/scripted-model.js';
-import { showcaseSeeds, SHOWCASE_SEED_IDS } from '../../apps/worker/src/setup/demo-showcase.js';
+import { showcaseSeeds, SHOWCASE_SEED_IDS } from '../../packages/db/src/seed/demo-showcase.js';
 import {
   LOCK_WAIT_MS,
   runDuplicationCheck,

@@ -65,6 +65,11 @@
 .graph-canvas .graph-tip {
   max-width: min(26rem, calc(100% - 15rem));
 }
+/* Floating over the cards like the zoom and map (D-3211): no page margin, the card shadow. */
+.graph-canvas .graph-tip > [role='note'] {
+  margin-bottom: 0;
+  box-shadow: var(--shadow-card);
+}
 /* It steps aside while a card has keyboard focus, so it never hides the focused card (WCAG 2.4.11). */
 .graph-canvas:has(.react-flow__node:focus-visible) .graph-tip {
   visibility: hidden;
