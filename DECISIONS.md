@@ -9443,3 +9443,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** a read-only section under Admin > System with one card per add-on. On or off uses the console's existing gates over `GET /ops/flags` (a new `supportDeskEnabled` beside `nlCompilerEnabled`); the gateway's editable settings stay behind the existing Admin > AI link; env-only settings are listed by name with a one-line reason.
 - **Why:** the flags read is already cached by the Admin page, so the section adds no call and no endpoint, and listing names never puts a value or secret on screen.
 - **Trade-off:** dependencies such as `AI_MODEL` or the gateway's admin URL are described, not checked: the console cannot see whether they are set. The api already refuses to start with the compiler on and no model, or the gateway on and no admin URL or token, so an On card for those two means they started.
+
+## D-3110 deploy.sh recreates the trial edge on a Caddy snippet change, by a stored hash (REQ-486)
+- **Date:** 2026-12-13
+- **Context:** the edge bind-mounts `vps/edge-site` and `vps/edge-try`, and Caddy reads them only at start. Compose sees no config change when only a mounted file changes, so `deploy.sh up` left the edge on the old snippets.
+- **Decision:** every `up` hashes both folders (sorted file list, `sha256sum` of each file with its name, hashed once more) before it starts anything, and after a successful `up` compares it with `edge-snippets` beside the env file. On a difference, or no stored hash, it runs `compose up -d --wait --no-build --no-deps --force-recreate demo-edge` and then stores the new hash.
+- **Why:** the hash lives with the other host state deploy.sh keeps, needs no compose change, and recreates only the edge, so the api, workers and database stay up.
+- **Trade-off:** a first `up` on a host recreates the edge once even when nothing changed; an edit made between the hash and the recreate is picked up by the container but stored under the older hash, so the next `up` recreates once more.

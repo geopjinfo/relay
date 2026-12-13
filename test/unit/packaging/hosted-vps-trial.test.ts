@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  chmodSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -271,6 +280,7 @@ describe('REQ-486: deploy.sh', () => {
   it('REQ-486: up builds one image at a time, starts and waits, then checks the edge', () => {
     const envFile = join(dir, 'up.env');
     rmSync(join(dir, 'docker.log'), { force: true });
+    rmSync(join(dir, 'edge-snippets'), { force: true });
     fake(
       'docker',
       `if [ "$2" = version ]; then echo 2.29.1; exit 0; fi\necho "PARALLEL=$COMPOSE_PARALLEL_LIMIT $*" >> "${dir}/docker.log"`,
@@ -282,6 +292,7 @@ describe('REQ-486: deploy.sh', () => {
       `PARALLEL= ${base} up -d --wait postgres`,
       `PARALLEL= ${base} exec -T postgres psql -q -v ON_ERROR_STOP=1 -U relay -d relay`,
       `PARALLEL= ${base} up -d --wait --remove-orphans`,
+      `PARALLEL= ${base} up -d --wait --no-build --no-deps --force-recreate demo-edge`,
     ]);
     expect(out).toContain('Trial is up: http://127.0.0.1:18088/ready answers 200');
     // The env file names every setting the operator may change.
@@ -297,6 +308,45 @@ describe('REQ-486: deploy.sh', () => {
       'RELAY_VPS_TRAEFIK_RESOLVER',
     ])
       expect(env, key).toMatch(new RegExp(`^${key}=`, 'm'));
+  });
+
+  it('REQ-486: up recreates the edge when its Caddy snippets change, and leaves it alone when they do not', () => {
+    // Its own folder, so the stored snippet hash is this test's alone.
+    const envFile = join(dir, 'snippets', 'trial.env');
+    const stored = join(dir, 'snippets', 'edge-snippets');
+    fake(
+      'docker',
+      `if [ "$2" = version ]; then echo 2.29.1; exit 0; fi\necho "$*" >> "${dir}/docker.log"`,
+    );
+    const recreate = `compose -p relay-trial -f compose.yaml -f compose.demo.yaml -f ${VPS} --profile demo up -d --wait --no-build --no-deps --force-recreate demo-edge`;
+    const up = () => {
+      rmSync(join(dir, 'docker.log'), { force: true });
+      run(['up', '--build'], { RELAY_VPS_ENV: envFile });
+      return readFileSync(join(dir, 'docker.log'), 'utf8').trim().split('\n');
+    };
+    // sha256sum's listing of every snippet, names included, in byte order, hashed once more.
+    const vps = join(repoRoot, 'deploy/hosted-trial/vps');
+    const sha = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
+    const files = ['edge-site', 'edge-try']
+      .flatMap((d) => readdirSync(join(vps, d)).map((f) => `${d}/${f}`))
+      .filter((f) => f.endsWith('.caddy'))
+      .sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+    expect(files).toEqual(expect.arrayContaining(['edge-site/on.caddy', 'edge-try/off.caddy']));
+    const listing = (edited?: string) =>
+      files
+        .map((f) => `${sha(f === edited ? 'changed\n' : readFileSync(join(vps, f)))}  ${f}\n`)
+        .join('');
+
+    // The first up has nothing stored, so it recreates once and keeps the hash beside the env file.
+    expect(up().at(-1)).toBe(recreate);
+    expect(readFileSync(stored, 'utf8')).toBe(`${sha(listing())}\n`);
+    // Unchanged snippets: the edge stays as it is.
+    expect(up()).not.toContain(recreate);
+    // A snippet edited since the last up: the stored hash no longer matches, so the edge restarts.
+    writeFileSync(stored, `${sha(listing('edge-try/off.caddy'))}\n`);
+    expect(up().at(-1)).toBe(recreate);
+    expect(readFileSync(stored, 'utf8')).toBe(`${sha(listing())}\n`);
+    expect(up()).not.toContain(recreate);
   });
 
   it('REQ-486: sets the Postgres password on every up through stdin, adds one to an older env file, and refuses a weak one', () => {
@@ -383,6 +433,7 @@ describe('REQ-486: deploy.sh', () => {
     it('REQ-486: up pulls the trial images from GHCR, checks they match the checkout, and never builds', () => {
       pullingDocker();
       rmSync(join(dir, 'docker.log'), { force: true });
+      rmSync(join(dir, 'edge-snippets'), { force: true });
       const env = { RELAY_VPS_ENV: join(dir, 'pull.env'), FAKE_REV: head };
       run(['up'], env);
       const g = 'ghcr.io/geopjinfo/relay-trial';
@@ -395,6 +446,7 @@ describe('REQ-486: deploy.sh', () => {
         `${g}:sha-${head} compose -p relay-trial -f compose.yaml -f compose.demo.yaml -f ${VPS} --profile demo up -d --wait postgres`,
         `${g}:sha-${head} compose -p relay-trial -f compose.yaml -f compose.demo.yaml -f ${VPS} --profile demo exec -T postgres psql -q -v ON_ERROR_STOP=1 -U relay -d relay`,
         `${g}:sha-${head} compose -p relay-trial -f compose.yaml -f compose.demo.yaml -f ${VPS} --profile demo up -d --wait --remove-orphans --no-build`,
+        `${g}:sha-${head} compose -p relay-trial -f compose.yaml -f compose.demo.yaml -f ${VPS} --profile demo up -d --wait --no-build --no-deps --force-recreate demo-edge`,
       ]);
     });
 
