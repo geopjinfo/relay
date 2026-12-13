@@ -97,7 +97,7 @@ const LOADED: Record<SectionTitle, (page: Page) => Locator> = {
     page.getByRole('article', { name: 'Require TOTP for admins and owners' }),
   'Data and retention': (page) => page.getByLabel('Retention days'),
   Limits: (page) => page.getByRole('article', { name: 'Hooks per workflow' }),
-  System: (page) => page.getByRole('list', { name: 'Checks' }),
+  System: (page) => page.getByText('RELAY_PROFILE', { exact: true }),
   Features: (page) => page.getByRole('article', { name: 'RELAY_RETENTION' }),
   'Add-ons': (page) => page.getByRole('region', { name: 'TrustDesk support triage' }),
   'API keys': (page) => page.getByRole('heading', { name: 'API keys list' }),
@@ -325,7 +325,8 @@ describe('admin area in a real browser (REQ-447)', () => {
         ],
         ['/limits', 'Limits', 'Only admins and owners can view runtime settings.'],
         ['/security', 'Sign-in and security', 'Only admins and owners can view security settings.'],
-        ['/system', 'System', 'Only admins and owners can see system health.'],
+        // Health moved to the landing (D-3220); System keeps the profile and flags.
+        ['', 'System health', 'Only admins and owners can see system health.'],
       ] as const) {
         await page.goto(`${prod().origin}/console/#/settings/admin${path}`);
         await heading(page, title);
