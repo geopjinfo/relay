@@ -760,6 +760,7 @@ Depends on REQ-208. Decision D-730.
 - Links to a doc that has a wiki page stay wiki links; other repo files become `blob/main` (folders `tree/main`) URLs, and images load from raw. The `<!-- doc: -->` and `<!-- v2: -->` markers are dropped.
 - The build fails when the README gains a section with no page, or the SAD gains or loses a section the map doesn't list.
 - `--diff <wiki-clone>` names the pages that changed, are new, or exist only in the wiki, so the output is read before it is posted at each gate exit.
+- The landing's sections get their own pages: Use-cases (Use cases, Built for both sides), Security (Security you can check) and Questions. Home carries Quickstart, Features, Price and How a run moves. For reviewers, Verification and Published proof are README-only and reach no page; Throughput and capacity and Known limitations move to a Limits page, and `Verification-and-limitations` stays as a one-line page linking Limits. Home's page table and the sidebar follow the landing order (D-3157).
 
 ### REQ-576 v2 project board from the plan (v2 Must, G0)
 - `pnpm board:plan <PLAN-v2.md>` reads every gate's REQ table by column name and prints one parent issue per gate (G7's sub-gates are gates), labelled `gate:<id>` and `v2`, whose body is a checklist of the gate's REQs with priority, size and graded risk; a box is ticked when `docs/traceability.md` marks the REQ done or manual.
@@ -6472,10 +6473,11 @@ Decisions D-2600 onward. The console's parallel lanes rebuilt the same frames, f
 
 ### REQ-797 Product voice outside the landing page (v2 Should, G7)
 Decisions D-3070 onward. Relay is open source and free to self-host, with a hosted demo; every surface outside the landing site says what Relay does and for whom, not how the project is graded.
-- The README opens with the headline, what Relay does, a quickstart of three commands and the feature list, then a "For reviewers" section that links every graded section, the verification report and the demo script. The graded sections follow, unchanged, and the `readme-intro`, `readme-features` and `readme-stats` claims keep their proof links.
+- The README opens with the headline, what Relay does, a quickstart of three commands and the feature list, then the landing's product sections (see the order bullet below), then a "For reviewers" section that links every graded section, the verification report and the demo script. The graded sections follow, unchanged, and the `readme-intro`, `readme-features` and `readme-stats` claims keep their proof links.
 - The console shows the graded profile as "Core" on screen; the `RELAY_PROFILE` value stays `graded`.
 - Empty states, the first-run wizard and Templates say "featured" where they said "showcase".
 - Every link points at the repository `geopjinfo/relay`.
+- README follows the landing order: headline and intro ("Relay is open source and free to self-host, plus a free hosted trial."), Quickstart, Features (bold leads match the landing's card titles), Use cases, Built for both sides, Security you can check, Price, then For reviewers, How a run moves and the graded sections unchanged and in order, then Questions, Glossary, Docs and License (D-3156). The Price section's first line is the landing's "Open source and free to self-host, plus a free hosted trial"; no trial login, `/#/try` link or "Try it" appears anywhere in the README.
 
 
 ### REQ-798 Admin > Add-ons (v2 Should, G7)
