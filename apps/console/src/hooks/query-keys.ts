@@ -111,6 +111,8 @@ export const queryKeys = {
   runSummary: (runId: string) => ['runs', 'summary', runId] as const,
   runStep: (runId: string, stepSeq: number) => ['runs', 'step', runId, stepSeq] as const,
   flags: () => ['ops', 'flags'] as const,
+  // Its own key, outside ['ops', 'health']: Admin's read drops its cache on leaving (gcTime 0).
+  sidebarHealth: () => ['sidebar-health'] as const,
   adminSettings: () => ['admin', 'settings'] as const,
   adminFeatures: () => ['admin', 'features'] as const,
   adminFeaturesAccess: () => ['admin', 'features', 'access'] as const,
