@@ -164,6 +164,8 @@ const HINT_KEYS: readonly (readonly [string, string])[] = [
   ['F', 'fit'],
   ['?', 'all keys'],
 ];
+// Where Test run leads when the Simulation panel can't take focus.
+const TEST_AWAY = 'The Simulation panel is further down the page.';
 const TOOL_ICON = 'size-8 px-0! aria-disabled:border-transparent! aria-disabled:bg-transparent!';
 
 /** The step's last simulated attempt in a result, for the code editor (REQ-498). */
@@ -633,8 +635,12 @@ export function BuilderEditor(props: {
     });
   };
   // Test run and History lead to their panels, which hold the real controls (D-3208).
-  const goToPanel = (id: string, target: string): void => {
-    document.getElementById(id)?.querySelector<HTMLElement>(target)?.focus();
+  const goToPanel = (id: string, said: string): void => {
+    const heading = document.getElementById(id)?.querySelector<HTMLElement>('h2');
+    heading?.focus();
+    // Said only when focus couldn't land, so a press never passes in silence.
+    if (heading === null || heading === undefined || document.activeElement !== heading)
+      setStatus(said);
   };
   const step = (move: typeof undo, verb: string): void => {
     // A redo brings drafted cards back as new ones; their fade has been seen once.
@@ -927,6 +933,8 @@ export function BuilderEditor(props: {
       setBuilderDialog('help');
     } else if (
       (e.key === 'n' || e.key === 'N' || e.key === 't' || e.key === 'T') &&
+      // A held key adds one note, not one per repeat.
+      !e.repeat &&
       !e.ctrlKey &&
       !e.metaKey &&
       !e.altKey &&
@@ -937,7 +945,7 @@ export function BuilderEditor(props: {
       e.preventDefault();
       if (e.key.toLowerCase() === 'n') {
         if (props.layout != null) noteFromBar();
-      } else goToPanel(testId, 'h2');
+      } else goToPanel(testId, TEST_AWAY);
     }
   };
   // True when the command places focus itself (a new step's heading, the step it deleted from),
@@ -1008,25 +1016,24 @@ export function BuilderEditor(props: {
               className="inline-flex overflow-hidden rounded-control border border-border-strong max-lg:hidden"
             >
               {VIEWS.map(([value, label]) => (
-                <button
+                <Button
                   key={value}
-                  type="button"
+                  variant="ghost"
                   aria-pressed={view === value}
-                  className="h-7.5 cursor-pointer px-2.5 text-sm text-fg-muted aria-pressed:bg-primary aria-pressed:text-on-primary"
+                  className="min-h-7.5 border-0! px-2.5! text-sm text-fg-muted aria-pressed:bg-primary aria-pressed:text-on-primary"
                   onClick={() => {
                     savePreference('view', value);
                   }}
                 >
                   {label}
-                </button>
+                </Button>
               ))}
             </div>
             <Button
               variant="secondary"
               className="min-h-8 text-sm"
-              aria-keyshortcuts="T"
               onClick={() => {
-                goToPanel(testId, 'h2');
+                goToPanel(testId, TEST_AWAY);
               }}
             >
               <Play {...ICON} />
@@ -1089,14 +1096,19 @@ export function BuilderEditor(props: {
               variant="ghost"
               className={TOOL}
               onClick={() => {
-                tidyCanvas.current?.();
+                const tidy = tidyCanvas.current;
+                if (tidy === null) {
+                  setStatus("The canvas isn't ready to tidy yet.");
+                  return;
+                }
+                tidy();
                 setStatus('Tidied the layout.');
               }}
             >
               Tidy up
             </Button>
             {props.layout != null && (
-              <Button variant="ghost" className={TOOL} aria-keyshortcuts="N" onClick={noteFromBar}>
+              <Button variant="ghost" className={TOOL} onClick={noteFromBar}>
                 <StickyNote {...ICON} />
                 Note
               </Button>
@@ -1105,7 +1117,7 @@ export function BuilderEditor(props: {
               variant="ghost"
               className={TOOL}
               onClick={() => {
-                goToPanel(historyId, 'button');
+                goToPanel(historyId, 'Compare with a version is further down the page.');
               }}
             >
               <HistoryIcon {...ICON} />
@@ -1141,16 +1153,19 @@ export function BuilderEditor(props: {
                 JSON
               </Button>
             )}
-            <span className="ms-auto hidden items-center gap-1.5 text-xs text-fg-subtle lg:flex">
-              Shift+click to select several ·{' '}
-              {HINT_KEYS.map(([key, said]) => (
-                <span key={key} className="inline-flex items-center gap-1">
-                  <kbd className="rounded-control border border-b-2 bg-subtle px-1 font-mono text-[11px] text-fg-muted">
-                    {key}
-                  </kbd>
-                  {said}
-                </span>
-              ))}
+            <span className="ms-auto hidden items-center gap-1.5 text-xs text-fg-muted lg:flex">
+              Shift+click to select several
+              {HINT_KEYS.filter(([key]) => key !== 'N' || props.layout != null).map(
+                ([key, said]) => (
+                  <span key={key} className="inline-flex items-center gap-1">
+                    <span aria-hidden="true">·</span>
+                    <kbd className="rounded-control border border-b-2 bg-subtle px-1 font-mono text-[11px] text-fg-muted">
+                      {key}
+                    </kbd>
+                    {said}
+                  </span>
+                ),
+              )}
             </span>
           </div>,
           bar.tools,

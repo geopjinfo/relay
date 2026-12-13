@@ -28,7 +28,8 @@ export function ComparePanel(props: {
   return (
     <section aria-labelledby={titleId} className="grid gap-2 rounded-control border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={titleId} className="m-0 text-base">
+        {/* The bar's History button brings focus here (D-3208). */}
+        <h2 id={titleId} tabIndex={-1} className="m-0 text-base">
           Compare with a version
         </h2>
         <Button

@@ -155,4 +155,51 @@ describe('builder panes (D-1981)', () => {
     const compare = screen.getByRole('region', { name: 'Compare with a version' });
     expect(compare.contains(document.activeElement)).toBe(true);
   });
+
+  it('REQ-315: T from the canvas leads to Simulation, N and T are left alone while typing, and the chip follows edits', async () => {
+    const user = userEvent.setup();
+    renderSignedIn({
+      hash: `#/workflows/${WF}/builder`,
+      routes: {
+        'GET /ops/flags': () => json(200, { profile: 'production', flags: [] }),
+        [`GET /workflows/${WF}`]: () => json(200, workflowFor(WF)),
+        [`GET /workflows/${WF}/builder`]: () =>
+          json(200, {
+            workflow: workflowFor(WF),
+            ui: { schema: 1, nodes: {}, notes: [], groups: [] },
+            revision: 1,
+            updated_at: null,
+          }),
+        'GET /catalog': () => json(200, { nodes: [] }),
+      },
+    });
+    const canvas = await screen.findByRole('group', { name: 'Builder canvas' });
+    await within(canvas).findByText('refund_gate');
+    const bar = document.querySelector<HTMLElement>('[data-builder-bar]');
+    if (bar === null) throw new Error('no builder bar');
+    // T on a Steps row goes to the Simulation panel, as the hint says (D-3208).
+    const rows = document.querySelectorAll<HTMLElement>('[data-step-row]');
+    const last = rows[rows.length - 1];
+    if (last === undefined) throw new Error('no step rows');
+    last.focus();
+    await user.keyboard('t');
+    expect(screen.getByRole('heading', { level: 2, name: 'Simulation' })).toHaveFocus();
+    // Typed into a field, N and T are letters, not shortcuts (WCAG 2.1.4).
+    await user.click(within(bar).getByRole('button', { name: 'Note' }));
+    const words = await screen.findByRole('textbox', { name: 'Note 1' });
+    await waitFor(() => {
+      expect(words).toHaveFocus();
+    });
+    await user.keyboard('nt');
+    expect(words).toHaveValue('nt');
+    expect(screen.queryByRole('textbox', { name: 'Note 2' })).toBeNull();
+    // An edit makes the draft differ from what the server holds; undo brings it back.
+    expect(within(bar).getByText('Draft, saved')).toBeInTheDocument();
+    last.focus();
+    await user.click(last);
+    await user.keyboard('{Delete}');
+    expect(await within(bar).findByText('Draft, not published')).toBeInTheDocument();
+    await user.click(within(bar).getByRole('button', { name: 'Undo' }));
+    expect(await within(bar).findByText('Draft, saved')).toBeInTheDocument();
+  });
 });
