@@ -84,12 +84,19 @@ function isManagementPage(page: AdminPageId): page is keyof typeof MANAGEMENT_PA
   return Object.hasOwn(MANAGEMENT_PAGES, page);
 }
 
+/**
+ * The flag behind an Admin integration section that is off in production, so the section says so
+ * and calls nothing (D-3251): its routes are not mounted then. A flag the api reports as off counts
+ * whatever RELAY_ADMIN_INTEGRATIONS says; one it doesn't report counts only with that opt-in, so an
+ * older api keeps endpoint-based availability.
+ */
 function disabledIntegration(boot: FlagsResponse, page: AdminPageId): FlagName | undefined {
   if (page !== 'schedules' && !isManagementPage(page)) return undefined;
-  if (boot.profile !== 'production' || !bootFlagEnabled(boot, 'RELAY_ADMIN_INTEGRATIONS'))
-    return undefined;
+  if (boot.profile !== 'production') return undefined;
   const flag = INTEGRATION_FLAGS[page];
-  return bootFlagEnabled(boot, flag) ? undefined : flag;
+  const reported = boot.flags.find(({ name }) => name === flag);
+  if (reported !== undefined) return reported.value ? undefined : flag;
+  return bootFlagEnabled(boot, 'RELAY_ADMIN_INTEGRATIONS') ? flag : undefined;
 }
 
 function bootFlagEnabled(boot: FlagsResponse, flag: FlagName): boolean {
