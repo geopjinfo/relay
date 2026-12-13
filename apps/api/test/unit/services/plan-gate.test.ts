@@ -100,7 +100,7 @@ describe('plan gate (REQ-752)', () => {
     });
   });
 
-  it('REQ-752: a limit of 1 reads in the singular, for each kind of limit', async () => {
+  it('REQ-752: a limit of 1 reads in the singular for members, workflows and runs', async () => {
     const message = async (metric: 'runs' | 'workflows' | 'members', used: number) => {
       const key = metric === 'runs' ? 'runs_per_month' : metric;
       const r = await planAdmits(repos({ [key]: 1 }, used).repos, metric, log);

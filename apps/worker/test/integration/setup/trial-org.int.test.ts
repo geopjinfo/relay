@@ -111,8 +111,8 @@ describe('the hosted trial demo org (REQ-719)', () => {
         workspaceId: TRIAL_WORKSPACE_ID,
       }).current();
       expect(read).toEqual({ planKey: 'free', limits: trialOrgLimits() });
-      // The REQ-486 limits that map: the trial's pool of 50 live runs, the owner and one shared login, one
-      // day of runs, and tighter monthly counts than free.
+      // The REQ-486 limits that map: the trial's pool of 50 live runs, the shared login and an
+      // owner, one day of runs, and tighter monthly counts than free.
       expect(read?.limits).toMatchObject({
         queued_jobs: 50,
         members: 2,

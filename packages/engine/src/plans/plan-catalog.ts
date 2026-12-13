@@ -86,7 +86,7 @@ export const TRIAL_LIMITS_OVERRIDE: Readonly<Partial<PlanLimits>> = Object.freez
   runs_per_month: 500,
   steps_per_month: 5_000,
   ai_spend_micros_per_month: 0,
-  // The org's owner and the one shared login: both count, and an invite is still refused.
+  // The shared login, and the owner the real-model setup adds (RUNBOOK); neither can invite past it.
   members: 2,
   workspaces: 1,
   workflows: 10,
