@@ -43,6 +43,8 @@ export {
   Moon,
   PackageCheck,
   Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Play,
   Plug,

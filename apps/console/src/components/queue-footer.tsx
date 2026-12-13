@@ -72,7 +72,7 @@ function QueueFooterBody(): JSX.Element | null {
     <section
       aria-label="Queue and workers"
       data-queue-footer=""
-      className="mt-auto hidden gap-2 border-t border-border px-4 py-3 text-xs text-fg-muted md:grid"
+      className="hidden gap-2 border-t border-border px-4 py-3 text-xs text-fg-muted md:grid"
     >
       <p className="m-0 label-caps text-fg-subtle">Queue · last 5 min</p>
       <p className="m-0 flex items-center gap-2">
