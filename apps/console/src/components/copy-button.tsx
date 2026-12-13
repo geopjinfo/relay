@@ -1,15 +1,19 @@
 import { useEffect, useState, type JSX } from 'react';
 import { Button } from './button.js';
 import { Check, Copy, ICON } from './icons.js';
+import { closeToast } from './toast-manager.js';
 import { useToast } from './toaster.js';
 
 type CopyState = 'idle' | 'copied' | 'failed';
 const RESET_MS = 2_000;
+// The one copy toast on screen: each copy replaces it, so copies never stack up and push an
+// Undo or View run toast out of the stack, and repeated failures leave one alert, not many.
+let shown: string | null = null;
 
 /**
  * Copies `value` to the clipboard (REQ-242). Every copy button says how it went the same way: a
  * "Copied" toast, or a "Couldn't copy" alert that stays until dismissed (REQ-353), and the icon
- * shows a check for two seconds. Each click counts, so a second copy shows a new toast and
+ * shows a check for two seconds. Each click counts: a second copy replaces the toast and
  * restarts the timer. The toast region is the one announcement, so a table of ids adds no live
  * regions of its own.
  */
@@ -45,11 +49,17 @@ export function CopyButton(props: { value: string; label: string }): JSX.Element
           .then(
             () => {
               setState('copied');
-              toast({ title: 'Copied', tone: 'success' });
+              if (shown !== null) closeToast(shown);
+              shown = toast({ title: 'Copied', tone: 'success' });
             },
             () => {
               setState('failed');
-              toast({ title: "Couldn't copy", tone: 'error' });
+              if (shown !== null) closeToast(shown);
+              shown = toast({
+                title: "Couldn't copy",
+                description: 'Select the text and copy it yourself.',
+                tone: 'error',
+              });
             },
           );
       }}

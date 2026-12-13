@@ -111,9 +111,11 @@ describe('IdCell', () => {
     // Seen, not only heard: the toast is the feedback, with no hidden copy of it by the button.
     expect(toast).toBeVisible();
     expect(screen.getAllByText('Copied')).toHaveLength(1);
+    // Not a status role, so a table of ids leaves the page's one loading status alone.
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('REQ-242: a second copy shows a new toast', async () => {
+  it('REQ-242, REQ-353: a second copy replaces the first toast, so copies never stack', async () => {
     const user = userEvent.setup();
     stubClipboard(() => Promise.resolve());
     renderUi(
@@ -126,8 +128,9 @@ describe('IdCell', () => {
     const first = await screen.findByText('Copied');
     await user.click(button);
     await waitFor(() => {
-      expect(screen.getAllByText('Copied').some((el) => el !== first)).toBe(true);
+      expect(first).not.toBeInTheDocument();
     });
+    expect(await screen.findAllByText('Copied')).toHaveLength(1);
   });
 
   it('REQ-242: an unlinked id can be focused to show its tooltip', async () => {
@@ -138,7 +141,7 @@ describe('IdCell', () => {
     expect(await screen.findByText(LONG_ID, { selector: '[data-open]' })).toBeVisible();
   });
 
-  it("REQ-242: a refused or missing clipboard shows a Couldn't copy alert", async () => {
+  it("REQ-242, REQ-353: a refused or missing clipboard shows one Couldn't copy alert, however often", async () => {
     const user = userEvent.setup();
     stubClipboard(() => Promise.reject(new Error('denied')));
     const { unmount } = renderUi(
@@ -146,8 +149,15 @@ describe('IdCell', () => {
         <IdCell id={LONG_ID} />
       </ToastProvider>,
     );
-    await user.click(screen.getByRole('button', { name: `Copy ${LONG_ID}` }));
+    const button = screen.getByRole('button', { name: `Copy ${LONG_ID}` });
+    await user.click(button);
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't copy");
+    await user.click(button);
+    await user.click(button);
+    await waitFor(() => {
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('Select the text and copy it yourself.');
     unmount();
     closeAllToasts();
     Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
@@ -165,7 +175,11 @@ describe('IdCell', () => {
     try {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
       stubClipboard(() => Promise.resolve());
-      renderUi(<IdCell id={LONG_ID} />);
+      renderUi(
+        <ToastProvider>
+          <IdCell id={LONG_ID} />
+        </ToastProvider>,
+      );
       const button = screen.getByRole('button', { name: `Copy ${LONG_ID}` });
       await user.click(button);
       await waitFor(() => {
