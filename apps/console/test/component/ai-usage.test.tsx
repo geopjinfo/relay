@@ -547,6 +547,9 @@ describe('REQ-418: AI usage page', () => {
     await userEvent.click(screen.getByRole('button', { name: 'By step' }));
     await screen.findByRole('table', { name: 'Spend by step, dearest first' });
     expect(await axeViolations(document.body)).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'By model' }));
+    await screen.findByRole('table', { name: 'Spend by model that answered, dearest first' });
+    expect(await axeViolations(document.body)).toEqual([]);
   });
 
   it('REQ-418: with the gateway on too, only the page you are on is the current AI link', async () => {
@@ -670,10 +673,10 @@ describe('REQ-418: AI usage page', () => {
     expect(reads).toBe(2);
   });
 
-  it('REQ-418: where it goes is one panel that switches between workflow, model and step', async () => {
+  it('REQ-418: where it goes is one panel that switches between workflow, model and step, kept across windows', async () => {
     const { calls } = renderSignedIn({
       hash: '#/ai/usage',
-      routes: { ...ON, [MONTH]: () => json(200, spend) },
+      routes: { ...ON, [MONTH]: () => json(200, spend), [WEEK]: () => json(200, spend) },
     });
     const where = await screen.findByRole('region', { name: 'Where it goes' });
     const group = within(where).getByRole('group', { name: 'Group by' });
@@ -704,6 +707,11 @@ describe('REQ-418: AI usage page', () => {
     // The model and step panels are gone: one panel, one table at a time.
     expect(screen.queryByRole('region', { name: 'By model that answered' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'By step' })).toBeNull();
+    // A new window keeps the grouping, as the preview's does.
+    await userEvent.click(screen.getByRole('button', { name: '7d' }));
+    expect(
+      await screen.findByRole('table', { name: 'Spend by model that answered, dearest first' }),
+    ).toBeInTheDocument();
   });
 
   it('REQ-418: no spend in the window reads no splits', async () => {

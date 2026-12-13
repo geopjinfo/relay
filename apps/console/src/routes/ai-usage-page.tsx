@@ -285,8 +285,10 @@ const DIMS: readonly (readonly [Dim, string])[] = [
 function WhereItGoes(props: {
   spend: AiSpend;
   split: ReturnType<typeof useAiSpendBreakdown>;
+  dim: Dim;
+  onDim: (dim: Dim) => void;
 }): JSX.Element {
-  const [dim, setDim] = useState<Dim>('workflow');
+  const { dim } = props;
   const { split } = props;
   let body: JSX.Element;
   if (dim === 'workflow') body = <WorkflowTable spend={props.spend} />;
@@ -329,7 +331,7 @@ function WhereItGoes(props: {
                 key === dim ? 'bg-primary text-on-primary' : 'bg-transparent text-fg hover:bg-hover'
               }`}
               onClick={() => {
-                setDim(key);
+                props.onDim(key);
               }}
             >
               {label}
@@ -376,6 +378,8 @@ function Usage(props: {
   aside: ReactNode;
   range: ReadableRange;
   gateway: boolean;
+  dim: Dim;
+  onDim: (dim: Dim) => void;
 }): JSX.Element {
   const { spend } = props;
   // One read with the page's headline: the same query key, so no second call.
@@ -444,7 +448,7 @@ function Usage(props: {
           total. The total counts every call.
         </p>
       )}
-      <WhereItGoes spend={spend} split={split} />
+      <WhereItGoes spend={spend} split={split} dim={props.dim} onDim={props.onDim} />
       <Panel titleId="ai-runs-title" title="Dearest runs" flush>
         <RunTable spend={spend} />
       </Panel>
@@ -461,6 +465,9 @@ export function AiUsage(props: {
   gateway: boolean;
   /** What sits beside the day chart: insights, or the month. */
   aside?: ReactNode;
+  /** The Group by choice, kept by the page so a new window keeps it. */
+  dim?: Dim;
+  onDim?: (dim: Dim) => void;
 }): JSX.Element {
   const { range } = props;
   const [params] = useState(() => usageParams(range, Date.now()));
@@ -511,6 +518,8 @@ export function AiUsage(props: {
             aside={props.aside}
             range={range}
             gateway={props.gateway}
+            dim={props.dim ?? 'workflow'}
+            onDim={props.onDim ?? (() => undefined)}
           />
         ))}
     </div>
@@ -548,6 +557,7 @@ export function AiUsagePage(props: {
   const flags = useBootFlagsQuery();
   const range = parseUsageRange(props.search.range);
   const on = flags.data !== undefined && costLedgerEnabled(flags.data);
+  const [dim, setDim] = useState<Dim>('workflow');
   return (
     <section aria-labelledby="ai-usage-title" className="grid min-w-0 content-start gap-4">
       {/* The preview's head (D-3214): the page's name as the eyebrow, the month's sentence as
@@ -591,6 +601,8 @@ export function AiUsagePage(props: {
             range={range}
             gateway={aiGatewayEnabled(flags.data)}
             aside={aiInsightsEnabled(flags.data) ? <SpendInsights /> : null}
+            dim={dim}
+            onDim={setDim}
           />
           {aiInsightsEnabled(flags.data) && <PastWeeks />}
           <SpendForecast />
