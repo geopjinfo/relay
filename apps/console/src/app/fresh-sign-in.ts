@@ -4,12 +4,16 @@
  * nothing is stored; a provider sign-in leaves the page and comes back, so it is held in
  * sessionStorage (per tab) until the shell reads it.
  */
+import { markTwoStepCheck } from './two-step-prompt.js';
+
 const KEY = 'relay.fresh-sign-in';
 let freshHere = false;
 
 export function markFreshSignIn(leavingThePage = false): void {
   freshHere = true;
   if (leavingThePage) window.sessionStorage.setItem(KEY, '1');
+  // Every sign-in path comes through here, so the two-step guide gets its own mark (REQ-799).
+  markTwoStepCheck(leavingThePage);
 }
 
 /** A pure read, so a render can call it twice (StrictMode) and get the same answer. */

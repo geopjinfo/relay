@@ -1,6 +1,9 @@
 import type { JSX } from 'react';
 import { ApiError } from '../api/api-fetch.js';
+import { needsAccountTotp } from '../app/two-step-prompt.js';
 import { Button } from './button.js';
+
+export { needsAccountTotp };
 
 const PANEL = 'my-2 rounded-control border border-danger-solid';
 
@@ -10,16 +13,6 @@ function guideHref(): string {
   return here.startsWith('/') && !here.startsWith('/two-step')
     ? `#/two-step?${new URLSearchParams({ from: here }).toString()}`
     : '#/two-step';
-}
-
-/**
- * The 403 for an account that must turn on TOTP before using a shared org (REQ-725): the user
- * can fix it in the guided set-up (REQ-799), so the banner links there.
- */
-export function needsAccountTotp(error: unknown): boolean {
-  return (
-    error instanceof ApiError && error.status === 403 && error.code === 'totp_enrolment_required'
-  );
 }
 
 /**
@@ -48,6 +41,7 @@ export function ErrorBanner(props: { error: unknown; onRetry?: () => void }): JS
   return (
     <div role="alert" className={PANEL}>
       <p>{error.message}</p>
+      {/* The guide fixes this refusal (REQ-725), so the banner links there (REQ-799). */}
       {needsAccountTotp(error) && (
         <p>
           <a href={guideHref()}>Set up two-step sign-in</a> to keep working here.
