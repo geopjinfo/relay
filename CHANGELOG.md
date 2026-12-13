@@ -19,6 +19,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The multi-tenant api gets a purge login (REQ-218, REQ-782, D-3073, no issue): `compose.multi.yaml` sets `DATABASE_PURGE_URL` to the relay login in the `relay_purge` role, so retention and erasure run instead of logging "run retention is on but DATABASE_PURGE_URL is not set".
 
 ### Changed
+- The builder owns the whole viewport, as the app preview draws it (REQ-315, D-3207): no console top bar or nav, a strip with "Back to workflow" and what is being edited, and the environment, live pause and account menu behind the bar's More button.
 - The README follows the landing page's order (REQ-797, D-3156): Use cases, Built for both sides, Security you can check, Price and Questions now sit where the landing has them, the intro says "plus a free hosted trial", and the Features leads match the landing's card titles.
 - The wiki gets Use cases, Security and Questions pages, Home carries the price, and Verification and limitations becomes Limits with a stub at the old name (REQ-578, D-3157); For reviewers, Verification and Published proof stay in the README only.
 - The REQ-486 snippet test checks the stored hash against `deploy.sh`'s own `snippets_hash`, run through bash, instead of a TypeScript copy of it (#1424).

@@ -74,7 +74,7 @@ describe('builder canvas', () => {
     expect(within(canvas).getAllByText('End')).toHaveLength(2);
     expect(within(canvas).getByRole('button', { name: 'Tidy' })).toBeEnabled();
     expect(within(canvas).getByRole('img', { name: 'Map of the whole workflow' })).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Back to the workflow' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Back to workflow' })).toHaveAttribute(
       'href',
       `#/workflows/${WF}`,
     );
@@ -90,25 +90,33 @@ describe('builder canvas', () => {
       level: 1,
       name: `Builder: ${workflowFor(WF).name}`,
     });
-    // The nav column steps aside from md up; the wrapped mobile row stays, so a phone can leave.
-    expect(screen.getByRole('navigation', { name: 'Main' }).parentElement).toHaveClass('md:hidden');
+    // The builder owns the viewport (D-3207): no nav at any width and no shell top bar; the
+    // strip leads back to the workflow, as in the preview.
+    expect(screen.getByRole('navigation', { name: 'Main' }).parentElement).toHaveClass('hidden!');
     expect(screen.getByRole('main')).not.toHaveClass('max-w-[90rem]');
-    // One bar, like the preview (D-2364): the title row joins the shell's top bar, beside who is
-    // signed in, and the bar shows no second page title.
-    const bar = screen.getByRole('banner');
+    // The one header left is the builder's own bar.
+    expect(document.querySelectorAll('header')).toHaveLength(1);
+    expect(document.querySelector('[data-page-title]')).toBeNull();
+    const bar = element(document.body, '[data-builder-bar]');
     expect(bar).toContainElement(title);
-    expect(bar.querySelector('[data-page-title]')).toBeNull();
-    expect(await within(bar).findByRole('button', { name: 'Ops' })).toBeInTheDocument();
-    expect(within(bar).getByRole('link', { name: 'Back to the workflow' })).toHaveAttribute(
+    expect(element(bar, '[data-builder-strip]')).toHaveTextContent(
+      `Editing ${workflowFor(WF).name}`,
+    );
+    expect(within(bar).getByRole('link', { name: 'Back to workflow' })).toHaveAttribute(
       'href',
       `#/workflows/${WF}`,
     );
+    // Who is signed in, with sign-out, sits behind the bar's More button.
+    expect(within(bar).queryByRole('button', { name: 'Ops' })).toBeNull();
+    await userEvent.setup().click(within(bar).getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('button', { name: 'Ops' })).toBeInTheDocument();
     // Every other page keeps the nav column and the capped page.
     window.location.hash = `#/workflows/${WF}`;
     expect(await screen.findByRole('link', { name: 'Open in builder' })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Main' }).parentElement).not.toHaveClass(
-      'md:hidden',
+      'hidden!',
     );
+    expect(screen.getByRole('banner')).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveClass('max-w-[90rem]');
   });
 

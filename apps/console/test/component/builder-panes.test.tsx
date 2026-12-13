@@ -73,8 +73,9 @@ describe('builder panes (D-1981)', () => {
       level: 1,
       name: `Builder: ${workflowFor(WF).name}`,
     });
-    // The title row sits in the shell's top bar (D-2364); the tools row stays the builder's.
-    const bar = screen.getByRole('banner');
+    // The builder draws its own bar (D-3207), the tools row under it.
+    const bar = document.querySelector<HTMLElement>('[data-builder-bar]');
+    if (bar === null) throw new Error('no builder bar');
     expect(bar).toContainElement(title);
     expect(within(bar).getByRole('link', { name: 'Workflows' })).toHaveAttribute(
       'href',

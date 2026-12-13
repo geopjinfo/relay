@@ -20,6 +20,7 @@ export {
   Clock,
   Command,
   Copy,
+  Ellipsis,
   Flag,
   FlaskConical,
   GitBranch,
