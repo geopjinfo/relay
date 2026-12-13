@@ -307,7 +307,7 @@ function Roster(props: {
       flush
       actions={<span className="text-sm text-fg-subtle">{people + invites}</span>}
     >
-      <div className="table-scroll" role="region" aria-label="Members and invites" tabIndex={0}>
+      <div className="table-scroll" role="region" aria-label="Member list" tabIndex={0}>
         <table className="w-full border-collapse text-left">
           <thead>
             <tr>

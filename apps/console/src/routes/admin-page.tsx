@@ -4,7 +4,12 @@ import { useEffect, useId, useRef, useState, type JSX } from 'react';
 import type { FlagName, FlagsResponse } from '@relay/contract';
 import { ApiError } from '../api/api-fetch.js';
 import { hasMovedInConsole } from '../app/page-moves.js';
-import { SETTINGS_PAGES, type AdminSectionId } from '../app/settings.js';
+import {
+  ORG_SETTINGS_PAGES,
+  SETTINGS_PAGES,
+  isOrgSettingsPage,
+  type AdminSectionId,
+} from '../app/settings.js';
 import { Button } from '../components/button.js';
 import { ErrorBanner, needsAccountTotp } from '../components/error-banner.js';
 import { Loading } from '../components/loading.js';
@@ -44,18 +49,7 @@ type AdminPageId = 'admin' | AdminSectionId;
 const GROUPS: ReadonlyArray<{ label: string; pages: readonly AdminPageId[] }> = [
   {
     label: 'Workspace',
-    pages: [
-      'admin',
-      'organization',
-      'workspaces',
-      'projects',
-      'members',
-      'org-members',
-      'security',
-      'access',
-      'sso',
-      'support-access',
-    ],
+    pages: ['admin', 'organization', 'projects', 'members', 'security'],
   },
   {
     label: 'Build and run',
@@ -63,7 +57,7 @@ const GROUPS: ReadonlyArray<{ label: string; pages: readonly AdminPageId[] }> = 
   },
   {
     label: 'Data and control',
-    pages: ['data', 'limits', 'usage', 'billing', 'features', 'addons', 'org-audit', 'system'],
+    pages: ['data', 'limits', 'features', 'addons', 'system'],
   },
 ];
 
@@ -139,6 +133,7 @@ function AdminNav({
   orgSso,
   filter,
   searching,
+  org,
 }: {
   writable: boolean;
   production: boolean;
@@ -149,31 +144,37 @@ function AdminNav({
   orgSso: boolean;
   filter: string;
   searching: boolean;
+  org: boolean;
 }): JSX.Element {
   const query = filter.trim();
   const foldedQuery = query.toLocaleLowerCase();
-  const groups = GROUPS.map<AdminNavGroup>(({ label, pages }) => ({
-    label,
-    items: pages
-      // AI providers show only where the gateway runs (REQ-438).
-      .filter((page) => ai || page !== 'ai')
-      .filter((page) =>
-        page === 'security' ? production && writable : writable || !isManagementPage(page),
-      )
-      // The organization and its projects come with the same flag (REQ-448).
-      .filter(
-        (page) =>
-          projects || (page !== 'projects' && page !== 'organization' && page !== 'workspaces'),
-      )
-      .filter((page) => billing || page !== 'billing')
-      // Per-org SSO is served only when its multi-mode flag is on (REQ-736).
-      .filter((page) => orgSso || page !== 'sso')
-      // Support access is between an org and the install's operator: multi mode only (REQ-781).
-      .filter((page) => multi || page !== 'support-access')
-      // The org audit needs audit:read, as the workspace audit does, and many orgs (REQ-735).
-      .filter((page) => (multi && writable) || page !== 'org-audit')
-      .map((page) => ({ page, label: adminPageLabel(page) })),
-  })).filter(({ items }) => items.length > 0);
+  const groups = (org ? ORG_GROUPS : GROUPS)
+    .map<AdminNavGroup>(({ label, pages }) => ({
+      label,
+      items: pages
+        // AI providers show only where the gateway runs (REQ-438).
+        .filter((page) => ai || page !== 'ai')
+        .filter((page) =>
+          page === 'security' ? production && writable : writable || !isManagementPage(page),
+        )
+        // The organization and its projects come with the same flag (REQ-448).
+        .filter(
+          (page) =>
+            projects || (page !== 'projects' && page !== 'organization' && page !== 'workspaces'),
+        )
+        .filter((page) => billing || page !== 'billing')
+        // Per-org SSO is served only when its multi-mode flag is on (REQ-736).
+        .filter((page) => orgSso || page !== 'sso')
+        // Support access is between an org and the install's operator: multi mode only (REQ-781).
+        .filter((page) => multi || page !== 'support-access')
+        // The org audit needs audit:read, as the workspace audit does, and many orgs (REQ-735).
+        .filter((page) => (multi && writable) || page !== 'org-audit')
+        .map((page) => ({ page, label: adminPageLabel(page) })),
+    }))
+    .filter(({ items }) => items.length > 0);
+  // The preview's way back from the organization to the workspace's own settings.
+  if (org)
+    groups.push({ label: 'Workspace', items: [{ page: 'admin', label: 'Workspace settings' }] });
   const filteredGroups = groups
     .map<AdminNavGroup>(({ label, items }) => {
       const groupMatches = foldedQuery !== '' && label.toLocaleLowerCase().includes(foldedQuery);
@@ -190,7 +191,7 @@ function AdminNav({
 
   return (
     <nav
-      aria-label="Admin"
+      aria-label={org ? 'Organization' : 'Admin'}
       className="grid content-start grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-x-3 gap-y-4 lg:grid-cols-1 lg:gap-y-3"
     >
       {/* Mounted once the search is focused, so the page's own announcements keep the first
@@ -239,16 +240,10 @@ function AdminNav({
   );
 }
 
-const ORG_PAGES: ReadonlySet<AdminPageId> = new Set([
-  'org-members',
-  'workspaces',
-  'usage',
-  'billing',
-  'access',
-  'sso',
-  'support-access',
-  'org-audit',
-]);
+// The organization's pages have their own nav, as in the app preview (D-3221).
+const ORG_GROUPS: ReadonlyArray<{ label: string; pages: readonly AdminPageId[] }> = [
+  { label: 'Organization', pages: ORG_SETTINGS_PAGES },
+];
 
 function groupOf(page: AdminPageId): string {
   return GROUPS.find(({ pages }) => pages.includes(page))?.label ?? 'Workspace';
@@ -257,7 +252,7 @@ function groupOf(page: AdminPageId): string {
 // The eyebrow says where a setting applies (D-2480): the org and workspace when there are many,
 // the nav group otherwise. Org-wide pages name only the org, since no workspace scopes them.
 function SettingsEyebrow({ page, multi }: { page: AdminPageId; multi: boolean }): JSX.Element {
-  if (!multi) return <>Settings · {groupOf(page)}</>;
+  if (!multi) return isOrgSettingsPage(page) ? <>Organization</> : <>Settings · {groupOf(page)}</>;
   return <SpaceEyebrow page={page} />;
 }
 
@@ -267,7 +262,7 @@ function SpaceEyebrow({ page }: { page: AdminPageId }): JSX.Element {
   const active = useActiveWorkspace();
   const here = orgs.data ? currentSpace(orgs.data, active) : null;
   if (here === null) return <>Settings · {groupOf(page)}</>;
-  if (ORG_PAGES.has(page)) return <>Organization · {here.org.name}</>;
+  if (isOrgSettingsPage(page)) return <>Organization · {here.org.name}</>;
   return (
     <>
       Settings · {here.org.name}
@@ -602,14 +597,17 @@ function AdminSettingsPage({ page }: { page: AdminPageId }): JSX.Element {
           headingRef={heading}
           title={SETTINGS_PAGES[page]}
           eyebrow={<SettingsEyebrow page={page} multi={multiTenancyEnabled(verified?.boot)} />}
+          // The preview's Organization pages have no search: their nav is short.
           actions={
-            <SettingsSearch
-              value={filter}
-              onChange={setFilter}
-              onFocus={() => {
-                setSearching(true);
-              }}
-            />
+            isOrgSettingsPage(page) ? undefined : (
+              <SettingsSearch
+                value={filter}
+                onChange={setFilter}
+                onFocus={() => {
+                  setSearching(true);
+                }}
+              />
+            )
           }
         />
       </div>
@@ -626,6 +624,7 @@ function AdminSettingsPage({ page }: { page: AdminPageId }): JSX.Element {
           orgSso={orgSsoEnabled(verified?.boot)}
           filter={filter}
           searching={searching}
+          org={isOrgSettingsPage(page)}
         />
         <section aria-labelledby="admin-title" className="min-w-0">
           <div key={page} className="section-fade grid gap-5">
