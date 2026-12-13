@@ -8,9 +8,17 @@ const PANEL = 'my-2 rounded-control border border-danger-solid';
 const CALLOUT =
   'm-3 grid gap-1 rounded-control border border-border border-l-2 border-l-danger-solid bg-danger-subtle px-3.5 py-3 text-sm';
 
+/** The guided set-up, coming back to this page once two-step is on. */
+function guideHref(): string {
+  const here = window.location.hash.replace(/^#/, '');
+  return here.startsWith('/') && !here.startsWith('/two-step')
+    ? `#/two-step?${new URLSearchParams({ from: here }).toString()}`
+    : '#/two-step';
+}
+
 /**
  * The 403 for an account that must turn on TOTP before using a shared org (REQ-725): the user
- * can fix it on the Account page, so the banner links there.
+ * can fix it in the guided set-up (REQ-799), so the banner links there.
  */
 export function needsAccountTotp(error: unknown): boolean {
   return (
@@ -51,7 +59,7 @@ export function ErrorBanner(props: {
       <p>{error.message}</p>
       {needsAccountTotp(error) && (
         <p>
-          <a href="#/settings/account">Open your account page</a> to turn on two-step sign-in.
+          <a href={guideHref()}>Set up two-step sign-in</a> to keep working here.
         </p>
       )}
       <p>

@@ -6,6 +6,7 @@ import { ApiError } from '../api/api-fetch.js';
 import { Button } from '../components/button.js';
 import { CopyButton } from '../components/copy-button.js';
 import { ErrorBanner } from '../components/error-banner.js';
+import { StepStrip } from '../components/step-strip.js';
 import { Time } from '../components/time.js';
 import { useSetupInvite, useWorkspaceSetup } from '../hooks/use-workspace-setup.js';
 import { WorkspaceSetup } from './setup-context.js';
@@ -16,42 +17,8 @@ type WithoutVersion<T> = T extends SetupWrite ? Omit<T, 'version'> : never;
 type Command = WithoutVersion<SetupWrite>;
 type WizardStep = Exclude<Progress['step'], 'complete'>;
 
-const STEPS: ReadonlyArray<{ step: WizardStep; label: string }> = [
-  { step: 'name', label: 'Workspace name' },
-  { step: 'sign_in', label: 'Check sign-in' },
-  { step: 'invite', label: 'Invite teammates' },
-  { step: 'workflow', label: 'Choose a workflow' },
-];
-
-/** Where setup is, as numbered tabs whose underline fills as each step opens (D-2386, D-2488); a list, since steps are discrete. */
-function StepStrip({ step }: { step: WizardStep }): JSX.Element {
-  const at = STEPS.findIndex((s) => s.step === step);
-  return (
-    <ol
-      aria-label="Setup progress"
-      className="m-0 grid list-none grid-cols-2 border-b border-border p-0 sm:grid-cols-4"
-    >
-      {STEPS.map((s, index) => (
-        <li
-          key={s.step}
-          aria-current={index === at ? 'step' : undefined}
-          data-done={index < at ? '' : undefined}
-          className={`relative px-3 pt-2.5 pb-3 text-xs ${index === at ? 'font-medium text-fg' : 'text-fg-muted'}`}
-        >
-          <span className="sr-only">Step </span>
-          <span className="font-mono">{index + 1}</span>
-          <span className="sr-only"> of {STEPS.length}:</span> {s.label}
-          {index <= at && (
-            <span
-              aria-hidden="true"
-              className={`absolute inset-x-0 bottom-0 h-0.5 ${index === at ? 'step-fill bg-accent' : 'bg-accent/40'}`}
-            />
-          )}
-        </li>
-      ))}
-    </ol>
-  );
-}
+const STEPS: readonly WizardStep[] = ['name', 'sign_in', 'invite', 'workflow'];
+const STEP_NAMES = ['Workspace name', 'Check sign-in', 'Invite teammates', 'Choose a workflow'];
 
 export function EnabledSetup({
   methods,
@@ -156,7 +123,9 @@ function Wizard({
       aria-labelledby="setup-title"
       className="mx-auto grid w-full max-w-xl overflow-hidden rounded-control border border-border bg-surface shadow-card sm:mt-6"
     >
-      {progress.step !== 'complete' && <StepStrip step={progress.step} />}
+      {progress.step !== 'complete' && (
+        <StepStrip label="Setup progress" steps={STEP_NAMES} at={STEPS.indexOf(progress.step)} />
+      )}
       <div className="grid gap-4 p-6">
         <h1 id="setup-title" className="m-0 text-xl" tabIndex={-1} ref={title}>
           Set up your workspace
