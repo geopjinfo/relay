@@ -40,26 +40,31 @@ import { MemberRoleGuidance } from './settings-page.js';
 
 type AdminPageId = 'admin' | AdminSectionId;
 
+// The app preview's three groups and order (D-3219); console-only pages sit in the nearest one.
 const GROUPS: ReadonlyArray<{ label: string; pages: readonly AdminPageId[] }> = [
-  { label: 'Workspace', pages: ['admin', 'organization', 'workspaces', 'projects'] },
   {
-    label: 'Access',
+    label: 'Workspace',
     pages: [
+      'admin',
+      'organization',
+      'workspaces',
+      'projects',
       'members',
       'org-members',
-      'api-keys',
       'security',
       'access',
       'sso',
       'support-access',
-      'org-audit',
     ],
   },
-  { label: 'Automation', pages: ['secrets', 'inbound-webhooks', 'outbound-webhooks', 'schedules'] },
-  { label: 'Data', pages: ['data'] },
-  { label: 'Limits', pages: ['limits', 'usage', 'billing'] },
-  { label: 'System', pages: ['system', 'features', 'addons'] },
-  { label: 'AI', pages: ['ai'] },
+  {
+    label: 'Build and run',
+    pages: ['api-keys', 'secrets', 'inbound-webhooks', 'outbound-webhooks', 'schedules', 'ai'],
+  },
+  {
+    label: 'Data and control',
+    pages: ['data', 'limits', 'usage', 'billing', 'features', 'addons', 'org-audit', 'system'],
+  },
 ];
 
 const MANAGEMENT_PAGES = {
@@ -139,6 +144,8 @@ function AdminNav({
   billing,
   multi,
   orgSso,
+  filter,
+  searching,
 }: {
   writable: boolean;
   production: boolean;
@@ -147,36 +154,33 @@ function AdminNav({
   billing: boolean;
   multi: boolean;
   orgSso: boolean;
+  filter: string;
+  searching: boolean;
 }): JSX.Element {
-  const searchId = useId();
-  const [filter, setFilter] = useState('');
-  // The count's live region mounts on first focus, so only people who search get one and the
-  // page's own announcements keep the first polite region.
-  const [searching, setSearching] = useState(false);
   const query = filter.trim();
   const foldedQuery = query.toLocaleLowerCase();
-  const groups = GROUPS.filter(({ pages }) => ai || !pages.includes('ai'))
-    .map<AdminNavGroup>(({ label, pages }) => ({
-      label,
-      items: pages
-        .filter((page) =>
-          page === 'security' ? production && writable : writable || !isManagementPage(page),
-        )
-        // The organization and its projects come with the same flag (REQ-448).
-        .filter(
-          (page) =>
-            projects || (page !== 'projects' && page !== 'organization' && page !== 'workspaces'),
-        )
-        .filter((page) => billing || page !== 'billing')
-        // Per-org SSO is served only when its multi-mode flag is on (REQ-736).
-        .filter((page) => orgSso || page !== 'sso')
-        // Support access is between an org and the install's operator: multi mode only (REQ-781).
-        .filter((page) => multi || page !== 'support-access')
-        // The org audit needs audit:read, as the workspace audit does, and many orgs (REQ-735).
-        .filter((page) => (multi && writable) || page !== 'org-audit')
-        .map((page) => ({ page, label: adminPageLabel(page) })),
-    }))
-    .filter(({ items }) => items.length > 0);
+  const groups = GROUPS.map<AdminNavGroup>(({ label, pages }) => ({
+    label,
+    items: pages
+      // AI providers show only where the gateway runs (REQ-438).
+      .filter((page) => ai || page !== 'ai')
+      .filter((page) =>
+        page === 'security' ? production && writable : writable || !isManagementPage(page),
+      )
+      // The organization and its projects come with the same flag (REQ-448).
+      .filter(
+        (page) =>
+          projects || (page !== 'projects' && page !== 'organization' && page !== 'workspaces'),
+      )
+      .filter((page) => billing || page !== 'billing')
+      // Per-org SSO is served only when its multi-mode flag is on (REQ-736).
+      .filter((page) => orgSso || page !== 'sso')
+      // Support access is between an org and the install's operator: multi mode only (REQ-781).
+      .filter((page) => multi || page !== 'support-access')
+      // The org audit needs audit:read, as the workspace audit does, and many orgs (REQ-735).
+      .filter((page) => (multi && writable) || page !== 'org-audit')
+      .map((page) => ({ page, label: adminPageLabel(page) })),
+  })).filter(({ items }) => items.length > 0);
   const filteredGroups = groups
     .map<AdminNavGroup>(({ label, items }) => {
       const groupMatches = foldedQuery !== '' && label.toLocaleLowerCase().includes(foldedQuery);
@@ -190,40 +194,19 @@ function AdminNav({
     })
     .filter(({ items }) => items.length > 0);
   const matchCount = filteredGroups.reduce((total, group) => total + group.items.length, 0);
-  const countLabel = `${String(matchCount)} ${matchCount === 1 ? 'setting' : 'settings'}`;
 
   return (
     <nav
       aria-label="Admin"
       className="grid content-start grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-x-3 gap-y-4 lg:grid-cols-1 lg:gap-y-3"
     >
-      <div className="col-span-full grid gap-1">
-        <label htmlFor={searchId} className="sr-only">
-          Find a setting
-        </label>
-        <input
-          id={searchId}
-          type="search"
-          placeholder="Find a setting"
-          className="min-h-8 min-w-0 rounded-control border border-border-strong bg-surface px-2 text-sm"
-          value={filter}
-          onFocus={() => {
-            setSearching(true);
-          }}
-          onChange={(event) => {
-            setFilter(event.currentTarget.value);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') setFilter('');
-          }}
-        />
-        {/* aria-live, not role=status: pages under this nav own the one status line. */}
-        {searching && (
-          <span aria-live="polite" className="sr-only">
-            {query === '' ? '' : countLabel}
-          </span>
-        )}
-      </div>
+      {/* Mounted once the search is focused, so the page's own announcements keep the first
+          polite region; aria-live, not role=status: pages under this nav own the status line. */}
+      {searching && (
+        <span aria-live="polite" className="sr-only">
+          {query === '' ? '' : `${String(matchCount)} ${matchCount === 1 ? 'setting' : 'settings'}`}
+        </span>
+      )}
       {filteredGroups.length === 0 ? (
         <p className="col-span-full m-0 px-2 text-sm text-fg-muted">
           No settings match “{filter}”.
@@ -300,6 +283,36 @@ function SpaceEyebrow({ page }: { page: AdminPageId }): JSX.Element {
   );
 }
 
+/** The preview's "Search settings" box at the head's far end; it filters the nav below. */
+function SettingsSearch(props: {
+  value: string;
+  onChange: (value: string) => void;
+  onFocus: () => void;
+}): JSX.Element {
+  const id = useId();
+  return (
+    <>
+      <label htmlFor={id} className="sr-only">
+        Search settings
+      </label>
+      <input
+        id={id}
+        type="search"
+        placeholder="Search settings"
+        className="min-h-8 w-60 min-w-0 rounded-control border border-border-strong bg-surface px-2.5 text-sm max-sm:w-full"
+        value={props.value}
+        onFocus={props.onFocus}
+        onChange={(event) => {
+          props.onChange(event.currentTarget.value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') props.onChange('');
+        }}
+      />
+    </>
+  );
+}
+
 function SystemSettings({ boot }: { boot: FlagsResponse }): JSX.Element {
   return (
     <dl className="m-0 grid gap-2">
@@ -342,6 +355,8 @@ function AdminSettingsPage({ page }: { page: AdminPageId }): JSX.Element {
   const [checkedOnce, setCheckedOnce] = useState(false);
   if (verified !== undefined && !checkedOnce) setCheckedOnce(true);
   const heading = useRef<HTMLHeadingElement>(null);
+  const [filter, setFilter] = useState('');
+  const [searching, setSearching] = useState(false);
   // A page opened straight from the address bar keeps focus where it was, so the browser draws
   // no ring on the title. A move to another settings page, Back and Forward included, or an
   // arrival from another console page lands on the new heading (D-3213).
@@ -590,6 +605,15 @@ function AdminSettingsPage({ page }: { page: AdminPageId }): JSX.Element {
           headingRef={heading}
           title={SETTINGS_PAGES[page]}
           eyebrow={<SettingsEyebrow page={page} multi={multiTenancyEnabled(verified?.boot)} />}
+          actions={
+            <SettingsSearch
+              value={filter}
+              onChange={setFilter}
+              onFocus={() => {
+                setSearching(true);
+              }}
+            />
+          }
         />
       </div>
       <div className="grid min-w-0 gap-6 lg:grid-cols-[13.75rem_minmax(0,1fr)] lg:items-start lg:gap-7">
@@ -603,6 +627,8 @@ function AdminSettingsPage({ page }: { page: AdminPageId }): JSX.Element {
           billing={verified !== undefined && billingEnabled(verified.boot)}
           multi={multiTenancyEnabled(verified?.boot)}
           orgSso={orgSsoEnabled(verified?.boot)}
+          filter={filter}
+          searching={searching}
         />
         <section aria-labelledby="admin-title" className="min-w-0">
           <div key={page} className="section-fade grid gap-5">

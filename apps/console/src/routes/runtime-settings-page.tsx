@@ -183,7 +183,8 @@ export function RuntimeSettingsPage({ section }: { section: 'limits' | 'security
       {save.isSuccess && save.data !== 'conflict' && <p role="status">Setting saved.</p>}
       <Panel
         titleId={`runtime-${section}`}
-        title={section === 'limits' ? 'Limits' : 'Sign-in and security'}
+        // The page's h1 names the section (D-3219), so the panel says what it holds.
+        title="Settings in effect"
         flush
       >
         <div className={PANEL_LIST}>

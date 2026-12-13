@@ -194,7 +194,7 @@ describe('Admin org SSO (REQ-736)', () => {
     });
   });
 
-  it('REQ-736, REQ-437: Find a setting finds Single sign-on only with org SSO on', async () => {
+  it('REQ-736, REQ-437: Search settings finds Single sign-on only with org SSO on', async () => {
     const user = userEvent.setup();
     const off = renderSignedIn({
       hash: '#/settings/admin',
@@ -202,7 +202,7 @@ describe('Admin org SSO (REQ-736)', () => {
     });
     await pageHeading('Admin');
     let nav = within(screen.getByRole('navigation', { name: 'Admin' }));
-    await user.type(nav.getByRole('searchbox', { name: 'Find a setting' }), 'sign-on');
+    await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'sign-on');
     expect(nav.getByText('No settings match “sign-on”.')).toBeInTheDocument();
     off.unmount();
 
@@ -215,7 +215,7 @@ describe('Admin org SSO (REQ-736)', () => {
     await waitFor(() => {
       expect(nav.getByRole('link', { name: 'Single sign-on' })).toBeInTheDocument();
     });
-    await user.type(nav.getByRole('searchbox', { name: 'Find a setting' }), 'sign-on');
+    await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'sign-on');
     expect(nav.getByRole('link', { name: 'Single sign-on' })).toBeInTheDocument();
     expect(nav.queryByRole('link', { name: 'Members and roles' })).not.toBeInTheDocument();
   });

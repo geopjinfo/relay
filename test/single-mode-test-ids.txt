@@ -2667,9 +2667,9 @@ apps/console/test/component/ai-settings.test.tsx > REQ-438: AI providers and bud
 apps/console/test/component/ai-settings.test.tsx > REQ-438: AI providers and budgets in Admin > REQ-438: a member who is not an admin reads budgets and never asks for connections
 apps/console/test/component/ai-settings.test.tsx > REQ-438: AI providers and budgets in Admin > REQ-438: each half names its flag when off and calls nothing for it
 apps/console/test/component/ai-settings.test.tsx > REQ-438: AI providers and budgets in Admin > REQ-438: lists budgets with spend, sets one in exact micro-dollars and shows a nesting refusal
+apps/console/test/component/ai-settings.test.tsx > REQ-438: AI providers and budgets in Admin > REQ-438: lists AI providers in the nav only with the gateway on, and calls nothing under /ai/ without it
 apps/console/test/component/ai-settings.test.tsx > REQ-438: AI providers and budgets in Admin > REQ-438: lists connections and adds one, sending the key once and keeping it nowhere
 apps/console/test/component/ai-settings.test.tsx > REQ-438: AI providers and budgets in Admin > REQ-438: removes a budget only after confirming
-apps/console/test/component/ai-settings.test.tsx > REQ-438: AI providers and budgets in Admin > REQ-438: shows the AI group only with the gateway on, and calls nothing under /ai/ without it
 apps/console/test/component/ai-settings.test.tsx > REQ-438: AI providers and budgets in Admin > REQ-438: shows the api refusal of a new connection and asks for the key again
 apps/console/test/component/ai-settings.test.tsx > REQ-438: AI providers and budgets in Admin > REQ-438: tests a connection and turns it on, with a refusal shown beside that connection
 apps/console/test/component/ai-settings.test.tsx > REQ-438: AI providers and budgets in Admin > REQ-438: under graded the section stays off even with the gateway flag set

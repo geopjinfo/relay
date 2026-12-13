@@ -177,7 +177,7 @@ const screens: Screen[] = [
     ready: (page) => page.getByRole('heading', { level: 2, name: scheduleName }),
   },
   { path: '/settings/admin/data', heading: 'Data and retention', ready: '#retention-title' },
-  { path: '/settings/admin/limits', heading: 'Runtime limits', ready: '#boot-limits-title' },
+  { path: '/settings/admin/limits', heading: 'Limits', ready: '#boot-limits-title' },
   { path: '/settings/admin/system', heading: 'System', ready: 'main dl' },
   { path: '/settings/admin/features', heading: 'Features', ready: 'main article h2' },
   // Signed-in pages that were not in the first pass (REQ-256, issue #297).
@@ -213,8 +213,8 @@ const screens: Screen[] = [
   { path: '/billing', heading: 'Plan and billing', ready: 'main section' },
   { path: '/settings/admin/projects', heading: 'Projects', ready: 'main section' },
   { path: '/settings/admin/organization', heading: 'Organization', ready: 'main section' },
-  { path: '/settings/admin/security', heading: 'Security', ready: 'main section' },
-  { path: '/settings/admin/ai', heading: 'AI providers and budgets', ready: 'main section' },
+  { path: '/settings/admin/security', heading: 'Sign-in and security', ready: 'main section' },
+  { path: '/settings/admin/ai', heading: 'AI providers', ready: 'main section' },
   { path: '/settings/admin/usage', heading: 'Usage and limits', ready: 'main section' },
   { path: '/settings/admin/billing', heading: 'Plan and billing', ready: '#billing-plan, main p' },
   {

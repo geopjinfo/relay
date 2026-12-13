@@ -27,11 +27,8 @@ it('REQ-432: Settings opens Admin with keyboard links grouped by purpose', async
   const nav = within(screen.getByRole('navigation', { name: 'Admin' }));
   expect(nav.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
     'Workspace',
-    'Access',
-    'Automation',
-    'Data',
-    'Limits',
-    'System',
+    'Build and run',
+    'Data and control',
   ]);
   expect(nav.getByRole('link', { name: 'Workspace overview' })).toHaveAttribute(
     'aria-current',
@@ -67,9 +64,9 @@ it('REQ-437: a section switch fades in a new content pane and never the nav', as
 
 it('REQ-437: the Admin page head names where the section applies', async () => {
   renderSignedIn({ hash: '#/settings/admin/limits' });
-  const heading = await screen.findByRole('heading', { name: 'Runtime limits', level: 1 });
+  const heading = await screen.findByRole('heading', { name: 'Limits', level: 1 });
   const head = heading.closest('[data-page-header]');
-  expect(head?.querySelector('[data-eyebrow]')).toHaveTextContent('Settings · Limits');
+  expect(head?.querySelector('[data-eyebrow]')).toHaveTextContent('Settings · Data and control');
   expect(
     within(screen.getByRole('navigation', { name: 'Admin' })).queryByRole('heading', { level: 1 }),
   ).toBeNull();
@@ -79,9 +76,9 @@ it('REQ-437: filters Admin navigation links by label', async () => {
   const user = userEvent.setup();
   renderSignedIn({ hash: '#/settings/admin' });
   const nav = within(await screen.findByRole('navigation', { name: 'Admin' }));
-  await user.type(nav.getByRole('searchbox', { name: 'Find a setting' }), 'runtime');
+  await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'retention');
 
-  expect(nav.getByRole('link', { name: 'Runtime limits' })).toBeInTheDocument();
+  expect(nav.getByRole('link', { name: 'Data and retention' })).toBeInTheDocument();
   expect(nav.queryByRole('link', { name: 'Workspace overview' })).not.toBeInTheDocument();
   expect(nav.getByText('1 setting')).toHaveAttribute('aria-live', 'polite');
 });
@@ -90,11 +87,11 @@ it('REQ-437: filters Admin navigation by group label', async () => {
   const user = userEvent.setup();
   renderSignedIn({ hash: '#/settings/admin' });
   const nav = within(await screen.findByRole('navigation', { name: 'Admin' }));
-  await user.type(nav.getByRole('searchbox', { name: 'Find a setting' }), 'access');
+  await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'build');
 
-  expect(nav.getByRole('heading', { name: 'Access' })).toBeInTheDocument();
-  expect(nav.getByRole('link', { name: 'Members and roles' })).toBeInTheDocument();
-  expect(nav.getByRole('link', { name: 'Sign-in and access' })).toBeInTheDocument();
+  expect(nav.getByRole('heading', { name: 'Build and run' })).toBeInTheDocument();
+  expect(nav.getByRole('link', { name: 'API keys' })).toBeInTheDocument();
+  expect(nav.getByRole('link', { name: 'Schedules' })).toBeInTheDocument();
   expect(nav.queryByRole('heading', { name: 'Workspace' })).not.toBeInTheDocument();
 });
 
@@ -102,7 +99,7 @@ it('REQ-437: reports no matching Admin settings', async () => {
   const user = userEvent.setup();
   renderSignedIn({ hash: '#/settings/admin' });
   const nav = within(await screen.findByRole('navigation', { name: 'Admin' }));
-  await user.type(nav.getByRole('searchbox', { name: 'Find a setting' }), 'nonesuch');
+  await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'nonesuch');
 
   expect(nav.getByText('No settings match “nonesuch”.')).toBeInTheDocument();
   expect(nav.getByText('0 settings')).toHaveAttribute('aria-live', 'polite');
@@ -113,8 +110,8 @@ it('REQ-437: Escape clears the Admin navigation filter without moving focus', as
   const user = userEvent.setup();
   renderSignedIn({ hash: '#/settings/admin' });
   const nav = within(await screen.findByRole('navigation', { name: 'Admin' }));
-  const search = nav.getByRole('searchbox', { name: 'Find a setting' });
-  await user.type(search, 'runtime');
+  const search = screen.getByRole('searchbox', { name: 'Search settings' });
+  await user.type(search, 'retention');
   const hash = window.location.hash;
   await user.keyboard('{Escape}');
 
@@ -128,10 +125,10 @@ it('REQ-437: marks matching text without changing link names', async () => {
   const user = userEvent.setup();
   renderSignedIn({ hash: '#/settings/admin' });
   const nav = within(await screen.findByRole('navigation', { name: 'Admin' }));
-  await user.type(nav.getByRole('searchbox', { name: 'Find a setting' }), 'run');
+  await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'lim');
 
-  const link = nav.getByRole('link', { name: 'Runtime limits' });
-  expect(within(link).getByText('Run', { selector: 'mark' })).toBeInTheDocument();
+  const link = nav.getByRole('link', { name: 'Limits' });
+  expect(within(link).getByText('Lim', { selector: 'mark' })).toBeInTheDocument();
 });
 
 it('REQ-432: keyboard navigation lets the Admin heading scroll into view after restoration', async () => {
@@ -141,11 +138,11 @@ it('REQ-432: keyboard navigation lets the Admin heading scroll into view after r
   try {
     renderSignedIn({ hash: '#/settings/admin' });
     await screen.findByText('You can manage this workspace.');
-    screen.getByRole('link', { name: 'Runtime limits' }).focus();
+    screen.getByRole('link', { name: 'Limits' }).focus();
     focus.mockClear();
     scroll.mockClear();
     await user.keyboard('{Enter}');
-    const heading = await screen.findByRole('heading', { name: 'Runtime limits' });
+    const heading = await screen.findByRole('heading', { name: 'Limits' });
     await waitFor(() => {
       expect(heading).toHaveFocus();
       expect(focus).toHaveBeenLastCalledWith();
@@ -169,10 +166,10 @@ it('REQ-432: Back to the settings page opened first moves focus to its heading',
   const user = userEvent.setup();
   renderSignedIn({ hash: '#/settings/admin' });
   await screen.findByText('You can manage this workspace.');
-  screen.getByRole('link', { name: 'Runtime limits' }).focus();
+  screen.getByRole('link', { name: 'Limits' }).focus();
   await user.keyboard('{Enter}');
   await waitFor(() => {
-    expect(screen.getByRole('heading', { name: 'Runtime limits' })).toHaveFocus();
+    expect(screen.getByRole('heading', { name: 'Limits' })).toHaveFocus();
   });
   window.history.back();
   await waitFor(() => {
@@ -359,7 +356,7 @@ it('REQ-432: System shows the boot profile and flag sources, and Limits needs no
   expect(system.getByText('Off')).toBeInTheDocument();
   expect(system.queryByRole('combobox')).not.toBeInTheDocument();
   expect(await axeViolations(document.body)).toEqual([]);
-  await user.click(screen.getByRole('link', { name: 'Runtime limits' }));
+  await user.click(screen.getByRole('link', { name: 'Limits' }));
   expect(
     await screen.findByText('Runtime settings are unavailable in this version.'),
   ).toBeInTheDocument();
@@ -450,8 +447,11 @@ it('REQ-443: Features under System lists registry flags with live API values and
     },
   });
   await screen.findByText('RELAY_PROFILE');
-  const systemGroup = screen.getByRole('heading', { name: 'System', level: 2 }).parentElement;
-  if (systemGroup === null) throw new Error('Missing System navigation group');
+  const systemGroup = screen.getByRole('heading', {
+    name: 'Data and control',
+    level: 2,
+  }).parentElement;
+  if (systemGroup === null) throw new Error('Missing Data and control navigation group');
   const featuresLink = within(systemGroup).getByRole('link', { name: 'Features' });
   featuresLink.focus();
   await user.keyboard('{Enter}');
@@ -706,7 +706,7 @@ it('REQ-434: Limits sits in one panel of rows, with boot settings in their own p
     routes: { [`GET ${runtimePath}`]: () => json(200, limits) },
   });
   const row = await screen.findByRole('article', { name: 'Hooks per client address' });
-  expect(row.closest('[data-panel]')).toHaveAccessibleName('Limits');
+  expect(row.closest('[data-panel]')).toHaveAccessibleName('Settings in effect');
   expect(
     screen.getByRole('heading', { name: 'Hooks per client address', level: 3 }),
   ).toBeInTheDocument();
@@ -849,7 +849,7 @@ it('REQ-434: reopening Runtime limits during a save cannot restore a stale versi
   });
   await user.click(screen.getByRole('link', { name: 'Workspace overview' }));
   await screen.findByText('Default workspace');
-  await user.click(screen.getByRole('link', { name: 'Runtime limits' }));
+  await user.click(screen.getByRole('link', { name: 'Limits' }));
   await waitFor(() => {
     expect(reads).toBe(2);
   });
@@ -1011,7 +1011,7 @@ it('REQ-436: Security shows effective policy and reloads an edited setting on co
       },
     },
   });
-  await user.click(await screen.findByRole('link', { name: 'Security' }));
+  await user.click(await screen.findByRole('link', { name: 'Sign-in and security' }));
   const idle = within(
     await screen.findByRole('article', { name: 'Session idle timeout (minutes)' }),
   );
