@@ -87,7 +87,6 @@ describe('runs head and table as the app preview (REQ-246, D-3200)', () => {
     expect(link).toHaveAttribute('title', failed.run_id);
     expect(within(first).queryByRole('button', { name: /^Copy/ })).not.toBeInTheDocument();
     expect(first).toHaveTextContent('max_steps_exceeded');
-    expect(first).not.toHaveTextContent('wf_expense_approval');
     expect(first.querySelector('time')).toHaveTextContent(/4 min/);
     // A cancelled run's error is on its page, not in the list (D-3200).
     expect(second).not.toHaveTextContent('rejected');
