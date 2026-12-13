@@ -9795,3 +9795,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** `.template-card` and `.how-step` take the feature card's surface, hairline, radius and 1.75 rem pad, settle in on `view()` one column after another like the landing's cards, and lift 4 px with the deeper shadow layer on hover and keyboard focus (D-3145), inside the same reduced-motion block. The filter buttons take the secondary button's border, size and hover, and the pressed one keeps the accent border on the hover fill.
 - **Why:** the same card and button wherever they appear, so the site reads as one product.
 - **Trade-off:** the template thumbnails sit inside a padded card, so a phone shows a narrower drawing than before.
+
+## D-3154 A block's action is a button (REQ-390, REQ-307)
+- **Date:** 2026-12-13
+- **Context:** the landing page ended its price cards, security cells, band items and use cases with plain text links, next to a hero and closing call that use buttons, so the page had two looks for the same kind of action.
+- **Decision:** the link that ends a block is a button: `.btn-link` (secondary), or `.btn-link.primary` for the block's one main action (Set it up, Read the setup), and `.btn-link.small` inside cards, 2.125 rem tall like the header's Sign in. Security cells carry theirs in a `.cell-actions` row under the text. On the band's primary fill the button is an outline in the band's text colour. Links inside running prose, the legal pages' text, `dl` values and the footer nav stay text links. A unit test parses every built page and checks the last link of each such block carries `btn-link`.
+- **Why:** an action looks like an action wherever it is, and a reader can tell a way forward from a reference inside a sentence.
+- **Trade-off:** the cells and cards are a little taller, and the band's three outline buttons add weight to a strip that was only numbers.
+
+## D-3155 Site links open the wiki, never the README; the hosted trial card opens the wiki's Price section (REQ-390, REQ-307)
+- **Date:** 2026-12-13
+- **Context:** after D-3151 the site's Docs links opened the wiki, but the price cards, two security cells, the closing call and an FAQ answer still pointed at README sections, and the trial card said "Find the trial in the README".
+- **Decision:** Set it up, Read the setup and the Self-hosted cell open `wiki/Setup`; the Your Postgres cell opens `wiki/Architecture`; the security cells that link a doc file (`SAD.md`, the threat model) keep those links. The trial card's action is "About the hosted trial", opening `wiki#price`: there is no public try page, and the trial's login comes with the submission, so the card explains it rather than offering a login. If the card should open the console's sign-in instead, that is a one-line change to its `href`. The FAQ answer names "the Setup page in the docs". A unit test fails any built page that links `github.com/geopjinfo/relay#` or says README; the security strip's test maps a wiki page back to the README section it is built from, so its anchor is still checked.
+- **Why:** the README is the reviewer's document (D-3156); a visitor reads the product docs on the wiki.
+- **Trade-off:** the wiki is published from the README by `scripts/wiki-build.mjs`, so a wiki link only lands once the wiki is rebuilt after a README section is renamed; the test checks the README heading, not the live wiki.

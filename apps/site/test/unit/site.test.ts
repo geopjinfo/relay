@@ -136,6 +136,52 @@ describe('site app (REQ-390)', () => {
     }
   });
 
+  it('REQ-390: every block action on every page is a button', () => {
+    // D-3154: the link that ends a card, cell, band item or closing call is a button.
+    const BLOCKS =
+      /<(li|div|section)\b[^>]*class="(free-card|security-cell|use-case|template-card|closing)\b[^"]*"[^>]*>/g;
+    let seen = 0;
+    for (const page of readdirSync(outDir).filter((f) => f.endsWith('.html'))) {
+      const built = readFileSync(join(outDir, page), 'utf8');
+      const blocks = [...built.matchAll(BLOCKS)].map((m) => {
+        // The block runs to its own closing tag, past any lists nested inside it.
+        const tag = m[1] ?? '';
+        const at = new RegExp(`<${tag}\\b|</${tag}>`, 'g');
+        at.lastIndex = m.index + m[0].length;
+        let depth = 1;
+        let end = built.length;
+        for (let t = at.exec(built); t !== null; t = at.exec(built)) {
+          depth += t[0].startsWith('</') ? -1 : 1;
+          if (depth === 0) {
+            end = t.index;
+            break;
+          }
+        }
+        return [m[2] ?? '', built.slice(m.index, end)] as const;
+      });
+      // Band items are the measured list's own items.
+      const band = /<ul class="band-list">([\s\S]*?)<\/ul>/.exec(built)?.[1] ?? '';
+      const items = band.split('</li>').filter((li) => li.includes('<a'));
+      for (const [kind, body] of [...blocks, ...items.map((li) => ['band item', li] as const)]) {
+        const links = [...body.matchAll(/<a\b[^>]*>/g)].map((m) => m[0]);
+        if (links.length === 0) continue;
+        seen += 1;
+        expect(links.at(-1), `${page} ${kind}`).toMatch(/class="btn-link\b/);
+      }
+    }
+    // The landing's three use cases, six cells, two price cards, three band items and the
+    // closing call, plus the two sub-pages' closing calls.
+    expect(seen).toBeGreaterThanOrEqual(17);
+  });
+
+  it('REQ-390: no site link points at the README', () => {
+    for (const page of readdirSync(outDir).filter((f) => f.endsWith('.html'))) {
+      const built = readFileSync(join(outDir, page), 'utf8');
+      expect(built, page).not.toMatch(/github\.com\/geopjinfo\/relay#/);
+      expect(built, page).not.toContain('README');
+    }
+  });
+
   it('REQ-390: the site Docs links point at the wiki, never at the README', () => {
     for (const page of readdirSync(outDir).filter((f) => f.endsWith('.html'))) {
       const built = readFileSync(join(outDir, page), 'utf8');

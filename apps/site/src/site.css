@@ -1811,6 +1811,39 @@ code {
 }
 
 /*
+ * A block's action is a button (D-3154): the last thing in a card, cell or band item. Inside a
+ * card it takes the compact size, as tall as the header's Sign in. Links in running text, the
+ * legal pages and the footer stay text links.
+ */
+.btn-link.small {
+  height: 2.125rem;
+  padding: 0 0.75rem;
+  font-size: 0.8125rem;
+}
+
+:is(.free-card, .band-list li, .use-case) > .btn-link {
+  justify-self: start;
+}
+
+.cell-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+}
+
+/* On the band's primary fill the button is an outline in the band's own text colour. */
+.band-list .btn-link {
+  border-color: color-mix(in srgb, var(--on-primary) 45%, var(--primary));
+  color: var(--on-primary);
+  background: transparent;
+}
+
+.band-list .btn-link:hover {
+  background: color-mix(in srgb, var(--on-primary) 12%, var(--primary));
+}
+
+/*
  * The hero's entrance and parallax (ADR-0013, D-3041), stylesheet only: the headline's words
  * rise in turn out of a blur, the run card and chips fade in, the step bars draw, and as the hero
  * scrolls away its layers drift apart by at most 12 px, since every layer carries reading text

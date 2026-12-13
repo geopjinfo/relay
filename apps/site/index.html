@@ -484,7 +484,7 @@
               <li>Stripe dispute review</li>
               <li>Invoice approval with AI extraction</li>
             </ul>
-            <a class="use-case-link" href="/templates.html">See all templates</a>
+            <a class="btn-link small use-case-link" href="/templates.html">See all templates</a>
           </li>
           <li class="use-case" id="use-support">
             <h3>Support</h3>
@@ -497,7 +497,7 @@
               <li>AI support agent with guardrails</li>
               <li>Wait for the customer's photo</li>
             </ul>
-            <a class="use-case-link" href="/templates.html">See all templates</a>
+            <a class="btn-link small use-case-link" href="/templates.html">See all templates</a>
           </li>
           <li class="use-case" id="use-it">
             <h3>IT and platform</h3>
@@ -509,7 +509,7 @@
               <li>Deploy approval gate</li>
               <li>Incident to rollback</li>
             </ul>
-            <a class="use-case-link" href="/templates.html">See all templates</a>
+            <a class="btn-link small use-case-link" href="/templates.html">See all templates</a>
           </li>
         </ul>
       </section>
@@ -519,6 +519,7 @@
           <li data-measured="gate-duplicates">
             <b>0</b><span>Duplicates in 32 sends through a live kill -9 and two workers</span
             ><a
+              class="btn-link small"
               href="https://github.com/geopjinfo/relay/wiki/Run-state-machine-and-recovery#exactly-once-recovery-approach"
               >How it was measured</a
             >
@@ -526,14 +527,18 @@
           <li data-measured="throughput-ten-workers">
             <b><span class="count" data-count="81">81</span></b
             ><span>Runs a second at peak on 10 workers, Postgres alone</span
-            ><a href="https://github.com/geopjinfo/relay/wiki/Throughput-and-capacity"
+            ><a
+              class="btn-link small"
+              href="https://github.com/geopjinfo/relay/wiki/Throughput-and-capacity"
               >How it was measured</a
             >
           </li>
           <li data-measured="throughput-slow-upstream">
             <b><span class="count" data-count="50">50</span></b
             ><span>Runs a second sustained, each with a 200 ms outside call</span
-            ><a href="https://github.com/geopjinfo/relay/wiki/Throughput-and-capacity"
+            ><a
+              class="btn-link small"
+              href="https://github.com/geopjinfo/relay/wiki/Throughput-and-capacity"
               >How it was measured</a
             >
           </li>
@@ -597,48 +602,68 @@
             <h3>Audit log</h3>
             Sign-ins, publishes, approval decisions, keys and secret changes are written to an audit
             log that no role can edit, sealed per workspace in a hash chain you can verify.
-            <a
-              href="https://github.com/geopjinfo/relay/blob/main/docs/architecture/SAD.md#11-security"
-              >How the audit log works</a
-            >
+            <p class="cell-actions">
+              <a
+                class="btn-link small"
+                href="https://github.com/geopjinfo/relay/blob/main/docs/architecture/SAD.md#11-security"
+                >How the audit log works</a
+              >
+            </p>
           </li>
           <li class="security-cell" id="trust-roles" data-claim="trust-roles">
             <h3>Roles</h3>
             Owners, admins, editors, approvers and viewers each get only their rights, checked on
             every request; a worker can open an approval but never pass one.
-            <a
-              href="https://github.com/geopjinfo/relay/blob/main/docs/architecture/SAD.md#11-security"
-              >How roles are checked</a
-            >
+            <p class="cell-actions">
+              <a
+                class="btn-link small"
+                href="https://github.com/geopjinfo/relay/blob/main/docs/architecture/SAD.md#11-security"
+                >How roles are checked</a
+              >
+            </p>
           </li>
           <li class="security-cell" id="trust-secrets" data-claim="trust-secrets">
             <h3>Secrets</h3>
             Values in the secrets store are never kept in plain text: each one is sealed with
             AES-256-GCM under a wrapped workspace key, and logs redact credentials.
-            <a
-              href="https://github.com/geopjinfo/relay/blob/main/docs/architecture/SAD.md#11-security"
-              >How secrets are stored</a
-            >
+            <p class="cell-actions">
+              <a
+                class="btn-link small"
+                href="https://github.com/geopjinfo/relay/blob/main/docs/architecture/SAD.md#11-security"
+                >How secrets are stored</a
+              >
+            </p>
           </li>
           <li class="security-cell" id="trust-ssrf" data-claim="trust-ssrf">
             <h3>SSRF guard</h3>
             Outbound calls go through a guard that refuses private, loopback and cloud metadata
             addresses before a byte is sent.
-            <a
-              href="https://github.com/geopjinfo/relay/blob/main/docs/architecture/SAD.md#11-security"
-              >How the SSRF guard works</a
-            >
+            <p class="cell-actions">
+              <a
+                class="btn-link small"
+                href="https://github.com/geopjinfo/relay/blob/main/docs/architecture/SAD.md#11-security"
+                >How the SSRF guard works</a
+              >
+            </p>
           </li>
           <li class="security-cell" id="trust-self-hosted" data-claim="trust-self-hosted">
             <h3>Self-hosted</h3>
             You host it: Relay runs with Docker Compose on your own servers.
-            <a href="https://github.com/geopjinfo/relay#setup">Setup</a>
+            <p class="cell-actions">
+              <a class="btn-link small" href="https://github.com/geopjinfo/relay/wiki/Setup"
+                >Setup</a
+              >
+            </p>
           </li>
           <li class="security-cell" id="trust-postgres" data-claim="trust-postgres">
             <h3>Your Postgres</h3>
             Your data stays in your Postgres: runs, approvals, traces and the audit log, with no
             other store.
-            <a href="https://github.com/geopjinfo/relay#architecture">Architecture</a>
+            <p class="cell-actions">
+              <a class="btn-link small" href="https://github.com/geopjinfo/relay/wiki/Architecture"
+                >Architecture</a
+              >
+            </p>
           </li>
         </ul>
         <p class="note-muted">
@@ -662,7 +687,9 @@
               <li>Runs with Docker Compose on your own servers, on Postgres alone.</li>
               <li>No licence key and no seat count.</li>
             </ul>
-            <a href="https://github.com/geopjinfo/relay#setup">Set it up</a>
+            <a class="btn-link small primary" href="https://github.com/geopjinfo/relay/wiki/Setup"
+              >Set it up</a
+            >
           </div>
           <div class="free-card" id="free-trial">
             <h3>Hosted trial</h3>
@@ -673,7 +700,9 @@
               </li>
               <li>Shows an email outage and Recover; the kill drill stays on your own machine.</li>
             </ul>
-            <a href="https://github.com/geopjinfo/relay#readme">Find the trial in the README</a>
+            <a class="btn-link small" href="https://github.com/geopjinfo/relay/wiki#price"
+              >About the hosted trial</a
+            >
           </div>
         </div>
       </section>
@@ -719,7 +748,7 @@
               Clone the repository, put a strong <code>RELAY_DEMO_TOKEN</code> in
               <code>.env</code> and run <code>docker compose up</code>. That starts Postgres, the
               api, the worker and the console with a mock AI provider, so nothing leaves your
-              machine. The README's Setup section has each command.
+              machine. The Setup page in the docs has each command.
             </p>
           </details>
         </div>
@@ -736,7 +765,7 @@ cd relay
 cp .env.example .env    # then set a strong RELAY_DEMO_TOKEN in it
 docker compose up</code></pre>
         <p class="closing-links">
-          <a class="btn-link primary" href="https://github.com/geopjinfo/relay#setup"
+          <a class="btn-link primary" href="https://github.com/geopjinfo/relay/wiki/Setup"
             >Read the setup</a
           >
           <a class="btn-link" href="https://github.com/geopjinfo/relay">See the source</a>
