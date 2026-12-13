@@ -9628,3 +9628,9 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** `seedDemoWorkflows` moves every `http_request` URL under `http://localhost:9210/` to `http://mock-world:9210/` (overridable), for the demo org and new personal orgs. Migrate's single-mode seeding keeps the pack as written.
 - **Trade-off:** workflows `trial-org` already inserted keep the old URL, since seeding never overwrites; delete them once and rerun `trial-org` to pick up the change.
 
+## D-3207 The builder owns the viewport: no console top bar, a strip that leads back (REQ-315, supersedes D-2364)
+- **Date:** 2026-12-13
+- **Context:** the app preview opens the builder full bleed with no app top bar at all, only a thin strip ("Back to workflow · Editing <name> · ...") over the builder's own bar. Since D-2364 the console put the builder's title row inside its top bar, so the environment badge, Live, search and the account menu crowded the builder bar.
+- **Decision:** in focus mode the shell draws neither its nav (at any width) nor its top bar. The builder draws the strip, then a bar with the mark, the "Workflows / name" crumb and its own actions. The environment badge, the live pause and the account menu move behind a "More" ghost icon button at the bar's end, passed down through `ShellChromeContext`. The strip says whether the workflow is published, not version numbers, because the workflow api returns no version.
+- **Why:** the preview is the source of truth for this screen; the live pause (WCAG 2.2.2) and sign-out still have to be reachable, so they move rather than go.
+- **Trade-off:** the live pause and the freshness line are one click further away in the builder; a phone leaves through the strip's back link instead of the nav strip. "draft v5 · live runs keep v4" can't be shown until the api reports versions.
