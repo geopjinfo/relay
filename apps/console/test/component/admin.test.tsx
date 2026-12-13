@@ -678,7 +678,7 @@ it('REQ-450: Limits names an organization value and says when a workspace cannot
   expect(locked.queryByRole('spinbutton')).not.toBeInTheDocument();
   // The value shown is the org's, so its author and time are too, not the workspace row's.
   // No roster here, so the org admin is named without their raw id.
-  expect(locked.getByText('another member')).toBeInTheDocument();
+  expect(locked.getByText('Another member')).toBeInTheDocument();
   expect(locked.queryByText('usr_org_admin')).not.toBeInTheDocument();
   expect(locked.queryByText('usr_operator')).not.toBeInTheDocument();
   expect(
@@ -721,7 +721,7 @@ it('REQ-434: Limits shows effective values, provenance and read-only env and boo
   const stored = within(await screen.findByRole('article', { name: 'Hooks per client address' }));
   expect(stored.getByText('450')).toBeInTheDocument();
   expect(stored.getByText('Workspace')).toBeInTheDocument();
-  expect(stored.getByText('another member')).toBeInTheDocument();
+  expect(stored.getByText('Another member')).toBeInTheDocument();
   // Local time on screen, the stored UTC value in datetime.
   expect(
     stored.getByText((_, el) => el?.getAttribute('datetime') === storedLimit.changed_at)
@@ -782,7 +782,7 @@ it.each([
     await user.clear(input);
     await user.type(input, '1000000');
     await user.click(save);
-    expect(await row.findByText('you')).toBeInTheDocument();
+    expect(await row.findByText('You')).toBeInTheDocument();
     expect(row.getByText('1000000')).toBeInTheDocument();
     const writes = calls.filter(({ method }) => method === 'PUT');
     expect(writes).toHaveLength(1);
@@ -908,7 +908,7 @@ it('REQ-434: a 409 reloads the current version before a fresh save', async () =>
   await user.click(row.getByRole('button', { name: 'Save' }));
   expect(await screen.findByText(/latest settings were loaded/i)).toBeInTheDocument();
   expect(row.getByRole('spinbutton')).toHaveValue(520);
-  expect(row.getByText('another member')).toBeInTheDocument();
+  expect(row.getByText('Another member')).toBeInTheDocument();
   expect(calls.filter(({ method }) => method === 'PUT')).toHaveLength(1);
   await user.clear(row.getByRole('spinbutton'));
   await user.type(row.getByRole('spinbutton'), '530');
@@ -1160,7 +1160,7 @@ it('REQ-444: Changed by and History name a member by email, yourself as you, and
   const at = row.getByText((_, el) => el?.getAttribute('datetime') === storedLimit.changed_at);
   expect(at.textContent).not.toBe(storedLimit.changed_at);
   const own = within(screen.getByRole('article', { name: 'Requests per API key' }));
-  expect(own.getByText('you')).toBeInTheDocument();
+  expect(own.getByText('You')).toBeInTheDocument();
   await user.click(row.getByRole('button', { name: 'Show history' }));
   const history = within(await row.findByRole('region', { name: 'History' }));
   const items = history.getAllByRole('listitem').map((item) => item.textContent ?? '');
@@ -1169,6 +1169,30 @@ it('REQ-444: Changed by and History name a member by email, yourself as you, and
     expect.stringContaining('Version 3: Not set to 300. Changed by API key key_ops at '),
   ]);
   for (const item of items) expect(item).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
+});
+
+it('REQ-444: while the roster loads, Changed by waits instead of saying another member', async () => {
+  let answer: (r: Response) => void = () => undefined;
+  renderSignedIn({
+    hash: '#/settings/admin/limits',
+    routes: {
+      [`GET ${runtimePath}`]: () => json(200, [storedLimit]),
+      'GET /workspace/members': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    },
+  });
+  const row = within(await screen.findByRole('article', { name: 'Hooks per client address' }));
+  expect(row.getByText('…')).toBeInTheDocument();
+  expect(row.queryByText('Another member')).not.toBeInTheDocument();
+  answer(
+    json(200, {
+      current_user_id: 'usr_1',
+      members: [{ user_id: 'usr_operator', email: 'operator@example.com', role: 'admin' }],
+    }),
+  );
+  expect(await row.findByText('operator@example.com')).toBeInTheDocument();
 });
 
 it('REQ-444: Restore this section sends each current version, and a refusal or race is explained', async () => {

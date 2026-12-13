@@ -13,6 +13,7 @@ import { Panel, PANEL_LIST } from '../components/panel.js';
 import { Loading } from '../components/loading.js';
 import { Time } from '../components/time.js';
 import { useActorName } from '../hooks/use-members.js';
+import { sentenceName } from '../app/spend-anomaly.js';
 import { useRuntimeSettings } from '../hooks/use-runtime-settings.js';
 import { SettingHistoryPanel } from './setting-history-panel.js';
 
@@ -209,7 +210,7 @@ export function RuntimeSettingsPage({ section }: { section: 'limits' | 'security
                   <dt>Source</dt>
                   <dd className="m-0">{SETTING_SOURCES[setting.source]}</dd>
                   <dt>Changed by</dt>
-                  <dd className="m-0 wrap-anywhere">{nameOf(changedBy)}</dd>
+                  <dd className="m-0 wrap-anywhere">{sentenceName(nameOf(changedBy))}</dd>
                   <dt>Changed at</dt>
                   <dd className="m-0">
                     <Time value={changedAt} empty="—" />

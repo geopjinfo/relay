@@ -38,9 +38,11 @@ export function useActorName(enabled = true): (id: string | null, type?: ActorTy
     () => new Map((members.data?.members ?? []).map((m) => [m.user_id, m.email])),
     [members.data],
   );
+  // Until the roster settles a member would read "another member", then change under the reader.
+  const pending = enabled && members.isPending;
   return useCallback(
-    (id: string | null, type?: ActorType) => actorName(id, type ?? null, me, roster),
-    [me, roster],
+    (id: string | null, type?: ActorType) => actorName(id, type ?? null, me, roster, pending),
+    [me, roster, pending],
   );
 }
 
