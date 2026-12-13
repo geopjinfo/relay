@@ -94,7 +94,7 @@
   filter: blur(10px);
 }
 
-/* The envelope flap and the big check draw themselves in once. */
+/* The envelope flap draws itself in once; the big check draws through the motion wrapper. */
 .auth-flap {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
