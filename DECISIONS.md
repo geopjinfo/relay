@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-13 -->
+<!-- doc: vetted 2026-12-14 -->
 # Decisions
 
 Short entries, newest last. Larger choices get an ADR in `docs/adr/` and a one-line entry here. An entry is never edited after it's accepted. Supersede it with a new one.
@@ -10064,3 +10064,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** a settings path in the docs reads Settings → page name, using the page's name in the settings nav (Members and roles, Security, Runtime limits, Data and retention, Projects, System, AI providers and budgets, Outbound webhooks). Sign-in is described as the preview's two steps, and the RUNBOOK names the guided two-step set-up. The token prompt stays in the README quickstart and the video script, since core compose has no sign-in and still shows it; the script's click path needed no change. The README `## Console` section is left to the screenshot refresh that rewrites it.
 - **Why:** the nav search finds a page by that name, and the settings page's eyebrow and heading show it, so the path matches what a reader sees whichever way they arrive.
 - **Trade-off:** the group (Access, Automation and so on) is dropped from the path, so a reader scanning the nav by eye looks through the groups once.
+
+## D-3166 The README's console screenshots are recorded by the landing shots test (REQ-797)
+- **Date:** 2026-12-14
+- **Context:** the five README Console pictures were taken by hand (CHANGELOG 1094) on the old demo-token console, so every console change left them stale with nothing to notice it.
+- **Decision:** `RELAY_RECORD_DOC_SHOTS=1` on `test/browser/console-shots.browser.test.ts` writes them from the same seeded run the landing shots use, rather than a sibling test with its own stack: light theme, 1280 x 800 at one device pixel, palette PNG through `sharp` with the fewest colours down to 64 that fit under 120 KB. The list lives in `test/browser/support/doc-shots.ts`, and a README unit test checks the Console section links exactly that list. The failed-run picture is now `wf_runaway`, whose first step polls an address the recording's mock world doesn't serve, so it spends its six attempts on one step key and fails the run in about 90 s (the test waits up to 130 s, and its limit rises to 420 s only when recording these); the README's six-attempts paragraph stays, reworded for this run. The workflows list gives way to the builder (`console-builder.png`).
+- **Why:** one stack and one run keep the recording under two minutes and in step with the landing shots.
+- **Trade-off:** a doc recording takes about two minutes longer than a landing one, and the approvals picture stops at 800 px, so its Approve and Reject buttons sit at the bottom edge.

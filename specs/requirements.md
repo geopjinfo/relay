@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-13 -->
+<!-- doc: vetted 2026-12-14 -->
 # Requirements
 
 Each requirement has an id, a source, and acceptance criteria. Tests name the id they cover (`it('REQ-012: …')`). `pnpm req:coverage` lists ids with no test.
@@ -6555,6 +6555,7 @@ Decisions D-3070 onward. Relay is open source and free to self-host, with a host
 
 - Docs links in the console and CLI go to the wiki, never to README.md (D-3160); the CLI's licence link goes to the `LICENSE` file on main (D-3161). A unit test fails on any `README.md` or `#readme` in `apps/console/src` or `apps/cli/src`.
 - Docs that walk through the console follow its current screens (D-3167): a settings path reads Settings → the page as the settings nav names it (Settings is one sidebar item, so there is no Admin step), sign-in is email and password then a six-box code step, the builder has no sidebar or top bar, and Approvals Pending opens the oldest waiting approval. Core compose and the video script keep the token prompt, which core still shows.
+- The README's Console pictures are recorded, not taken by hand: `RELAY_RECORD_DOC_SHOTS=1` on the console shots test writes `docs/images/console-{run-waiting,approvals,run-failed,runs,builder}.png` from its seeded run, light theme at 1280 px, as palette PNGs under 120 KB each. A unit test checks the Console section links exactly that list and each file fits (D-3166).
 
 
 ### REQ-798 Admin > Add-ons (v2 Should, G7)
