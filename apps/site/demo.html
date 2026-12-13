@@ -184,7 +184,7 @@
         <ol class="how-list">
           <li class="how-step" id="how-build">
             <h3><span class="mono">1</span> Build</h3>
-            <p>
+            <p data-claim="how-build">
               Add steps from the step picker on the canvas, each placed on the path where you add
               it. The builder checks the workflow as you edit and lists what to fix before you
               publish.
@@ -208,17 +208,10 @@
               </div>
               <figcaption>The builder canvas</figcaption>
             </figure>
-            <a
-              class="claim-proof"
-              data-claim="how-build"
-              aria-label="Proof: The builder checks the workflow as you edit and lists what to fix before you publish"
-              href="/proof.html#claim-how-build"
-              >Proof</a
-            >
           </li>
           <li class="how-step" id="how-test">
             <h3><span class="mono">2</span> Test</h3>
-            <p>
+            <p data-claim="how-test">
               Try the draft in the simulator with a sample trigger body. It walks the path step by
               step, gives AI and approval steps a simulated answer, and says what would happen.
             </p>
@@ -239,17 +232,10 @@
               </div>
               <figcaption>The simulator</figcaption>
             </figure>
-            <a
-              class="claim-proof"
-              data-claim="how-test"
-              aria-label="Proof: The simulator walks the path with simulated AI and approval answers, and sends nothing"
-              href="/proof.html#claim-how-test"
-              >Proof</a
-            >
           </li>
           <li class="how-step" id="how-run">
             <h3><span class="mono">3</span> Run with approvals</h3>
-            <p>
+            <p data-claim="how-approve">
               Publish it, and each run waits at its approval step until someone decides. The
               approver can answer from a phone, and Approve asks for a second tap before the run
               goes on.
@@ -271,13 +257,6 @@
               </div>
               <figcaption>The approval card on a phone</figcaption>
             </figure>
-            <a
-              class="claim-proof"
-              data-claim="how-approve"
-              aria-label="Proof: Each run waits at its approval step, and an approver can answer from a phone with a second tap to approve"
-              href="/proof.html#claim-how-approve"
-              >Proof</a
-            >
           </li>
         </ol>
       </section>

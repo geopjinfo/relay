@@ -17,7 +17,7 @@ afterAll(async () => {
   await site?.close();
 });
 
-// The how clips sit on /demo.html and the measured cards on /proof.html since D-3055.
+// The how clips sit on /demo.html since D-3055; the measured figures are the landing band's.
 async function open(reducedMotion: 'reduce' | 'no-preference', path = '/'): Promise<Page> {
   if (browser === undefined || site === undefined) throw new Error('not started');
   const page = await browser.newPage({ reducedMotion, viewport: { width: 1280, height: 720 } });
@@ -203,8 +203,8 @@ describe('landing motion (REQ-399)', () => {
   }, 60_000);
 
   it('REQ-399: a measured number counts up once in view, over the real figure, without moving it', async () => {
-    const page = await open('no-preference', '/proof.html');
-    const target = '#measured-throughput-ten-workers .measured-figure';
+    const page = await open('no-preference');
+    const target = '.band-list [data-measured="throughput-ten-workers"] b';
     // Records, on the figure itself, each count copy added and each distinct box it had.
     await page.locator(target).evaluate((figure) => {
       const box = () => {
@@ -228,19 +228,19 @@ describe('landing motion (REQ-399)', () => {
     });
     await page.locator(target).scrollIntoViewIfNeeded();
     const data = (key: string) => page.locator(target).getAttribute(`data-${key}`);
-    await expect.poll(() => data('copies')).toBe('3');
+    await expect.poll(() => data('copies')).toBe('1');
     await expect.poll(() => page.locator(`${target} .count-shown`).count()).toBe(0);
     // One box throughout: the count never moves the text around it.
     expect((await data('boxes'))?.split(' ')).toHaveLength(1);
-    expect(await page.locator(target).innerText()).toBe(
-      '81 to 85 runs/s peak, 0 duplicates in 19,726 runs',
-    );
+    expect(await page.locator(target).innerText()).toBe('81');
     await page.close();
   }, 60_000);
 
   it('REQ-399: under reduced motion the measured numbers never count', async () => {
-    const page = await open('reduce', '/proof.html');
-    await page.locator('#measured-throughput-ten-workers').scrollIntoViewIfNeeded();
+    const page = await open('reduce');
+    await page
+      .locator('.band-list [data-measured="throughput-ten-workers"]')
+      .scrollIntoViewIfNeeded();
     await page.waitForTimeout(600);
     expect(await page.locator('.counting, .count-shown').count()).toBe(0);
     await page.close();

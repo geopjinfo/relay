@@ -88,7 +88,7 @@ export function withTryLink(html: string, target: string | null): string {
 export function tryLink(target: string | null): Plugin {
   return {
     name: 'relay-site-try-link',
-    // Only the landing page carries the markers; the proof page has none (REQ-594).
+    // Only the landing page carries the markers; the other pages have none.
     transformIndexHtml: {
       order: 'pre',
       handler: (html, ctx) => (ctx.path === '/index.html' ? withTryLink(html, target) : html),
