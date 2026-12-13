@@ -235,6 +235,7 @@ main {
     color-mix(in srgb, var(--accent) 26%, transparent),
     transparent 62%
   );
+  translate: calc(var(--px, 0) * 18px) calc(var(--py, 0) * 18px);
 }
 
 .hero-copy,
@@ -337,7 +338,7 @@ main {
 }
 
 .run-card {
-  --depth: 6;
+  --depth: 14;
   inset: 3rem 1.875rem auto 0;
   display: grid;
   gap: 0.6875rem;
@@ -473,13 +474,13 @@ main {
 }
 
 .chip-ok {
-  --depth: 12;
+  --depth: 20;
   top: 0;
   right: 0;
 }
 
 .chip-bad {
-  --depth: 9;
+  --depth: 16;
   bottom: 3.75rem;
   left: -1.5rem;
 }
@@ -489,7 +490,7 @@ main {
 }
 
 .chip-re {
-  --depth: 12;
+  --depth: 24;
   right: 0.625rem;
   bottom: 0.25rem;
 }
@@ -1678,13 +1679,16 @@ code {
 
 /*
  * The hero's entrance and parallax (ADR-0013, D-3041), stylesheet only: the headline's words
- * rise in turn, the run card and chips fade in, the step bars draw, and as the hero scrolls away
- * its layers drift apart by at most 12 px. Reduced motion, from the system or the page's own
- * setting, shows everything in place.
+ * rise in turn out of a blur, the run card and chips fade in, the step bars draw, and as the hero
+ * scrolls away its layers drift apart by at most 12 px, since every layer carries reading text
+ * (ADR-0013's landing section). Reduced motion, from the system or the page's own setting, shows
+ * everything in place.
  */
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion='reduce']) .hero h1 .w {
     animation: rise var(--dur-slow) var(--ease-enter, cubic-bezier(0.2, 0.8, 0.2, 1)) both;
+    /* lift adds 12 px to rise's 12 px (24 px, D-3140) and unblur the blur, on rise's timing. */
+    animation-name: rise, lift, unblur;
     animation-delay: calc(100ms + var(--i, 0) * 60ms);
   }
 
@@ -1708,6 +1712,10 @@ code {
 
 /* The pointer parallax sets its offsets from the script; the page's own setting stills it at once. */
 :root[data-motion='reduce'] .layer {
+  translate: none;
+}
+
+:root[data-motion='reduce'] .hero-glow {
   translate: none;
 }
 
@@ -1754,6 +1762,20 @@ code {
   }
 }
 
+/* The headline's extra lift rides on translate, which composes with rise's transform. */
+@keyframes lift {
+  from {
+    translate: 0 12px;
+  }
+}
+
+/* Kept apart from rise so the headline's blur is the only filter the hero animates (D-3140). */
+@keyframes unblur {
+  from {
+    filter: blur(6px);
+  }
+}
+
 @keyframes appear {
   from {
     opacity: 0;
@@ -1789,6 +1811,30 @@ code {
     :root:not([data-motion='reduce']) .hero-copy {
       animation-name: drift-near;
     }
+
+    /* Each stage layer leaves at its own speed, so the chips scatter off the card (D-3141). */
+    :root.motion-ready:not([data-motion='reduce']) .hero-stage .layer {
+      animation:
+        appear 600ms var(--ease) both,
+        scatter-card linear both;
+      animation-delay: calc(300ms + var(--i, 0) * 150ms), 0s;
+      animation-timeline: auto, --hero;
+      animation-range:
+        normal,
+        exit 0% exit 100%;
+    }
+
+    :root.motion-ready:not([data-motion='reduce']) .hero-stage .chip-re {
+      animation-name: appear, scatter-near;
+    }
+
+    :root.motion-ready:not([data-motion='reduce']) .hero-stage .chip-ok {
+      animation-name: appear, scatter-mid;
+    }
+
+    :root.motion-ready:not([data-motion='reduce']) .hero-stage .chip-bad {
+      animation-name: appear, scatter-far;
+    }
   }
 }
 
@@ -1814,6 +1860,31 @@ code {
 @keyframes drift-near {
   to {
     transform: translateY(-8px);
+  }
+}
+
+/* The stage's layers trail the scroll, the far chip most: they carry text, so 12 px at most. */
+@keyframes scatter-card {
+  to {
+    transform: translateY(3px);
+  }
+}
+
+@keyframes scatter-near {
+  to {
+    transform: translateY(6px);
+  }
+}
+
+@keyframes scatter-mid {
+  to {
+    transform: translateY(9px);
+  }
+}
+
+@keyframes scatter-far {
+  to {
+    transform: translateY(12px);
   }
 }
 

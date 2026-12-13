@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- The landing hero has depth (REQ-399, D-3140, D-3141): the run card, chips and glow follow the pointer at their own depths, the chips scatter off the card at their own speeds as the hero scrolls away, and the headline's words rise out of a short blur. The card and chips carry text, so they stay within the 12 px reading cap. ADR-0013 gains a landing-only section for these caps; reduced motion still shows the hero still.
+
 ### Fixed
 - Opening a settings page straight from its address no longer draws the focus ring around its title (REQ-432, D-3213). A fresh load or reload now leaves focus where it was, and any move to a settings page inside the console, Back and Forward included, still takes focus to the new heading.
 - Self-serve sign-ups on the shared trial stack can run the demo workflows (REQ-719, D-3243, D-3244, D-3245). With `RELAY_SEED_DEMO=showcase` on the api a new personal org gets the demo org's workflows, `RELAY_ORG_EGRESS_ALLOW` takes `*` so every org's runs reach the listed mock pairs (other private addresses stay blocked), and the seeds call `mock-world:9210` instead of the single-mode `localhost:9210`.

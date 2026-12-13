@@ -190,6 +190,74 @@ describe('hero (REQ-391)', () => {
   });
 });
 
+// The deep hero (REQ-399, D-3141): every layer moves at its own depth with the pointer and its own
+// speed with the scroll; the stage layers carry text, so all stay within ADR-0013's 12 px (D-3140).
+describe('deep hero (REQ-399)', () => {
+  const frames = [...css.matchAll(/@keyframes ([\w-]+) \{([\s\S]*?)\n\}/g)];
+  const keyframes = (name: string): string => frames.find((m) => m[1] === name)?.[2] ?? '';
+  const lifted = (name: string): number =>
+    Number(/translateY\((-?\d+)px\)/.exec(keyframes(name))?.[1]);
+  const depth = (sel: string): number =>
+    Number(new RegExp(`\\n\\${sel} \\{\\s*--depth: (\\d+);`).exec(css)?.[1]);
+  const supportsScroll =
+    /@supports \(animation-timeline: scroll\(\)\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+
+  it('REQ-399: the run card and chips sit at pointer depths 14 to 24, so their text moves 12 px at most, and the glow follows at depth 18', () => {
+    const depths = ['.run-card', '.chip-ok', '.chip-bad', '.chip-re'].map(depth);
+    expect(depths).toEqual([14, 20, 16, 24]);
+    // A layer moves by half its depth at most, and these layers carry reading text.
+    for (const d of depths) expect(d / 2).toBeLessThanOrEqual(12);
+    expect(css).toMatch(
+      /\n\.hero-glow \{[^}]*translate: calc\(var\(--px, 0\) \* 18px\) calc\(var\(--py, 0\) \* 18px\);/,
+    );
+    // The page's own Reduce setting stills the glow at once, like the layers.
+    expect(css).toMatch(/:root\[data-motion='reduce'\] \.hero-glow \{\s*translate: none;/);
+  });
+
+  it('REQ-399: each stage layer scatters at its own speed as the hero leaves, its text within 12 px: card 3 px, chips 6 to 12 px', () => {
+    expect(lifted('scatter-card')).toBe(3);
+    const chips = ['scatter-near', 'scatter-mid', 'scatter-far'].map(lifted);
+    expect(chips).toEqual([6, 9, 12]);
+    for (const name of ['scatter-card', 'scatter-near', 'scatter-mid', 'scatter-far']) {
+      for (const prop of keyframes(name).matchAll(/([a-z-]+):/g)) expect(prop[1]).toBe('transform');
+    }
+    // On the hero's own view timeline, behind scroll timelines, both reduce switches and the
+    // script's motion-ready, so a saved Reduce never scatters a frame.
+    const motion =
+      /@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n {2}\}/.exec(
+        supportsScroll,
+      )?.[1] ?? '';
+    const gate = ":root.motion-ready:not([data-motion='reduce']) .hero-stage";
+    expect(motion).toMatch(
+      new RegExp(
+        `${gate.replace(/[.()[\]']/g, '\\$&')} \\.layer \\{\\s*animation:\\s*appear 600ms var\\(--ease\\) both,\\s*scatter-card linear both;[^}]*animation-timeline: auto, --hero;[^}]*animation-range:\\s*normal,\\s*exit 0% exit 100%;`,
+      ),
+    );
+    for (const [chip, name] of [
+      ['.chip-re', 'scatter-near'],
+      ['.chip-ok', 'scatter-mid'],
+      ['.chip-bad', 'scatter-far'],
+    ] as const) {
+      expect(motion).toContain(`${gate} ${chip} {\n      animation-name: appear, ${name};`);
+    }
+  });
+
+  it('REQ-399: the headline words rise 24 px out of a 6 px blur, 60 ms apart, and the blur is the only filter that animates', () => {
+    // rise keeps REQ-391's 12 px; lift adds 12 px on translate, which composes with it.
+    expect(lifted('rise')).toBe(12);
+    expect(keyframes('lift')).toMatch(/^\s*from \{\s*translate: 0 12px;\s*\}\s*$/);
+    // The blur has its own keyframes, so rise keeps to transform and opacity (REQ-391).
+    expect([...keyframes('unblur').matchAll(/([a-z-]+):/g)].map((m) => m[1])).toEqual(['filter']);
+    expect(keyframes('unblur')).toMatch(/filter: blur\(6px\);/);
+    for (const [name, body] of frames.map((m) => [m[1], m[2]] as const)) {
+      if (name !== 'unblur') expect(body, name).not.toMatch(/filter:/);
+    }
+    expect(css).toMatch(
+      /\.hero h1 \.w \{\s*animation: rise [^;]+ both;[^}]*animation-name: rise, lift, unblur;\s*animation-delay: calc\(100ms \+ var\(--i, 0\) \* 60ms\);/,
+    );
+  });
+});
+
 describe('hero script (REQ-391)', () => {
   it('REQ-391: the header gains its hairline once the page scrolls', () => {
     // The live document, since a parsed one has no window to scroll.
@@ -204,7 +272,7 @@ describe('hero script (REQ-391)', () => {
     expect(bar?.classList.contains('stuck')).toBe(true);
   });
 
-  it('REQ-391: pointer parallax keeps every layer within 12 px', () => {
+  it('REQ-399: pointer parallax moves a layer by at most half its depth, so the deepest stays within 12 px', () => {
     const size = { width: 1000, height: 800 };
     for (const [x, y] of [
       [0, 0],
@@ -213,11 +281,25 @@ describe('hero script (REQ-391)', () => {
       [500, 400],
     ] as const) {
       const { px, py } = pointerShift(x, y, size);
-      // The deepest layer has depth 12.
-      expect(Math.abs(px * 12)).toBeLessThanOrEqual(12);
-      expect(Math.abs(py * 12)).toBeLessThanOrEqual(12);
+      // The deepest layer has depth 24 and carries text, so ADR-0013's 12 px reading cap holds.
+      expect(Math.abs(px * 24)).toBeLessThanOrEqual(12);
+      expect(Math.abs(py * 24)).toBeLessThanOrEqual(12);
     }
+    // A corner reaches half the depth, the centre none.
+    expect(pointerShift(0, 0, size)).toEqual({ px: 0.5, py: 0.5 });
     expect(pointerShift(500, 400, size)).toEqual({ px: 0, py: 0 });
+  });
+
+  it('REQ-399: the pointer offsets land on the whole hero, so the glow follows them too', () => {
+    // The live document, since a parsed one has no window to listen on.
+    document.documentElement.innerHTML = page().documentElement.innerHTML;
+    const doc = document;
+    const stop = mountHero(doc, host());
+    doc.defaultView?.dispatchEvent(new MouseEvent('pointermove', { clientX: 0, clientY: 0 }));
+    const hero = doc.querySelector<HTMLElement>('.hero');
+    expect(hero?.style.getPropertyValue('--px')).toBe('0.5');
+    expect(hero?.style.getPropertyValue('--py')).toBe('0.5');
+    stop();
   });
 
   it('REQ-391: the marquee loops with a pause button, and stays a still list under reduced motion', () => {
