@@ -290,6 +290,8 @@ function SidebarToggle(props: {
 }): JSX.Element {
   const label = props.rail ? 'Expand sidebar' : 'Collapse sidebar';
   const Icon = props.rail ? PanelLeftOpen : PanelLeftClose;
+  // A bare button is the primary one (global.css), so the toggle sets the sidebar's own surface,
+  // border and weight; on the primary fill its muted label failed contrast.
   return (
     <button
       type="button"
@@ -297,7 +299,7 @@ function SidebarToggle(props: {
       aria-controls={props.controls}
       title={props.rail ? label : undefined}
       onClick={props.onToggle}
-      className={`flex min-h-10 w-full cursor-pointer items-center gap-2.5 border-t border-border text-sm text-fg-muted hover:bg-subtle hover:text-fg ${props.rail ? 'justify-center' : 'px-4'}`}
+      className={`flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-none border-x-0 border-t border-b-0 border-border bg-surface py-0 text-sm font-normal text-fg-muted hover:bg-subtle hover:text-fg ${props.rail ? 'justify-center px-0' : 'px-4'}`}
     >
       <Icon {...ICON} size={16} className="shrink-0" />
       <span className={props.rail ? 'sr-only' : undefined}>{label}</span>
