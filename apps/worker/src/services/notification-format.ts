@@ -2,6 +2,7 @@ import {
   AI_DRIFT_EVENT_TYPE,
   AI_ENUM_DRIFT_EVENT_TYPE,
   readableUtc,
+  REDACTED,
   renderEmailTemplate,
   SLACK_APPROVE_ACTION,
   SLACK_REASON_ACTION,
@@ -13,7 +14,7 @@ import {
   type RenderedTemplate,
 } from '@relay/contract';
 import type { ClaimedDelivery } from '@relay/db';
-import { isJsonObject } from '@relay/engine';
+import { isJsonObject, scrubText } from '@relay/engine';
 
 type Kind = ClaimedDelivery['kind'];
 
@@ -179,6 +180,92 @@ export interface ApprovalEmailLinks {
   readonly expiresAt: string;
 }
 
+/** What the run row adds to a failed run or approval email (REQ-728, D-3078). */
+export interface RunEmailFacts {
+  readonly startedAt: Date | null;
+  readonly finishedAt: Date | null;
+  readonly input: unknown;
+  /** The definition snapshot's `redaction` block, or null. */
+  readonly redaction: unknown;
+  readonly stepAttempt: number | null;
+}
+
+/** "under 1s", "45s", "3m 05s", "2h 14m", "1d 3h": a run's length, to the largest two units. */
+export function readableDuration(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) throw new Error('run duration is negative or not a number');
+  const s = Math.floor(ms / 1_000);
+  if (s === 0) return 'under 1s';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (s < 60) return `${String(s)}s`;
+  if (s < 3_600) return `${String(Math.floor(s / 60))}m ${pad(s % 60)}s`;
+  if (s < 86_400) return `${String(Math.floor(s / 3_600))}h ${pad(Math.floor(s / 60) % 60)}m`;
+  return `${String(Math.floor(s / 86_400))}d ${String(Math.floor(s / 3_600) % 24)}h`;
+}
+
+/** Started, duration and attempts of a failed run; the duration ends at the event when unfinished. */
+function failureFacts(facts: RunEmailFacts, eventAt: string) {
+  const attempts = facts.stepAttempt === null ? 'none' : String(facts.stepAttempt);
+  if (facts.startedAt === null) return { started: 'not started', duration: 'none', attempts };
+  const end = facts.finishedAt ?? new Date(eventAt);
+  return {
+    started: readableUtc(facts.startedAt.toISOString()),
+    duration: readableDuration(end.getTime() - facts.startedAt.getTime()),
+    attempts,
+  };
+}
+
+// eslint-disable-next-line no-control-regex -- control characters are what this removes
+const CONTROLS = /[\u0000-\u001f\u007f\u2028\u2029]+/g;
+const oneLine = (s: string, max: number): string => {
+  const flat = s.replace(CONTROLS, ' ').trim();
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+};
+const SUMMARY_FIELDS = 5;
+
+/** The definition's redaction rules (REQ-571); a block that isn't an object is a broken snapshot. */
+function redactionRules(block: unknown) {
+  if (block === null || block === undefined) return { paths: [], patterns: [] };
+  if (!isJsonObject(block)) throw new Error('run redaction block is not an object');
+  const strings = (v: unknown) =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  return {
+    paths: strings(block.paths).map((p) => p.split('.')),
+    patterns: strings(block.patterns),
+  };
+}
+
+/** One value as a few words: scalars as text, lists and objects only as a count. */
+function shortValue(v: unknown, patterns: readonly string[]): string {
+  if (typeof v === 'string') return `"${oneLine(scrubText(v, patterns), 60)}"`;
+  if (typeof v === 'number' || typeof v === 'boolean' || v === null) return String(v);
+  if (Array.isArray(v)) return `[${String(v.length)} item${v.length === 1 ? '' : 's'}]`;
+  const n = isJsonObject(v) ? Object.keys(v).length : 0;
+  return `{${String(n)} field${n === 1 ? '' : 's'}}`;
+}
+
+/**
+ * The run's input in one line for an approval email (REQ-728): the first fields with short
+ * values. A field the workflow's redaction paths cover reads `[Redacted]` and its patterns mask
+ * the text, as for an AI prompt; nested values show only their size, so a deeper rule can't leak.
+ */
+export function inputSummary(input: unknown, redaction: unknown): string {
+  const { paths, patterns } = redactionRules(redaction);
+  const covered = (target: readonly string[]) =>
+    paths.some(
+      (r) => r.length <= target.length && r.every((seg, i) => seg === '*' || seg === target[i]),
+    );
+  if (covered(['trigger', 'body'])) return REDACTED;
+  if (!isJsonObject(input)) return shortValue(input, patterns);
+  const keys = Object.keys(input);
+  if (keys.length === 0) return 'none';
+  const shown = keys.slice(0, SUMMARY_FIELDS).map((k) => {
+    const value = covered(['trigger', 'body', k]) ? REDACTED : shortValue(input[k], patterns);
+    return `${oneLine(scrubText(k, patterns), 40)}: ${value}`;
+  });
+  const more = keys.length - shown.length;
+  return `${shown.join(', ')}${more > 0 ? `, and ${String(more)} more` : ''}`;
+}
+
 /** "failed (http_5xx)", "waiting approval": the run's status as words, with a failure's code. */
 function statusWords(data: Record<string, unknown>): string {
   const status = (plain(data.to_status) ?? 'unknown').replaceAll('_', ' ');
@@ -197,6 +284,8 @@ export function notificationEmail(
     readonly templates: EmailTemplateSet;
     readonly consoleUrl: string | null;
     readonly links: ApprovalEmailLinks | null;
+    /** The run row's facts; needed for a failed run or an approval with a console URL. */
+    readonly facts: RunEmailFacts | null;
   },
 ): RenderedTemplate {
   const line = notificationText(payload);
@@ -204,13 +293,19 @@ export function notificationEmail(
   const data = record(body.data);
   const run = plain(data.run_id);
   const { consoleUrl, links } = opts;
+  const at = typeof body.timestamp === 'string' ? body.timestamp : '';
+  // The sender reads the run for exactly these emails, so a missing read is a bug.
+  const facts = () => {
+    if (opts.facts === null) throw new Error('run email details were not read');
+    return opts.facts;
+  };
   const runUrl = consoleUrl === null || run === null ? null : `${consoleUrl}/console/#/runs/${run}`;
   // Email channels are outbound webhooks of kind email, so that page is where they're changed.
   const about = (base: string) => ({
     workflow: plain(data.workflow_id) ?? 'unknown',
     run_id: run ?? 'unknown',
     step: plain(data.current_node_id) ?? 'none',
-    at: readableUtc(typeof body.timestamp === 'string' ? body.timestamp : ''),
+    at: readableUtc(at),
     settings_url: `${base}/console/#/settings/outbound-webhooks`,
   });
   if (links !== null) {
@@ -227,11 +322,25 @@ export function notificationEmail(
         run_url: runUrl,
         to: links.to,
         expires_at: readableUtc(links.expiresAt),
+        input: inputSummary(facts().input, facts().redaction),
         ...about(consoleUrl),
       },
       'Relay',
     );
   }
+  if (runUrl !== null && consoleUrl !== null && data.to_status === 'failed')
+    return renderEmailTemplate(
+      opts.templates,
+      'notification-run-failed',
+      {
+        line,
+        run_url: runUrl,
+        status: statusWords(data),
+        ...about(consoleUrl),
+        ...failureFacts(facts(), at),
+      },
+      'Relay',
+    );
   if (runUrl !== null && consoleUrl !== null)
     return renderEmailTemplate(
       opts.templates,

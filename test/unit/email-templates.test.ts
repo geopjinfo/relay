@@ -28,6 +28,19 @@ const VALUES: Readonly<Record<string, readonly string[]>> = {
     'at',
     'settings_url',
   ],
+  'notification-run-failed': [
+    'line',
+    'run_url',
+    'workflow',
+    'run_id',
+    'step',
+    'status',
+    'at',
+    'started',
+    'duration',
+    'attempts',
+    'settings_url',
+  ],
   'notification-approval': [
     'line',
     'approve_url',
@@ -39,6 +52,7 @@ const VALUES: Readonly<Record<string, readonly string[]>> = {
     'run_id',
     'step',
     'at',
+    'input',
     'settings_url',
   ],
 };

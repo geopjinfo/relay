@@ -40,7 +40,8 @@ Preview every email with sample data, outside the repository:
 | `data-export` | api, account data export (REQ-726) | `expires_at`, `contents`, `size`, `action_url` |
 | `notification` | worker, email channel event (REQ-463) | `line` |
 | `notification-run` | worker, email channel run event when the console URL is known | `line`, `run_url`, `workflow`, `run_id`, `step`, `status`, `at`, `settings_url` |
-| `notification-approval` | worker, pending approval with email links (REQ-464) | `line`, `approve_url`, `reject_url`, `run_url`, `to`, `expires_at`, `workflow`, `run_id`, `step`, `at`, `settings_url` |
+| `notification-run-failed` | worker, email channel failed run when the console URL is known | `line`, `run_url`, `workflow`, `run_id`, `step`, `status`, `at`, `started`, `duration`, `attempts`, `settings_url` |
+| `notification-approval` | worker, pending approval with email links (REQ-464) | `line`, `approve_url`, `reject_url`, `run_url`, `to`, `expires_at`, `workflow`, `run_id`, `step`, `at`, `input`, `settings_url` |
 
 ## Brand placeholders
 

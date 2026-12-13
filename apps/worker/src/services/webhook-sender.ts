@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { parseTeamsBotUrl, type EmailTemplateSet } from '@relay/contract';
 import type { ClaimedDelivery, SecretReader, UnitOfWork, WebhookSendRepository } from '@relay/db';
 import {
+  isJsonObject,
   plainEmailAddress,
   SecretIntegrityError,
   SecretsUnavailableError,
@@ -17,6 +18,7 @@ import {
   notificationText,
   renderBody,
   type ApprovalEmailLinks,
+  type RunEmailFacts,
 } from './notification-format.js';
 import type { WebhookAttemptOutcome } from '../observability/metrics.js';
 import type { TeamsBotTokens } from './teams-bot-token.js';
@@ -309,12 +311,29 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
         error: 'approval_links_unavailable: gate read failed',
       };
     }
+    const consoleUrl = deps.approvalLinks?.publicUrl ?? null;
+    let facts: RunEmailFacts | null;
+    try {
+      facts = await runFactsFor(d, consoleUrl, links);
+    } catch (err) {
+      // Retried on the delivery's backoff like a failed gate read, so a lasting fault dead-letters.
+      deps.log.warn(
+        { webhook_id: d.endpointId, delivery_id: d.id, err },
+        'run details read failed',
+      );
+      return {
+        kind: 'failed',
+        status: null,
+        error: `run_details_unavailable: ${err instanceof Error ? err.message : 'run read failed'}`,
+      };
+    }
     let body: ReturnType<typeof notificationEmail>;
     try {
       body = notificationEmail(d.payload, {
         templates: email.templates,
-        consoleUrl: deps.approvalLinks?.publicUrl ?? null,
+        consoleUrl,
         links,
+        facts,
       });
     } catch (err) {
       // A template that fails to render is a failed attempt, so it backs off and dead-letters like
@@ -344,6 +363,28 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
       if (deps.stopping?.() === true) return { kind: 'release' };
       return { kind: 'failed', status: err.status ?? null, error: `${err.code}: ${err.message}` };
     }
+  }
+
+  /**
+   * The run row's facts for the two emails that show them (REQ-728, D-3078): a failed run's and
+   * an approval's with links, both only with a console URL. A run that is gone is an error.
+   */
+  async function runFactsFor(
+    d: ClaimedDelivery,
+    consoleUrl: string | null,
+    links: ApprovalEmailLinks | null,
+  ): Promise<RunEmailFacts | null> {
+    const data = isJsonObject(d.payload) && isJsonObject(d.payload.data) ? d.payload.data : {};
+    if (consoleUrl === null || typeof data.run_id !== 'string') return null;
+    if (links === null && data.to_status !== 'failed') return null;
+    const runId = data.run_id;
+    const node = typeof data.current_node_id === 'string' ? data.current_node_id : null;
+    const { facts } = await deps.uow.transaction(async ({ webhookSends }) => ({
+      ok: true,
+      facts: await webhookSends.runFacts(d.workspaceId, runId, node),
+    }));
+    if (facts === null) throw new Error('the run is gone');
+    return facts;
   }
 
   /**
