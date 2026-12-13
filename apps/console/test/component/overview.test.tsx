@@ -712,8 +712,15 @@ describe('overview (signed in, REQ-248)', () => {
     expect(all.closest('h2')).toBeNull();
   });
 
-  it('REQ-248: without admin rights in production, recent runs runs full width and /ops/health is never read (D-3199)', async () => {
-    const { calls } = renderSignedIn({ hash: '', routes: routes() });
+  it('REQ-248: an editor in production gets recent runs full width and never reads /ops/health (D-3199)', async () => {
+    const { calls } = renderSignedIn({
+      hash: '',
+      routes: routes({
+        'GET /ops/flags': () => json(200, { profile: 'production', flags: [] }),
+        'GET /runs?status=failed%2Ccancelled&unacknowledged=true': () => json(200, runs([])),
+        'GET /auth/session': () => json(200, { ...TEST_SESSION, workspace_role: 'editor' }),
+      }),
+    });
     const section = await screen.findByRole('region', { name: 'Recent runs' });
     await within(section).findByRole('table');
     expect(screen.queryByRole('region', { name: 'Queue and workers' })).toBeNull();

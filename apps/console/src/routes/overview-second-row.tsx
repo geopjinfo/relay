@@ -105,7 +105,11 @@ export function RecentRuns(): JSX.Element {
                       {r.run_id}
                     </a>
                   </td>
-                  <td className={`${CELL} max-w-56 truncate font-medium`}>{r.workflow_name}</td>
+                  <td className={`${CELL} font-medium`}>
+                    <span className="block max-w-56 truncate" title={r.workflow_name}>
+                      {r.workflow_name}
+                    </span>
+                  </td>
                   <td className={`${CELL} font-mono text-xs text-fg-muted max-sm:hidden`}>
                     <RelativeTime value={r.created_at} now={recent.dataUpdatedAt} />
                   </td>

@@ -9585,7 +9585,7 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 ## D-3198 Recent runs is the preview's table panel; Getting started keeps its settled place (REQ-248)
 - **Date:** 2026-12-13
 - **Context:** the preview's second row starts with a "Recent runs" table panel (status chip, run id, workflow, started, duration) with a live chip and an "All runs" ghost link. The console had a list of rows at the bottom of the page and a Getting started card the preview never drew.
-- **Decision:** Recent runs becomes that table, the newest 10 as REQ-248 says, Started hidden on a phone. Getting started, a console capability the preview lacks, stays and takes the preview's panel frame with Hide in the head bar. It stays in the lower sections that show once the top row has settled rather than moving under the KPI row.
+- **Decision:** supersedes D-2285's icon-square rows for Recent runs. Recent runs becomes that table, the newest 10 as REQ-248 says, Started hidden on a phone. Getting started, a console capability the preview lacks, stays and takes the preview's panel frame with Hide in the head bar. It stays in the lower sections that show once the top row has settled rather than moving under the KPI row.
 - **Why:** under the KPI row it would appear after the chart and Needs attention had painted and push them down, which D-3022's no-layout-shift rule forbids; in the lower sections it is still the first thing below the top row.
 - **Trade-off:** a new workspace sees its checklist below the chart, not right under the numbers; the preview's trigger and steps columns stay on the runs page only.
 
