@@ -44,8 +44,14 @@ export function CodeBoxes(props: {
   const put = (index: number, typed: string): void => {
     const next = [...digits];
     let incoming = typed.replace(/\D/g, '');
-    // Typing over a filled box whose text wasn't selected: keep only the new digit.
-    if (incoming.length === 2 && digits[index] === incoming.charAt(0)) incoming = incoming.slice(1);
+    const old = digits[index] ?? ' ';
+    // A box whose digit wasn't selected gets the new text beside the old digit, on either side
+    // of it: keep the new digit, or the last six of a pasted code.
+    if (incoming.length === 2 && old !== ' ' && incoming.includes(old)) {
+      incoming = incoming.charAt(0) === old ? incoming.charAt(1) : incoming.charAt(0);
+    } else if (incoming.length > CODE_LENGTH) {
+      incoming = incoming.slice(-CODE_LENGTH);
+    }
     if (incoming === '') {
       next[index] = ' ';
       props.onChange(next.join('').trimEnd());
@@ -116,7 +122,7 @@ export function CodeBoxes(props: {
         ))}
       </div>
       {error !== null && (
-        <p id={errorId} className="m-0 text-xs text-danger-text">
+        <p id={errorId} role="alert" className="m-0 text-xs text-danger-text">
           {error}
         </p>
       )}

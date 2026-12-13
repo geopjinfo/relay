@@ -6,6 +6,7 @@ import { pendingInvite, rememberInvite } from '../app/pending-invite.js';
 import { Button, buttonClass } from '../components/button.js';
 import { ICON, Shield } from '../components/icons.js';
 import { ProviderLink } from '../components/provider-link.js';
+import { AuthCallout } from './access/auth-callout.js';
 import { AuthFrame, AuthTitle } from './access/auth-frame.js';
 import { ProviderMark } from './access/provider-mark.js';
 import { SignInCodeStep } from './sign-in-code-step.js';
@@ -84,10 +85,10 @@ export function SignInPage(props: {
   const [step, setStep] = useState<'credentials' | 'code'>('credentials');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [throttled, setThrottled] = useState<string | null>(null);
   // Counts refusals, so the code step starts over with empty boxes after each one.
   const [attempt, setAttempt] = useState(0);
   const passwordField = useRef<HTMLInputElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
   const cameBack = useRef(false);
   // A provider sign-in refused on the way to an invite comes back with `&invite=` (REQ-722):
   // kept in memory for after sign-in and taken out of the address bar.
@@ -111,6 +112,7 @@ export function SignInPage(props: {
     if (busy) return;
     setBusy(true);
     setFailure(null);
+    setThrottled(null);
     const body: LoginRequest = {
       email: form.email.trim(),
       password: form.password,
@@ -124,7 +126,12 @@ export function SignInPage(props: {
         props.onSignedIn(session, runEventSession);
       })
       .catch((err: unknown) => {
-        setFailure(err instanceof ApiError ? err.message : "Couldn't sign in. Try again.");
+        const text = err instanceof ApiError ? err.message : "Couldn't sign in. Try again.";
+        // Locked out or rate limited: no code will work yet, so it's a callout, not a box error.
+        if (err instanceof ApiError && (err.status === 429 || err.code === 'rate_limited')) {
+          if (code === null) setFailure(text);
+          else setThrottled(text);
+        } else setFailure(text);
         setAttempt((n) => n + 1);
         setBusy(false);
       });
@@ -156,9 +163,11 @@ export function SignInPage(props: {
           email={form.email.trim()}
           busy={busy}
           failure={failure}
+          throttled={throttled}
           onSubmit={login}
           onBack={() => {
             setFailure(null);
+            setThrottled(null);
             cameBack.current = true;
             setStep('credentials');
           }}
@@ -172,7 +181,7 @@ export function SignInPage(props: {
   return (
     <AuthFrame shell="sign-in" art="sign-in" step="credentials">
       <div className="grid gap-1.5">
-        <AuthTitle headingRef={heading}>Sign in to Relay</AuthTitle>
+        <AuthTitle>Sign in to Relay</AuthTitle>
         <p className="m-0 text-fg-muted">
           Runs that finish once, with a person in the loop where it matters.
         </p>
@@ -181,7 +190,7 @@ export function SignInPage(props: {
       {invite !== null && <p className="m-0">Your invite opens once you&apos;re signed in.</p>}
       {providers.length > 0 && (
         <ul
-          className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2"
+          className="m-0 grid list-none gap-2 p-0 min-[760px]:grid-cols-2"
           aria-label="Sign in with a provider"
         >
           {providers.map((provider) => {
@@ -285,14 +294,17 @@ export function SignInPage(props: {
       <div className="grid gap-2 text-xs">
         {extra?.signup === true && (
           <p className="m-0 text-fg-muted">
-            New to Relay? <a href="#/signup">Create an account</a>
+            New to Relay?{' '}
+            <a className="underline underline-offset-2" href="#/signup">
+              Create an account
+            </a>
           </p>
         )}
         <p className="m-0 text-fg-subtle">
           Graded mode still accepts the bearer token.{' '}
           <button
             type="button"
-            className="inline min-h-6 border-0 bg-transparent p-0 font-normal text-link hover:underline"
+            className="inline min-h-6 border-0 bg-transparent p-0 font-normal text-link underline underline-offset-2"
             onClick={props.onUseToken}
           >
             Paste a token instead
@@ -300,17 +312,5 @@ export function SignInPage(props: {
         </p>
       </div>
     </AuthFrame>
-  );
-}
-
-/** A note above the form, in the preview's callout: a hairline box with a coloured rule. */
-function AuthCallout(props: { children: string }): JSX.Element {
-  return (
-    <p
-      role="alert"
-      className="m-0 rounded-control border border-border border-l-2 border-l-danger-solid bg-danger-subtle px-3.5 py-3 text-sm text-danger-text"
-    >
-      {props.children}
-    </p>
   );
 }

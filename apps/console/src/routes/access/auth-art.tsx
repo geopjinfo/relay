@@ -1,4 +1,5 @@
-import type { JSX } from 'react';
+import { useEffect, useRef, type JSX } from 'react';
+import { prefersReducedMotion } from '../../motion/reduced.js';
 import {
   CreditCard,
   GitBranch,
@@ -208,32 +209,60 @@ function AccessTrace(): JSX.Element {
   );
 }
 
-const CAPTIONS: Record<AuthArtKind, readonly [string, string]> = {
-  'sign-in': [
-    'run c21f09aa · refund · worker crash at step 5',
-    'finished once · 0 duplicate charges',
-  ],
-  signup: ['run c21f09aa · refund · worker crash at step 5', 'Your first run · about 3 minutes'],
-  verify: ['run c21f09aa · refund · worker crash at step 5', 'finished once · 0 duplicate charges'],
-  reset: ['run c21f09aa · refund · worker crash at step 5', 'finished once · 0 duplicate charges'],
-  invite: ['run c21f09aa · refund · worker crash at step 5', 'finished once · 0 duplicate charges'],
-};
+const CAPTION_LEFT = 'run c21f09aa · refund · worker crash at step 5';
+
+/**
+ * The art leans a few pixels toward the pointer, as the preview's does. It sets two custom
+ * properties on the art rather than a style prop, and does nothing under Reduced motion.
+ */
+function usePointerDrift() {
+  const art = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (prefersReducedMotion()) return undefined;
+    let frame = 0;
+    const move = (event: PointerEvent): void => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const el = art.current;
+        if (el === null) return;
+        const box = el.getBoundingClientRect();
+        const dx = (event.clientX - (box.left + box.width / 2)) / Math.max(1, window.innerWidth);
+        const dy = (event.clientY - (box.top + box.height / 2)) / Math.max(1, window.innerHeight);
+        el.style.setProperty('--drift-x', dx.toFixed(3));
+        el.style.setProperty('--drift-y', dy.toFixed(3));
+      });
+    };
+    window.addEventListener('pointermove', move);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('pointermove', move);
+    };
+  }, []);
+  return art;
+}
 
 /**
  * The right half of a signed-out page, on a dot grid. Decorative, so it is hidden from
  * assistive tech. On a phone it becomes a band above the form, as in the preview.
  */
 export function AuthArt(props: { kind: AuthArtKind }): JSX.Element {
-  const [left, right] = CAPTIONS[props.kind];
+  const right =
+    props.kind === 'signup'
+      ? 'Your first run · about 3 minutes'
+      : 'finished once · 0 duplicate charges';
+  const art = usePointerDrift();
   return (
     <aside
+      ref={art}
       data-auth-art
       aria-hidden="true"
       className={`relative order-first overflow-hidden border-b border-border bg-bg dot-grid lg:order-none lg:block lg:min-h-dvh lg:border-b-0 lg:border-l ${props.kind === 'sign-in' ? 'h-[300px] lg:h-auto' : 'hidden'}`}
     >
-      {props.kind === 'sign-in' ? <SignInTrace /> : <AccessTrace />}
+      <div className="auth-drift absolute inset-0">
+        {props.kind === 'sign-in' ? <SignInTrace /> : <AccessTrace />}
+      </div>
       <div className="absolute right-8 bottom-7 left-8 flex flex-wrap justify-between gap-4 font-mono text-xs text-fg-subtle max-lg:hidden">
-        <span>{left}</span>
+        <span>{CAPTION_LEFT}</span>
         <span>{right}</span>
       </div>
     </aside>

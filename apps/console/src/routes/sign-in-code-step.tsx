@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type JSX, type SyntheticEvent } from 'reac
 import { Button } from '../components/button.js';
 import { CodeBoxes, completeCode } from '../components/code-boxes.js';
 import { ArrowLeft, ICON } from '../components/icons.js';
+import { AuthCallout } from './access/auth-callout.js';
 import { AuthTitle } from './access/auth-frame.js';
 
 /**
@@ -14,13 +15,14 @@ export function SignInCodeStep(props: {
   email: string;
   busy: boolean;
   failure: string | null;
+  /** Too many tries: a callout above the boxes, since another code won't help yet. */
+  throttled: string | null;
   onSubmit: (code: string) => void;
   onBack: () => void;
 }): JSX.Element {
   const [value, setValue] = useState('');
   const [missing, setMissing] = useState(false);
   const first = useRef<HTMLInputElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
 
   // Arriving here moves focus to the first box. The parent mounts a fresh step after a
   // refusal, so the boxes start empty and focus goes back to the first.
@@ -45,11 +47,12 @@ export function SignInCodeStep(props: {
   return (
     <>
       <div className="grid gap-1.5">
-        <AuthTitle headingRef={heading}>Enter your code</AuthTitle>
+        <AuthTitle>Enter your code</AuthTitle>
         <p className="m-0 text-fg-muted">
           From your authenticator app for <strong className="font-medium">{props.email}</strong>.
         </p>
       </div>
+      {props.throttled !== null && <AuthCallout>{props.throttled}</AuthCallout>}
       <form className="grid gap-[18px]" onSubmit={submit} aria-label="Enter your code" noValidate>
         <CodeBoxes
           label="Authenticator code"

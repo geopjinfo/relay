@@ -15,4 +15,4 @@ export const FIELD_TEXTAREA =
 
 /** One digit of a one-time code: the six boxes of sign-in and two-step set-up. */
 export const FIELD_DIGIT =
-  'h-11 w-full rounded-control border border-border-strong bg-surface p-0 text-center font-mono text-lg font-medium text-fg';
+  'h-11 w-full rounded-control border border-border-strong bg-surface p-0 text-center font-mono text-lg font-medium text-fg aria-invalid:border-danger-solid';

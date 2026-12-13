@@ -77,6 +77,12 @@
   }
 }
 
+/* The art follows the pointer by up to 12 px, set by the art's pointer handler. */
+.auth-drift {
+  translate: calc(var(--drift-x, 0) * 24px) calc(var(--drift-y, 0) * 24px);
+  transition: translate var(--dur-watch) var(--ease);
+}
+
 /* The wordmark's cursor blinks, as on the preview's signed-out pages. */
 .auth-cursor {
   animation: auth-blink 1.1s steps(1) infinite;

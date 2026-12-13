@@ -122,6 +122,50 @@ describe('console sign-in', () => {
     expect(await axeViolations(document.body)).toEqual([]);
   });
 
+  it('REQ-722: typing over a filled box keeps the new digit, on either side of the caret', async () => {
+    const user = userEvent.setup();
+    renderSignIn(SIGNED_OUT);
+    await user.type(await screen.findByLabelText('Work email'), 'ops@example.com');
+    await user.type(screen.getByLabelText('Password'), 'correct horse battery staple');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await enterCode(user, '111111');
+    const first = screen.getByLabelText<HTMLInputElement>('Digit 1 of 6');
+    const second = screen.getByLabelText('Digit 2 of 6');
+    // Caret after the old digit, then before it: the new digit wins and the next box is untouched.
+    await user.type(first, '7', { initialSelectionStart: 1, initialSelectionEnd: 1 });
+    expect(first).toHaveValue('7');
+    expect(second).toHaveValue('1');
+    await user.type(first, '3', { initialSelectionStart: 0, initialSelectionEnd: 0 });
+    expect(first).toHaveValue('3');
+    expect(second).toHaveValue('1');
+    // A full code pasted beside a digit keeps the pasted six.
+    first.setSelectionRange(1, 1);
+    await user.paste('482017');
+    const boxes = Array.from(
+      screen.getByRole('group', { name: 'Authenticator code' }).querySelectorAll('input'),
+    );
+    expect(boxes.map((box) => box.value).join('')).toBe('482017');
+  });
+
+  it('REQ-722, REQ-216: a locked-out or rate-limited code step says so in a callout, not on the boxes', async () => {
+    const user = userEvent.setup();
+    renderSignIn({
+      ...SIGNED_OUT,
+      'POST /auth/login': () =>
+        apiError(429, 'rate_limited', 'Too many sign-in attempts. Try again later.'),
+    });
+    await signInWithCode(user, {
+      email: 'ops@example.com',
+      password: 'correct horse battery staple',
+      code: '123456',
+    });
+    const callout = await screen.findByRole('alert');
+    expect(callout).toHaveTextContent('Too many sign-in attempts. Try again later.');
+    expect(
+      screen.getByRole('group', { name: 'Authenticator code' }),
+    ).not.toHaveAccessibleDescription(/Too many/);
+  });
+
   it('REQ-722: a pasted code fills every box, Backspace walks back, and Back keeps the email', async () => {
     const user = userEvent.setup();
     renderSignIn(SIGNED_OUT);
@@ -281,7 +325,10 @@ describe('console sign-in', () => {
       password: 'correct horse battery staple',
       code: '123456',
     });
-    expect(await screen.findByText('Email, password or code is wrong')).toBeInTheDocument();
+    expect(await screen.findByText('Email, password or code is wrong')).toHaveAttribute(
+      'role',
+      'alert',
+    );
     const group = screen.getByRole('group', { name: 'Authenticator code' });
     expect(group).toHaveAccessibleDescription('Email, password or code is wrong');
     expect(Array.from(group.querySelectorAll('input')).map((box) => box.value)).toEqual(
