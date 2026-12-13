@@ -49,7 +49,10 @@ describe('account email templates', () => {
     expect(invite.subject).not.toMatch(/[\r\n]/);
     expect(invite.subject).toBe("You're invited to Evil Bcc: x@y.z <script> on Relay");
     expect(invite.html).not.toContain('<script>');
-    expect(invite.html).not.toContain('<img src=x');
+    // The layout carries one image, the mark, as a data URI; an injected tag would add a second.
+    const imgs = invite.html.match(/<img\b[^>]*>/gi) ?? [];
+    expect(imgs).toHaveLength(1);
+    expect(imgs[0]).toMatch(/\ssrc="data:/);
     expect(invite.html).toContain('&lt;img src=x onerror=alert(1)&gt;');
     expect(invite.text.split('\n\n')[0]).not.toMatch(/\r|\n/);
   });
