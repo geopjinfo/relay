@@ -9568,6 +9568,34 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the first thing a reader sees says what the landing says. The generator turns text into glyph paths, so GitHub renders it without web fonts.
 - **Trade-off:** the banner's two lines under the pitch and its diagram still describe the engine (Postgres queue, lease fencing, the kill -9 drill), which is accurate but more technical than the landing's hero.
 
+## D-3159 The wiki drops grading and requirement framing, and the build checks it (REQ-578, REQ-797)
+- **Date:** 2026-12-13
+- **Context:** the wiki should read as a product, but the built pages carried about 380 lines naming the graded gate, the pack, reviewers or REQ ids, most of them in the Runbook, the verification report and the demo script.
+- **Decision:** the demo script and the verification report are no longer wiki pages; links to them go to the repo files. `<!-- readme-only:start/end -->` fences, in the README or any copied doc, keep grading steps, `pack/` paths and gate commands out of the wiki. A fence that closes a table row drops the rows up to the end fence, which GitHub hides as an extra cell. wiki-build strips REQ ids where they are references (prefixes, parenthetical items, a REQ table column, links to `specs/` and the traceability table) and then fails the build on any page line that still frames the product as coursework. Code spans pass unless they hold `gate:graded`, `test:graded` or `pack/`, so `RELAY_PROFILE=graded` and error messages stay. Where prose used "graded" as the profile's name, the README and RUNBOOK now write `graded`. REQ ids in running text move into a parenthetical, so the repo keeps them and the wiki drops them, and "reviewer" and "grader" in the Runbook are reworded ("a review", "the person reviewing", "anyone", "visitor"). The check bans "reviewer" even where it names the draft-review role, so that role is described without the word.
+- **Why:** a check in the build keeps new docs from bringing the framing back, and fences keep the README unchanged for readers.
+- **Trade-off:** the Runbook on the wiki loses the drill commands that use the pack's scripts and the release-gate step. A REQ id mentioned in other running text still fails the build until someone rewrites it, which slows doc changes a little. The `Demo` and `Verification-report` pages stay on the wiki until someone deletes them by hand; `--diff` lists them as wiki-only.
+
+## D-3240 "Who sees my data?" separates self-hosting from the hosted trial (REQ-797)
+- **Date:** 2026-12-13
+- **Context:** the answer said "You do. Relay runs on your own servers" while the README and landing also offer a hosted trial on a server the reader doesn't run.
+- **Decision:** the answer opens "When you self-host, you do." and adds that the hosted trial is a demo org on the project's server, run against stand-in services, so real data stays out of it. The README and the landing say the same words, and a test checks both.
+- **Why:** a reader who signs in to the trial shouldn't take the self-host answer as a promise about the trial.
+- **Trade-off:** the answer grows to four sentences, the most an FAQ answer may have.
+
+## D-3241 The wiki's licence line names `pack/` (REQ-578)
+- **Date:** 2026-12-13
+- **Context:** D-3159 fenced the licence carve-out for `pack/` as README-only, so the wiki's Home said Apache 2.0 with no exception while its API page links into `pack/`.
+- **Decision:** the carve-out leaves the fence and reads "`pack/` is third-party material, copied unchanged, and isn't covered by it". The product-voice check lets a code span holding only `pack/` through; a path into it, such as `pack/docs/`, still fails the build.
+- **Why:** licence copy that leaves out an exception misleads, and naming the folder says nothing about coursework.
+- **Trade-off:** "course" is dropped from the README's sentence too, so the README no longer says where the material came from.
+
+## D-3242 The wiki build strips REQ ids before rewriting links (REQ-578)
+- **Date:** 2026-12-13
+- **Context:** stripping ran after link rewriting, so headings such as "First-run setup (REQ-431)" lost their ids, and their anchors changed, after links to them were already written.
+- **Decision:** each doc is stripped before its links are rewritten, and links into a wiki page or within one follow a heading whose anchor changed to the stripped anchor. The final strip over every page stays, because links into `specs/` are only absolute once rewritten.
+- **Why:** links into the Runbook's REQ-tagged headings would otherwise land on a dead anchor while the build passes.
+- **Trade-off:** links to repo files keep GitHub's anchor with the ids in it, since the repo doc still has them. A heading inside a code fence is treated like a real one when anchors are mapped.
+
 ## D-3160 Console docs links open the wiki, not README.md (REQ-364, REQ-366, REQ-797)
 - **Date:** 2026-12-13
 - **Context:** Help > "How Relay works (README)" and the teaching empty states' "learn more" links opened `blob/main/README.md` and its anchors. The wiki is the reading copy of the same sections, split into pages.
@@ -9739,3 +9767,24 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the console keeps the button on every row and turns the 404 into the quiet note "No prompt was stored for this call. Capture was off when it ran, or its text has expired.", with no alert and nothing on `console.error`. A REQ-424 test pins all three.
 - **Why:** the note already tells the admin what happened. Hiding the button needs a `content_stored` field end to end: the gateway's list query, the shared contract, the api, `openapi.production.json` and the generated SDK. That is a contract change across four packages, not a console fix.
 - **Trade-off:** the 404 still happens at the network level, so a browser's network log and the crawl still show one failed load per click on such a row. The full fix, a `content_stored` field on the row that hides "Show prompt" when false, is deferred.
+
+## D-3251 Admin integration sections say they are off whenever their own flag is off (REQ-437, supersedes D-920's opt-in for reported flags)
+- **Date:** 2026-12-13
+- **Context:** D-920 let API keys, secrets, outbound webhooks and schedules explain an off deployment flag only when `RELAY_ADMIN_INTEGRATIONS` was on; otherwise each called its routes and read the answer. The api mounts those routes only when the section's flag is on, so a production stack with `RELAY_WEBHOOKS` off and the opt-in off sent `GET /webhooks` and showed a 404 "No route for GET /webhooks".
+- **Decision:** in production, a section whose flag `/ops/flags` reports as off shows the off state naming that flag and loads nothing, whatever `RELAY_ADMIN_INTEGRATIONS` says. A flag the api does not report at all counts as off only with that opt-in, so an older api keeps endpoint-based availability. Graded and demo-token tabs are unchanged.
+- **Why:** the boot flags already say the routes are absent, so calling them can only fail; the off state tells an operator which flag to turn on instead of showing a routing error.
+- **Trade-off:** `RELAY_ADMIN_INTEGRATIONS` now matters only for unreported flags. It stays in the registry, since removing it changes the flags contract; retiring it is left for a later change.
+
+## D-3252 The styles test compares console source paths with `/` on every OS (REQ-303)
+- **Date:** 2026-12-13
+- **Context:** "REQ-303: corners are 2 px, and 4 px only on dialogs" passes on Linux but failed on Windows: the test builds source paths with `path.join`, which gives backslashes there, so `file.endsWith('components/dialog-frame.ts')` never matched and the shared dialog frame (which holds `rounded-dialog` without a `Dialog.Popup`) tripped the check.
+- **Decision:** the REQ-303 block's source list keeps each path with every `\` turned into `/`; files are still read through the original path. No assertion, title or exception changes. The other path uses in the file only read files or name them in messages, so they need nothing.
+- **Why:** the exception names a path, and a path written with `/` should mean the same file on every OS the lanes run on.
+- **Trade-off:** failure messages in that block now show `/` paths on Windows too.
+
+## D-3218 Form field labels are the preview's sentence-case sans over a 36 px field (REQ-302)
+- **Date:** 2026-12-13
+- **Context:** the app preview draws every form field as `.field`: a 13 px medium sans label in sentence case over a 36 px input with a strong border. The console's settings, organization and account forms labelled fields with `label-caps` (uppercase 11/16 mono), so labels and any hint text inside them read as mono caps, and inputs were 24 to 28 px tall.
+- **Decision:** supersedes REQ-302's "field labels use `label-caps`" for form fields. `SETTINGS_LABEL`, the one label class those forms share, becomes a 13/20 sans label at medium weight in the foreground colour, through a new `text-label` theme size rather than an arbitrary pixel size. `SETTINGS_INPUT` gives every control at least 36 px of height with the preview's 10 px side padding, at normal weight. Section labels, table heads and the eyebrow keep `label-caps`.
+- **Why:** the preview is the source of truth for field styling, and fixing the shared class fixes all 24 screens at once, ahead of the settings, organization and account rows that build on it.
+- **Trade-off:** a few long labels now wrap at 288 px where the narrower caps fit; the label keeps its `max-w-72`, so the form's column doesn't widen.

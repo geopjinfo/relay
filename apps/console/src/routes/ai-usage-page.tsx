@@ -2,7 +2,7 @@ import { FeatureOff } from '../components/feature-off.js';
 import { useState, type JSX, type ReactNode } from 'react';
 import { leadText, projectedTotal } from '../app/ai-forecast.js';
 import { Panel, PANEL_PAD } from '../components/panel.js';
-import { drawsForecast, SpendDays, type MonthOutlook } from './ai-spend-days.js';
+import { drawsForecast, drawsRange, SpendDays, type MonthOutlook } from './ai-spend-days.js';
 import { CostBar, Legend, Tiles, WindowPicker } from './ai-usage-tiles.js';
 import type { AiSpend, AiSpendBreakdown, AiSpendForecast } from '@relay/contract';
 import { ApiError } from '../api/api-fetch.js';
@@ -357,7 +357,7 @@ function SplitError(props: { split: ReturnType<typeof useAiSpendBreakdown> }): J
   return <ErrorBanner error={props.split.error} onRetry={() => void props.split.refetch()} />;
 }
 
-/** What the chart draws past today; the projection is clamped as the headline's is. */
+/** What the chart draws past today; the chart clamps it to the spend it draws (D-3214). */
 function outlookOf(f: AiSpendForecast): MonthOutlook {
   return {
     monthEnd: f.month_end,
@@ -413,7 +413,9 @@ function Usage(props: {
           actions={
             days === null ? undefined : (
               <Legend
+                actual={days.length > 0}
                 forecast={drawsForecast(days, outlook)}
+                range={drawsRange(days, outlook)}
                 budget={outlook !== null && outlook.budget !== null}
               />
             )

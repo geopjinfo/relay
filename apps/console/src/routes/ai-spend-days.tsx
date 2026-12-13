@@ -44,6 +44,11 @@ export function drawsForecast(days: readonly Day[], outlook: MonthOutlook | null
   );
 }
 
+/** Whether the forecast has a range to shade: a forecast with both its low and its high. */
+export function drawsRange(days: readonly Day[], outlook: MonthOutlook | null): boolean {
+  return drawsForecast(days, outlook) && outlook?.low != null && outlook.high != null;
+}
+
 /** Cumulative spend against the budget, as the preview draws it (D-3214); the day table speaks it. */
 export function SpendDays(props: {
   days: readonly Day[];
@@ -74,17 +79,30 @@ function Cumulative(props: {
   if (first === undefined) return null;
   const W = props.width;
   const wide = W >= 520;
-  const right = wide ? 96 : 12;
   let sum = 0;
   const totals = days.map((d) => (sum += Number(BigInt(d.cost_micros)) / 1e6));
   const start = Date.parse(`${first.day}T00:00:00Z`);
   const lastDay = days[days.length - 1]?.day ?? first.day;
   const end = Date.parse(`${outlook?.monthEnd ?? lastDay}T00:00:00Z`);
   const slots = Math.max(1, Math.round((end - start) / DAY_MS) + 1);
-  const projected = dollars(outlook?.projected ?? null);
-  const low = dollars(outlook?.low ?? null);
-  const high = dollars(outlook?.high ?? null);
+  // The month can't end below what is already spent, nor the projection outside its range: a
+  // forecast cached before the latest spend would otherwise draw the line running downhill.
+  const rawProjected = dollars(outlook?.projected ?? null);
+  const projected = rawProjected === null ? null : Math.max(rawProjected, sum);
+  const rawLow = dollars(outlook?.low ?? null);
+  const rawHigh = dollars(outlook?.high ?? null);
+  const low = rawLow === null ? null : Math.max(Math.min(rawLow, projected ?? rawLow), sum);
+  const high = rawHigh === null ? null : Math.max(rawHigh, projected ?? sum, sum);
   const budget = dollars(outlook?.budget ?? null);
+  const budgetLabel =
+    budget === null ? '' : `budget $${Math.round(budget).toLocaleString('en-US')}`;
+  const forecastLabel =
+    projected === null ? '' : `~$${Math.round(projected).toLocaleString('en-US')}`;
+  // Labels are 11 px mono, about 6.6 units a character; the wide chart's right column fits the
+  // longer of its two labels, so a six-figure budget isn't cut off at the edge.
+  const right = wide
+    ? Math.max(96, 10 + Math.max(budgetLabel.length, forecastLabel.length) * 6.6)
+    : 12;
   const peak = Math.max(sum, projected ?? 0, high ?? 0, budget ?? 0);
   const step = niceStep(peak);
   const top = Math.max(step, Math.ceil(peak / step) * step);
@@ -102,7 +120,7 @@ function Cumulative(props: {
   const lastY = y(sum);
   const endX = x(slots);
   const spent = days.reduce((t, d) => t + BigInt(d.cost_micros), 0n);
-  // Labels are 11 px mono, about 6.6 units a character: flip or nudge them to stay readable.
+  // Flip or nudge the labels to stay readable.
   const soFar = `${formatMicros(spent.toString())} so far`;
   const soFarEnd = lastX + 8 + soFar.length * 6.6 > W - right;
   const near = projected !== null && budget !== null && Math.abs(y(projected) - y(budget)) < 12;
@@ -153,7 +171,7 @@ function Cumulative(props: {
           />
           {wide && (
             <text x={endX + 6} y={forecastLabelY} className="fill-accent">
-              ~${Math.round(projected).toLocaleString('en-US')}
+              {forecastLabel}
             </text>
           )}
         </g>
@@ -174,7 +192,7 @@ function Cumulative(props: {
             y={wide ? y(budget) + 4 : y(budget) - 5}
             className="fill-fg font-medium"
           >
-            budget ${Math.round(budget).toLocaleString('en-US')}
+            {budgetLabel}
           </text>
         </g>
       )}
