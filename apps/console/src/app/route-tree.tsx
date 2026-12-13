@@ -28,6 +28,7 @@ import { parseStepSeq, type RunSearchText } from './run-step.js';
 import { Loading } from '../components/loading.js';
 import { PageHeader } from '../components/page-header.js';
 import { FeatureOff } from '../components/feature-off.js';
+import type { HeldOverlay } from '../components/runs-rail.js';
 import { EmptyState } from '../components/empty-state.js';
 import { byokEnabled, useCachedBootFlags } from '../hooks/use-profile.js';
 import { markBuilderOpened } from '../getting-started/checklist.js';
@@ -279,7 +280,8 @@ const runsRoute = createRoute({
     const search = runsRoute.useSearch();
     const navigate = runsRoute.useNavigate();
     const signedIn = useSignedIn();
-    const [sheetOpen, setSheetOpen] = useState(false);
+    // The runs list's open sheet or Sort menu outlives the list's remount on each filter change.
+    const [held, setHeld] = useState<HeldOverlay>({ open: null, focus: null });
     if (!signedIn) {
       const workflowId = search.workflowId ?? null;
       return <RunsPage key={workflowId ?? ''} workflowId={workflowId} />;
@@ -294,7 +296,7 @@ const runsRoute = createRoute({
           key={listKey}
           filter={filter}
           query={query}
-          sheet={{ open: sheetOpen, onOpenChange: setSheetOpen }}
+          held={{ value: held, set: setHeld }}
           onChange={(next) => {
             void navigate({ search: runFilterSearch(next) });
           }}

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { json } from '../support/fake-api.js';
 import { runOf, summaryOf } from '../support/fixtures.js';
 import { renderSignedIn } from '../support/render.js';
+import { fromIdPrefix, toIdPrefix } from '../../src/components/runs-head.js';
 
 // The Runs rail and list head as the app preview draws them (REQ-246, D-3201, D-3202).
 const failed = runOf('wf_expense_approval', {
@@ -85,5 +86,21 @@ describe('runs rail and list head as the app preview (REQ-246, D-3201)', () => {
     const menu = await screen.findByRole('dialog', { name: 'Sort and window' });
     expect(within(menu).getByRole('combobox', { name: 'Sort' })).toHaveValue('longest');
     expect(within(menu).getByRole('combobox', { name: 'Created' })).toHaveValue('');
+    // A new window remounts the list; the menu stays open with Created still in hand.
+    await user.selectOptions(within(menu).getByRole('combobox', { name: 'Created' }), '30d');
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/runs?range=30d&sort=longest');
+    });
+    const again = await screen.findByRole('dialog', { name: 'Sort and window' });
+    await waitFor(() => {
+      expect(within(again).getByRole('combobox', { name: 'Created' })).toHaveFocus();
+    });
+  });
+
+  it('REQ-246: a typed short id gets the run_ prefix once, and the box shows it short again', () => {
+    expect(toIdPrefix('c21f09aa')).toBe('run_c21f09aa');
+    expect(toIdPrefix('run_c21f')).toBe('run_c21f');
+    expect(fromIdPrefix('run_c21f')).toBe('c21f');
+    expect(fromIdPrefix(null)).toBe('');
   });
 });

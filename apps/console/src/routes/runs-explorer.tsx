@@ -23,13 +23,14 @@ import { LiveStatusChip } from '../components/live-status-chip.js';
 import { RelativeTime } from '../components/relative-time.js';
 import {
   RangeSegments,
+  fromIdPrefix,
   RunSearch,
   RunViews,
   SaveViewButton,
   SortMenu,
   type RunPreset,
 } from '../components/runs-head.js';
-import { FiltersSheet, RunsFacets } from '../components/runs-rail.js';
+import { FiltersSheet, RunsFacets, type Held } from '../components/runs-rail.js';
 import { useRunCounts, useRunHistory } from '../hooks/use-runs.js';
 import { useSavedViews } from '../hooks/use-saved-views.js';
 import { TableSkeleton } from '../components/table-skeleton.js';
@@ -235,8 +236,8 @@ export function RunsExplorer(props: {
   /** The filters as a URL query (`?…`), empty when none. */
   query: string;
   onChange: (filter: RunFilter) => void;
-  /** The phone's filter sheet, held by the route so a filter change keeps it open (D-3202). */
-  sheet: { open: boolean; onOpenChange: (open: boolean) => void };
+  /** The open sheet or Sort menu, held by the route so a filter change keeps it open (D-3202). */
+  held: Held;
 }): JSX.Element {
   const { onChange } = props;
   // Only the production api reads the retrying and slow filters (REQ-369, REQ-227); elsewhere a
@@ -273,7 +274,7 @@ export function RunsExplorer(props: {
   const counts = useRunCounts(filter.workflowId === null ? from : null);
   const views = useSavedViews('relay.views.runs');
   // On a phone the facets open in a sheet, so the list starts on the first screen (D-3026, D-3202).
-  const sheetOpen = props.sheet.open;
+  const sheetOpen = props.held.value.open === 'sheet';
   const filtersOn =
     filter.status.length + (filter.trigger === null ? 0 : 1) + (filter.retrying ? 1 : 0);
 
@@ -307,8 +308,9 @@ export function RunsExplorer(props: {
     });
   };
   const columns = production ? [...RUN_COLUMNS, 'Steps'] : RUN_COLUMNS;
-  const facets = (
+  const facetsAs = (layout: 'side' | 'column'): JSX.Element => (
     <RunsFacets
+      layout={layout}
       filter={filter}
       onChange={onChange}
       production={production}
@@ -372,12 +374,14 @@ export function RunsExplorer(props: {
           aria-label="Filters"
           className="grid content-start gap-2 border-b border-border pb-3 @5xl:border-b-0 @5xl:pb-0"
         >
-          <FiltersSheet open={sheetOpen} onOpenChange={props.sheet.onOpenChange} on={filtersOn}>
-            {facets}
+          <FiltersSheet held={props.held} on={filtersOn}>
+            {facetsAs('column')}
           </FiltersSheet>
           {/* Narrow, the facets live in the sheet alone, so the page never holds two copies. */}
           {!sheetOpen && (
-            <div className="grid content-start gap-2 @max-2xl:hidden @5xl:gap-5">{facets}</div>
+            <div className="grid content-start gap-2 @max-2xl:hidden @5xl:gap-5">
+              {facetsAs('side')}
+            </div>
           )}
         </aside>
         <div className="grid min-w-0 content-start gap-3">
@@ -393,7 +397,7 @@ export function RunsExplorer(props: {
             actions={
               <>
                 <RunSearch
-                  initial={filter.idPrefix ?? ''}
+                  initial={fromIdPrefix(filter.idPrefix)}
                   onSearch={(idPrefix) => {
                     onChange({ ...filter, idPrefix });
                   }}
@@ -403,7 +407,7 @@ export function RunsExplorer(props: {
                     Clear filters
                   </Button>
                 )}
-                <SortMenu filter={filter} onChange={onChange} />
+                <SortMenu filter={filter} onChange={onChange} held={props.held} />
                 {first.isSuccess && (
                   <span className="font-mono text-xs text-fg-muted tabular-nums">
                     {`${String(held.visible.length)}${history.hasMore ? '+' : ''} run${held.visible.length === 1 && !history.hasMore ? '' : 's'}`}

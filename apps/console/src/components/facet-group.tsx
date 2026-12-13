@@ -80,6 +80,7 @@ export function FacetGroup<T extends string>(props: {
             type="radio"
             name={name}
             className={input}
+            data-keep={`${props.legend}:any`}
             checked={selected.length === 0}
             onChange={() => {
               onChange([]);
@@ -95,6 +96,7 @@ export function FacetGroup<T extends string>(props: {
             name={name}
             value={option.value}
             className={input}
+            data-keep={`${props.legend}:${option.value}`}
             checked={selected.includes(option.value)}
             aria-label={
               option.count === undefined ? undefined : `${option.label}, ${String(option.count)}`
@@ -120,7 +122,10 @@ export function FacetGroup<T extends string>(props: {
           <input
             type="checkbox"
             className={input}
+            data-keep={`${props.legend}:any`}
             checked={selected.length === 0}
+            // Ticked, it has nothing left to clear, so it says so rather than ignoring a press.
+            disabled={selected.length === 0}
             onChange={() => {
               onChange([]);
             }}

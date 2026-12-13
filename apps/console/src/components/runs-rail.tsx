@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog';
-import type { JSX, ReactNode } from 'react';
+import { useRef, type FocusEvent, type JSX, type ReactNode } from 'react';
 import {
   isFiltered,
   RUN_STATUS_FILTERS,
@@ -15,8 +15,38 @@ import { FacetGroup } from './facet-group.js';
 import { SavedViews } from './saved-views.js';
 import { STATUS_SWATCH } from './status-chip.js';
 
+/**
+ * Which overlay of the runs list is open and which control in it had focus. A filter change
+ * remounts the list, so the route keeps this and the overlay reopens where the person was.
+ */
+export interface HeldOverlay {
+  open: 'sheet' | 'sort' | null;
+  focus: string | null;
+}
+export interface Held {
+  value: HeldOverlay;
+  set: (next: HeldOverlay) => void;
+}
+
+/** The `data-keep` key of the control that took focus, so it can take it again after a remount. */
+export function keepFocus(held: Held, open: 'sheet' | 'sort') {
+  return (e: FocusEvent<HTMLElement>): void => {
+    const key = e.target.closest('[data-keep]')?.getAttribute('data-keep') ?? null;
+    if (key !== held.value.focus || held.value.open !== open) held.set({ open, focus: key });
+  };
+}
+
+/** The control a remounted overlay focuses first: the one last used, else the default. */
+export function heldTarget(root: HTMLElement | null, focus: string | null): HTMLElement | true {
+  if (root === null || focus === null) return true;
+  const found = root.querySelector(`[data-keep=${JSON.stringify(focus)}]`);
+  return found instanceof HTMLElement ? found : true;
+}
+
 /** The rail's facets, its counts line and the saved views, as the app preview's Runs rail. */
 export function RunsFacets(props: {
+  /** `column` stacks every facet, as the preview's rail, inside the phone's sheet. */
+  layout?: 'side' | 'column';
   filter: RunFilter;
   onChange: (filter: RunFilter) => void;
   production: boolean;
@@ -33,10 +63,11 @@ export function RunsFacets(props: {
   };
 }): JSX.Element {
   const { filter, onChange, byStatus, byTrigger } = props;
+  const layout = props.layout ?? 'side';
   return (
     <>
       <FacetGroup
-        layout="side"
+        layout={layout}
         legend="Status"
         anyLabel="Any status"
         // The words the table's chips use (REQ-307), each with its chip's colour square.
@@ -52,7 +83,7 @@ export function RunsFacets(props: {
         }}
       />
       <FacetGroup
-        layout="side"
+        layout={layout}
         legend="Trigger"
         single
         anyLabel="Any"
@@ -64,7 +95,7 @@ export function RunsFacets(props: {
       />
       {props.production && (
         <FacetGroup
-          layout="side"
+          layout={layout}
           legend="Retries"
           options={[{ value: 'retrying', label: 'Has a step retrying' }]}
           selected={filter.retrying ? ['retrying'] : []}
@@ -112,15 +143,21 @@ export function RunsFacets(props: {
  * On a phone the facets open in a sheet from a Filters button that counts what is on (RL6,
  * D-3202), as the preview's phone layout takes the rail out of the page.
  */
-export function FiltersSheet(props: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  on: number;
-  children: ReactNode;
-}): JSX.Element {
+export function FiltersSheet(props: { held: Held; on: number; children: ReactNode }): JSX.Element {
+  const { held } = props;
+  const popup = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   return (
-    <Dialog.Root open={props.open} onOpenChange={props.onOpenChange}>
-      <Dialog.Trigger className={buttonClass('secondary', 'justify-self-start @2xl:hidden')}>
+    <Dialog.Root
+      open={held.value.open === 'sheet'}
+      onOpenChange={(open) => {
+        held.set({ open: open ? 'sheet' : null, focus: null });
+      }}
+    >
+      <Dialog.Trigger
+        ref={trigger}
+        className={buttonClass('secondary', 'justify-self-start @2xl:hidden')}
+      >
         <span>Filters</span>
         {props.on > 0 && (
           <span className="font-mono text-xs text-fg-muted tabular-nums">
@@ -130,9 +167,15 @@ export function FiltersSheet(props: {
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Backdrop className={DIALOG_BACKDROP} />
-        <Dialog.Popup className={SHEET_POPUP}>
+        <Dialog.Popup
+          ref={popup}
+          className={SHEET_POPUP}
+          initialFocus={() => heldTarget(popup.current, held.value.focus)}
+          finalFocus={trigger}
+          onFocus={keepFocus(held, 'sheet')}
+        >
           <Dialog.Title className="m-0 text-base">Filters</Dialog.Title>
-          <div className="@container grid content-start gap-4">{props.children}</div>
+          <div className="grid content-start gap-4">{props.children}</div>
           <Dialog.Close className={buttonClass('primary', 'justify-self-start')}>
             Show runs
           </Dialog.Close>

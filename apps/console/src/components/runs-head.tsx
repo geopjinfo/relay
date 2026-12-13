@@ -1,5 +1,5 @@
 import { Popover } from '@base-ui/react/popover';
-import { useState, type JSX } from 'react';
+import { useRef, useState, type JSX } from 'react';
 import {
   ID_PREFIX,
   runFilterSearch,
@@ -16,6 +16,7 @@ import { POPOVER } from './card.js';
 import { FIELD_CODE, FIELD_INPUT, FILTER_LABEL } from './field.js';
 import { FormDialog } from './form-dialog.js';
 import { ArrowDown, Funnel, ICON, TriangleAlert } from './icons.js';
+import { heldTarget, keepFocus, type Held } from './runs-rail.js';
 
 /** The preview's range switch: the three windows people pick most, the rest stay under Created. */
 const SEGMENTS = ['1h', '24h', '7d'] as const satisfies readonly TimeRange[];
@@ -198,6 +199,11 @@ export function toIdPrefix(text: string): string {
   return text.startsWith('run_') ? text : `run_${text}`;
 }
 
+/** The box shows the short id the table shows; the prefix is added again on search. */
+export function fromIdPrefix(idPrefix: string | null): string {
+  return (idPrefix ?? '').replace(/^run_/, '');
+}
+
 /**
  * The preview's one id search in the list's head: Enter searches. A short id from the table
  * ("c21f09aa") finds its run, since the prefix is added for it.
@@ -207,7 +213,8 @@ export function RunSearch(props: {
   onSearch: (idPrefix: string | null) => void;
 }): JSX.Element {
   const [q, setQ] = useState(props.initial);
-  const invalid = q !== '' && !ID_PREFIX.test(q);
+  // Checked as sent, prefix included, so the api's 64-character limit holds too.
+  const invalid = q !== '' && !ID_PREFIX.test(toIdPrefix(q));
   return (
     <form
       role="search"
@@ -229,6 +236,7 @@ export function RunSearch(props: {
         value={q}
         maxLength={64}
         spellCheck={false}
+        enterKeyHint="search"
         aria-invalid={invalid}
         aria-describedby={invalid ? 'run-q-error' : undefined}
         onChange={(e) => {
@@ -250,26 +258,41 @@ const MENU_SELECT = 'font-sans text-sm normal-case tracking-normal text-fg field
 export function SortMenu(props: {
   filter: RunFilter;
   onChange: (filter: RunFilter) => void;
+  held: Held;
 }): JSX.Element {
-  const { filter, onChange } = props;
+  const { filter, onChange, held } = props;
+  const popup = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const on = filter.sort !== 'newest' || (filter.range !== null && !SEGMENT_KEYS.has(filter.range));
   return (
-    <Popover.Root>
-      <Popover.Trigger
-        className={buttonClass('ghost', 'gap-1.5 px-2 text-xs')}
-        aria-label={on ? 'Sort, changed' : 'Sort'}
-      >
+    // Held by the route: a new window remounts the list, and the menu stays open on Created.
+    <Popover.Root
+      open={held.value.open === 'sort'}
+      onOpenChange={(open) => {
+        held.set({ open: open ? 'sort' : null, focus: null });
+      }}
+    >
+      <Popover.Trigger ref={trigger} className={buttonClass('ghost', 'gap-1.5 px-2 text-xs')}>
         <ArrowDown {...ICON} />
         Sort
+        {/* Spoken only: the name keeps its visible word first (WCAG 2.5.3). */}
+        {on && <span className="visually-hidden">, changed</span>}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={4} className="z-20">
-          <Popover.Popup className={`grid gap-3 ${POPOVER}`}>
+          <Popover.Popup
+            ref={popup}
+            className={`grid gap-3 ${POPOVER}`}
+            initialFocus={() => heldTarget(popup.current, held.value.focus)}
+            finalFocus={trigger}
+            onFocus={keepFocus(held, 'sort')}
+          >
             <Popover.Title className="m-0 text-sm font-semibold">Sort and window</Popover.Title>
             <label className={FILTER_LABEL}>
               Created
               <select
                 className={MENU_SELECT}
+                data-keep="created"
                 value={filter.range ?? ''}
                 onChange={(e) => {
                   onChange({ ...filter, range: toTimeRange(e.currentTarget.value) });
@@ -287,6 +310,7 @@ export function SortMenu(props: {
               Sort
               <select
                 className={MENU_SELECT}
+                data-keep="sort"
                 value={filter.sort}
                 onChange={(e) => {
                   onChange({ ...filter, sort: toRunSort(e.currentTarget.value) });
