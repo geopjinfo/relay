@@ -6,9 +6,9 @@ import {
   createPool,
   createRepositories,
   createUnitOfWork,
-  loadSeeds,
   newWorkflowId,
   provisionOrg,
+  seedDemoWorkflows,
   type ProvisionOrgResult,
   type Repositories,
   type UnitOfWork,
@@ -24,7 +24,6 @@ import {
   type ValidateOptions,
   type WorkflowDefinition,
 } from '@relay/engine';
-import { showcaseSeeds } from './demo-showcase.js';
 
 /** The demo org's ids on a multi-mode stack (REQ-719); fixed so every run finds the same one. */
 export const TRIAL_ORG_ID = 'org_trial';
@@ -83,21 +82,6 @@ export function seedsOnRoute(
   };
 }
 
-/** The pack's seeds with a fresh webhook secret each: the pack's own are public (REQ-276). */
-export function packSeedsWithFreshSecrets(
-  seeds: unknown,
-  secret: () => string = newWebhookSecret,
-): { readonly workflows: readonly unknown[] } {
-  const list = isJsonObject(seeds) && Array.isArray(seeds['workflows']) ? seeds['workflows'] : [];
-  return {
-    workflows: list.map((wf: unknown) => {
-      if (!isJsonObject(wf) || !isJsonObject(wf['trigger']) || wf['trigger']['type'] !== 'webhook')
-        return wf;
-      return { ...wf, trigger: { ...wf['trigger'], secret: secret() } };
-    }),
-  };
-}
-
 /**
  * Makes the hosted trial's demo org on a multi-mode stack (REQ-719, D-2195), or finds it: the
  * org, one workspace, the free plan with the trial override, and the demo workflows published in
@@ -131,6 +115,9 @@ export async function provisionTrialOrg(options: TrialOrgOptions): Promise<Trial
       planKey: TRIAL_PLAN_KEY,
       limits: catalogPlan(TRIAL_PLAN_KEY).limits,
       limitsOverride: TRIAL_LIMITS_OVERRIDE,
+      // Graders share one login here, so the org doesn't ask them for two-step (D-3235). Set
+      // only when the org is made; an existing org keeps what its owner chose.
+      requireMemberTotp: false,
     });
     // Seeds as the workspace's own, with server-picked ids and the seed id as the slug (REQ-705).
     const scope = { workspaceId };
@@ -141,23 +128,21 @@ export async function provisionTrialOrg(options: TrialOrgOptions): Promise<Trial
     const route = options.aiRoute;
     if (route !== undefined && !AI_ROUTE_NAME.test(route))
       throw new Error(`ai route "${route}" isn't a gateway route name`);
-    const routed = (seeds: { readonly workflows: readonly unknown[] }) =>
-      route === undefined ? seeds : seedsOnRoute(seeds, route);
-    const withRoutes = (opts: ValidateOptions): ValidateOptions =>
-      route === undefined ? opts : { ...opts, aiRoutes: true };
-    const showcaseOptions = withRoutes({ aiInputGuard: true, secrets: true });
-    const pack = await loadSeeds(uow, {
+    const seeded = await seedDemoWorkflows(uow, {
       catalog,
-      seeds: routed(packSeedsWithFreshSecrets(read(options.packDataDir, 'seed_workflows.json'))),
-      validate: withRoutes({}),
+      packSeeds: read(options.packDataDir, 'seed_workflows.json'),
+      templatesDir: options.templatesDir,
+      secret: newWebhookSecret,
+      ...(options.demoGithubUrl === undefined ? {} : { githubUrl: options.demoGithubUrl }),
       newId: () => newWorkflowId(),
+      ...(route === undefined
+        ? {}
+        : {
+            prepare: (seeds) => seedsOnRoute(seeds, route),
+            validate: (opts) => ({ ...opts, aiRoutes: true }),
+          }),
     });
-    const showcases = await loadSeeds(uow, {
-      catalog,
-      seeds: routed(showcaseSeeds(options.templatesDir, undefined, options.demoGithubUrl)),
-      validate: showcaseOptions,
-      newId: () => newWorkflowId(),
-    });
+    const { pack, showcases } = seeded;
     const existing = [...pack.existing, ...showcases.existing];
     // Each seed is checked as it was at insert: the showcases with their own features.
     const moved =
@@ -165,8 +150,8 @@ export async function provisionTrialOrg(options: TrialOrgOptions): Promise<Trial
         ? []
         : await routeExisting(uow, {
             seeds: [
-              ...pack.existing.map((slug) => ({ slug, validate: withRoutes({}) })),
-              ...showcases.existing.map((slug) => ({ slug, validate: showcaseOptions })),
+              ...pack.existing.map((slug) => ({ slug, validate: seeded.packValidate })),
+              ...showcases.existing.map((slug) => ({ slug, validate: seeded.showcaseValidate })),
             ],
             route,
             catalog: loadCatalog(catalog),

@@ -344,9 +344,10 @@ describe('legal pages (REQ-784)', () => {
     expect(source('packages/db/migrations/0032_sealed_totp.sql')).toMatch(
       /ADD COLUMN totp_sealed bytea/,
     );
-    // Created with every password account, and sealed only when a KEK is configured.
+    // Created with every password account in an org that asks for two-step (D-3235), and sealed
+    // only when a KEK is configured.
     expect(source('apps/api/src/services/user-admin-service.ts')).toMatch(
-      /totp: vault\.seal\(userId, secret\)/,
+      /createLocal\(req, \(userId\) => vault\.seal\(userId, secret\)\)/,
     );
     expect(source('apps/api/src/lib/totp-vault.ts')).toMatch(
       /if \(sealer === null\) return \{ kind: 'raw', secret \}/,
