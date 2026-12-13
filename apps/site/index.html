@@ -601,11 +601,14 @@
       </section>
 
       <section class="audiences" aria-labelledby="audiences-title">
-        <h2 id="audiences-title">
-          Made for the people who run the work and the people who build it
-        </h2>
+        <p class="label">Who it is for</p>
+        <h2 id="audiences-title">Built for both sides</h2>
+        <p class="section-lead">
+          The people who run the work and the people who build it, on the same workflows and runs.
+        </p>
         <div class="audience-grid">
-          <div class="audience" id="for-ops">
+          <div class="side" id="for-ops">
+            <p class="side-view">Simple view</p>
             <h3>For ops teams</h3>
             <ul>
               <li>
@@ -627,7 +630,8 @@
               >Proof</a
             >
           </div>
-          <div class="audience" id="for-developers">
+          <div class="side" id="for-developers">
+            <p class="side-view">Developer view</p>
             <h3>For developers</h3>
             <ul>
               <li>
@@ -656,9 +660,11 @@
       </section>
 
       <section class="trust" aria-labelledby="trust-title">
-        <h2 id="trust-title">Trust and security</h2>
-        <ul class="trust-list">
-          <li id="trust-audit">
+        <p class="label">Security</p>
+        <h2 id="trust-title">Security you can check</h2>
+        <ul class="security-strip">
+          <li class="security-cell" id="trust-audit">
+            <h3>Audit log</h3>
             Sign-ins, publishes, approval decisions, keys and secret changes are written to an audit
             log that no role can edit, sealed per workspace in a hash chain you can verify.
             <a
@@ -673,7 +679,8 @@
               >Proof</a
             >
           </li>
-          <li id="trust-roles">
+          <li class="security-cell" id="trust-roles">
+            <h3>Roles</h3>
             Owners, admins, editors, approvers and viewers each get only their rights, checked on
             every request; a worker can open an approval but never pass one.
             <a
@@ -688,7 +695,8 @@
               >Proof</a
             >
           </li>
-          <li id="trust-secrets">
+          <li class="security-cell" id="trust-secrets">
+            <h3>Secrets</h3>
             Values in the secrets store are never kept in plain text: each one is sealed with
             AES-256-GCM under a wrapped workspace key, and logs redact credentials.
             <a
@@ -703,7 +711,8 @@
               >Proof</a
             >
           </li>
-          <li id="trust-ssrf">
+          <li class="security-cell" id="trust-ssrf">
+            <h3>SSRF guard</h3>
             Outbound calls go through a guard that refuses private, loopback and cloud metadata
             addresses before a byte is sent.
             <a
@@ -718,7 +727,8 @@
               >Proof</a
             >
           </li>
-          <li id="trust-self-hosted">
+          <li class="security-cell" id="trust-self-hosted">
+            <h3>Self-hosted</h3>
             You host it: Relay runs with Docker Compose on your own servers.
             <a href="https://github.com/geopjinfo/relay#setup">Setup</a>
             <a
@@ -729,7 +739,8 @@
               >Proof</a
             >
           </li>
-          <li id="trust-postgres">
+          <li class="security-cell" id="trust-postgres">
+            <h3>Your Postgres</h3>
             Your data stays in your Postgres: runs, approvals, traces and the audit log, with no
             other store.
             <a href="https://github.com/geopjinfo/relay#architecture">Architecture</a>
@@ -754,13 +765,15 @@
       <section class="faq" aria-labelledby="faq-title">
         <h2 id="faq-title">Questions</h2>
         <div class="faq-item" id="faq-crash">
-          <h3>What happens if a server crashes in the middle of a run?</h3>
-          <p>
-            The run picks up where it stopped. Each step is saved before and after it runs, and
-            another worker takes the run over once the first one's lease runs out. A step that was
-            mid-send goes again with the same step key, so a service that honours the key acted on
-            it at most once.
-          </p>
+          <details open>
+            <summary><h3>What happens if a server crashes in the middle of a run?</h3></summary>
+            <p>
+              The run picks up where it stopped. Each step is saved before and after it runs, and
+              another worker takes the run over once the first one's lease runs out. A step that was
+              mid-send goes again with the same step key, so a service that honours the key acted on
+              it at most once.
+            </p>
+          </details>
           <a
             class="claim-proof"
             data-claim="faq-crash"
@@ -770,13 +783,15 @@
           >
         </div>
         <div class="faq-item" id="faq-ai">
-          <h3>Can the AI go off script?</h3>
-          <p>
-            It can only choose from the options you set. Relay checks each answer against the step's
-            schema; a bad answer gets one more try with the problems listed, and then the step fails
-            rather than acting on it. Text that arrives in a webhook can't add an option or skip an
-            approval step.
-          </p>
+          <details>
+            <summary><h3>Can the AI go off script?</h3></summary>
+            <p>
+              It can only choose from the options you set. Relay checks each answer against the
+              step's schema; a bad answer gets one more try with the problems listed, and then the
+              step fails rather than acting on it. Text that arrives in a webhook can't add an
+              option or skip an approval step.
+            </p>
+          </details>
           <a
             class="claim-proof"
             data-claim="faq-ai"
@@ -786,12 +801,14 @@
           >
         </div>
         <div class="faq-item" id="faq-data">
-          <h3>Who sees my data?</h3>
-          <p>
-            You do. Relay runs on your own servers and keeps runs, approvals and traces in your own
-            Postgres. It sends data only to the services your steps call and to the AI provider you
-            configure.
-          </p>
+          <details>
+            <summary><h3>Who sees my data?</h3></summary>
+            <p>
+              You do. Relay runs on your own servers and keeps runs, approvals and traces in your
+              own Postgres. It sends data only to the services your steps call and to the AI
+              provider you configure.
+            </p>
+          </details>
           <a
             class="claim-proof"
             data-claim="faq-data"
@@ -801,13 +818,15 @@
           >
         </div>
         <div class="faq-item" id="faq-self-host">
-          <h3>How do you host it yourself?</h3>
-          <p>
-            Clone the repository, put a strong <code>RELAY_DEMO_TOKEN</code> in
-            <code>.env</code> and run <code>docker compose up</code>. That starts Postgres, the api,
-            the worker and the console with a mock AI provider, so nothing leaves your machine. The
-            README's Setup section has each command.
-          </p>
+          <details>
+            <summary><h3>How do you host it yourself?</h3></summary>
+            <p>
+              Clone the repository, put a strong <code>RELAY_DEMO_TOKEN</code> in
+              <code>.env</code> and run <code>docker compose up</code>. That starts Postgres, the
+              api, the worker and the console with a mock AI provider, so nothing leaves your
+              machine. The README's Setup section has each command.
+            </p>
+          </details>
           <a
             class="claim-proof"
             data-claim="faq-self-host"

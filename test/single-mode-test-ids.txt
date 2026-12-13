@@ -5413,9 +5413,9 @@ apps/site/test/unit/analytics.test.ts > site analytics switch (REQ-403) > REQ-40
 apps/site/test/unit/analytics.test.ts > site analytics tally (REQ-403) > REQ-403: counts page views and call-to-action clicks per UTC day
 apps/site/test/unit/analytics.test.ts > site analytics tally (REQ-403) > REQ-403: ignores assets, errors, unknown names, wrong methods and Caddy start-up lines
 apps/site/test/unit/analytics.test.ts > site analytics tally (REQ-403) > REQ-403: reports lines that are not access records instead of counting them
-apps/site/test/unit/audiences.test.ts > two audiences (REQ-396) > REQ-396: developers get the API, CLI, signed webhooks, OpenTelemetry and Postgres only
-apps/site/test/unit/audiences.test.ts > two audiences (REQ-396) > REQ-396: ops teams get the Simple view, approvals and plain language
-apps/site/test/unit/audiences.test.ts > two audiences (REQ-396) > REQ-396: the two sit side by side from tablet width and stack on a phone
+apps/site/test/unit/audiences.test.ts > built for both sides (REQ-396) > REQ-396: developers get the API, CLI, signed webhooks, OpenTelemetry and Postgres only
+apps/site/test/unit/audiences.test.ts > built for both sides (REQ-396) > REQ-396: ops teams get the Simple view, approvals and plain language
+apps/site/test/unit/audiences.test.ts > built for both sides (REQ-396) > REQ-396: the two sides sit side by side from tablet width and stack on a phone
 apps/site/test/unit/claims.test.ts > landing page claims (REQ-307, G7h) > REQ-307: every string on the landing page passes the claims check
 apps/site/test/unit/claims.test.ts > landing page claims (REQ-307, G7h) > REQ-307: the page check reads text, readable attributes and the head
 apps/site/test/unit/demo-player.test.ts > showcase switcher player (REQ-508) > REQ-392: Play steps the run, Pause holds it, the end offers Replay, and Replay clears the log
@@ -5440,7 +5440,7 @@ apps/site/test/unit/demo-run.test.ts > showcase switcher fixtures (REQ-508) > RE
 apps/site/test/unit/demo-run.test.ts > showcase switcher fixtures (REQ-508) > REQ-508: the incident run opens the revert only after the rollback approval
 apps/site/test/unit/demo-run.test.ts > showcase switcher fixtures (REQ-508) > REQ-508: the refund run waits for a person before the refund, then sends it once with its key
 apps/site/test/unit/demo-run.test.ts > showcase switcher fixtures (REQ-508) > REQ-508: without the script the page shows the refund showcase, drawn and transcribed
-apps/site/test/unit/faq.test.ts > FAQ and footer (REQ-402) > REQ-402: answers the four questions people ask first, in order
+apps/site/test/unit/faq.test.ts > FAQ and footer (REQ-402) > REQ-402: answers the four questions people ask first, in order, each an accordion
 apps/site/test/unit/faq.test.ts > FAQ and footer (REQ-402) > REQ-402: each answer leads with the plain answer and stays inside what Relay does
 apps/site/test/unit/faq.test.ts > FAQ and footer (REQ-402) > REQ-402: the footer links docs, changelog, security and licence
 apps/site/test/unit/hero.test.ts > hero (REQ-391) > REQ-391: leads with the product promise, accented, and one paragraph on what Relay does
@@ -5487,9 +5487,9 @@ apps/site/test/unit/templates.test.ts > template showcase (REQ-395) > REQ-395: e
 apps/site/test/unit/templates.test.ts > template showcase (REQ-395) > REQ-395: text from a manifest is escaped, never markup
 apps/site/test/unit/templates.test.ts > template showcase (REQ-395) > REQ-395: the page holds the cards as the manifests make them (templates:record)
 apps/site/test/unit/templates.test.ts > template showcase (REQ-395) > REQ-395: the showcase templates lead, in rank order
-apps/site/test/unit/trust.test.ts > trust and security (REQ-397) > REQ-397: each line links to the doc that proves it, and the anchor exists
-apps/site/test/unit/trust.test.ts > trust and security (REQ-397) > REQ-397: names the audit log, roles, secrets, the SSRF guard, self-hosting and Postgres
-apps/site/test/unit/trust.test.ts > trust and security (REQ-397) > REQ-397: says which protections need the production profile
+apps/site/test/unit/trust.test.ts > security strip (REQ-397) > REQ-397: each cell links to the doc that proves it, and the anchor exists
+apps/site/test/unit/trust.test.ts > security strip (REQ-397) > REQ-397: a strip of six cells names the audit log, roles, secrets, the SSRF guard, self-hosting and Postgres
+apps/site/test/unit/trust.test.ts > security strip (REQ-397) > REQ-397: says which protections need the production profile
 apps/site/test/unit/try-link.test.ts > links into a hosted console (REQ-486) > REQ-486: refuses a console address that is not a plain https page ending in a slash
 apps/site/test/unit/try-link.test.ts > links into a hosted console (REQ-486) > REQ-486: the build reads the console address, and the image takes both as build arguments
 apps/site/test/unit/try-link.test.ts > links into a hosted console (REQ-486) > REQ-486: with a console named, the hero links See it live to its sign-in page, and never to a try page

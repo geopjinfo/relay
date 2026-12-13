@@ -9443,3 +9443,24 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** a read-only section under Admin > System with one card per add-on. On or off uses the console's existing gates over `GET /ops/flags` (a new `supportDeskEnabled` beside `nlCompilerEnabled`); the gateway's editable settings stay behind the existing Admin > AI link; env-only settings are listed by name with a one-line reason.
 - **Why:** the flags read is already cached by the Admin page, so the section adds no call and no endpoint, and listing names never puts a value or secret on screen.
 - **Trade-off:** dependencies such as `AI_MODEL` or the gateway's admin URL are described, not checked: the console cannot see whether they are set. The api already refuses to start with the compiler on and no model, or the gateway on and no admin URL or token, so an On card for those two means they started.
+
+## D-3050 The audiences become "Built for both sides" (REQ-396)
+- **Date:** 2026-12-13
+- **Context:** the App Preview landing shows ops teams and developers as two cards under "Built for both sides". The live page had two plain bordered columns under a long heading.
+- **Decision:** keep both columns' points and Proof links word for word, head the section "Built for both sides" with a short lead, and make each column a card that names its console view (Simple view, Developer view) above its heading.
+- **Why:** the points are already claims with proof entries, so only the frame changes and the claims check still holds. Naming the view ties each side to the screen it will use.
+- **Trade-off:** the lead adds a sentence above the cards, so the section is a little taller.
+
+## D-3051 Trust and security becomes a six-cell security strip (REQ-397)
+- **Date:** 2026-12-13
+- **Context:** the App Preview landing shows security as a strip of short cells. The live page had a single column of six long list items with a doc link and a Proof link each.
+- **Decision:** a strip of six hairline cells, three across from 48 rem and stacked on a phone. Each cell adds a short title (Audit log, Roles, Secrets, SSRF guard, Self-hosted, Your Postgres) above the same sentence, doc link and Proof link. The production-profile note and the threat model link stay under the strip.
+- **Why:** titles make the six facts scannable, and keeping each sentence and link unchanged keeps the claims and their proof entries as they were.
+- **Trade-off:** three across makes each cell narrow, so the longer facts wrap to five or six lines on a laptop.
+
+## D-3052 FAQ answers become accordions, the first open (REQ-402)
+- **Date:** 2026-12-13
+- **Context:** the App Preview landing shows the questions as accordions. The live page showed all four answers in full.
+- **Decision:** each question is a `details` element whose `summary` holds the question heading, with a plus or minus sign drawn in CSS. The first answer starts open. Each Proof link sits just after its `details`, inside the item that keeps the id, since a link inside a closed `details` can't take focus. The answers, Proof links and ids are unchanged, and the answers still settle in as they scroll into view.
+- **Why:** `details` opens by keyboard and to screen readers with no script, so it adds nothing to the one script and works with JavaScript off. Opening the first shows a reader that the rest open too.
+- **Trade-off:** three answers now take a click to read, and find in page has to open a closed one to show a match.

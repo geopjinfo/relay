@@ -1465,30 +1465,78 @@ code {
   border-color: var(--primary);
 }
 
+/* The closing sections (D-3050..D-3052): both sides, the security strip and the FAQ. */
+.audiences,
+.trust,
 .faq {
-  padding: 2rem 0;
+  padding: 3rem 0 1rem;
 }
 
-.faq h2 {
-  margin: 0 0 1rem;
-  font-size: 1.5rem;
+:is(.audiences, .trust, .faq) h2 {
+  max-width: 40rem;
+  margin: 0.5rem 0 1.5rem;
+  font-size: clamp(1.5rem, 2.5vw, 2rem);
   font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
 }
 
+.section-lead {
+  max-width: 36rem;
+  margin: -0.75rem 0 1.5rem;
+  color: var(--fg-muted);
+}
+
+/* Each answer is a disclosure; the first starts open and the rest read on demand. */
 .faq-item {
-  padding: 1rem 0;
   border-top: 1px solid var(--border);
 }
 
+.faq-item:last-of-type {
+  border-bottom: 1px solid var(--border);
+}
+
+.faq-item summary {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq-item summary::after {
+  flex: none;
+  font:
+    500 1.25rem/1 'IBM Plex Mono',
+    ui-monospace,
+    monospace;
+  color: var(--accent);
+  content: '+';
+}
+
+.faq-item details[open] summary::after {
+  content: '\2212';
+}
+
 .faq-item h3 {
-  margin: 0 0 0.5rem;
+  margin: 0;
   font-size: 1.125rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .faq-item p {
   max-width: 40rem;
   margin: 0;
+}
+
+.faq-item .claim-proof {
+  margin-bottom: 1rem;
 }
 
 .foot ul {
@@ -1895,9 +1943,9 @@ code {
     :root:not([data-motion='reduce']) .feature,
     :root:not([data-motion='reduce']) .band-list li,
     :root:not([data-motion='reduce']) .use-case,
-    .audience,
-    .trust-list li,
-    .faq-item {
+    :root:not([data-motion='reduce']) .side,
+    :root:not([data-motion='reduce']) .security-cell,
+    :root:not([data-motion='reduce']) .faq-item {
       animation: settle linear both;
       animation-timeline: view();
       animation-range: entry 0% entry 60%;
@@ -2177,32 +2225,38 @@ code {
   font-weight: 400;
 }
 
-.trust {
-  padding: 2rem 0;
-}
-
-.trust h2 {
-  margin: 0 0 1rem;
-  font-size: 1.5rem;
-  font-weight: 600;
-}
-
-.trust-list {
+/* The security strip: six hairline cells, each a title, one fact, its doc and its proof. */
+.security-strip {
   display: grid;
-  gap: 0.75rem;
-  max-width: 44rem;
+  gap: 1px;
   margin: 0 0 1rem;
   padding: 0;
+  border: 1px solid var(--border);
+  background: var(--border);
   list-style: none;
 }
 
-.trust-list li {
-  padding-left: 1rem;
-  border-left: 2px solid var(--accent);
+@media (min-width: 48rem) {
+  .security-strip {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }
 
-.trust-list a {
-  margin-left: 0.25rem;
+.security-cell {
+  padding: 1.5rem;
+  border-top: 2px solid var(--accent);
+  background: var(--surface);
+  font-size: 0.9375rem;
+}
+
+.security-cell h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.security-cell a {
+  margin-right: 0.5rem;
   white-space: nowrap;
 }
 
@@ -2211,16 +2265,6 @@ code {
   margin: 0;
   font-size: 0.875rem;
   color: var(--fg-muted);
-}
-
-.audiences {
-  padding: 2rem 0;
-}
-
-.audiences h2 {
-  margin: 0 0 1.5rem;
-  font-size: 1.5rem;
-  font-weight: 600;
 }
 
 /* Template showcase (REQ-395): cards built from the manifests, filtered by team. */
@@ -2336,19 +2380,31 @@ code {
   }
 }
 
-.audience {
-  padding: 1rem;
+.side {
+  padding: 1.75rem;
   border: 1px solid var(--border);
   border-radius: 2px;
+  background: var(--surface);
 }
 
-.audience h3 {
+.side-view {
+  margin: 0 0 0.5rem;
+  font:
+    500 0.6875rem/1rem 'IBM Plex Mono',
+    ui-monospace,
+    monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-subtle);
+}
+
+.side h3 {
   margin: 0 0 0.75rem;
   font-size: 1.125rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 
-.audience ul {
+.side ul {
   display: grid;
   gap: 0.5rem;
   margin: 0;
