@@ -77,7 +77,7 @@ function expiry(opts: RenderOptions, purpose: keyof typeof ACCOUNT_LINK_LIFETIME
 
 /**
  * The sections of an account export, in the order `relay_create_account_export` builds them
- * (migration 0200, format version 1); a test checks the two lists match (D-3077).
+ * (migration 0200, format version 1); a test checks the two lists match (D-3079).
  */
 export const ACCOUNT_EXPORT_SECTIONS = [
   { key: 'account', label: 'your profile' },
