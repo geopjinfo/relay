@@ -339,7 +339,7 @@ export function RunInspector(props: { runId: string; step: number | null }): JSX
 
   const timelineHint = (
     <span className="text-xs text-fg-muted">
-      Bars to scale.
+      Bars to scale. Hatched means waiting on a person.
       {props.step === null && run.data !== undefined && run.data.steps.length > 0 && (
         <>
           {' '}
