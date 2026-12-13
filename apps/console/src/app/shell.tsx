@@ -374,7 +374,9 @@ export function Shell(): JSX.Element {
     (role === undefined || role === 'admin' || role === 'owner') &&
     route.name !== 'builder' &&
     // Admin > System shows the whole report and reads it itself (REQ-433).
-    !(route.name === 'settings' && route.page === 'system');
+    !(route.name === 'settings' && route.page === 'system') &&
+    // An admin's overview shows Queue and workers from its own read (D-3199), so the same rule holds.
+    !(route.name === 'overview' && (role === 'admin' || role === 'owner'));
   const nav = mainNav({ signedIn, route, section, boot: cachedBoot, role, operator: operatorNav });
 
   // Keyed by route, so moving to another page clears a caught error.
