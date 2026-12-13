@@ -1303,8 +1303,8 @@
   transform-origin: 0 50%;
 }
 
-/* The preview's lane behind each bar: a hairline every tenth of the run (D-3205). */
-.waterfall-lane {
+/* The preview's track behind each bar: a hairline every tenth of the run (D-3205). */
+.waterfall-track {
   background-image: repeating-linear-gradient(
     90deg,
     transparent 0 calc(10% - 1px),

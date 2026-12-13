@@ -60,7 +60,7 @@ describe('run timeline rows as in the app preview (D-3205)', () => {
     expect(stepLabel('check_amount')).toBe('Check amount');
     // The Developer view keeps the node id beside the name.
     expect(within(row).getByText('check_amount')).toHaveClass('font-mono');
-    expect(cells[1]).toHaveClass('waterfall-lane');
+    expect(cells[1]).toHaveClass('waterfall-track');
     expect(cells[1]).toHaveAttribute('aria-hidden', 'true');
     expect(cells[2]).toHaveClass('text-right', 'font-mono');
     expect(cells[2]).toHaveTextContent('1.0 s');

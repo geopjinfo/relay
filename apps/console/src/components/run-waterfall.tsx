@@ -395,7 +395,7 @@ export function RunWaterfall(props: {
               )}
             </span>
           </td>
-          <td aria-hidden="true" className="waterfall-lane max-md:hidden">
+          <td aria-hidden="true" className="waterfall-track max-md:hidden">
             <svg
               key={replays}
               className={`block w-full overflow-visible ${hatch === undefined ? 'h-1.5' : 'h-2'} ${replays > 0 ? 'waterfall-replay' : ''}`}
