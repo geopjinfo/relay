@@ -18,6 +18,20 @@ const SOFT: Readonly<Record<BadgeTone, string>> = {
   ok: 'bg-success-subtle text-success-text',
 };
 
+/** What a Needs attention row is about, for its tinted icon tile (D-3197). */
+export type AttentionTone = 'waiting' | 'failed' | 'accent';
+
+const ATTENTION_TONE: Readonly<Record<AttentionTone, string>> = {
+  waiting: 'bg-status-waiting-approval-bg text-status-waiting-approval-fg',
+  failed: 'bg-status-failed-bg text-status-failed-fg',
+  accent: 'bg-info-subtle text-info-text',
+};
+
+/** The tile colours for a Needs attention row, kept with the other tone maps (REQ-795). */
+export function attentionTone(tone: AttentionTone): string {
+  return ATTENTION_TONE[tone];
+}
+
 /**
  * A small tone label (REQ-795, D-2607): the one home of the tone-to-class maps. `tone="none"` leaves
  * the colours to `className`, and `size="none"` leaves padding and type to it (label-caps).
