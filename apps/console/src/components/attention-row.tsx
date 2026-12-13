@@ -49,7 +49,10 @@ export function AttentionRow(props: {
         {props.chip}
         {props.action !== undefined && <span className="relative">{props.action}</span>}
       </span>
-      <span className="col-start-2 min-w-0 truncate text-xs text-fg-subtle">{props.sub}</span>
+      {/* Positioned so it clips its own screen-reader text; clicks fall through to the row link. */}
+      <span className="pointer-events-none relative col-start-2 min-w-0 truncate text-xs text-fg-subtle">
+        {props.sub}
+      </span>
     </li>
   );
 }
