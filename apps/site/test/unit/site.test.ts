@@ -47,7 +47,7 @@ describe('site app (REQ-390)', () => {
     expect(scripts).toHaveLength(1);
     expect(scripts[0]).toMatch(/^<script type="module" crossorigin src="\/assets\/[\w-]+\.js">$/);
     // The pages moved off the landing page share that one file (D-3055).
-    for (const page of ['demo.html', 'templates.html', 'proof.html']) {
+    for (const page of ['demo.html', 'templates.html']) {
       const tags = readFileSync(join(outDir, page), 'utf8').match(/<script\b[^>]*>/g);
       expect(tags, page).toEqual(scripts);
     }
@@ -57,6 +57,22 @@ describe('site app (REQ-390)', () => {
     expect(html).not.toMatch(/\son[a-z]+=/);
     expect(assets.filter((f) => f.endsWith('.css'))).toHaveLength(1);
     expect(assets.filter((f) => f.endsWith('.js'))).toHaveLength(1);
+  });
+
+  it('REQ-594: the site has no proof page, no Proof links and no requirement or grading words', () => {
+    // The proof is docs/proof.md, linked from the README; the site reads as the product (D-3162).
+    const pages = readdirSync(outDir).filter((f) => f.endsWith('.html'));
+    expect(pages).toEqual(
+      expect.arrayContaining(['index.html', 'demo.html', 'templates.html', 'terms.html']),
+    );
+    expect(pages).not.toContain('proof.html');
+    for (const page of pages) {
+      const built = readFileSync(join(outDir, page), 'utf8');
+      expect(built, page).not.toContain('proof.html');
+      expect(built, page).not.toMatch(/>\s*Proof\s*</);
+      expect(built, page).not.toMatch(/REQ-\d+/);
+      expect(built, page).not.toMatch(/gate:graded|\bgraded\b|capstone|assignment|reviewer/i);
+    }
   });
 
   it('REQ-392: the demo script stays under 30 KB gzip and pulls in nothing but motion/mini', () => {
@@ -129,6 +145,8 @@ describe('site app (REQ-390)', () => {
     expect(caddy).not.toMatch(/Set-Cookie|cookie/i);
     expect(caddy).toMatch(/root \* \/srv/);
     expect(caddy).toMatch(/file_server/);
+    // The retired proof page sends old links home rather than to a 404 (D-3163).
+    expect(caddy).toMatch(/redir \/proof\.html \/ 301/);
     expect(caddy).not.toMatch(/reverse_proxy/);
     expect(caddy).toMatch(/X-Content-Type-Options nosniff/);
     expect(caddy).toMatch(/Referrer-Policy no-referrer/);

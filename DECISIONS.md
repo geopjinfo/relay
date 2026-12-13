@@ -9840,6 +9840,41 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the note already tells the admin what happened. Hiding the button needs a `content_stored` field end to end: the gateway's list query, the shared contract, the api, `openapi.production.json` and the generated SDK. That is a contract change across four packages, not a console fix.
 - **Trade-off:** the 404 still happens at the network level, so a browser's network log and the crawl still show one failed load per click on such a row. The full fix, a `content_stored` field on the row that hides "Show prompt" when false, is deferred.
 
+## D-3143 A dot-grid layer behind three sections, and the hero's glow behind the closing call (REQ-399)
+- **Date:** 2026-12-13
+- **Context:** past the hero the page has one plane: sections scroll by as flat bands. The App Preview's closing call sits on a dot grid, and George asked for more parallax.
+- **Decision:** `.features`, `.use-cases` and `.closing` get a `::before` dot grid, edge to edge and 2.5rem taller than the section at each end, behind the content (`isolation: isolate`, `z-index: -1`). With motion on it runs `depth` (-20 to 20 px) over the section's own `--section` view timeline. The closing call shares the hero glow's rule through `::after` and runs the hero's `drift-far` (12 px) from entry 0 % to cover 50 %. The closing section goes edge to edge with the hero's padding and `overflow: clip`, since the 820 px glow otherwise widened the page by over 500 px on a 390 px phone.
+- **Why:** pseudo-elements add no markup, so there is no text to fade and nothing for the no-JS check to find; the 40 px total is ADR-0013's landing cap for decoration (D-3140). The grid stays when motion is off, still, because it is part of the look rather than the motion.
+- **Trade-off:** the sections clip vertically, so the grid can't bleed into the next section; the glow is cut at the closing call's top edge.
+
+## D-3144 The crash story's run clock counts with the scroll, in CSS only (REQ-399)
+- **Date:** 2026-12-13
+- **Context:** the App Preview's crash story has a clock that runs to 58.4 s as the trace plays; the page's trace had none. The page keeps one module script and a strict CSP, and the story is otherwise stylesheet only.
+- **Decision:** the trace head gains `58.4 s` as text plus an empty `aria-hidden` copy. `@property --t` registers an integer (tenths of a second); `@keyframes clock` takes it from 0 to 584 on the story's view timeline, contain 0 to 90 %, as the trace runs. The copy sets `counter-reset: whole round(down, var(--t) / 10, 1) tenth mod(var(--t), 10)` and shows `counter(whole) '.' counter(tenth) ' s'`. The copy and the transparent real value need the script's `motion-ready`, full motion and the pinned story's screen size; forced colours hide the copy.
+- **Why:** a registered integer interpolates on a scroll timeline with no script, and counters turn it into text, so the clock follows the scroll both ways like the bars. Keeping the real value in place under the copy follows the count-ups (D-2160), so nothing shifts.
+- **Trade-off:** `round()` and `mod()` need a recent engine; one without them drops the `counter-reset` and the copy reads 0.0 s while it plays. Only browsers with scroll timelines get the copy at all, and those have both functions.
+
+## D-3145 Cards lift on hover and focus, and FAQ answers open with a fade and height (REQ-399)
+- **Date:** 2026-12-13
+- **Context:** the cards gave no response to the pointer beyond the feature cards' accent rule, and FAQ answers snapped open. The App Preview lifts its cards and eases its answers open.
+- **Decision:** feature and use-case cards transition `translate` to `0 -4px` over 200 ms on `:hover` and `:focus-within`, and rise above their neighbours. The deeper shadow is an empty `::after` under the card (`isolation: isolate`, `z-index: -1`) whose opacity fades in, so the shadow itself never animates. The feature card drops `overflow: hidden`, which would clip that shadow; nothing in the cards overflows at 390, 768 or 1440 px. FAQ answers get `interpolate-size: allow-keywords` and a 250 ms `block-size` and opacity transition on `::details-content`, behind `@supports` for both.
+- **Why:** `translate` composes with the cards' scroll-driven `settle` transform instead of replacing it. The answer's height is the one exception to transform and opacity, because a disclosure that opens has to grow, and `::details-content` lets it do so with no script.
+- **Trade-off:** the features test now allows `translate` and `opacity` transitions on the feature card as well as `transform`. Touch screens get the lift only for the moment a tap holds `:hover`.
+
+## D-3162 The proof leaves the site; claims keep their entries in claims.json and docs/proof.md (REQ-594, REQ-393, REQ-484)
+- **Date:** 2026-12-13
+- **Context:** George, 2026-12-13: the landing page's proof "completely points to assignment tasks"; the landing page and wiki should read as a real product, and the README may keep the reviewer material. The site had 21 "Proof" links (18 on the landing page, 3 on the demo page) to `/proof.html`, which listed REQ ids, vitest commands and `pnpm gate:graded`.
+- **Decision:** remove every Proof link and the proof page. Each claim's sentence keeps its id as `data-claim` with no visible text (a space-separated list where one sentence states two claims), so the claims lint still ties every site sentence to its entry in `claims.json`; only README claims must link `docs/proof.md#claim-<id>`, and the lint fails a site page that links `/proof.html`. `pnpm proof:update` and `proof:render` write `docs/proof.md` alone, which now also lists each measured result's setup and the documented limits, so REQ-484's checks move to it. The proof page's styles go. Test titles that named the page or its links are renamed with their REQ-702 pin lines edited in place (REQ-393's cells test, REQ-484's two trust-center tests, and three REQ-594 tests); the browser cases that opened `/proof.html` are dropped from the page lists, and the count-up checks move to the landing band's figure.
+- **Why:** proof is for a reviewer, and the README already carries it with the same generated list. Keeping the ids keeps the control: a new site sentence that states a claim still needs an entry with a fresh proof.
+- **Trade-off:** a visitor to the site can no longer click through to the evidence; the README and `docs/proof.md` are one hop away on GitHub. The README's own links to `relay.georgepj.me/proof.html#claim-*` now land on the home page until the README lane points them at `docs/proof.md`.
+
+## D-3163 /proof.html redirects home, and the band's measured links open the wiki (REQ-390, REQ-484)
+- **Date:** 2026-12-13
+- **Context:** `/proof.html` was a built page and a hosted edge route; links to it exist in the README and in old shares. The band's three "How it was measured" links pointed at the proof page's measured cards.
+- **Decision:** the site's Caddyfile answers `redir /proof.html / 301`; the hosted edge keeps routing `/proof.html` to the site, so the redirect is what answers there too. The two throughput figures link `wiki/Throughput-and-capacity`, and the duplicate count links `wiki/Run-state-machine-and-recovery#exactly-once-recovery-approach` (both checked in a wiki build).
+- **Why:** these are product numbers, so they stay on the landing page and link the product-voice wiki pages that explain them rather than the REQ proof. A redirect keeps old links from ending on a 404.
+- **Trade-off:** a 301 is cached by browsers, so bringing a page back at that path later needs a new path; the wiki pages give the explanation, not the dated record, which stays in `docs/proof.md`.
+
 ## D-3251 Admin integration sections say they are off whenever their own flag is off (REQ-437, supersedes D-920's opt-in for reported flags)
 - **Date:** 2026-12-13
 - **Context:** D-920 let API keys, secrets, outbound webhooks and schedules explain an off deployment flag only when `RELAY_ADMIN_INTEGRATIONS` was on; otherwise each called its routes and read the answer. The api mounts those routes only when the section's flag is on, so a production stack with `RELAY_WEBHOOKS` off and the opt-in off sent `GET /webhooks` and showed a 404 "No route for GET /webhooks".
@@ -9881,27 +9916,6 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** `main > section > .label`, `h2` and the paragraph right after the `h2` get the cards' `settle` on `view()`, entry 0 to 60 %. The settle rise goes from 8 px to 24 px. In the three-column rows `nth-child(3n + 2)` starts 6 % and `nth-child(3n)` 12 % later in the entry; in the two-column rows `nth-child(2n)` starts 6 % later. Each range ends by entry 72 %.
 - **Why:** an offset on the scroll range keeps the stagger scroll-linked, with no script and no delay that would play on its own. Child selectors leave the hero and the pinned story and gallery, which have their own motion, alone.
 - **Trade-off:** the column count is the desktop one; on a phone, where the rows stack, the second and third cards still start a little later in their own entry, which reads as a slightly slower settle rather than a stagger.
-
-## D-3143 A dot-grid layer behind three sections, and the hero's glow behind the closing call (REQ-399)
-- **Date:** 2026-12-13
-- **Context:** past the hero the page has one plane: sections scroll by as flat bands. The App Preview's closing call sits on a dot grid, and George asked for more parallax.
-- **Decision:** `.features`, `.use-cases` and `.closing` get a `::before` dot grid, edge to edge and 2.5rem taller than the section at each end, behind the content (`isolation: isolate`, `z-index: -1`). With motion on it runs `depth` (-20 to 20 px) over the section's own `--section` view timeline. The closing call shares the hero glow's rule through `::after` and runs the hero's `drift-far` (12 px) from entry 0 % to cover 50 %. The closing section goes edge to edge with the hero's padding and `overflow: clip`, since the 820 px glow otherwise widened the page by over 500 px on a 390 px phone.
-- **Why:** pseudo-elements add no markup, so there is no text to fade and nothing for the no-JS check to find; the 40 px total is ADR-0013's landing cap for decoration (D-3140). The grid stays when motion is off, still, because it is part of the look rather than the motion.
-- **Trade-off:** the sections clip vertically, so the grid can't bleed into the next section; the glow is cut at the closing call's top edge.
-
-## D-3144 The crash story's run clock counts with the scroll, in CSS only (REQ-399)
-- **Date:** 2026-12-13
-- **Context:** the App Preview's crash story has a clock that runs to 58.4 s as the trace plays; the page's trace had none. The page keeps one module script and a strict CSP, and the story is otherwise stylesheet only.
-- **Decision:** the trace head gains `58.4 s` as text plus an empty `aria-hidden` copy. `@property --t` registers an integer (tenths of a second); `@keyframes clock` takes it from 0 to 584 on the story's view timeline, contain 0 to 90 %, as the trace runs. The copy sets `counter-reset: whole round(down, var(--t) / 10, 1) tenth mod(var(--t), 10)` and shows `counter(whole) '.' counter(tenth) ' s'`. The copy and the transparent real value need the script's `motion-ready`, full motion and the pinned story's screen size; forced colours hide the copy.
-- **Why:** a registered integer interpolates on a scroll timeline with no script, and counters turn it into text, so the clock follows the scroll both ways like the bars. Keeping the real value in place under the copy follows the count-ups (D-2160), so nothing shifts.
-- **Trade-off:** `round()` and `mod()` need a recent engine; one without them drops the `counter-reset` and the copy reads 0.0 s while it plays. Only browsers with scroll timelines get the copy at all, and those have both functions.
-
-## D-3145 Cards lift on hover and focus, and FAQ answers open with a fade and height (REQ-399)
-- **Date:** 2026-12-13
-- **Context:** the cards gave no response to the pointer beyond the feature cards' accent rule, and FAQ answers snapped open. The App Preview lifts its cards and eases its answers open.
-- **Decision:** feature and use-case cards transition `translate` to `0 -4px` over 200 ms on `:hover` and `:focus-within`, and rise above their neighbours. The deeper shadow is an empty `::after` under the card (`isolation: isolate`, `z-index: -1`) whose opacity fades in, so the shadow itself never animates. The feature card drops `overflow: hidden`, which would clip that shadow; nothing in the cards overflows at 390, 768 or 1440 px. FAQ answers get `interpolate-size: allow-keywords` and a 250 ms `block-size` and opacity transition on `::details-content`, behind `@supports` for both.
-- **Why:** `translate` composes with the cards' scroll-driven `settle` transform instead of replacing it. The answer's height is the one exception to transform and opacity, because a disclosure that opens has to grow, and `::details-content` lets it do so with no script.
-- **Trade-off:** the features test now allows `translate` and `opacity` transitions on the feature card as well as `transform`. Touch screens get the lift only for the moment a tap holds `:hover`.
 
 ## D-3133 The sidebar collapses to an icon rail, extrapolated from the preview's nav (REQ-241)
 - **Date:** 2026-12-13

@@ -41,7 +41,7 @@ export function addPings(html: string, enabled: boolean): string {
 export function analytics(enabled: boolean): Plugin {
   return {
     name: 'relay-site-analytics',
-    // The CTAs live on the landing page; the proof page has none (REQ-594).
+    // The CTAs live on the landing page; the other pages have none.
     transformIndexHtml: {
       order: 'pre',
       handler: (html, ctx) => (ctx.path === '/index.html' ? addPings(html, enabled) : html),

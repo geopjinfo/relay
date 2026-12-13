@@ -16,7 +16,7 @@ const text = (t: string): string =>
     .trim();
 
 function cells(): { id: string; title: string; body: string }[] {
-  return [...section.matchAll(/<li class="security-cell" id="([^"]+)">([\s\S]*?)<\/li>/g)].map(
+  return [...section.matchAll(/<li class="security-cell" id="([^"]+)"[^>]*>([\s\S]*?)<\/li>/g)].map(
     (m) => ({
       id: m[1] ?? '',
       title: text(/<h3>([\s\S]*?)<\/h3>/.exec(m[2] ?? '')?.[1] ?? ''),
@@ -55,7 +55,6 @@ describe('security strip (REQ-397)', () => {
 
   it('REQ-397: each cell links to the doc that proves it, and the anchor exists', () => {
     for (const cell of cells()) {
-      // The Proof link carries its class first, so only the doc link starts with href.
       const links = [...cell.body.matchAll(/<a\s+href="([^"]+)"/g)].map((m) => m[1] ?? '');
       expect(links, cell.id).toHaveLength(1);
       const { file, anchor } = target(links[0] ?? '');

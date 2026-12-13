@@ -21,16 +21,17 @@ function text(fragment: string): string {
 const sectionOf = (name: string): string =>
   new RegExp(`<section class="${name}"[\\s\\S]*?</section>`).exec(html)?.[0] ?? '';
 
-function faq(id: string): { open: boolean; question: string; answer: string; proof: string } {
+function faq(id: string): { open: boolean; question: string; answer: string; claim: string } {
   const m = new RegExp(
-    `<div class="faq-item" id="${id}">\\s*<details( open)?>([\\s\\S]*?)</details>\\s*(<a[\\s\\S]*?</a\\s*>)\\s*</div>`,
+    `<div class="faq-item" id="${id}">\\s*<details( open)?>([\\s\\S]*?)</details>\\s*</div>`,
   ).exec(html);
   const body = m?.[2] ?? '';
+  const answer = /<p( data-claim="[^"]+")?>([\s\S]*?)<\/p>/.exec(body);
   return {
     open: m?.[1] !== undefined,
     question: text(/^\s*<summary><h3>([\s\S]*?)<\/h3><\/summary>/.exec(body)?.[1] ?? ''),
-    answer: text(/<p>([\s\S]*?)<\/p>/.exec(body)?.[1] ?? ''),
-    proof: m?.[3] ?? '',
+    answer: text(answer?.[2] ?? ''),
+    claim: answer?.[1] ?? '',
   };
 }
 
@@ -46,8 +47,8 @@ describe('FAQ and footer (REQ-402)', () => {
     expect(faq('faq-self-host').question).toMatch(/host it yourself/);
     // The first answer is open, so the section never reads as a bare list of questions.
     expect(FAQ_IDS.map((id) => faq(id).open)).toEqual([true, false, false, false]);
-    // Each Proof link sits after its disclosure, so it can take focus while the answer is closed.
-    for (const id of FAQ_IDS) expect(faq(id).proof, id).toContain(`data-claim="${id}"`);
+    // Each answer carries its claim id; the proof itself is in docs/proof.md (D-3162).
+    for (const id of FAQ_IDS) expect(faq(id).claim, id).toBe(` data-claim="${id}"`);
   });
 
   it('REQ-402: each answer leads with the plain answer and stays inside what Relay does', () => {

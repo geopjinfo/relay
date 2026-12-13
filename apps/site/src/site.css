@@ -275,11 +275,6 @@ main {
   margin-top: 1.875rem;
 }
 
-.hero .claim-proof-line {
-  margin: 0.75rem 0 0;
-  font-size: 0.8125rem;
-}
-
 .hero-figures {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, max-content));
@@ -864,10 +859,6 @@ main {
   height: auto;
   border: 1px solid var(--border);
   border-radius: 2px;
-}
-
-.feature .claim-proof {
-  justify-self: start;
 }
 
 .mono,
@@ -1662,10 +1653,6 @@ code {
 .faq-item p {
   max-width: 40rem;
   margin: 0;
-}
-
-.faq-item .claim-proof {
-  margin-bottom: 1rem;
 }
 
 .free-grid {
@@ -2476,54 +2463,6 @@ code {
   }
 }
 
-/* Measured results (REQ-484): each figure sits with the date, commit and command behind it. */
-.measured {
-  padding: 2rem 0;
-}
-
-.measured h2 {
-  margin: 0 0 1rem;
-  font-size: 1.5rem;
-  font-weight: 600;
-}
-
-.measured-list {
-  display: grid;
-  gap: 1.5rem;
-  margin: 1.5rem 0 2rem;
-  padding: 0;
-  list-style: none;
-}
-
-@media (min-width: 48rem) {
-  .measured-list {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-.measured-item {
-  display: grid;
-  gap: 0.5rem;
-  align-content: start;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border);
-}
-
-.measured-item h3 {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-.measured-item p {
-  margin: 0;
-}
-
-.measured-figure {
-  font-size: 1.25rem;
-  font-weight: 600;
-}
-
 /*
  * A measured number's count-up (D-2160): the real figure keeps its box and its place in the
  * reading order, transparent while the script's aria-hidden copy counts over it.
@@ -2552,50 +2491,7 @@ code {
   }
 }
 
-.measured-meta {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.25rem 0.75rem;
-  margin: 0;
-  font-size: 0.875rem;
-}
-
-.measured-meta dt {
-  color: var(--fg-muted);
-}
-
-.measured-meta dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.measured > h3 {
-  margin: 0 0 0.75rem;
-  font-size: 1.125rem;
-  font-weight: 600;
-}
-
-.limits {
-  width: 100%;
-  max-width: 64rem;
-  border-collapse: collapse;
-  font-size: 0.875rem;
-}
-
-.limits th,
-.limits td {
-  padding: 0.5rem 0.75rem 0.5rem 0;
-  overflow-wrap: anywhere;
-  border-bottom: 1px solid var(--border);
-  text-align: left;
-  vertical-align: top;
-}
-
-.limits tbody th {
-  font-weight: 400;
-}
-
-/* The security strip: six hairline cells, each a title, one fact, its doc and its proof. */
+/* The security strip: six hairline cells, each a title, one fact and its doc. */
 .security-strip {
   display: grid;
   gap: 1px;
@@ -2779,78 +2675,6 @@ code {
   gap: 0.5rem;
   margin: 0;
   padding-left: 1.25rem;
-}
-
-/* REQ-594: each claim links its proof entry, and the proof page lists them. */
-.claim-proof {
-  display: inline-block;
-  margin-top: 0.5rem;
-  font-size: 0.875rem;
-}
-
-.claim-proof-line {
-  margin: 0;
-}
-
-.proof-page {
-  max-width: 64rem;
-  margin: 0 auto;
-  padding: 2rem 1rem;
-}
-
-.proof-lead {
-  display: grid;
-  gap: 0.75rem;
-  margin: 1.5rem 0;
-  padding: 1rem;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-}
-
-.proof-lead h2,
-.proof-lead p {
-  margin: 0;
-}
-
-.proof-lead-figure {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.35rem 0.75rem;
-  font-family: var(--font-mono);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.proof-lead-number {
-  font-size: clamp(3rem, 8vw, 5.5rem);
-  line-height: 0.95;
-}
-
-.claims,
-.proof-entries {
-  display: grid;
-  gap: 1.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.proof-entries {
-  gap: 1rem;
-  margin-top: 0.75rem;
-}
-
-.claim h2 {
-  margin: 0;
-  font-size: 1.125rem;
-  font-weight: 600;
-}
-
-.proof-entry h3 {
-  margin: 0 0 0.25rem;
-  font-size: 1rem;
-  font-weight: 600;
 }
 
 /* The legal pages (REQ-784): a narrow reading width for long prose. */
