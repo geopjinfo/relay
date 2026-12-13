@@ -446,7 +446,7 @@ describe('v3 email verification (REQ-721)', () => {
       // Opened from a link (an invite's "Send it again"), nothing was just sent: resend is ready.
       const ready = await screen.findByRole('button', { name: 'Resend email' });
       expect(screen.getByText(/Open the link sent to/)).toBeInTheDocument();
-      expect(screen.queryByText(/We sent a link/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/A link is on its way/)).not.toBeInTheDocument();
       await user.click(ready);
       await screen.findByText(/Sent\./);
       const waiting = screen.getByRole('button', {

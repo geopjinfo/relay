@@ -73,7 +73,7 @@ export function ResetRequestPage(): JSX.Element {
     <AccessLayout
       title="Reset your password"
       art="reset"
-      lead="Enter the email you sign in with. If it has an account, we send a link that works once."
+      lead="Enter the email you sign in with. If it has an account, you get a link that works once."
     >
       <StepStrip step={1} />
       <form className="grid gap-3.5" noValidate onSubmit={submit} aria-label="Reset password">
