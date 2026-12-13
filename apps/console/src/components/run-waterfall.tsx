@@ -374,24 +374,29 @@ export function RunWaterfall(props: {
           className={`h-[2.375rem] ${selected ? 'bg-accent-subtle' : 'hover:bg-subtle'}`}
         >
           <th scope="row" className="w-8 pr-0 text-right font-mono text-xs font-normal">
-            <a href={props.stepHref(step.step_seq)} className="text-fg-subtle">
+            <a
+              href={props.stepHref(step.step_seq)}
+              // The accent tint under the open row needs the darker grey to keep 4.5:1.
+              className={selected ? 'text-fg-muted' : 'text-fg-subtle'}
+            >
               <span className="visually-hidden">Step </span>
               {step.step_seq}
             </a>
           </th>
-          <td className="max-w-60 whitespace-nowrap">
-            <span className="flex min-w-0 items-center gap-2">
+          <td className="whitespace-nowrap">
+            {/* A cell ignores max-width, so the cap sits on the row's content and long names truncate. */}
+            <span className="flex max-w-80 min-w-0 items-center gap-2">
               {/* A phone keeps the bar and drops the tile and the id, as the preview does (D-3206). */}
               <span className="contents max-md:hidden">
                 <NodeTypeIcon type={step.type} tile />
               </span>
               <span className="min-w-0 truncate">{stepLabel(step.node_id)}</span>
               {!simple && (
-                <span className="font-mono text-xs text-fg-subtle max-md:hidden">
+                <span className="min-w-0 truncate font-mono text-xs text-fg-subtle max-md:hidden">
                   {step.node_id}
                 </span>
               )}
-              {/* The bar's colour never says how it went alone, and a poll's change morphs here (REQ-352). */}
+              {/* Status in words, as colour alone can't carry it; a poll's change morphs the chip (REQ-352). */}
               <LiveStatusChip status={step.status} labelled />
               {step.attempt > 1 && (
                 <span className="text-xs text-fg-muted">attempt {step.attempt}</span>
