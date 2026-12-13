@@ -445,6 +445,30 @@ const teamsLinkRoute = createRoute({
   },
 });
 
+const TwoStepGuide = lazy(async () => {
+  const module = await import('../routes/two-step-guide.js');
+  return { default: module.TwoStepGuidePage };
+});
+
+/** `#/two-step?from=…`: the guided two-step set-up (REQ-799), a signed-in session only. */
+const twoStepRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'two-step',
+  validateSearch: (search: Record<string, unknown>): { from?: string | undefined } => ({
+    from: text(search['from']),
+  }),
+  component: function TwoStepRoute(): JSX.Element {
+    const { from } = twoStepRoute.useSearch();
+    const signedIn = useSignedIn();
+    if (!signedIn) return <NotFoundPage />;
+    return (
+      <Suspense fallback={<Loading />}>
+        <TwoStepGuide from={from} />
+      </Suspense>
+    );
+  },
+});
+
 const IntegrationsPage = lazy(async () => {
   const module = await import('../routes/integrations-page.js');
   return { default: module.IntegrationsPage };
@@ -1065,6 +1089,7 @@ export const routeTree = rootRoute.addChildren([
   approvalCardRoute,
   slackLinkRoute,
   teamsLinkRoute,
+  twoStepRoute,
   auditRoute,
   aiRequestsRoute,
   aiUsageRoute,

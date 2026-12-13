@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Added
+- Guided two-step set-up (REQ-799, D-3170, no issue): `#/two-step` walks a signed-in person through why, scan, confirm and done, with a stepper, six code boxes and Skip for now when no organization requires it. The Account card offers "Use the guided set-up", and a page refused until two-step is on links to the guide and loads again once it is.
+
 ### Fixed
 - The verify, reset, invite and data export emails no longer split ordinary words at the line end (REQ-728, #1424): the "Didn't ask for this?" line had copied `word-break:break-all` from the link line. Only the written-out link now wraps anywhere, through `overflow-wrap:anywhere` on the link itself.
 - `deploy.sh up` stores the edge snippet hash taken after the build or pull (REQ-486, D-3111, #1424), so a snippet edited during a long build is the one recorded; before, it was hashed before the build.
