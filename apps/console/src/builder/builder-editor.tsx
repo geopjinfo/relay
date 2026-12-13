@@ -1159,7 +1159,7 @@ export function BuilderEditor(props: {
                 ([key, said]) => (
                   <span key={key} className="inline-flex items-center gap-1">
                     <span aria-hidden="true">·</span>
-                    <kbd className="rounded-control border border-b-2 bg-subtle px-1 font-mono text-[11px] text-fg-muted">
+                    <kbd className="rounded-control border border-b-2 bg-subtle px-1 font-mono text-2xs text-fg-muted">
                       {key}
                     </kbd>
                     {said}
