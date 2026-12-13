@@ -72,7 +72,9 @@ describe('builder canvas', () => {
     const canvas = await screen.findByRole('group', { name: 'Builder canvas' });
     expect(await within(canvas).findByText('refund_gate')).toBeInTheDocument();
     expect(within(canvas).getAllByText('End')).toHaveLength(2);
-    expect(within(canvas).getByRole('button', { name: 'Tidy' })).toBeEnabled();
+    // The builder's Tidy is the tools row's "Tidy up" (D-3208); the canvas draws none of its own.
+    expect(screen.getByRole('button', { name: 'Tidy up' })).toBeEnabled();
+    expect(within(canvas).queryByRole('button', { name: 'Tidy' })).toBeNull();
     expect(within(canvas).getByRole('img', { name: 'Map of the whole workflow' })).toBeVisible();
     expect(screen.getByRole('link', { name: 'Back to workflow' })).toHaveAttribute(
       'href',
