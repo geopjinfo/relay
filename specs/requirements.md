@@ -3129,6 +3129,7 @@ Part two (D-1936):
 - After a fix, focus moves to the step it selects or, from the inspector, to the step heading; a fix in the Issues panel that selects nothing returns focus to the Issues heading. A fix that no longer applies leaves focus on its button and says why.
 - A fix is offered only while the definition still matches its finding (the node at the finding's path has the finding's id, and the condition it reports still holds), so a check a moment behind the edits never offers a fix that does something else. Any other finding has no fix.
 - "Next problem" in the Issues panel selects the next step with a finding after the selected one in the Steps list's run order, wrapping round, moves focus to the step heading and says its counts ("Step x: 1 to fix."). It shows only while some step has a finding.
+- The step inspector runs as the app preview's (D-3212): with one step selected, its problems come first, then its repeat safety, then its name and fields. With nothing selected it sums the flow up ("N steps, N to fix, N to check", or "nothing to fix") and shows the first problem, what blocks publish first, with "Show the step", which selects that step and takes focus to its heading.
 
 ### REQ-332 Builder test suite, part one (v2 Must, G7b)
 - `pnpm test:browser` opens the builder from the built console under its real CSP in Chromium, signed in as a workspace admin of the production profile, and drives it with the keyboard alone. A trusted `pointerdown` anywhere fails a flow that claims keyboard only.

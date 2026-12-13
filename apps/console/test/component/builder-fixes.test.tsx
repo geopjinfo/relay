@@ -200,4 +200,27 @@ describe('builder fixes (REQ-516)', () => {
     await within(issues()).findByText('1 to check.');
     expect(within(issues()).queryByRole('button', { name: 'Next problem' })).toBeNull();
   });
+
+  it('REQ-516: with nothing selected the inspector sums up the flow and shows the first problem; a step puts its problems first (D-3212)', async () => {
+    const { user } = await openBuilder(() => json(200, UNKNOWN));
+    const empty = screen.getByRole('region', { name: 'No step selected' });
+    await waitFor(() => {
+      expect(within(empty).getByText(/^First problem, in issue_refund$/)).toBeInTheDocument();
+    });
+    expect(within(empty).getByText(/steps, 1 to fix, 0 to check\.$/)).toBeInTheDocument();
+    expect(within(empty).getByText('order_action has no param "order_id"')).toBeInTheDocument();
+    await user.click(within(empty).getByRole('button', { name: 'Show the step' }));
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Step issue_refund' });
+    await waitFor(() => {
+      expect(heading).toHaveFocus();
+    });
+    const pressed = [...document.querySelectorAll('[data-step-row][aria-pressed="true"]')];
+    expect(pressed.map((r) => r.querySelector('code')?.textContent)).toEqual(['issue_refund']);
+    const inspector = screen.getByRole('region', { name: 'Step issue_refund' });
+    const problems = within(inspector).getByRole('region', { name: 'Issues on this step' });
+    const fields = within(inspector).getByRole('textbox', { name: 'Name' });
+    expect(
+      problems.compareDocumentPosition(fields) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
 });

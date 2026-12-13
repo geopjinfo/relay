@@ -106,7 +106,7 @@ import { IdempotencyContext, IdempotencyNote } from './idempotency-badge.js';
 import { ImportedMarksContext } from './imported-marks.js';
 import { useImportedMarks } from '../hooks/use-integrations.js';
 import { nextProblem, type Fix } from './fixes.js';
-import { countLabel, countsByNode, decorate, stepIssues } from './issues.js';
+import { countLabel, countsByNode, decorate, stepIssues, type Issue } from './issues.js';
 import { IssuesPanel } from './issues-panel.js';
 import { StepIssues } from './step-issues.js';
 import { PublishDialog } from './publish-dialog.js';
@@ -247,6 +247,50 @@ function WayOut(props: {
  * and copy and paste as plain text. Edits are page state until the builder saves drafts
  * (REQ-314).
  */
+/**
+ * The inspector with nothing selected (D-3212): the preview always shows something useful here,
+ * so it sums up the workflow and leads to the first problem.
+ */
+function WorkflowSummary(props: {
+  steps: number;
+  toFix: number;
+  toCheck: number;
+  first: Issue | undefined;
+  name: (id: string) => string;
+  onShow: (id: string) => void;
+}): JSX.Element {
+  const { first } = props;
+  return (
+    <div className="grid gap-2 text-sm" data-workflow-summary="">
+      <p className="m-0">
+        {`${String(props.steps)} ${props.steps === 1 ? 'step' : 'steps'}`}
+        {props.toFix + props.toCheck === 0
+          ? ', nothing to fix.'
+          : `, ${String(props.toFix)} to fix, ${String(props.toCheck)} to check.`}
+      </p>
+      {first?.node_id != null && (
+        <div
+          className={`grid gap-1 rounded-control border px-3 py-2 ${first.severity === 'error' ? 'border-danger-text bg-danger-subtle' : 'border-warning-text bg-warning-subtle'}`}
+        >
+          <p className="m-0 font-medium">{`First problem, in ${props.name(first.node_id)}`}</p>
+          <p className="m-0">{first.message}</p>
+          <div>
+            <Button
+              variant="secondary"
+              className={SMALL}
+              onClick={() => {
+                if (first.node_id !== null) props.onShow(first.node_id);
+              }}
+            >
+              Show the step
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function BuilderEditor(props: {
   workflowId: string;
   definition: WorkflowDefinition;
@@ -442,6 +486,10 @@ export function BuilderEditor(props: {
   const checks = useValidation(definition);
   const toFix = checks.issues.filter((i) => i.severity === 'error').length;
   const toCheck = checks.issues.length - toFix;
+  // With nothing selected the inspector offers the first problem, what blocks publish first (D-3212).
+  const firstProblem =
+    checks.issues.find((i) => i.severity === 'error' && i.node_id !== null) ??
+    checks.issues.find((i) => i.node_id !== null);
   const bar = use(BarSlotsContext);
   // REQ-562: a description drafted on the server, shown here until it is kept or discarded.
   const canDescribe = nlCompilerEnabled(useBootFlags());
@@ -1414,6 +1462,18 @@ export function BuilderEditor(props: {
             </h2>
             {picked.length === 0 && (
               <>
+                <WorkflowSummary
+                  steps={definition.nodes.length}
+                  toFix={toFix}
+                  toCheck={toCheck}
+                  first={firstProblem}
+                  name={(id) => words?.step(id) ?? id}
+                  onShow={(id) => {
+                    setSelected(new Set([id]));
+                    setStatus(selectionSaid([id]));
+                    toHeading();
+                  }}
+                />
                 <p className="m-0 text-sm text-fg-muted">
                   Select a step on the canvas or in the Steps list to change it. Shift+click adds a
                   step to the selection. Ctrl+V pastes copied steps at the start.
@@ -1433,6 +1493,17 @@ export function BuilderEditor(props: {
             )}
             {only !== undefined && (
               <>
+                {/* As the preview's inspector: problems first, then repeat safety, then fields. */}
+                <StepIssues
+                  nodeId={only.id}
+                  issues={checks.issues}
+                  definition={definition}
+                  catalog={catalog.data?.nodes ?? []}
+                  onFix={(fix) => {
+                    applyFix(fix, 'step');
+                  }}
+                />
+                {onlyBadge !== undefined && <IdempotencyNote badge={onlyBadge} />}
                 <StepForm
                   key={only.id}
                   node={only}
@@ -1497,7 +1568,6 @@ export function BuilderEditor(props: {
                 {onlyTest !== undefined && (
                   <TestRunCard run={testRun} id={only.id} names={names} badge={onlyBadge} />
                 )}
-                {onlyBadge !== undefined && <IdempotencyNote badge={onlyBadge} />}
                 {catalog.data?.nodes.find((n) => n.type === only.type)?.side_effect === true && (
                   <UndoSection
                     key={`undo:${only.id}`}
@@ -1514,15 +1584,6 @@ export function BuilderEditor(props: {
                     }}
                   />
                 )}
-                <StepIssues
-                  nodeId={only.id}
-                  issues={checks.issues}
-                  definition={definition}
-                  catalog={catalog.data?.nodes ?? []}
-                  onFix={(fix) => {
-                    applyFix(fix, 'step');
-                  }}
-                />
                 <StepComments
                   key={`comments:${only.id}`}
                   workflowId={props.workflowId}
