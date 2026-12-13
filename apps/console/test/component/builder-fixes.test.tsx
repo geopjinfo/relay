@@ -139,7 +139,7 @@ describe('builder fixes (REQ-516)', () => {
     expect(within(issues()).getByRole('heading', { name: 'Issues' })).toHaveFocus();
   });
 
-  it('REQ-516: the step list puts what blocks publish first and words each finding', async () => {
+  it('REQ-516, REQ-315: the step list puts what blocks publish first and words each finding, and the card shows each count as its own square chip', async () => {
     const { canvas, user } = await openBuilder(() =>
       json(200, {
         ...UNKNOWN,
@@ -154,9 +154,13 @@ describe('builder fixes (REQ-516)', () => {
         ],
       }),
     );
-    await waitFor(() => {
-      expect(card(canvas, 'issue_refund')).toHaveTextContent('1 to fix, 1 to check');
-    });
+    // Each count is its own tinted chip, after the idempotency chip, as in the app preview (D-3210).
+    const check = await within(card(canvas, 'issue_refund')).findByText('1 to check');
+    const fix = within(card(canvas, 'issue_refund')).getByText('1 to fix');
+    expect(fix).toHaveClass('rounded-control', 'bg-danger-subtle', 'text-danger-text');
+    expect(check).toHaveClass('rounded-control', 'bg-warning-subtle', 'text-warning-text');
+    // A comma only a screen reader hears keeps the chips apart.
+    expect(fix.parentElement?.textContent).toBe('Sent once, 1 to fix, 1 to check');
     card(canvas, 'issue_refund').focus();
     await user.keyboard('{Enter}');
     const list = await screen.findByRole('region', { name: 'Issues on this step' });

@@ -14,6 +14,7 @@ import type { WorkflowDefinition, WorkflowUi } from '@relay/contract';
 import type { UndoAction } from '@relay/contract/undo-handler';
 import { createPortal } from 'react-dom';
 import { Button } from '../components/button.js';
+import { ContextualHint } from '../components/contextual-hint.js';
 import {
   Braces,
   Command,
@@ -1350,6 +1351,15 @@ export function BuilderEditor(props: {
                               })}
                           showRef={showCard}
                           tidyRef={tidyCanvas}
+                          // Inside the canvas, on the first visit only (D-3211); a viewer can't save moves.
+                          tip={
+                            <ContextualHint
+                              screen="builder"
+                              heading={() => document.getElementById('builder-title')}
+                              hiddenFor={['viewer']}
+                              callout
+                            />
+                          }
                         />
                       </TestRunContext.Provider>
                     </DraftedContext.Provider>
