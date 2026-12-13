@@ -449,6 +449,31 @@ describe('REQ-486: deploy.sh', () => {
     expect(up().at(-1)).toBe(recreate);
     expect(readFileSync(stored, 'utf8')).toBe(`${unchanged}\n`);
 
+    // Owner-only from the first write: with a chmod that does nothing, an older file left readable
+    // by others still ends up 600.
+    writeFileSync(stored, stale);
+    chmodSync(stored, 0o644);
+    try {
+      fake('chmod', 'exit 0');
+      expect(up().at(-1)).toBe(recreate);
+    } finally {
+      rmSync(join(dir, 'chmod'), { force: true });
+    }
+    expect(readFileSync(stored, 'utf8')).toBe(`${unchanged}\n`);
+    expect(statSync(stored).mode & 0o777).toBe(0o600);
+    // A failed write stops up with a message, keeps the old hash and leaves no half-written file.
+    writeFileSync(stored, stale);
+    try {
+      fake('chmod', 'exit 1');
+      expect(() => up()).toThrow(/couldn't store the edge's snippet hash/);
+    } finally {
+      rmSync(join(dir, 'chmod'), { force: true });
+    }
+    expect(readFileSync(stored, 'utf8')).toBe(stale);
+    expect(
+      readdirSync(join(dir, 'snippets')).filter((f) => f.startsWith('edge-snippets.')),
+    ).toEqual([]);
+
     // Nothing in the checkout's snippet folders changed.
     expect(tracked()).toEqual(before);
   });

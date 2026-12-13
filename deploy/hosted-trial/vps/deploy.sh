@@ -393,9 +393,14 @@ case "${1:-}" in
     if [ "$(cat "$EDGE_SNIPPETS" 2>/dev/null)" != "$snippets" ]; then
       compose up -d --wait --no-build --no-deps --force-recreate demo-edge ||
         die "couldn't recreate the edge with its new snippets; see: deploy.sh logs"
-      # Owner-only like the env file; chmod too, since a redirect keeps an older file's mode.
-      (umask 077 && mkdir -p "$(dirname "$EDGE_SNIPPETS")" && printf '%s\n' "$snippets" >"$EDGE_SNIPPETS")
-      chmod 600 "$EDGE_SNIPPETS"
+      # Owner-only like the env file from the first byte: a new file made under umask 077 is moved
+      # over the old one, since writing into an older file would keep its mode until a chmod.
+      snippets_tmp=$( (umask 077 && mkdir -p "$(dirname "$EDGE_SNIPPETS")" && mktemp "$EDGE_SNIPPETS.XXXXXX")) &&
+        printf '%s\n' "$snippets" >"$snippets_tmp" && chmod 600 "$snippets_tmp" &&
+        mv -f "$snippets_tmp" "$EDGE_SNIPPETS" || {
+        rm -f "${snippets_tmp:-}"
+        die "couldn't store the edge's snippet hash in $EDGE_SNIPPETS"
+      }
     fi
     ready
     ;;
