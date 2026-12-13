@@ -230,6 +230,7 @@ describe('v3 sign-in and access policy (REQ-729)', () => {
     expect(steps.getByText(/Add it under Single sign-on/)).toBeInTheDocument();
     expect(steps.queryByText('acme.io')).not.toBeInTheDocument();
     expect(screen.getByText(/SAML through/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Role for people who join this way'), 'editor');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
       expect(view.calls.some((c) => c.method === 'PUT' && c.path === '/orgs/acme/access')).toBe(
@@ -363,6 +364,23 @@ describe('v3 sign-in and access policy (REQ-729)', () => {
     await user.clear(screen.getByLabelText('Domains'));
     await user.type(screen.getByLabelText('Domains'), 'https://acme.io');
     expect(screen.queryByRole('list', { name: 'Domains that can join' })).not.toBeInTheDocument();
+  });
+
+  it('REQ-729: Save stays off until the policy changes, and goes off again when the edit is undone (D-3256)', async () => {
+    const user = userEvent.setup();
+    const view = open('access', { 'GET /settings/access': () => json(200, POLICY) });
+    const save = await screen.findByRole('button', { name: 'Save' });
+    expect(save).toHaveAttribute('aria-disabled', 'true');
+    const role = screen.getByLabelText('Role for people who join this way');
+    await user.selectOptions(role, 'editor');
+    expect(save).toHaveAttribute('aria-disabled', 'false');
+    await user.selectOptions(role, 'viewer');
+    expect(save).toHaveAttribute('aria-disabled', 'true');
+    // Pressing it unchanged sends nothing.
+    await user.click(save);
+    await user.click(screen.getByRole('radio', { name: /^Anyone/ }));
+    expect(save).toHaveAttribute('aria-disabled', 'false');
+    expect(view.calls.filter((c) => c.method === 'PUT')).toHaveLength(0);
   });
 
   it('REQ-729: a bad domain or an empty list is caught before saving', async () => {

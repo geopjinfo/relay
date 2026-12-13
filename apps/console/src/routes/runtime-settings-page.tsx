@@ -87,8 +87,8 @@ function SettingEditor({
   const [value, setValue] = useState(String(setting.value));
   const { bounds, schema } = RUNTIME_SETTINGS[setting.key];
   const parsed = schema.safeParse(Number(value));
-  const canSave =
-    parsed.success && !busy && (setting.source !== 'workspace' || parsed.data !== setting.value);
+  // Save waits for a change: the value in force sent back would only pin it (D-3256).
+  const canSave = parsed.success && !busy && parsed.data !== setting.value;
 
   return (
     <form
