@@ -199,7 +199,7 @@ function Eyebrow(props: { run: Run }): JSX.Element {
     <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-accent-text">
       <a
         href={hrefFor({ name: 'workflow', workflowId: run.workflow_id })}
-        className="text-accent-text no-underline hover:underline"
+        className="text-accent-text underline underline-offset-2"
       >
         {run.workflow_name}
       </a>
@@ -358,10 +358,12 @@ export function RunInspector(props: { runId: string; step: number | null }): JSX
           simple ? (
             'Run'
           ) : (
-            // "run b73e0c21" in mono, as the preview titles a run; whole for screen readers, and
-            // the copy button beside the actions copies it whole (D-3203).
+            // "run b73e0c21" as the preview titles a run; an id with its own prefix shows alone (D-3203).
             <span className="font-mono font-medium" title={runId}>
-              <span aria-hidden="true">run {shortRunId(runId)}</span>
+              <span aria-hidden="true">
+                {shortRunId(runId).startsWith('run_') ? '' : 'run '}
+                {shortRunId(runId)}
+              </span>
               <span className="visually-hidden">Run {runId}</span>
             </span>
           )
@@ -379,7 +381,7 @@ export function RunInspector(props: { runId: string; step: number | null }): JSX
           run.data === undefined ? undefined : (
             <>
               <RunActions run={run.data} />
-              <CopyButton value={runId} label="Copy run id" />
+              {!simple && <CopyButton value={runId} label="Copy run id" />}
             </>
           )
         }

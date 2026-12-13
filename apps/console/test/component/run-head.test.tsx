@@ -72,6 +72,8 @@ describe('run page head as in the app preview (D-3203, D-3204)', () => {
       const heading = await screen.findByRole('heading', { level: 1, name: 'Run' });
       expect(heading).not.toHaveTextContent('b73e0c21');
       expect(document.querySelector('[data-page-title]')).toHaveTextContent(/^Runs$/);
+      await screen.findByRole('button', { name: 'Cancel run' });
+      expect(screen.queryByRole('button', { name: 'Copy run id' })).not.toBeInTheDocument();
     } finally {
       toggleView();
     }
@@ -83,6 +85,33 @@ describe('run page head as in the app preview (D-3203, D-3204)', () => {
     for (const c of DANGER_OUTLINE.split(' ')) expect(cancel).toHaveClass(c);
     const duration = screen.getByText('Duration', { selector: 'dt' }).nextElementSibling;
     expect(duration).toHaveTextContent(/ so far$/);
+  });
+
+  it('REQ-245: a queued run says when it was asked for, and a finished one gives its duration without "so far" (D-3204)', async () => {
+    const fact = (term: string) => screen.getByText(term, { selector: 'dt' }).nextElementSibling;
+    const queued = { ...waiting, status: 'queued' as const, started_at: null, steps: [] };
+    const { unmount } = renderSignedIn({
+      hash: `#/runs/${ID}`,
+      routes: { [`GET /runs/${ID}`]: () => json(200, queued) },
+    });
+    await screen.findByText('Started', { selector: 'dt' });
+    expect(fact('Started')).toHaveTextContent(/^queued /);
+    expect(fact('Duration')).toHaveTextContent('not finished');
+    unmount();
+    const done = {
+      ...waiting,
+      status: 'succeeded' as const,
+      finished_at: '2026-12-10T08:00:04.000Z',
+      duration_ms: 4000,
+      steps: [],
+    };
+    renderSignedIn({
+      hash: `#/runs/${ID}`,
+      routes: { [`GET /runs/${ID}`]: () => json(200, done) },
+    });
+    await screen.findByText('Started', { selector: 'dt' });
+    expect(fact('Duration')).toHaveTextContent(/^4\.0 s$/);
+    expect(fact('Started')?.querySelector('time')).toHaveAttribute('datetime', T0);
   });
 
   it('REQ-245, REQ-247: the approval callout decides with the inbox pair: success Approve, danger outline Reject', async () => {

@@ -136,6 +136,8 @@ describe('run detail v2', () => {
     });
     const heading = await screen.findByRole('heading', { level: 1, name: `Run ${id}` });
     expect(heading).toHaveTextContent('run_01hx…6r3t5y');
+    // An id with its own prefix isn't read as "run run_…" (D-3203).
+    expect(heading).not.toHaveTextContent(/^run run_/);
     expect(within(heading).getByTitle(id)).toBeInTheDocument();
   });
 
@@ -209,6 +211,13 @@ describe('run detail v2', () => {
       expect(eyebrow).toHaveTextContent(`${failed.workflow_name}· ran on v3`);
     });
     expect(eyebrow.firstElementChild).toHaveClass('text-accent-text');
+    // The version shows on screen; "ran on" is for screen readers and the dot only for the eye.
+    expect(within(eyebrow).getByText('ran on')).toHaveClass('visually-hidden');
+    expect(within(eyebrow).getByText('·')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(eyebrow).getByText('ran on').parentElement).toHaveTextContent(/v3$/);
+    expect(within(eyebrow).getByRole('link', { name: failed.workflow_name })).toHaveClass(
+      'underline',
+    );
     expect(within(header).getByText('Failed')).toBeVisible();
     for (const name of ['What happened', 'Timeline', 'Trigger input', 'Graph']) {
       const heading = screen.getByRole('heading', { level: 2, name });

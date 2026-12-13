@@ -75,8 +75,7 @@ export function CancelRunButton(props: { run: Run; confirm?: boolean }): JSX.Ele
         <button
           ref={buttonRef}
           type="button"
-          // Cancelling can't be undone, so a session sees danger text on the preview's outline
-          // (#662, D-3203); a token tab keeps v1's bare button.
+          // Can't be undone, so a session gets the danger outline (#662, D-3203); a token tab keeps v1's.
           className={props.confirm === true ? dangerOutlineClass() : undefined}
           // Disabled in flight and once a cancel is pending, so one click sends one request.
           disabled={cancel.isPending || done || run.cancel_requested_at !== null}
