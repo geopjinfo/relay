@@ -776,7 +776,9 @@ describe('builder canvas motion (REQ-355)', () => {
       // Press Tidy and sample the painted x every frame for half a second.
       const samples = await page.evaluate(async () => {
         const node = document.querySelector('.react-flow__node[data-id="g2"]');
-        const tidy = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Tidy');
+        const tidy = [...document.querySelectorAll('button')].find(
+          (b) => b.textContent === 'Tidy up',
+        );
         if (!(node instanceof HTMLElement) || tidy === undefined)
           throw new Error('no card or Tidy');
         tidy.click();

@@ -93,6 +93,22 @@ describe('notes on the builder canvas (REQ-326 part four)', () => {
     expect(added?.y).toBeLessThan(0);
   });
 
+  it('REQ-326: the tools row Note and the N key add a note with focus in its words', async () => {
+    const { canvas, calls, user } = await openBuilder();
+    // Beside Tidy up, as the preview's tools row has it (D-3208).
+    await user.click(screen.getByRole('button', { name: 'Note' }));
+    await waitFor(() => {
+      expect(within(notesPanel()).getByRole('textbox', { name: 'Note 2' })).toHaveFocus();
+    });
+    within(canvas).getByRole('group', { name: 'Note 1: Owned by support' }).focus();
+    await user.keyboard('n');
+    await waitFor(() => {
+      expect(within(notesPanel()).getByRole('textbox', { name: 'Note 3' })).toHaveFocus();
+    });
+    await saved(calls, 1);
+    expect(lastSaved(calls).notes).toHaveLength(3);
+  });
+
   it('REQ-326: deleting a note takes it off the canvas and out of the saved layout', async () => {
     const { canvas, calls, user } = await openBuilder();
     await user.click(
@@ -133,7 +149,8 @@ describe('notes on the builder canvas (REQ-326 part four)', () => {
     const moved = card.style.transform;
     expect(moved).not.toBe(`translate(${String(NOTE.x)}px, ${String(NOTE.y)}px)`);
     act(() => {
-      within(canvas).getByRole('button', { name: 'Tidy' }).click();
+      // Tidy sits in the bar's tools row, as the preview has it (D-3208).
+      screen.getByRole('button', { name: 'Tidy up' }).click();
     });
     await waitFor(() => {
       expect(
