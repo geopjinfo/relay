@@ -10,6 +10,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - `deploy.sh up` stores the edge snippet hash taken after the build or pull (REQ-486, D-3111, #1424), so a snippet edited during a long build is the one recorded; before, it was hashed before the build.
 - `deploy.sh up` stops with a message and keeps the old snippet hash when either the hash or the edge recreate fails (REQ-486, D-3111, #1424), so the next `up` recreates the edge in both cases.
 - `deploy.sh up` makes the env file's folder before writing the snippet hash beside it (REQ-486, #1424).
+- `deploy.sh up` writes the snippet hash file owner-only (mode 600) on every write, like the rest of the env file's folder (REQ-486, #1424).
 - `deploy.sh up` recreates the hosted trial's edge when its Caddy snippets change (REQ-486, D-3110, no issue): it hashes `vps/edge-site/*.caddy` and `vps/edge-try/*.caddy`, keeps the hash beside the env file and force-recreates `demo-edge` only when it differs, so an edited snippet takes effect without a manual restart. The first `up` with no stored hash recreates the edge once.
 - The multi-tenant api gets a purge login (REQ-218, REQ-782, D-3073, no issue): `compose.multi.yaml` sets `DATABASE_PURGE_URL` to the relay login in the `relay_purge` role, so retention and erasure run instead of logging "run retention is on but DATABASE_PURGE_URL is not set".
 
