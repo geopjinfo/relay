@@ -451,7 +451,7 @@ it('REQ-443: Features under System lists registry flags with live API values and
     name: 'Data and control',
     level: 2,
   }).parentElement;
-  if (systemGroup === null) throw new Error('Missing System navigation group');
+  if (systemGroup === null) throw new Error('Missing Data and control navigation group');
   const featuresLink = within(systemGroup).getByRole('link', { name: 'Features' });
   featuresLink.focus();
   await user.keyboard('{Enter}');
