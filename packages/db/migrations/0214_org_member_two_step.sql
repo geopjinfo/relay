@@ -2,9 +2,9 @@
 -- An org can stop asking its members to set up two-step sign-in (REQ-725, D-3235). On by
 -- default, so every org keeps D-V3-6's rule: a password account that shares an org sets TOTP up
 -- before it acts. An org that turns it off, such as the hosted trial's shared reviewer org, no
--- longer counts for that rule; any other shared org the user is in still does. Install-wide
--- RELAY_REQUIRE_TOTP_FOR_ADMINS is checked apart from this and is unchanged. A constant default
--- adds the column without rewriting the table.
+-- longer counts for that rule; any other shared org the user is in still does. The
+-- require_totp_for_admins runtime setting is checked apart from this and is unchanged. A
+-- constant default adds the column without rewriting the table.
 SET lock_timeout = '5s';
 
 ALTER TABLE organizations ADD COLUMN require_member_totp boolean NOT NULL DEFAULT true;

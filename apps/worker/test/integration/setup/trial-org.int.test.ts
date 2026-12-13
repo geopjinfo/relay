@@ -180,6 +180,21 @@ describe('the hosted trial demo org (REQ-719)', () => {
     ]);
   });
 
+  it('REQ-725: a second run keeps the two-step setting the org has (D-3235)', async () => {
+    await db.pool.query(`UPDATE organizations SET require_member_totp = true WHERE id = $1`, [
+      TRIAL_ORG_ID,
+    ]);
+    await run();
+    const { rows } = await db.pool.query<{ require_member_totp: boolean }>(
+      `SELECT require_member_totp FROM organizations WHERE id = $1`,
+      [TRIAL_ORG_ID],
+    );
+    expect(rows[0]?.require_member_totp).toBe(true);
+    await db.pool.query(`UPDATE organizations SET require_member_totp = false WHERE id = $1`, [
+      TRIAL_ORG_ID,
+    ]);
+  });
+
   it('REQ-719: the default org is untouched, so single mode is unaffected', async () => {
     expect(await defaultWorkflowCount()).toBe(before);
     const plan = await db.pool.query(

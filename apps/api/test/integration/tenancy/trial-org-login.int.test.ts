@@ -276,21 +276,26 @@ describe('demo account in the trial org on a multi-mode api (REQ-719)', () => {
         changed_by: 'test',
       })
       .execute();
-    const made = await userCreate(
-      [
-        '--no-totp',
-        '--email',
-        'open-admin@example.com',
-        '--org',
-        'org_open',
-        '--workspace',
-        'ws_open_admins',
-        '--role',
-        'admin',
-      ],
-      PASSWORD,
-    );
+    const args = (role: string) => [
+      '--no-totp',
+      '--email',
+      'open-admin@example.com',
+      '--org',
+      'org_open',
+      '--workspace',
+      'ws_open_admins',
+      '--role',
+      role,
+    ];
+    // A password-only account is an editor at most (D-2196), so an admin is made by hand.
+    expect((await userCreate(args('admin'), PASSWORD)).code).toBe(2);
+    const made = await userCreate(args('editor'), PASSWORD);
     expect(made.code, made.stderr).toBe(0);
+    await owner.tdb.pool.query(
+      `UPDATE workspace_memberships SET role = 'admin'
+        WHERE workspace_id = 'ws_open_admins'
+          AND user_id = (SELECT id FROM users WHERE email = 'open-admin@example.com')`,
+    );
     const res = await h.app.inject({
       method: 'POST',
       url: '/auth/login',
@@ -304,7 +309,9 @@ describe('demo account in the trial org on a multi-mode api (REQ-719)', () => {
       headers: { cookie: cookieOf(res), 'x-relay-csrf': '1', [WORKSPACE_HEADER]: 'ws_open_admins' },
     });
     expect(read.statusCode, read.body).toBe(403);
-    expect(read.body).toMatch(/TOTP|two-step/i);
+    // The admin rule's own refusal, not the shared-org one (totp_enrolment_required).
+    expect(JSON.parse(read.body)).toMatchObject({ error: { code: 'forbidden' } });
+    expect(read.body).toContain('Admins and owners must enrol');
   }, 60_000);
 
   it('REQ-719: with no workspace membership left, the password-only path is off', async () => {

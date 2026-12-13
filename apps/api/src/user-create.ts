@@ -82,7 +82,9 @@ async function run(): Promise<number> {
     !isWorkspaceRole(workspaceRole) ||
     (noWorkspace && (!ssoOnly || values.role !== undefined)) ||
     // Only for a named org, which must not ask for two-step; SSO accounts have no TOTP anyway.
-    (noTotp && (ssoOnly || values.org === undefined))
+    (noTotp && (ssoOnly || values.org === undefined)) ||
+    // A password-only account is a member or editor at most, as the shared trial login is (D-2196).
+    (noTotp && (role !== 'member' || !['editor', 'approver', 'viewer'].includes(workspaceRole)))
   ) {
     process.stderr.write(`${USAGE}\n`);
     return 2;
