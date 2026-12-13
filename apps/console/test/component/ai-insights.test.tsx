@@ -124,7 +124,7 @@ const page = (over: Record<string, Responder> = {}): Record<string, Responder> =
 describe('REQ-599: spend insights on the usage page', () => {
   it('REQ-599: shows last week against the week before, the summary, and each suggestion with its own link', async () => {
     renderSignedIn({ hash: '#/ai/usage', routes: page() });
-    const section = await screen.findByRole('region', { name: 'Last week, UTC' });
+    const section = await screen.findByRole('region', { name: 'Insights' });
     const spent = await within(section).findByText('Spent Nov 30 to Dec 6');
     expect(spent.parentElement).toHaveTextContent('$12.34');
     expect(spent.parentElement).toHaveTextContent('Up 23% from $10.00 the week before.');
@@ -134,11 +134,18 @@ describe('REQ-599: spend insights on the usage page', () => {
     if (!budget || !flagsItem || !cheaper || !repair) throw new Error('four suggestions expected');
     const items = [budget, flagsItem, cheaper, repair];
     expect(items.map((li) => li.textContent)).toEqual([
-      'The budget for wf_a is projected to be reached on Dec 20. Review it before then. Open AI budgets',
-      '2 spend flags are waiting to be reviewed.',
-      "wf_a would have cost up to $8.58 less on small than on big, at last week's tokens. Open wf_a",
-      'Repair calls in wf_b cost $4.50 last week. A tighter output schema or prompt could save most of it. Open wf_b',
+      'Budget on course to run outThe budget for wf_a is projected to be reached on Dec 20. Review it before then.Review, Open AI budgets',
+      'Spend flags to review2 spend flags are waiting to be reviewed.',
+      "A cheaper model would dowf_a would have cost up to $8.58 less on small than on big, at last week's tokens.Review, Open wf_a",
+      'Repair calls are adding upRepair calls in wf_b cost $4.50 last week. A tighter output schema or prompt could save most of it.Review, Open wf_b',
     ]);
+    // The preview's insight card: a toned icon square, the title in bold, the line muted.
+    for (const li of items) {
+      expect(li.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+      expect(li.querySelector('b')?.textContent).not.toBe('');
+      expect(li.querySelector('p')).toHaveClass('text-fg-muted');
+    }
+    expect(within(budget).getByRole('link', { name: 'Review, Open AI budgets' })).toBeVisible();
     expect(within(budget).getByRole('link')).toHaveAttribute('href', '#/settings/admin/ai');
     expect(within(cheaper).getByRole('link')).toHaveAttribute('href', '#/workflows/wf_a');
     expect(within(list).queryByRole('link', { name: /evil/ })).toBeNull();
@@ -164,7 +171,7 @@ describe('REQ-599: spend insights on the usage page', () => {
         [DIGESTS]: () => json(200, { digests: [] }),
       }),
     });
-    const section = await screen.findByRole('region', { name: 'Last week, UTC' });
+    const section = await screen.findByRole('region', { name: 'Insights' });
     expect(await within(section).findByText('No suggestions for last week.')).toBeInTheDocument();
     expect(section).toHaveTextContent('Nothing was spent the week before.');
     expect(
@@ -189,7 +196,7 @@ describe('REQ-599: spend insights on the usage page', () => {
     expect(await within(past).findAllByRole('row')).toHaveLength(5);
     expect(screen.queryByRole('alert')).toBeNull();
     fail = false;
-    const section = screen.getByRole('region', { name: 'Last week, UTC' });
+    const section = screen.getByRole('region', { name: 'Insights' });
     await userEvent.click(within(section).getByRole('button', { name: 'Retry last week' }));
     expect(await screen.findByText('Spent Nov 30 to Dec 6')).toBeInTheDocument();
   });
@@ -215,13 +222,30 @@ describe('REQ-599: spend insights on the usage page', () => {
     expect(await axeViolations(document.body)).toEqual([]);
   });
 
+  it('REQ-599: past weeks sit below the insights, each with a bar against the dearest week and the change toned', async () => {
+    renderSignedIn({ hash: '#/ai/usage', routes: page() });
+    const insightsPanel = await screen.findByRole('region', { name: 'Insights' });
+    const past = screen.getByRole('region', { name: 'Past weeks, UTC' });
+    expect(insightsPanel).not.toContainElement(past);
+    expect(insightsPanel.compareDocumentPosition(past) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    const [, up, none, down] = await within(past).findAllByRole('row');
+    if (!up || !none || !down) throw new Error('three weeks expected');
+    // The bar is for the eye: the spent cell says it.
+    expect(up.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(up).getByText('+23%')).toHaveClass('text-danger-text');
+    expect(within(down).getByText('-40%')).toHaveClass('text-success-text');
+    expect(within(none).getByText('No spend before')).toHaveClass('text-fg-muted');
+  });
+
   it('REQ-599: makes no insights call with the flag off', async () => {
     const { calls } = renderSignedIn({
       hash: '#/ai/usage',
       routes: page({ 'GET /ops/flags': () => flags(false) }),
     });
     expect(await screen.findByText('No AI spend in this window')).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Last week, UTC' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Insights' })).toBeNull();
     expect(calls.some((c) => c.path.startsWith('/ai/insights'))).toBe(false);
   });
 });
