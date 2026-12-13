@@ -49,7 +49,7 @@ export async function serveSite(options: { analytics?: boolean } = {}): Promise<
       res.writeHead(204).end();
       return;
     }
-    // URL paths are POSIX; the platform normalize turns `/` into a backslash on Windows and 404s the root.
+    // URL paths are POSIX, so they normalise with forward slashes on every OS, Windows included.
     const path = posix.normalize(new URL(req.url ?? '/', 'http://x').pathname).replace(/^\/+/, '');
     const file = join(outDir, path === '' ? 'index.html' : path);
     try {

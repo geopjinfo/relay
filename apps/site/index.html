@@ -762,6 +762,34 @@
         </p>
       </section>
 
+      <section class="free" aria-labelledby="free-title">
+        <p class="label">Price</p>
+        <h2 id="free-title">Open source and free to self-host, plus a free hosted trial</h2>
+        <div class="free-grid">
+          <div class="free-card" id="free-self-host">
+            <h3>Self-host</h3>
+            <p class="free-price">Free</p>
+            <ul>
+              <li>Apache-2.0: use it, change it and run it yourself.</li>
+              <li>Runs with Docker Compose on your own servers, on Postgres alone.</li>
+              <li>No licence key and no seat count.</li>
+            </ul>
+            <a href="https://github.com/geopjinfo/relay#setup">Set it up</a>
+          </div>
+          <div class="free-card" id="free-trial">
+            <h3>Hosted trial</h3>
+            <p class="free-price">Free</p>
+            <ul>
+              <li>
+                Runs the showcase workflows against stand-in services, with nothing to install.
+              </li>
+              <li>Shows an email outage and Recover; the kill drill stays on your own machine.</li>
+            </ul>
+            <a href="https://github.com/geopjinfo/relay#readme">Find the trial in the README</a>
+          </div>
+        </div>
+      </section>
+
       <section class="faq" aria-labelledby="faq-title">
         <h2 id="faq-title">Questions</h2>
         <div class="faq-item" id="faq-crash">
@@ -836,6 +864,24 @@
           >
         </div>
       </section>
+
+      <section class="closing" aria-labelledby="closing-title">
+        <h2 id="closing-title">Run it on your own machine</h2>
+        <p>
+          Four commands, with a strong <code>RELAY_DEMO_TOKEN</code> set in <code>.env</code> before
+          the last one. It starts on mock services, so nothing leaves your machine.
+        </p>
+        <pre class="closing-code"><code>git clone https://github.com/geopjinfo/relay.git
+cd relay
+cp .env.example .env    # then set a strong RELAY_DEMO_TOKEN in it
+docker compose up</code></pre>
+        <p class="closing-links">
+          <a class="btn-link primary" href="https://github.com/geopjinfo/relay#setup"
+            >Read the setup</a
+          >
+          <a class="btn-link" href="https://github.com/geopjinfo/relay">See the source</a>
+        </p>
+      </section>
     </main>
     <footer class="foot">
       <nav aria-label="Footer">
@@ -856,6 +902,11 @@
       </nav>
       <p>Relay is open source under the Apache-2.0 licence.</p>
       <p>Report abuse: <a href="mailto:info@georgepj.me">info@georgepj.me</a></p>
+      <div class="motion-pref">
+        <button type="button" class="motion-toggle" data-motion-toggle aria-pressed="false" hidden>
+          Reduce motion
+        </button>
+      </div>
     </footer>
     <script type="module" src="./src/demo/demo.ts"></script>
   </body>

@@ -9464,3 +9464,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** each question is a `details` element whose `summary` holds the question heading, with a plus or minus sign drawn in CSS. The first answer starts open. Each Proof link sits just after its `details`, inside the item that keeps the id, since a link inside a closed `details` can't take focus. The answers, Proof links and ids are unchanged, and the answers still settle in as they scroll into view.
 - **Why:** `details` opens by keyboard and to screen readers with no script, so it adds nothing to the one script and works with JavaScript off. Opening the first shows a reader that the rest open too.
 - **Trade-off:** three answers now take a click to read, and find in page has to open a closed one to show a match.
+
+## D-3053 A Free block and a closing block with the start commands end the page (REQ-402)
+- **Date:** 2026-12-13
+- **Context:** the App Preview landing has a pricing block and a closing call to action. Relay has no paid tier: it is Apache-2.0 to self-host, and the hosted trial is free.
+- **Decision:** a Free block, "Open source and free to self-host, plus a free hosted trial", with a Self-host card and a Hosted trial card, each marked Free, before the FAQ. After the FAQ, a closing block shows the four commands that start Relay, ending in `docker compose up`, with links to the README's Setup and the source. The trial card links the README rather than the trial itself.
+- **Why:** a pricing block with paid tiers would promise something that doesn't exist. The build only knows the trial's console when `RELAY_SITE_CONSOLE_URL` is set, and the header links it then, so the card points at the README, which always names the trial. The commands are the README's own, so a reader who copies them gets a running stack.
+- **Trade-off:** the trial is one click further away than a direct link, and the closing commands repeat the FAQ's last answer in a form to copy.
+
+## D-3054 A Reduce motion toggle, applied before the entrances start (REQ-399)
+- **Date:** 2026-12-13
+- **Context:** every motion rule in the stylesheet was gated on `data-motion="reduce"`, but nothing set it. The strict CSP rules out an inline script in the head that could set it before the first paint, and the page's one module script can run after the first paint.
+- **Decision:** a Reduce motion button in the footer, hidden without the script, sets or clears the attribute and keeps the choice in `localStorage`. The module script reads the saved choice first, sets the attribute and adds `motion-ready` to `html` in the same task; the hero's time-based entrances (headline words, run card, step bars) wait for that class. The setting also stills the hero's pointer parallax in CSS and the demo's node animation.
+- **Why:** without the class, a saved choice could show the first frames of the hero rising before the script ran. Setting both in one task closes that gap without an inline script. Nothing is stored until the button is pressed, so the page still keeps no storage for a visitor who never uses it (REQ-403).
+- **Trade-off:** with JavaScript off the hero no longer rises; it is simply there, as under reduced motion. On a slow link the headline can show still before the script arrives and then rise. The measured count-up still follows only the system setting until its module takes the page's setting too.

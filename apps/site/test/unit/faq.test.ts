@@ -2,11 +2,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { MOTION_KEY, mountMotion, type MotionStore } from '../../src/demo/demo.js';
 import { ABUSE_ADDRESS } from '../../src/legal.js';
 
 // jsdom can't read files by import.meta.url, so find the page from the repo root.
 const site = (path: string): string => readFileSync(join(process.cwd(), 'apps/site', path), 'utf8');
 const html = site('index.html');
+const css = site('src/site.css');
 const repo = 'https://github.com/geopjinfo/relay';
 
 function text(fragment: string): string {
@@ -15,6 +17,9 @@ function text(fragment: string): string {
     .replace(/\s+/g, ' ')
     .trim();
 }
+
+const sectionOf = (name: string): string =>
+  new RegExp(`<section class="${name}"[\\s\\S]*?</section>`).exec(html)?.[0] ?? '';
 
 function faq(id: string): { open: boolean; question: string; answer: string; proof: string } {
   const m = new RegExp(
@@ -62,6 +67,51 @@ describe('FAQ and footer (REQ-402)', () => {
     }
   });
 
+  it('REQ-402: the Free block offers free self-hosting and a free hosted trial, and no paid tier', () => {
+    const free = sectionOf('free');
+    expect(text(/<h2 id="free-title">([\s\S]*?)<\/h2>/.exec(free)?.[1] ?? '')).toBe(
+      'Open source and free to self-host, plus a free hosted trial',
+    );
+    const cards = [...free.matchAll(/<div class="free-card" id="([^"]+)">([\s\S]*?)<\/div>/g)];
+    expect(
+      cards.map((m) => [
+        m[1],
+        text(/<h3>([\s\S]*?)<\/h3>/.exec(m[2] ?? '')?.[1] ?? ''),
+        text(/<p class="free-price">([\s\S]*?)<\/p>/.exec(m[2] ?? '')?.[1] ?? ''),
+      ]),
+    ).toEqual([
+      ['free-self-host', 'Self-host', 'Free'],
+      ['free-trial', 'Hosted trial', 'Free'],
+    ]);
+    expect(text(free)).not.toMatch(
+      /[$€£]|per (month|year|seat|user)|\b(paid|upgrade|pro|team plan|business|enterprise)\b/i,
+    );
+    // The trial link goes to the README, which names the trial's address.
+    expect(free).toContain(`href="${repo}#setup"`);
+    expect(free).toContain(`href="${repo}#readme"`);
+  });
+
+  it('REQ-402: the page closes on the commands that start it, ending in docker compose up', () => {
+    const closing = sectionOf('closing');
+    expect(html.indexOf('<section class="closing"')).toBeGreaterThan(
+      html.indexOf('id="faq-title"'),
+    );
+    expect(html.indexOf('<section class="closing"')).toBeLessThan(html.indexOf('</main>'));
+    const commands = (
+      /<pre class="closing-code"><code>([\s\S]*?)<\/code><\/pre>/.exec(closing)?.[1] ?? ''
+    )
+      .split('\n')
+      .map((line) => line.replace(/\s+#.*$/, ''));
+    expect(commands).toEqual([
+      `git clone ${repo}.git`,
+      'cd relay',
+      'cp .env.example .env',
+      'docker compose up',
+    ]);
+    expect(text(closing)).toMatch(/RELAY_DEMO_TOKEN/);
+    expect(closing).toContain(`href="${repo}#setup"`);
+  });
+
   it('REQ-402: the footer links docs, changelog, security and licence', () => {
     const foot = /<footer class="foot">([\s\S]*?)<\/footer>/.exec(html)?.[1] ?? '';
     const links = [...foot.matchAll(/<a href="([^"]+)"\s*>([^<]+)<\/a\s*>/g)].map((m) => [
@@ -81,5 +131,90 @@ describe('FAQ and footer (REQ-402)', () => {
       [ABUSE_ADDRESS]: `mailto:${ABUSE_ADDRESS}`,
     });
     expect(text(foot)).toContain('Apache-2.0');
+  });
+});
+
+/** A storage stand-in that records what was kept. */
+function memoryStore(start: Record<string, string> = {}): MotionStore & {
+  readonly kept: Map<string, string>;
+} {
+  const kept = new Map(Object.entries(start));
+  return {
+    kept,
+    getItem: (key) => kept.get(key) ?? null,
+    setItem: (key, value) => {
+      kept.set(key, value);
+    },
+    removeItem: (key) => {
+      kept.delete(key);
+    },
+  };
+}
+
+/** A fresh page holding only the landing page's footer. */
+function footerPage(): Document {
+  const doc = document.implementation.createHTMLDocument('landing');
+  doc.body.innerHTML = /<footer class="foot">[\s\S]*?<\/footer>/.exec(html)?.[0] ?? '';
+  return doc;
+}
+
+describe('Reduce motion toggle (REQ-399)', () => {
+  const button = (doc: Document): HTMLButtonElement | null =>
+    doc.querySelector<HTMLButtonElement>('.foot button[data-motion-toggle]');
+
+  it('REQ-399: the footer carries a Reduce motion toggle that stays hidden without the script', () => {
+    const toggle = button(footerPage());
+    expect(toggle?.textContent.trim()).toBe('Reduce motion');
+    expect(toggle?.type).toBe('button');
+    expect(toggle?.getAttribute('aria-pressed')).toBe('false');
+    expect(toggle?.hidden).toBe(true);
+  });
+
+  it('REQ-399: a saved choice is applied before the entrances may run, and shows pressed', () => {
+    const doc = footerPage();
+    mountMotion(doc, memoryStore({ [MOTION_KEY]: 'reduce' }));
+    expect(doc.documentElement.dataset['motion']).toBe('reduce');
+    expect(doc.documentElement.classList.contains('motion-ready')).toBe(true);
+    expect(button(doc)?.hidden).toBe(false);
+    expect(button(doc)?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('REQ-399: pressing it reduces motion and saves that; pressing again clears both', () => {
+    const doc = footerPage();
+    const store = memoryStore();
+    mountMotion(doc, store);
+    expect(doc.documentElement.hasAttribute('data-motion')).toBe(false);
+    expect(button(doc)?.getAttribute('aria-pressed')).toBe('false');
+    button(doc)?.click();
+    expect(doc.documentElement.dataset['motion']).toBe('reduce');
+    expect(button(doc)?.getAttribute('aria-pressed')).toBe('true');
+    expect(store.kept.get(MOTION_KEY)).toBe('reduce');
+    button(doc)?.click();
+    expect(doc.documentElement.hasAttribute('data-motion')).toBe(false);
+    expect(button(doc)?.getAttribute('aria-pressed')).toBe('false');
+    expect(store.kept.has(MOTION_KEY)).toBe(false);
+  });
+
+  it('REQ-399: with storage blocked the toggle still works for the visit', () => {
+    const doc = footerPage();
+    mountMotion(doc, null);
+    button(doc)?.click();
+    expect(doc.documentElement.dataset['motion']).toBe('reduce');
+  });
+
+  it('REQ-399: the hero entrances wait for the script, and the page setting stills the pointer parallax', () => {
+    const motion = [
+      ...css.matchAll(/@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/g),
+    ]
+      .map((m) => m[1] ?? '')
+      .join('\n');
+    for (const sel of ['.hero h1 .w', '.hero-stage .layer', '.run-rows i::before']) {
+      expect(motion).toMatch(
+        new RegExp(
+          `:root:not\\(\\.motion-ready\\) ${sel.replace(/\./g, '\\.')}[,\\s][^}]*animation: none;`,
+        ),
+      );
+    }
+    expect(css).toMatch(/:root\[data-motion='reduce'\] \.layer \{\s*translate: none;/);
   });
 });
