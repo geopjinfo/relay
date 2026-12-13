@@ -296,8 +296,9 @@ ensure_account_user() {
 
 # Caddy reads the edge's snippets only when it starts, so up recreates the edge when they change.
 EDGE_SNIPPETS=$(dirname "$ENV_FILE")/edge-snippets
+# RELAY_VPS_SNIPPETS_DIR hashes a copy of the snippet folders instead, so tests never edit the checkout.
 snippets_hash() {
-  (cd deploy/hosted-trial/vps && find edge-site edge-try -type f -name '*.caddy' -print0 |
+  (cd "${RELAY_VPS_SNIPPETS_DIR:-deploy/hosted-trial/vps}" && find edge-site edge-try -type f -name '*.caddy' -print0 |
     LC_ALL=C sort -z | xargs -0 sha256sum) | sha256sum | cut -d' ' -f1
 }
 

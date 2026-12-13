@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
+  cpSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -313,6 +314,20 @@ describe('REQ-486: deploy.sh', () => {
     // Its own folder, so the stored snippet hash is this test's alone.
     const envFile = join(dir, 'snippets', 'trial.env');
     const stored = join(dir, 'snippets', 'edge-snippets');
+    // The snippets are edited in a copy, so a run cut short leaves no stray snippet in the checkout.
+    const vps = join(repoRoot, 'deploy/hosted-trial/vps');
+    const copy = join(dir, 'snippet-copy');
+    for (const folder of ['edge-site', 'edge-try'])
+      cpSync(join(vps, folder), join(copy, folder), { recursive: true });
+    const tracked = () => ({
+      site: readdirSync(join(vps, 'edge-site')),
+      try: readdirSync(join(vps, 'edge-try')),
+      status: execFileSync('git', ['status', '--porcelain', '--', 'deploy/hosted-trial/vps'], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+      }),
+    });
+    const before = tracked();
     // The build runs ${dir}/on-build once when it is there; ${dir}/fail-recreate fails the recreate.
     fake(
       'docker',
@@ -329,7 +344,7 @@ describe('REQ-486: deploy.sh', () => {
     const recreate = `compose -p relay-trial -f compose.yaml -f compose.demo.yaml -f ${VPS} --profile demo up -d --wait --no-build --no-deps --force-recreate demo-edge`;
     const up = () => {
       rmSync(join(dir, 'docker.log'), { force: true });
-      run(['up', '--build'], { RELAY_VPS_ENV: envFile });
+      run(['up', '--build'], { RELAY_VPS_ENV: envFile, RELAY_VPS_SNIPPETS_DIR: copy });
       return readFileSync(join(dir, 'docker.log'), 'utf8').trim().split('\n');
     };
     // deploy.sh's own snippets_hash, cut out of the script and run through bash, so the test
@@ -341,17 +356,21 @@ describe('REQ-486: deploy.sh', () => {
           '-c',
           `eval "$(sed -n '/^snippets_hash() {$/,/^}$/p' deploy/hosted-trial/vps/deploy.sh)" && snippets_hash`,
         ],
-        { cwd: repoRoot, encoding: 'utf8', env: { PATH: String(process.env.PATH) } },
+        {
+          cwd: repoRoot,
+          encoding: 'utf8',
+          env: { PATH: String(process.env.PATH), RELAY_VPS_SNIPPETS_DIR: copy },
+        },
       ).trim();
-    const vps = join(repoRoot, 'deploy/hosted-trial/vps');
-    expect(readdirSync(join(vps, 'edge-try'))).toContain('off.caddy');
+    expect(readdirSync(join(copy, 'edge-try'))).toContain('off.caddy');
     const unchanged = hash();
     expect(unchanged).toMatch(/^[0-9a-f]{64}$/);
     // The hash follows every snippet's name and content: a new snippet changes it.
-    const added = join(vps, 'edge-try', 'zz-added.caddy');
+    const added = join(copy, 'edge-try', 'zz-added.caddy');
     try {
       writeFileSync(added, '# added\n');
       expect(hash()).not.toBe(unchanged);
+      expect(tracked()).toEqual(before);
     } finally {
       rmSync(added, { force: true });
     }
@@ -374,12 +393,13 @@ describe('REQ-486: deploy.sh', () => {
     expect(up()).not.toContain(recreate);
 
     // A snippet edited while the images build: the edge loads it and the hash stored is its.
-    const during = join(vps, 'edge-try', 'zz-during-build.caddy');
+    const during = join(copy, 'edge-try', 'zz-during-build.caddy');
     try {
       writeFileSync(join(dir, 'on-build'), `printf '# during\\n' > '${during}'\n`);
       expect(up().at(-1)).toBe(recreate);
       expect(readFileSync(stored, 'utf8')).toBe(`${hash()}\n`);
       expect(hash()).not.toBe(unchanged);
+      expect(tracked()).toEqual(before);
     } finally {
       rmSync(during, { force: true });
     }
@@ -415,6 +435,9 @@ describe('REQ-486: deploy.sh', () => {
     writeFileSync(join(dir, 'on-build'), `rm -rf '${join(dir, 'snippets')}'\n`);
     expect(up().at(-1)).toBe(recreate);
     expect(readFileSync(stored, 'utf8')).toBe(`${unchanged}\n`);
+
+    // Nothing in the checkout's snippet folders changed.
+    expect(tracked()).toEqual(before);
   });
 
   it('REQ-486: sets the Postgres password on every up through stdin, adds one to an older env file, and refuses a weak one', () => {
