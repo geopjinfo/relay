@@ -55,11 +55,6 @@ export interface PlatformAuthOptions {
   readonly orgOf?: (() => Promise<string | null>) | null;
   /** Metadata for registered routes. Access checks still use the current actor. */
   readonly routePermissions?: Cache<RoutePermission>;
-  /**
-   * Multi mode: the workspace a session acts in when its request names none, the user's last
-   * used or first active one, or null (REQ-718). Absent, a missing header is always 400.
-   */
-  readonly defaultWorkspace?: ((sessionToken: string) => Promise<string | null>) | null;
 }
 
 const actors = new WeakMap<FastifyRequest, Actor>();
@@ -184,7 +179,6 @@ export function createPlatformAuth(
           rateLimiter,
           countOrg,
           routePermissions: opts.routePermissions,
-          defaultWorkspace: opts.defaultWorkspace ?? null,
         },
         req,
         reply,
@@ -293,7 +287,6 @@ async function sessionAuth(
     readonly rateLimiter: RateLimiter | null;
     readonly countOrg: (req: FastifyRequest, reply: FastifyReply) => Promise<boolean>;
     readonly routePermissions: Cache<RoutePermission> | undefined;
-    readonly defaultWorkspace: ((sessionToken: string) => Promise<string | null>) | null;
   },
   req: FastifyRequest,
   reply: FastifyReply,
@@ -307,16 +300,32 @@ async function sessionAuth(
     return unauthorized(reply);
   }
   const multi = tenancyMode() === 'multi';
+  const tokenHash = hashSessionToken(token);
+  let admitted = false;
   if (multi) {
     // A session spans the user's workspaces, so each request names the one it acts in; the
     // session's limits and the membership are read there (REQ-710). Single mode ignores it.
-    // A request that names none, such as a fresh tab's first reads, acts in the user's last used
-    // or first active workspace (REQ-718); a malformed header is refused, never guessed past.
-    const named = requestedWorkspace(req);
-    const workspaceId =
-      named === null && req.headers[WORKSPACE_HEADER] === undefined && deps.defaultWorkspace
-        ? await deps.defaultWorkspace(token)
-        : named;
+    let workspaceId = requestedWorkspace(req);
+    // One that names none, such as a fresh tab's first reads, acts in the user's last used or
+    // first active workspace (REQ-718). A malformed header is refused, never guessed past.
+    if (
+      workspaceId === null &&
+      req.headers[WORKSPACE_HEADER] === undefined &&
+      sessions.ownerOf !== undefined &&
+      sessions.defaultWorkspace !== undefined
+    ) {
+      const owner = await sessions.ownerOf(tokenHash);
+      if (owner === null) {
+        events?.record(req, 'session_rejected', { reason: 'no_active_session' });
+        return unauthorized(reply);
+      }
+      // Counted before the orgs read, so a user over the limit costs no more than one lookup.
+      if (rateLimiter !== null) {
+        if (!(await admitSession(rateLimiter, events, req, reply, owner))) return;
+        admitted = true;
+      }
+      workspaceId = (await sessions.defaultWorkspace(owner))?.workspaceId ?? null;
+    }
     if (workspaceId === null) {
       return reply.code(ERROR_STATUS.invalid_request).send(
         errorBody({
@@ -327,7 +336,6 @@ async function sessionAuth(
     }
     setRequestTenant({ workspaceId });
   }
-  const tokenHash = hashSessionToken(token);
   const found = await sessions.find(tokenHash);
   if (found === null) {
     // Mostly a session that ended on time; a burst of them is a guessed or stolen cookie.
@@ -339,7 +347,7 @@ async function sessionAuth(
   // Multi mode (REQ-787, D-2111): every request a signed-in user makes counts, refused ones too,
   // in one bucket per user however many sessions they open. Single mode's sessions belong to the
   // install's own people and stay unlimited.
-  if (multi && rateLimiter !== null) {
+  if (multi && rateLimiter !== null && !admitted) {
     if (!(await admitSession(rateLimiter, events, req, reply, found.userId))) return;
   }
   if (!csrfHeaderOk(req)) {

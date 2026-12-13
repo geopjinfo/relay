@@ -6039,7 +6039,7 @@ Part one (D-2003): the request carries its workspace.
 - Concurrent requests keep their own workspace; nothing set in one request is visible in another or after it ends.
 Part two (D-2005): multi mode serves every workspace.
 - An API key acts in its own workspace from the moment it is found, its rate limit included; single mode keeps refusing a key of another workspace with 403 as before.
-- A session names its workspace on every request with `X-Relay-Workspace` (`WORKSPACE_HEADER` in `@relay/contract`). The session's lifetimes and the membership are read in that workspace. A missing header acts in the user's last used active workspace, else the first active one with the last used org first (D-3230); a missing header with no such workspace, or a malformed one, is 400 `invalid_request`; a workspace the user isn't a member of is 404 `not_found`, never 403. Single mode ignores the header and answers exactly as before.
+- A session names its workspace on every request with `X-Relay-Workspace` (`WORKSPACE_HEADER` in `@relay/contract`). The session's lifetimes and the membership are read in that workspace. A missing header acts in the user's last used active workspace, else the first active one in `/me/orgs` order (D-3230); a missing header with no such workspace, or a malformed or empty one, is 400 `invalid_request`, and one whose session has ended is 401; a workspace the user isn't a member of is 404 `not_found`, never 403. Single mode ignores the header and answers exactly as before.
 - At boot, the session-limit check runs as tenant one (`ws_default`); each workspace's limits are validated when written.
 - The org id joins the context with the org APIs (REQ-730).
 

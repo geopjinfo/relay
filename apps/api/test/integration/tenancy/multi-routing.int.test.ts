@@ -156,6 +156,12 @@ describe('multi mode tenant routing (REQ-710)', () => {
     expect(JSON.parse(res.body)).toMatchObject({ workspace_role: 'owner' });
   });
 
+  it('REQ-359: a multi-mode session answers its role in the workspace it lands in', async () => {
+    const res = await h.app.inject({ url: '/auth/session', headers: await member(B) });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(JSON.parse(res.body)).toMatchObject({ workspace_role: 'admin' });
+  });
+
   it('REQ-710: a session names its workspace per request; a workspace it is not a member of is a 404', async () => {
     const inB = await member(B);
     // No header acts in the user's only workspace (REQ-718), never in the default one.

@@ -291,7 +291,7 @@ import {
   type SessionLifetimes,
 } from './services/login-service.js';
 import { roleAllows } from './lib/permissions.js';
-import { createSessionAuth } from './services/session-auth-service.js';
+import { createSessionAuth, signInRole } from './services/session-auth-service.js';
 import { createAccessService } from './services/access-service.js';
 import { createApprovalService, type ApprovalService } from './services/approval-service.js';
 import { createApprovalReceiptService } from './services/approval-receipt-service.js';
@@ -413,7 +413,6 @@ import { createOrgSsoController } from './controllers/org-sso-controller.js';
 import { inviteAcceptanceRoute, membersRoutes } from './routes/members-routes.js';
 import { createMembersService } from './services/members-service.js';
 import { createOrgService } from './services/org-service.js';
-import { defaultWorkspaceIn, defaultWorkspaceOf } from './lib/default-workspace.js';
 import { createOrgSsoService } from './services/org-sso-service.js';
 import { createTxtResolver, type TxtLookup } from './lib/dns-txt.js';
 import {
@@ -1770,6 +1769,7 @@ export function wireApi(w: Wiring): WiredApi {
             store: (userId: string, workspaceId: string) =>
               orgStore.touchWorkspace(userId, workspaceId),
             last: createMemoryCache<string>({ clearAtCapacity: 10_000 }),
+            orgs: (userId: string) => orgStore.myOrgs(userId),
           },
         }
       : {}),
@@ -1922,12 +1922,7 @@ export function wireApi(w: Wiring): WiredApi {
               {
                 ...eventsDep,
                 log: w.logger,
-                // Multi mode answers outside any workspace, so the role is the one in the
-                // workspace a header-less request lands in (D-3231).
-                roleOf: async (userId) =>
-                  tenancyMode() === 'multi'
-                    ? (defaultWorkspaceIn(await orgStore.myOrgs(userId))?.role ?? null)
-                    : ((await access.accessOf(userId))?.role ?? null),
+                roleOf: (userId) => signInRole(sessions, access, userId),
               },
             ),
             {
@@ -3012,15 +3007,6 @@ export function wireApi(w: Wiring): WiredApi {
     ...(securityEvents === undefined ? {} : { securityEvents }),
     ...(rateLimiter === undefined ? {} : { rateLimiter }),
     ...(orgRates === null ? {} : { orgOf: async () => (await orgRates.current())?.orgId ?? null }),
-    // Read like /me/orgs, outside any workspace: the session first, then the user's orgs.
-    ...(tenancyMode() === 'multi'
-      ? {
-          defaultWorkspace: async (token: string) => {
-            const who = await loginService.current(token);
-            return who.ok ? defaultWorkspaceOf(await orgStore.myOrgs(who.value.user.id)) : null;
-          },
-        }
-      : {}),
     publicRoutes: [
       opsRoutes(ops),
       // A hosted trial takes no webhooks (D-1457): the seeded secrets are public, and a re-seed
