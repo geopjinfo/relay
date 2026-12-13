@@ -101,7 +101,8 @@ describe('the feature grid and the measured band (REQ-393, D-3045)', () => {
     const hover = /\.feature::before \{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(hover).toContain('transform: scaleX(0)');
     expect(css).toMatch(/\.feature:hover::before \{[^}]*transform: scaleX\(1\);/);
-    expect(css).not.toMatch(/\.feature[^{]*\{[^}]*transition: (?!transform)/);
+    // Transitions move only transform, translate and opacity (the hover lift and its shadow, D-3145).
+    expect(css).not.toMatch(/\.feature[^{]*\{[^}]*transition: (?!transform|translate|opacity)/);
     expect(demo).toMatch(/querySelector\('\.band'\)[\s\S]*mountCounters\(band\)/);
   });
 });
