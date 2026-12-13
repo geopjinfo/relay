@@ -3815,11 +3815,11 @@ apps/console/test/component/system-health.test.tsx > REQ-433: System health in A
 apps/console/test/component/system-health.test.tsx > REQ-433: System health in Admin > System > REQ-433: a 500 shows the api error
 apps/console/test/component/system-health.test.tsx > REQ-433: System health in Admin > System > REQ-433: a backup check with no record, or odd details, reads as not recorded
 apps/console/test/component/system-health.test.tsx > REQ-433: System health in Admin > System > REQ-433: a check or status this console does not know still shows, with no fix link
-apps/console/test/component/system-health.test.tsx > REQ-433: System health in Admin > System > REQ-433: a member who isn't an admin gets the flags and no health call
+apps/console/test/component/system-health.test.tsx > REQ-433: System health in Admin > System > REQ-433: a member who isn't an admin gets the workspace and no health call (D-3220)
 apps/console/test/component/system-health.test.tsx > REQ-433: System health in Admin > System > REQ-433: a refused read says health is for admins
 apps/console/test/component/system-health.test.tsx > REQ-433: System health in Admin > System > REQ-433: an admin sees the top status, the instance facts and every check
 apps/console/test/component/system-health.test.tsx > REQ-433: System health in Admin > System > REQ-433: an api from before REQ-433 still shows its checks, with the instance unknown
-apps/console/test/component/system-health.test.tsx > REQ-433: System health in Admin > System > REQ-433: graded shows the flags alone and calls no health route
+apps/console/test/component/system-health.test.tsx > REQ-433: System health in Admin > System > REQ-433: graded says why there is no health and calls no health route (D-3220)
 apps/console/test/component/system-health.test.tsx > REQ-433: System health in Admin > System > REQ-433: live workers are listed with their versions and features
 apps/console/test/component/system-health.test.tsx > REQ-433: System health in Admin > System > REQ-433: only a warning or failure links to its fix in the runbook
 apps/console/test/component/system-health.test.tsx > REQ-433: System health in Admin > System > REQ-433: the newest recorded backup shows in the instance facts, and a stale one links its fix

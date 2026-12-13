@@ -111,7 +111,7 @@ type AdminNavItem = { page: AdminPageId; label: string };
 type AdminNavGroup = { label: string; items: readonly AdminNavItem[] };
 
 function adminPageLabel(page: AdminPageId): string {
-  return page === 'admin' ? 'Workspace overview' : SETTINGS_PAGES[page];
+  return SETTINGS_PAGES[page];
 }
 
 function highlightLabel(label: string, query: string): JSX.Element | string {
@@ -430,28 +430,42 @@ function AdminSettingsPage({ page }: { page: AdminPageId }): JSX.Element {
       );
     switch (page) {
       case 'admin':
+        // The preview's landing is System health (D-3220). It reads the deployment's own health,
+        // which only a production api serves and only an owner or admin may see (REQ-433).
         return (
-          <Panel
-            titleId="admin-workspace"
-            title="This workspace"
-            actions={
-              <span className="text-sm text-fg-muted">
-                {writable
-                  ? 'You can manage this workspace.'
-                  : 'Your workspace access is read-only here.'}
-              </span>
-            }
-          >
-            {/* The API serves DEFAULT_SCOPE, seeded by migration 0003. */}
-            <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-              <dt className="text-fg-subtle">Workspace name</dt>
-              <dd className="m-0">
-                <WorkspaceSetupLink />
-              </dd>
-              <dt className="text-fg-subtle">Workspace ID</dt>
-              <dd className="m-0 font-mono">ws_default</dd>
-            </dl>
-          </Panel>
+          <>
+            {verified?.boot.profile !== 'production' ? (
+              <p className="m-0">
+                System health shows in production only: this deployment runs the{' '}
+                {verified?.boot.profile ?? 'unknown'} profile, which doesn&apos;t serve /ops/health.
+              </p>
+            ) : writable ? (
+              <SystemHealthPanel />
+            ) : (
+              <p className="m-0">Only admins and owners can see system health.</p>
+            )}
+            <Panel
+              titleId="admin-workspace"
+              title="This workspace"
+              actions={
+                <span className="text-sm text-fg-muted">
+                  {writable
+                    ? 'You can manage this workspace.'
+                    : 'Your workspace access is read-only here.'}
+                </span>
+              }
+            >
+              {/* The API serves DEFAULT_SCOPE, seeded by migration 0003. */}
+              <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+                <dt className="text-fg-subtle">Workspace name</dt>
+                <dd className="m-0">
+                  <WorkspaceSetupLink />
+                </dd>
+                <dt className="text-fg-subtle">Workspace ID</dt>
+                <dd className="m-0 font-mono">ws_default</dd>
+              </dl>
+            </Panel>
+          </>
         );
       case 'projects':
         if (graded) return <p>Projects are available in production.</p>;
@@ -556,19 +570,8 @@ function AdminSettingsPage({ page }: { page: AdminPageId }): JSX.Element {
         return <RuntimeSettingsPage key="security" section="security" />;
       case 'system':
         if (verified === undefined) return null;
-        if (verified.boot.profile !== 'production') return <SystemSettings boot={verified.boot} />;
-        // System health is an owner's or admin's (REQ-433): anyone else gets the flags alone.
-        return (
-          <>
-            {writable ? (
-              <SystemHealthPanel />
-            ) : (
-              <p className="m-0">Only admins and owners can see system health.</p>
-            )}
-            <h2 className="m-0">Profile and flags</h2>
-            <SystemSettings boot={verified.boot} />
-          </>
-        );
+        // System health moved to the settings landing (D-3220); System keeps the profile and flags.
+        return <SystemSettings boot={verified.boot} />;
       case 'ai':
         // The gateway's screens only where it runs (REQ-438): nothing under /ai/ is called here.
         if (verified === undefined || !aiGatewayEnabled(verified.boot))

@@ -161,7 +161,7 @@ const screens: Screen[] = [
     reveal: [{ trigger: '[data-event-link]', content: '#audit-event-title' }],
   },
   { path: '/settings/appearance', heading: 'Appearance', ready: 'select' },
-  { path: '/settings/admin', heading: 'Admin', ready: 'main dl' },
+  { path: '/settings/admin', heading: 'System health', ready: 'main dl' },
   { path: '/settings/admin/members', heading: 'Members and roles', ready: 'tbody tr' },
   { path: '/settings/admin/api-keys', heading: 'API keys', ready: 'main form' },
   { path: '/settings/admin/secrets', heading: 'Secrets', ready: 'main form' },

@@ -10,7 +10,8 @@ import { axeViolations } from '../support/axe.js';
 import { apiError, json } from '../support/fake-api.js';
 import { renderSignedIn } from '../support/render.js';
 
-const SYSTEM = '#/settings/admin/system';
+// The settings landing is System health (D-3220).
+const SYSTEM = '#/settings/admin';
 const RUNBOOK = 'https://github.com/geopjinfo/relay/blob/main/docs/RUNBOOK.md';
 
 const report = (over: Partial<SystemHealth> = {}): SystemHealth => ({
@@ -77,6 +78,20 @@ const healthCalls = (calls: { path: string }[]) =>
   calls.filter((c) => c.path === '/ops/health').length;
 
 describe('REQ-433: System health in Admin > System', () => {
+  it('REQ-433: the settings landing is System health, with the preview tiles over the checks (D-3220)', async () => {
+    renderSignedIn({ hash: SYSTEM, routes: health() });
+    expect(
+      await screen.findByRole('heading', { name: 'System health', level: 1 }),
+    ).toBeInTheDocument();
+    const tiles = within(await screen.findByRole('list', { name: 'At a glance' }));
+    const read = (label: string) => tiles.getByText(label).closest('li')?.textContent ?? '';
+    expect(read('Version')).toBe('Versionv2.1.0production profile');
+    expect(read('Migrations')).toBe('Migrations54up to date');
+    expect(read('Workers')).toBe('Workers2live, versions differ');
+    expect(read('Queue depth')).toBe('Queue depth4jobs due now');
+    expect(read('Last backup')).toBe('Last backupNot recordednone seen by Relay');
+  });
+
   it('REQ-433: an admin sees the top status, the instance facts and every check', async () => {
     renderSignedIn({ hash: SYSTEM, routes: health() });
     const panel = within(await screen.findByRole('region', { name: 'Health' }));
@@ -309,7 +324,7 @@ describe('REQ-433: System health in Admin > System', () => {
     expect(panel.getAllByRole('link', { name: /^How to fix/ })).toHaveLength(2);
   });
 
-  it("REQ-433: a member who isn't an admin gets the flags and no health call", async () => {
+  it("REQ-433: a member who isn't an admin gets the workspace and no health call (D-3220)", async () => {
     const { calls } = renderSignedIn({
       hash: SYSTEM,
       routes: {
@@ -320,16 +335,18 @@ describe('REQ-433: System health in Admin > System', () => {
     expect(
       await screen.findByText('Only admins and owners can see system health.'),
     ).toBeInTheDocument();
-    expect(screen.getByText('RELAY_PROFILE')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'This workspace' })).toBeInTheDocument();
     expect(healthCalls(calls)).toBe(0);
   });
 
-  it('REQ-433: graded shows the flags alone and calls no health route', async () => {
+  it('REQ-433: graded says why there is no health and calls no health route (D-3220)', async () => {
     const { calls } = renderSignedIn({
       hash: SYSTEM,
       routes: { ...health(), 'GET /ops/flags': () => json(200, { profile: 'graded', flags: [] }) },
     });
-    expect(await screen.findByText('RELAY_PROFILE')).toBeInTheDocument();
+    expect(await screen.findByText(/^System health shows in production only/)).toHaveTextContent(
+      "this deployment runs the graded profile, which doesn't serve /ops/health.",
+    );
     expect(screen.queryByRole('region', { name: 'Health' })).not.toBeInTheDocument();
     expect(healthCalls(calls)).toBe(0);
   });

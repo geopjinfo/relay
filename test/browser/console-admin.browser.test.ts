@@ -34,7 +34,7 @@ const PRODUCTION = {
 
 /** The admin sections every profile has, with their headings, in the nav's order. */
 const SECTIONS = [
-  ['', 'Admin'],
+  ['', 'System health'],
   ['/members', 'Members and roles'],
   ['/security', 'Sign-in and security'],
   ['/data', 'Data and retention'],
@@ -86,7 +86,8 @@ type SectionTitle = (typeof SECTIONS)[number][1] | (typeof FLAGGED_SECTIONS)[num
  * go is not enough: a section that hasn't started loading has no skeleton yet either.
  */
 const LOADED: Record<SectionTitle, (page: Page) => Locator> = {
-  Admin: (page) => page.getByText('ws_default', { exact: true }),
+  // The landing is System health (D-3220): its tiles come from /ops/health.
+  'System health': (page) => page.getByRole('list', { name: 'At a glance' }),
   'Members and roles': (page) =>
     page
       .getByRole('region', { name: 'Workspace roster' })
@@ -247,7 +248,7 @@ describe('admin area in a real browser (REQ-447)', () => {
         );
         await page.reload();
         await read;
-        await heading(page, 'Admin');
+        await heading(page, 'System health');
         // The name comes from the setup read, so the wizard has had its chance to take over.
         await page.getByText('Operations').waitFor();
         expect(await page.getByRole('heading', { name: 'Set up your workspace' }).count()).toBe(0);
@@ -310,7 +311,7 @@ describe('admin area in a real browser (REQ-447)', () => {
   it('REQ-447: an editor sees every writable section refused, and the api refuses the change', async () => {
     const page = await open(prod(), editorToken, '/settings/admin');
     try {
-      await heading(page, 'Admin');
+      await heading(page, 'System health');
       await page.getByText('Your workspace access is read-only here.').waitFor();
       const nav = page.getByRole('navigation', { name: 'Admin' });
       for (const hidden of ['API keys', 'Secrets', 'Outbound webhooks', 'Sign-in and security'])

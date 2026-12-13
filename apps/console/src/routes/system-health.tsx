@@ -150,12 +150,6 @@ function Instance({
   return (
     <dl className={`m-0 grid gap-2 sm:grid-cols-2 ${CARD}`}>
       <div>
-        <dt className="label-caps text-fg-subtle">Version</dt>
-        <dd className="m-0 font-mono">
-          {instance === undefined ? 'Unknown' : (instance.version ?? 'Not set (RELAY_VERSION)')}
-        </dd>
-      </div>
-      <div>
         <dt className="label-caps text-fg-subtle">Profile</dt>
         <dd className="m-0">{instance?.profile ?? 'Unknown'}</dd>
       </div>
@@ -224,6 +218,77 @@ function Instance({
   );
 }
 
+/** A number from a check's loose `details`, or null when the api didn't send one. */
+function detail(health: SystemHealth, check: HealthCheckName, key: string): number | null {
+  const value: unknown = health.checks.find((c) => c.name === check)?.details[key];
+  return typeof value === 'number' ? value : null;
+}
+
+function pendingCount(health: SystemHealth): number | null {
+  const pending: unknown = health.checks.find((c) => c.name === 'migrations')?.details['pending'];
+  return Array.isArray(pending) ? pending.length : null;
+}
+
+/** The preview's five tiles over the checks (D-3220), each read from the same report. */
+function Tiles({ health }: { health: SystemHealth }): JSX.Element {
+  const { instance } = health;
+  const backup = lastBackup(health);
+  const applied = detail(health, 'migrations', 'applied');
+  const pending = pendingCount(health);
+  const live = detail(health, 'workers', 'live');
+  const due = detail(health, 'queue', 'due');
+  const workersStatus = health.checks.find((c) => c.name === 'workers')?.status;
+  const tiles: { label: string; value: JSX.Element | string; note: string }[] = [
+    {
+      label: 'Version',
+      value: instance === undefined ? 'Unknown' : (instance.version ?? 'Not set'),
+      note: instance === undefined ? 'api before REQ-433' : `${instance.profile} profile`,
+    },
+    {
+      label: 'Migrations',
+      value: applied === null ? '—' : String(applied),
+      note:
+        pending === null
+          ? 'not reported'
+          : pending === 0
+            ? 'up to date'
+            : `${String(pending)} pending`,
+    },
+    {
+      label: 'Workers',
+      value: live === null ? '—' : String(live),
+      note: workersStatus === 'warn' ? 'live, versions differ' : 'live',
+    },
+    {
+      label: 'Queue depth',
+      value: due === null ? '—' : String(due),
+      note: 'jobs due now',
+    },
+    {
+      label: 'Last backup',
+      value: backup === null ? 'Not recorded' : <Time value={backup.finishedAt} />,
+      note: backup === null ? 'none seen by Relay' : backup.kind,
+    },
+  ];
+  return (
+    <ul
+      aria-label="At a glance"
+      className="m-0 grid list-none grid-cols-2 overflow-hidden rounded-control border border-border p-0 sm:grid-cols-3 xl:grid-cols-5"
+    >
+      {tiles.map((t) => (
+        <li
+          key={t.label}
+          className="grid content-start gap-1 border-border p-3 not-last:border-b xl:not-last:border-r xl:not-last:border-b-0"
+        >
+          <span className="label-caps text-fg-subtle">{t.label}</span>
+          <span className="font-mono text-xl font-medium text-fg">{t.value}</span>
+          <span className="text-xs text-fg-muted">{t.note}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Report({ health }: { health: SystemHealth }): JSX.Element {
   const top = Object.hasOwn(STATUS, health.status)
     ? STATUS[health.status]
@@ -235,6 +300,7 @@ function Report({ health }: { health: SystemHealth }): JSX.Element {
         Overall: <span className={`font-semibold ${top.tone}`}>{top.label}</span>, checked{' '}
         <Time value={health.checked_at} />.
       </p>
+      <Tiles health={health} />
       <Instance instance={health.instance} backup={lastBackup(health)} />
       <ul
         className="m-0 list-none divide-y divide-border border-y border-border p-0"

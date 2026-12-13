@@ -1796,6 +1796,11 @@ Part two, the last backup (D-1633):
 - `GET /ops/health` adds a seventh check, `backup`, last in the list: `off` with no recorded backup, `ok` when the newest is at most 26 hours old on the database clock, and `warn` when it is older. Its details are `kind`, `finished_at`, `age_hours` and `bytes`, or `last_backup: null`.
 - The Health panel's "Last backup" shows the newest backup's kind, time and size, and a stale one links to Backup and restore like any other warning. An api without the check, or with odd details, still reads "not recorded".
 
+Settings landing (D-3220):
+
+- The settings landing (`#/settings/admin`) is System health, superseding the Health panel's place under System: in production, owners and admins see five tiles (version, migrations, workers, queue depth, last backup) read from the same `GET /ops/health` answer, over the Health panel, then the workspace name and ID. System keeps the profile and flags.
+- Outside production the landing says that System health shows in production only, names the profile, and calls no health route; a member who isn't an owner or admin sees the line saying health is for admins, and no health call is made.
+
 ### REQ-277 Runtime upgrade to Node 26 LTS (v2 Should, G5)
 
 Decision D-1707. Postgres stays where it is (16, the pgvector image): nothing in v2 needs `uuidv7()`, which is what Postgres 18 would add.

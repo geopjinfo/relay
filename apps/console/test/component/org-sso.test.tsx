@@ -174,7 +174,7 @@ describe('Admin org SSO (REQ-736)', () => {
       hash: '#/settings/admin',
       routes: { 'GET /ops/flags': () => json(200, FLAGS_TENANCY_ONLY) },
     });
-    await pageHeading('Admin');
+    await pageHeading('System health');
     const nav = within(screen.getByRole('navigation', { name: 'Admin' }));
     expect(nav.queryByRole('link', { name: 'Single sign-on' })).not.toBeInTheDocument();
     expect(off.calls.some((call) => call.path === '/orgs/acme/sso')).toBe(false);
@@ -184,7 +184,7 @@ describe('Admin org SSO (REQ-736)', () => {
       hash: '#/settings/admin',
       routes: { 'GET /ops/flags': () => json(200, FLAGS_ON) },
     });
-    await pageHeading('Admin');
+    await pageHeading('System health');
     await waitFor(() => {
       expect(
         within(screen.getByRole('navigation', { name: 'Admin' })).getByRole('link', {
@@ -200,7 +200,7 @@ describe('Admin org SSO (REQ-736)', () => {
       hash: '#/settings/admin',
       routes: { 'GET /ops/flags': () => json(200, FLAGS_TENANCY_ONLY) },
     });
-    await pageHeading('Admin');
+    await pageHeading('System health');
     let nav = within(screen.getByRole('navigation', { name: 'Admin' }));
     await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'sign-on');
     expect(nav.getByText('No settings match “sign-on”.')).toBeInTheDocument();
@@ -210,7 +210,7 @@ describe('Admin org SSO (REQ-736)', () => {
       hash: '#/settings/admin',
       routes: { 'GET /ops/flags': () => json(200, FLAGS_ON) },
     });
-    await pageHeading('Admin');
+    await pageHeading('System health');
     nav = within(screen.getByRole('navigation', { name: 'Admin' }));
     await waitFor(() => {
       expect(nav.getByRole('link', { name: 'Single sign-on' })).toBeInTheDocument();
