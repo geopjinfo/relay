@@ -189,8 +189,11 @@ export function useOrgTwoStep(orgSlug: string) {
     mutationFn: (write: OrgTwoStepWrite) => putOrgTwoStep(client, orgSlug, write),
     onSuccess: async (_none, write) => {
       cache.setQueryData(key, write);
-      // The change is an audit event, so an open audit log shows it.
-      await cache.invalidateQueries({ queryKey: queryKeys.audit() });
+      // An audit event, and it can change whether the owner's own account must keep two-step.
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: queryKeys.audit() }),
+        cache.invalidateQueries({ queryKey: queryKeys.account() }),
+      ]);
     },
   });
   return { setting, save };

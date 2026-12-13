@@ -163,6 +163,13 @@ describe('org two-step for members routes (REQ-725, D-3236)', () => {
     expect((await send(stranger.headers, 'PUT', `/orgs/${SLUG}/two-step`, off)).statusCode).toBe(
       404,
     );
+    const noCsrf = await send(
+      { cookie: ana.headers['cookie'] ?? '' },
+      'PUT',
+      `/orgs/${SLUG}/two-step`,
+      off,
+    );
+    expect(noCsrf.statusCode).toBe(403);
     const extra = await send(ana.headers, 'PUT', `/orgs/${SLUG}/two-step`, { ...off, more: 1 });
     expect(extra.statusCode).toBe(400);
     const read = await send(mo.headers, 'GET', `/orgs/${SLUG}/two-step`);
@@ -185,8 +192,11 @@ describe('org two-step for members routes (REQ-725, D-3236)', () => {
   });
 
   it("REQ-725: a workspace's require-TOTP-for-admins rule still blocks an admin once the switch is off", async () => {
-    const off = await send(ana.headers, 'GET', `/orgs/${SLUG}/two-step`);
-    expect(JSON.parse(off.body)).toEqual({ requireMemberTotp: false });
+    // Off, whatever an earlier test left, so this one runs alone too.
+    const off = await send(ana.headers, 'PUT', `/orgs/${SLUG}/two-step`, {
+      requireMemberTotp: false,
+    });
+    expect(off.statusCode, off.body).toBe(204);
     // Before the admin rule is set, the switch alone lets the admin in.
     expect((await readRuns(zed.email)).statusCode).toBe(200);
     await owner.db

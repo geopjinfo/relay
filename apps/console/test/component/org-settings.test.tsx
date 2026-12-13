@@ -456,6 +456,25 @@ describe('v3 org two-step for members (REQ-725, D-3237)', () => {
     expect(view.calls.some((c) => c.method === 'PUT')).toBe(false);
   });
 
+  it('REQ-725: turning two-step back on sends the PUT with no confirm', async () => {
+    const user = userEvent.setup();
+    const view = open('access', {
+      ...routes('owner', () => new Response(null, { status: 204 })),
+      'GET /orgs/acme/two-step': () => json(200, { requireMemberTotp: false }),
+    });
+    await pageHeading('Sign-in and access');
+    const toggle = await screen.findByRole('switch', { name: 'Require two-step for members' });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    await waitFor(() => {
+      expect(body(view.calls, 'PUT')).toEqual({ requireMemberTotp: true });
+    });
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(toggle).toBeChecked();
+    });
+  });
+
   it('REQ-725: an admin reads where it stands and gets no switch', async () => {
     open('access', routes('admin'));
     await pageHeading('Sign-in and access');
