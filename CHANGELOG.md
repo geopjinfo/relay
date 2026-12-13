@@ -22,6 +22,8 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The multi-tenant api gets a purge login (REQ-218, REQ-782, D-3073, no issue): `compose.multi.yaml` sets `DATABASE_PURGE_URL` to the relay login in the `relay_purge` role, so retention and erasure run instead of logging "run retention is on but DATABASE_PURGE_URL is not set".
 
 ### Changed
+- The run page's head follows the app preview (REQ-245, D-3203): "run b73e0c21" in mono with a copy button for the whole id, the crumb "Runs / b73e0c21" in the top bar (Developer view), the workflow's name and version as an accent eyebrow, Cancel run as a danger-text outline, and the approval callout's Approve and Reject as the inbox's success and danger-outline pair on one line.
+- The run page's fact strip reads Started, Duration, Steps, Trigger, then AI tokens, as in the preview (REQ-245, D-3204); a running run's duration counts up "so far" and Steps reads `3 / 20`.
 - The README banner and its alt text say the landing's headline, "Relay: automate the work that can't go wrong twice", instead of the old "survive kill -9" tagline (REQ-797, D-3158).
 - The approvals inbox opens the oldest waiting approval on arrival, as the app preview does (REQ-247, D-3190), without moving focus or changing the address. The page head counts the approvals waiting, Pending drops the Close link, and the card link reads Phone view.
 - The builder owns the whole viewport, as the app preview draws it (REQ-315, D-3207): no console top bar or nav, a strip with "Back to workflow" and what is being edited, and the environment, live pause and account menu behind the bar's More button.
