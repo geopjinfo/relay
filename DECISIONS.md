@@ -9781,3 +9781,11 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** supersedes REQ-302's "field labels use `label-caps`" for form fields. `SETTINGS_LABEL`, the one label class those forms share, becomes a 13/20 sans label at medium weight in the foreground colour, through a new `text-label` theme size rather than an arbitrary pixel size. `SETTINGS_INPUT` gives every control at least 36 px of height with the preview's 10 px side padding, at normal weight. Section labels, table heads and the eyebrow keep `label-caps`.
 - **Why:** the preview is the source of truth for field styling, and fixing the shared class fixes all 24 screens at once, ahead of the settings, organization and account rows that build on it.
 - **Trade-off:** a few long labels now wrap at 288 px where the narrower caps fit; the label keeps its `max-w-72`, so the form's column doesn't widen.
+
+## D-3258 A refused invite's error clears when the invite form is edited (REQ-732)
+- **Date:** 2026-12-13
+- **Context:** the live button pass refused an invite with 409 `plan_limit_reached` on Organization members and then saw the same error still showing on the next try at the same address. The error is the page's inline banner for its one member mutation, not a toast; it stayed because nothing on the page changed, so nothing cleared it until another mutation ran.
+- **Decision:** any edit to the invite form resets the mutation's error when that error came from an invite. A retry clears it as before, since a new mutation replaces the old state. A refused role change, removal or ownership handover keeps its error while the invite form is edited.
+- **Why:** an invite error is about what was typed; once the person starts fixing it, the old words describe input that is no longer there. Scoping the reset to invite errors keeps a typed email from wiping another action's refusal.
+- **Rejected:** closing error toasts on every path change. The only error toasts are the org switcher's and an Undo failure, and an Undo failure is meant to outlive the page it came from (REQ-362).
+- **Trade-off:** someone who edits the form before reading the error loses it; the form still holds what they typed, and sending again brings the reason back.
