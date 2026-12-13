@@ -9931,3 +9931,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the message is read by people deciding what to remove, and the trial org should sit at its limit, not past it. With the owner in place an invite is refused at 2 of 2; without it the org has no owner or admin, and only they can invite, so "no invites" from D-2195 holds either way.
 - **Trade-off:** `trial-org` inserts the plan row only when it is absent, so an existing demo org keeps `members: 1` until an operator sets its override to 2 in the operator console; this change does not touch a running stack. Other plan messages (queued runs, storage bytes) still use the plural, since their limits are never 1 in practice.
 
+## D-3255 Settings history names people from the roster and shows local time (REQ-444)
+- **Date:** 2026-12-13
+- **Context:** Limits and Sign-in and security showed "Changed by usr_19678383-..." and "Changed at 2026-12-13T17:59:09.705Z", and each History entry did the same with `actor_id` and `at`. The api stores only ids, and the roster (`GET /workspace/members`) has emails, not display names.
+- **Decision:** a shared `actorName` (with a `useActorName` hook over the roster) names a user as the spend-anomaly panel already does: "you", the member's email, or "another member" when the id isn't in the roster or the reader can't read it. An API key reads "API key <id>", the demo token "the demo token", the system "Relay". The settings row stores no actor type, so its `usr_`/`key_` prefix decides. Times use the shared `Time` component: local time on screen, the UTC value in `dateTime` and on hover.
+- **Why:** one rule for naming people across the console, built on reads that already exist, with no api change.
+- **Trade-off:** a member who has left reads "another member", since the roster no longer has them, and so does an org admin outside this workspace on an org-set value. While the roster loads, a person other than the reader reads "…" rather than a guess. Organization settings still print `org_changed_by` as an id; it reads org members, not the workspace roster, and is left for a later change.
+
