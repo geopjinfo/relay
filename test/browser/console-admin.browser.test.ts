@@ -281,7 +281,7 @@ describe('admin area in a real browser (REQ-447)', () => {
       ] as const) {
         await page
           .getByRole('navigation', { name: 'Admin' })
-          .getByRole('link', { name: title })
+          .getByRole('link', { name: title, exact: true })
           .click();
         await page.waitForURL(new RegExp(`#/settings/admin${path}$`));
         await heading(page, title);
