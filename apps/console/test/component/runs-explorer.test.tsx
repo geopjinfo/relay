@@ -224,7 +224,8 @@ describe('runs list v2', () => {
       'Status',
       'Run',
       'Workflow',
-      'Created',
+      // When the run started, as the preview's table says it (D-3200).
+      'Started',
       'Duration',
       'Trigger',
       // Production rows say how far each run got (REQ-227, D-2360).
@@ -291,7 +292,7 @@ describe('runs list v2', () => {
     await screen.findByRole('table');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'longest');
     await waitFor(() => {
-      expect(bodyRows().map((r) => r.querySelector('a')?.textContent)).toEqual([
+      expect(bodyRows().map((r) => r.querySelector('a')?.title)).toEqual([
         'run_slow',
         'run_fast',
         'run_open',
@@ -404,7 +405,7 @@ describe('runs list v2', () => {
     vi.setSystemTime(new Date(NOW.getTime() + 3_600_000));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'longest');
     await waitFor(() => {
-      expect(bodyRows().map((r) => r.querySelector('a')?.textContent)).toEqual([
+      expect(bodyRows().map((r) => r.querySelector('a')?.title)).toEqual([
         'run_slow',
         'run_mid',
         'run_fast',
