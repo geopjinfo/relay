@@ -48,6 +48,9 @@ const TEST_RUN_EVENT_SESSION = 'a'.repeat(64);
  * reads the newest runs and the approvals waiting. The overview's own `GET /stats` carries a
  * window from the clock, so a test that needs its numbers mocks it with a fixed time.
  */
+/** The Approvals nav count's read (D-3130): every signed-in page makes it, so a pinned list names it. */
+export const NAV_COUNT_READ = 'GET /approvals?status=pending&limit=50';
+
 export const LANDING_ROUTES: Record<string, Responder> = {
   'GET /runs': () => json(200, { runs: [], next_cursor: null }),
   'GET /approvals?status=pending&limit=50': () => json(200, { approvals: [], next_cursor: null }),

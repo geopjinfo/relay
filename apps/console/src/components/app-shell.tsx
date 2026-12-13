@@ -16,7 +16,12 @@ export interface NavItem {
   group?: string;
   /** The feature is off here: the item still shows, marked, and its page says how to turn it on. */
   off?: boolean;
+  /** How many wait here, as shown ("3", "50+"); absent at 0. Off wins over it (D-3130). */
+  count?: string;
 }
+
+/** The app preview's nav `.badge`: mono 11/18, at least 20 px, 5 px sides, at the row's end. */
+const NAV_BADGE = 'ml-auto min-w-5 px-1.25 text-center font-mono text-2xs leading-4.5 max-md:ml-1';
 
 /**
  * The profile the api runs under, as a small mono label (brand C section labels). Production
@@ -74,6 +79,8 @@ export function AppShell(props: {
   nav: readonly NavItem[];
   /** The environment badge, when known. */
   environment?: ReactNode;
+  /** The workspace card under the brand row (D-3135); a session's only. */
+  workspace?: ReactNode;
   user: ReactNode;
   /** The page's name for the top bar; absent on a token tab, which keeps v1's bar. */
   title?: string | undefined;
@@ -123,6 +130,7 @@ export function AppShell(props: {
         >
           {brand}
         </p>
+        {props.workspace}
         {/* One scrolling strip on a phone; below 24rem (320 px, 400% zoom) it wraps, as reflow (WCAG 1.4.10) asks. */}
         <nav
           ref={nav}
@@ -155,9 +163,31 @@ export function AppShell(props: {
                     <>
                       {/* A real space between, so every reader names it "Templates, Off". */}
                       <span className="sr-only">,</span>{' '}
-                      <span className="ml-auto rounded-control border border-border px-1 label-caps font-normal text-fg-muted max-md:ml-1">
+                      <Badge
+                        tone="neutral"
+                        look="soft"
+                        size="none"
+                        data-nav-off=""
+                        className={NAV_BADGE}
+                      >
                         Off
-                      </span>
+                      </Badge>
+                    </>
+                  )}
+                  {item.off !== true && item.count !== undefined && (
+                    <>
+                      {/* One phrase for readers, so the link is named "Approvals, 3 waiting". */}
+                      <span className="sr-only">, {item.count} waiting</span>
+                      <Badge
+                        tone="warn"
+                        look="soft"
+                        size="none"
+                        aria-hidden="true"
+                        data-nav-count=""
+                        className={NAV_BADGE}
+                      >
+                        {item.count}
+                      </Badge>
                     </>
                   )}
                   {item.current && (

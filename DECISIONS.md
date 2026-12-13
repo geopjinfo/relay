@@ -9525,6 +9525,27 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the file is 600 from its first byte whatever the old file's mode, and the move means a reader sees the old hash or the new one, never a half-written file.
 - **Trade-off:** the chmod is redundant after `mktemp`, which already makes the file 600; it stays as a guard and costs one call.
 
+## D-3130 The Approvals nav item counts pending approvals from the inbox's own read (REQ-241, REQ-247)
+- **Date:** 2026-12-13
+- **Context:** George asked why the left panel differs from the app preview. D-2287 deferred the preview's amber count on Approvals because it needed the pending list on every page, read a second time beside the inbox's own polled read, and the console's tests pin each page's exact reads.
+- **Decision:** supersedes D-2287's "the approvals nav count waits" part. The overview's waiting approvals move from `['approvals','overview']` to the inbox's `approvalInbox('pending')` key with the same call and poll, and the shell subscribes to that same key on a signed-in tab only. The count is the first page's length, "50+" when `next_cursor` is set, hidden at 0, and named "Approvals, <n> waiting" like the ", Off" mark. Off wins if both could show.
+- **Why:** one key means one cached read: the overview and the inbox make no extra call, and every other signed-in page makes the one polled `GET /approvals?status=pending&limit=50` the inbox already makes, paused with live updates and invalidated by a decision under the `approvals` prefix. Waiting on the event stream (D-2287) would still need a first read; this is that read.
+- **Trade-off:** pages other than the overview and the inbox now poll the pending list every 5 s while live; tests that pin a page's full call list name the read explicitly. The pending page counts as fresh for one poll (5 s), so a page mounting after the shell's read reuses it instead of asking again; a page opened within 5 s of the last read shows that read. The count stops at 50+ rather than paging, since the api has no count endpoint.
+
+## D-3135 The sidebar shows the preview's workspace card, as a label, not a second switcher (REQ-241, REQ-731)
+- **Date:** 2026-12-13
+- **Context:** George made the app preview the source of truth for the sidebar (08:10Z), which supersedes D-2287's "the workspace card is out of scope". The preview's card is a button with the workspace's initials, the org name and "Production workspace". The console's org and workspace menu already lives in the top bar (REQ-731, D-2295), and single mode has no org or workspace name at all.
+- **Decision:** the card sits under the product row from md up, for a session only. Multi mode shows the org's initials and name over "<workspace> workspace", from `currentSpace` over the switcher's own `useMyOrgs` key, so `/me/orgs` is still read once. Single mode reads nothing and shows "Single workspace" over "Production profile" or "Core profile"; not "Default workspace", which Admin's workspace overview already shows as that workspace's name when setup gave none. It is not a control and has no chevron; screen readers skip it, as they skip the product row, because the switcher and the environment badge already say the same. `initials` moves out of the lazy user menu into `components/initials.ts` so the card doesn't pull that chunk into the first load.
+- **Why:** a second switcher in the sidebar would split one menu across two places and double the REQ-731 focus and address handling; a label matches the preview's look without that.
+- **Trade-off:** the card looks like the preview's button but doesn't open anything. Single mode's name is generic, since the install has no workspace name to show.
+
+## D-3136 Nav marks use the preview's badge shape (REQ-241)
+- **Date:** 2026-12-13
+- **Context:** the preview's nav has one badge shape (`.badge`: mono 11/18, min-width 20, 5 px sides, `--wait-bg`/`--wait-fg`, or `.badge.n` on the subtle fill). The console's Off mark was a bordered caps label from D-2350, and Operator used a globe where the preview uses a chip.
+- **Decision:** the Approvals count and the Off mark share one class list in `app-shell.tsx`; Off takes the neutral soft `Badge` in sentence case, the count the warn soft `Badge`. Operator uses Lucide's `Cpu`. Group labels, row height, padding, gap and the active bar already matched the preview and are unchanged. Console-only items the preview lacks (AI add-ons, Audit log) keep the same row style.
+- **Why:** one badge shape reads as one system, and it is the preview's.
+- **Trade-off:** the console's warn fill (`--warning-subtle`) stands in for the preview's `--wait-bg`; the two are a shade apart, and the console has no separate wait token.
+
 ## D-3156 The README follows the landing's section order, with the reviewer block kept high (REQ-797)
 - **Date:** 2026-12-13
 - **Context:** the landing page at relay.georgepj.me is the source of truth for product copy and section order. The README had the headline, Quickstart and Features but none of the landing's Use cases, Built for both sides, Security you can check, Price or Questions, and its intro left out the free hosted trial.
