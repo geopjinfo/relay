@@ -9767,3 +9767,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the site's Caddyfile answers `redir /proof.html / 301`; the hosted edge keeps routing `/proof.html` to the site, so the redirect is what answers there too. The two throughput figures link `wiki/Throughput-and-capacity`, and the duplicate count links `wiki/Run-state-machine-and-recovery#exactly-once-recovery-approach` (both checked in a wiki build).
 - **Why:** these are product numbers, so they stay on the landing page and link the product-voice wiki pages that explain them rather than the REQ proof. A redirect keeps old links from ending on a 404.
 - **Trade-off:** a 301 is cached by browsers, so bringing a page back at that path later needs a new path; the wiki pages give the explanation, not the dated record, which stays in `docs/proof.md`.
+
+## D-3150 One header and footer for every site page, from one source (REQ-390)
+- **Date:** 2026-12-13
+- **Context:** D-3055 moved the demo, templates and legal content onto their own pages, and its trade-off left those pages with a plain wordmark header and their own copies of the footer; the legal pages had a three-link footer and no Docs, Source or Sign in. A visitor who left the landing page lost the site's navigation.
+- **Decision:** `apps/site/plugins/site-chrome.ts` holds the landing page's header (wordmark with its cursor, the section links, Templates, Docs, Source and the account-links marker) and footer (links, licence line, abuse address and the Reduce motion toggle). Every page has `<!-- site-header -->` and `<!-- site-footer -->`, and the plugin, first in the build, throws when a page lacks either. Off the landing page the section links read `/#story` and `/#faq-title`; the current page's link carries `aria-current="page"`. `try-link.ts` fills Sign in and Sign up on every page and keeps See it live to the landing hero. The motion toggle stays `hidden` until the demo script shows it, so the script-free legal pages never show a button that can't work; the cursor's five blinks are CSS.
+- **Why:** one source means a nav change reaches every page at once, and a test compares every built page's header and footer with the landing page's.
+- **Trade-off:** this supersedes the header and footer half of D-3055's trade-off; its sitemap and scroll notes still stand. The legal pages now link to GitHub from their footer, and the source HTML no longer shows the header or footer, so a reader of a page's file follows the marker to the plugin.
+
+## D-3151 The site's Docs links open the wiki (REQ-390)
+- **Date:** 2026-12-13
+- **Context:** the header, footer and hero "Read the docs" linked `github.com/geopjinfo/relay#readme`. After D-3156 and D-3157 the README is the reviewer's document and the wiki carries the product docs.
+- **Decision:** the site's header and footer Docs links and the hero's Read the docs open `https://github.com/geopjinfo/relay/wiki`. The header link keeps `data-cta="nav-docs"` and the hero link `data-cta="hero-docs"`, so analytics counts them as before. The setup and architecture links further down the landing page still open their README sections.
+- **Why:** a visitor who asks for docs wants the product docs; the README's review material is one link away from the wiki.
+- **Trade-off:** the wiki is a GitHub wiki, so it isn't covered by the repository's checks on links; the wiki build in the README/wiki lane checks its pages exist.

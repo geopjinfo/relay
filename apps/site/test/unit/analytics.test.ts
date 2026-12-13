@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { render, tally } from '../../analytics/tally.js';
 import { CTAS, HIT_PATH, addPings, analytics, siteAnalytics } from '../../plugins/analytics.js';
 import { seo } from '../../plugins/seo.js';
+import { siteChrome } from '../../plugins/site-chrome.js';
 import { siteConfig } from '../../vite.config.js';
 
 const siteDir = fileURLToPath(new URL('../..', import.meta.url));
@@ -19,7 +20,7 @@ async function built(enabled: boolean): Promise<string> {
   try {
     await build({
       ...siteConfig,
-      plugins: [seo('http://127.0.0.1'), analytics(enabled)],
+      plugins: [siteChrome(), seo('http://127.0.0.1'), analytics(enabled)],
       root: siteDir,
       configFile: false,
       logLevel: 'silent',
