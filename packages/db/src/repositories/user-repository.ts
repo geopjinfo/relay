@@ -41,7 +41,8 @@ export interface NewSsoUser {
 export interface NewLocalUser extends NewSsoUser {
   readonly workspaceRole: WorkspaceRoleColumn;
   readonly passwordHash: string;
-  readonly totp: StoredTotp;
+  /** Null for an account whose orgs don't ask for two-step (D-3235); it may set one up later. */
+  readonly totp: StoredTotp | null;
 }
 
 /** The stored secret, or null when TOTP is off; the table's CHECKs allow at most one form. */
@@ -263,7 +264,7 @@ export function createUserRepository(db: Kysely<Database>): UserRepository {
           .values({
             user_id: user.id,
             password_hash: credentials.passwordHash,
-            ...totpColumns(credentials.totp),
+            ...(credentials.totp === null ? {} : totpColumns(credentials.totp)),
           })
           .execute();
       }
