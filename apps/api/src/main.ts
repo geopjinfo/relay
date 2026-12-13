@@ -90,6 +90,7 @@ import {
 // Same depth from src/ and dist/, so dev and the built image both find the pack.
 const CATALOG_URL = new URL('../../../pack/data/node_catalog.json', import.meta.url);
 const TEMPLATES_URL = new URL('../../../templates/', import.meta.url);
+const SEEDS_URL = new URL('../../../pack/data/seed_workflows.json', import.meta.url);
 
 // Composition root (CODING_STANDARDS §10): config -> data sources -> services -> routes.
 function configOrExit(): ApiConfig {
@@ -413,6 +414,15 @@ const wired = wireApi({
   publicUrl: config.publicUrl,
   termsVersion: config.termsVersion,
   accessPolicy: config.accessPolicy,
+  ...(config.signup.demoWorkflows
+    ? {
+        demoWorkflows: {
+          catalog: packCatalog,
+          packSeeds: JSON.parse(readFileSync(SEEDS_URL, 'utf8')),
+          templatesDir: TEMPLATES_URL,
+        },
+      }
+    : {}),
   signup: {
     mode: config.signup.mode,
     captcha:

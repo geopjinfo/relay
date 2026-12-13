@@ -9607,3 +9607,24 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the router marks itself the first time it moves to another path (`onBeforeNavigate` with a `fromLocation` and `pathChanged`, in `app/page-moves.ts`). A settings page takes focus to its heading when it mounts after such a move, or when it switches to another settings page; a direct load or reload leaves focus on the document. Back and Forward count as moves, query-only changes such as the workspace pin do not. The REQ-084 ring is unchanged.
 - **Why:** keyboard and screen reader users still land on the new heading whenever they move, in either direction. `useCanGoBack` was tried first, but it reads the history index, so Back to the first entry skipped the focus and a reload after moving still drew the ring.
 - **Trade-off:** the mark lives on the router, so it resets with each console mount; that is the point, since a fresh mount is a fresh load.
+
+## D-3243 New personal orgs get the demo workflows at creation, behind RELAY_SEED_DEMO=showcase (REQ-719)
+- **Date:** 2026-12-13
+- **Context:** reviewers now sign up themselves on the shared trial stack instead of sharing the demo login, and a new personal org is empty. The choice was seeding at org creation behind the existing demo flag, or an "Add demo workflows" action on the workflows empty state.
+- **Decision:** seed at creation. Sign-up (email and provider) starts `seedDemoWorkflows` from `@relay/db` after its transaction commits, without awaiting it so a new address answers as fast as a known one (D-2200), in the new workspace, only when the api has `RELAY_SEED_DEMO=showcase`. The pack and showcase seeding moved from the worker's `trial-org` into that function, so the demo org and every personal org get the same set.
+- **Why:** it is the smaller change (no route, no console button, no new permission) and self-host stays clean because the flag is off by default.
+- **Trade-off:** a reviewer can't opt out at sign-up, and a seeding fault leaves an empty org with only a log line; deleting the workflows is the way out. The incident showcase still needs a `GITHUB_TOKEN` secret the personal org doesn't have.
+
+## D-3244 RELAY_ORG_EGRESS_ALLOW takes `*` for every org (REQ-719)
+- **Date:** 2026-12-13
+- **Context:** the seeded notify and order_action steps fail `destination_blocked` in a personal org, because only `org_trial` may reach the mock world on the shared stack. Personal org ids are made at sign-up, so no env value can list them.
+- **Decision:** `*` in place of the org id names every org: any leased run takes the exception path for the listed exact `host:port` pairs, with its metadata, deny-network and protected-service checks unchanged. A call outside a lease still gets the plain guard. The trial compose default becomes `*=mock-world:9210,mock-github:9213`.
+- **Why:** smallest change with no migration; a per-org allow set written during seeding would need a table and a worker read per call.
+- **Trade-off:** on that stack every tenant can reach the mock world's admin routes and the mock GitHub (which still wants its token), and every org's calls to those pairs share one connection pool, so part two's separate pool per org no longer holds there; it reaches nothing more, since every org may reach the same pairs. Naming one org again shuts the others out and brings the separate pool back.
+
+## D-3245 Demo seeds call mock-world:9210, not the forwarder's localhost:9210 (REQ-719)
+- **Date:** 2026-12-13
+- **Context:** the pack's runaway and shipment seeds call `http://localhost:9210`, which only the single-mode loopback forwarder makes reachable; in multi mode it is loopback and always blocked.
+- **Decision:** `seedDemoWorkflows` moves every `http_request` URL under `http://localhost:9210/` to `http://mock-world:9210/` (overridable), for the demo org and new personal orgs. Migrate's single-mode seeding keeps the pack as written.
+- **Trade-off:** workflows `trial-org` already inserted keep the old URL, since seeding never overwrites; delete them once and rerun `trial-org` to pick up the change.
+
