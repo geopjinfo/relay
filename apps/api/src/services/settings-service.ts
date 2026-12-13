@@ -338,9 +338,13 @@ export function createSettingsService(deps: {
   /**
    * One setting write inside the caller's transaction: the session-policy lock and expiry cleanup
    * (REQ-436), the org binding (REQ-450), the versioned put and its audit row. A PUT and every
-   * rollback (REQ-444) come through here, so none can skip a check.
+   * rollback (REQ-444) come through here, so none can skip a check. Answers false when the write
+   * would change nothing (D-3256), so it stores no row and records no audit entry.
    */
-  async function applyIn({ settings, audit, sessions }: Repos, c: Change): Promise<Result<void>> {
+  async function applyIn(
+    { settings, audit, sessions }: Repos,
+    c: Change,
+  ): Promise<Result<boolean>> {
     const { level, key, version, after } = c;
     const def = RUNTIME_SETTINGS[key];
     // A rolled-back value was valid when written; check it against today's bounds anyway.
@@ -368,6 +372,8 @@ export function createSettingsService(deps: {
         );
       }
     }
+    const own = rows[level].find((row) => row.key === key);
+    if ((own?.version ?? 0) === version && unchanged(c, own, rows)) return ok(false);
     let expiryPolicy: ReturnType<typeof sessionLimits> | undefined;
     if (changesLimits && c.policyChecked !== true) {
       if ((rows[level].find((row) => row.key === key)?.version ?? 0) !== version) return conflict();
@@ -414,7 +420,24 @@ export function createSettingsService(deps: {
         expiryPolicy.absoluteSeconds,
       );
     }
-    return ok(undefined);
+    return ok(true);
+  }
+
+  /**
+   * True when a write leaves the setting as it is (D-3256): its level's value sent back, a clear of
+   * a level with nothing set, or, with nothing set, the value that applies anyway (which would only
+   * pin it). Env overrides don't count, as a stored value waits underneath them.
+   */
+  function unchanged(c: Change, own: StoredSetting | undefined, rows: SettingRows): boolean {
+    const def = RUNTIME_SETTINGS[c.key];
+    const now = def.schema.safeParse(own?.value).data;
+    if (c.after === null) return now === undefined;
+    if (now !== undefined) return now === c.after;
+    const org =
+      c.level === 'workspace'
+        ? def.schema.safeParse(rows.org.find((row) => row.key === c.key)?.value).data
+        : undefined;
+    return c.after === resolveSetting(def, org === undefined ? {} : { org }).value;
   }
 
   async function write(
@@ -438,13 +461,17 @@ export function createSettingsService(deps: {
     }
     const after = value?.data ?? null;
     const source = auditSourceOf(actor, trail.requestId, trail.traceId);
-    const result = await uow.transaction(async (repos): Promise<Result<SettingRows>> => {
-      const applied = await applyIn(repos, { level, key, version, after, actor, source });
-      return applied.ok ? ok(await repos.settings.listLevels()) : applied;
-    });
+    const result = await uow.transaction(
+      async (repos): Promise<Result<{ rows: SettingRows; changed: boolean }>> => {
+        const applied = await applyIn(repos, { level, key, version, after, actor, source });
+        if (!applied.ok) return applied;
+        return ok({ rows: await repos.settings.listLevels(), changed: applied.value });
+      },
+    );
     if (!result.ok) return result;
+    const setting = effective(key, result.value.rows);
+    if (!result.value.changed) return ok(setting);
     cache.invalidate(workspaceId());
-    const setting = effective(key, result.value);
     log.info(
       {
         key,

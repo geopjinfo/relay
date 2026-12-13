@@ -385,6 +385,43 @@ describe('runtime settings', () => {
     );
   });
 
+  it('REQ-430: a write that changes nothing stores nothing, audits nothing and pins no default (D-3256)', async () => {
+    const f = fixture();
+    // The default (600) sent back unchanged, and a clear with nothing set, leave the row absent.
+    await expect(f.put(0, 600)).resolves.toMatchObject({
+      ok: true,
+      value: { value: 600, source: 'default', version: 0 },
+    });
+    await expect(f.put(0, null)).resolves.toMatchObject({ ok: true, value: { version: 0 } });
+    await expect(f.putOrg('api_key', 0, 600)).resolves.toMatchObject({
+      ok: true,
+      value: { source: 'default', org_version: 0 },
+    });
+    expect(f.rows.size).toBe(0);
+    expect(f.orgRows.size).toBe(0);
+    expect(f.append).not.toHaveBeenCalled();
+    await expect(f.put(0, 20)).resolves.toMatchObject({ ok: true, value: { version: 1 } });
+    await expect(f.put(1, 20)).resolves.toMatchObject({
+      ok: true,
+      value: { value: 20, source: 'workspace', version: 1 },
+    });
+    expect(f.append).toHaveBeenCalledTimes(1);
+    // A stale version is still a conflict, even when the value matches.
+    await expect(f.put(0, 20)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'revision_conflict' },
+    });
+    // The org's value sent back as a workspace value would only pin it.
+    await f.put(1, null);
+    await f.putOrg('api_key', 0, 900);
+    const writes = f.append.mock.calls.length;
+    await expect(f.put(2, 900)).resolves.toMatchObject({
+      ok: true,
+      value: { value: 900, source: 'org', version: 2 },
+    });
+    expect(f.append.mock.calls.length).toBe(writes);
+  });
+
   it('REQ-430: falls back for an invalid quota and exposes its version for repair', async () => {
     const f = fixture();
     const changedAt = new Date();

@@ -62,6 +62,20 @@ function stored(row: AccessPolicyRow | null) {
   };
 }
 
+/**
+ * True when a write would store what is already in force (D-3256), so saving an unchanged form
+ * neither stamps a new time nor pins the invite-only default. Domains compare as a set.
+ */
+function unchanged(now: ReturnType<typeof stored>, w: AccessPolicyWrite): boolean {
+  const domains = new Set(now.domains.map((d) => d.toLowerCase()));
+  return (
+    now.mode === w.mode &&
+    now.default_role === w.default_role &&
+    domains.size === w.domains.length &&
+    w.domains.every((d) => domains.has(d.toLowerCase()))
+  );
+}
+
 /** Each listed domain against the org's DNS claims (REQ-736); a domain shows once. */
 export function domainStatus(
   domains: readonly string[],
@@ -159,6 +173,8 @@ export function createAccessPolicyService(deps: {
       if (deps.multi()) return fail('not_found', SINGLE_ONLY);
       if (deps.envPolicy !== null) return fail('forbidden', ENV_LOCKED);
       return deps.installUow.transaction(async ({ policies, audit }) => {
+        const now = await policies.install();
+        if (unchanged(stored(now), write)) return ok(installView(now));
         await policies.setInstall(
           source.actorType === 'user' ? source.actorId : null,
           writeRow(write),
@@ -184,6 +200,9 @@ export function createAccessPolicyService(deps: {
       const org = await orgFor(user, orgSlug);
       if (!org.ok) return org;
       if (write.mode === 'anyone') return fail('invalid_request', NO_ANYONE);
+      const now = await deps.policies.forOrg(user.id, org.value.orgId);
+      if (now === 'denied') return fail('forbidden', ADMINS_ONLY);
+      if (unchanged(stored(now), write)) return orgView(user, org.value.orgId);
       const res = await deps.policies.setForOrg(user.id, org.value.orgId, writeRow(write));
       if (res === 'denied') return fail('forbidden', ADMINS_ONLY);
       if (res === 'invalid') return fail('invalid_request', NO_ANYONE);
