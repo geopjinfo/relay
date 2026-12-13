@@ -9573,3 +9573,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** `LANDING_ROUTES` fakes a healthy `/ops/health`, and `QUEUE_FOOTER_READ` names the read where a test pins a page's full call list. The footer is not gated off for the default test session.
 - **Why:** gating on anything the default session lacks would also hide the footer from real single-mode installs, whose member holds every right.
 - **Trade-off:** every signed-in test on production reads `/ops/health` once more; Admin > System's own read counts are unchanged because the footer stays off that page. A single-mode member who isn't an admin makes one refused read per visit.
+
+## D-3133 The sidebar collapses to an icon rail, extrapolated from the preview's nav (REQ-241)
+- **Date:** 2026-12-13
+- **Context:** George asked for a collapsible left panel. The app preview has none, so the rail is built from the preview's nav tokens: 32 px rows, 16 px icons, the 2 px accent bar and the `.badge` shape.
+- **Decision:** from md up the grid column narrows from 14.5rem to 3.5rem. Each link's words sit in a span that is `md:sr-only` on the rail, so names, tab order and the ", Off" and ", 3 waiting" phrases are unchanged; the link gets its label as a `title`. Group labels become `md:sr-only` with a hairline border in their place. Off shrinks to a 6 px dot in the icon's corner and the count to a smaller badge over it. The brand row shows the mark alone; the workspace card and the queue footer unmount, so a collapsed admin's sidebar reads nothing. The column width moves at `--dur-base` with `--ease` and snaps under `motion-cut` (REQ-348); the sliding mark measures again after a toggle, so it slides with its row. All rail classes are `md:` variants: a phone keeps its strip.
+- **Why:** an icon rail keeps every page one click away at a quarter of the width, and keeping each name in the link means screen readers and voice control lose nothing.
+- **Trade-off:** a `title` tooltip only shows on hover, not on keyboard focus; the accessible name carries the label for keyboard and screen-reader users.
+
+## D-3134 The rail choice is per user, read before paint, toggled from the column's foot (REQ-241)
+- **Date:** 2026-12-13
+- **Context:** the choice should survive a reload without flashing the wide sidebar first, and two people sharing a browser shouldn't share it.
+- **Decision:** `relay.sidebar.<user id>` in localStorage holds `collapsed`; expanding removes it. The shell reads it while rendering, so the first paint has it, and reads again when another user signs in on the tab. A token tab neither reads nor shows the toggle. The toggle is a real button at the foot of the column (under the queue footer), named "Collapse sidebar" or "Expand sidebar" with `aria-expanded` and `aria-controls` on the nav. No keyboard shortcut yet: `[` is free, but the shortcut help and palette would need a new kind, which is its own change.
+- **Why:** per-user storage matches how Appearance keeps its choices in this browser, and reading during render avoids a layout jump.
+- **Trade-off:** the choice doesn't follow the person to another browser; the api has no preference store for it.

@@ -852,6 +852,41 @@ describe('approval card tap targets', () => {
   }, 30_000);
 });
 
+describe('collapsed sidebar rail', () => {
+  it.each(themes)(
+    'REQ-241, REQ-084: the icon rail has no axe violations in %s and every target is at least 24 CSS px',
+    async (theme) => {
+      if (browser === undefined) throw new Error('browser not started');
+      const page = await browser.newPage({ viewport: desktop });
+      try {
+        await open(page, { path: '/runs', heading: 'Runs' }, theme);
+        await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+        const expand = page.getByRole('button', { name: 'Expand sidebar' });
+        await expect.poll(() => expand.getAttribute('aria-expanded')).toBe('false');
+        expect(await axeViolations(page)).toEqual([]);
+        // WCAG 2.5.8: each rail link and the toggle is a 24 by 24 CSS px target or larger.
+        const nav = page.getByRole('navigation', { name: 'Main' });
+        const small: string[] = [];
+        for (const target of [...(await nav.getByRole('link').all()), expand]) {
+          const box = await target.boundingBox();
+          if (box === null) throw new Error('a rail target has no box');
+          if (box.width < 24 || box.height < 24) {
+            small.push(
+              `${(await target.getAttribute('title')) ?? 'toggle'}: ${String(box.width)} x ${String(box.height)}`,
+            );
+          }
+        }
+        expect(small).toEqual([]);
+        // Leave the choice as the other screens expect it.
+        await expand.click();
+      } finally {
+        await page.close();
+      }
+    },
+    30_000,
+  );
+});
+
 describe('top bar below xl', () => {
   it('REQ-241: below xl the top bar keeps one row at 768 and 1024 CSS px', async () => {
     if (browser === undefined) throw new Error('browser not started');
