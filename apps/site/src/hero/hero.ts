@@ -33,7 +33,7 @@ export function pointerShift(
   size: { readonly width: number; readonly height: number },
 ): { readonly px: number; readonly py: number } {
   const clamp = (v: number): number => Math.max(-0.5, Math.min(0.5, v));
-  // Depth is at most 40, so -0.5..0.5 keeps every shift within 20 px (ADR-0013's landing cap: 40).
+  // Depth is at most 24, so -0.5..0.5 keeps every shift within ADR-0013's 12 px reading cap.
   return {
     px: Number((-clamp(x / size.width - 0.5) * 2).toFixed(3)) / 2,
     py: Number((-clamp(y / size.height - 0.5) * 2).toFixed(3)) / 2,

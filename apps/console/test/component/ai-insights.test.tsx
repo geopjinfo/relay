@@ -108,9 +108,8 @@ const noSpend: AiSpend = {
   workflows: [],
   runs: [],
 };
-const MONTH = `GET /stats/ai-spend?from=${encodeURIComponent(
-  new Date(NOW.getTime() - 30 * 86_400_000).toISOString(),
-)}`;
+// The page opens on the month to date (D-3214).
+const MONTH = `GET /stats/ai-spend?from=${encodeURIComponent('2026-12-01T00:00:00.000Z')}`;
 const INSIGHTS = 'GET /ai/insights';
 const DIGESTS = 'GET /ai/insights/digests';
 const page = (over: Record<string, Responder> = {}): Record<string, Responder> => ({

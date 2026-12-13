@@ -1,6 +1,6 @@
 <!-- doc: vetted 2026-12-13 -->
 <p align="center">
-  <img alt="Relay: durable AI workflows that survive kill -9" src="docs/assets/banner.svg" width="100%">
+  <img alt="Relay: automate the work that can't go wrong twice" src="docs/assets/banner.svg" width="100%">
 </p>
 
 <p align="center">

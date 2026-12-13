@@ -6,8 +6,8 @@ import {
   createUnitOfWork,
   loadSeeds,
   migrate,
+  showcaseSeeds,
 } from '@relay/db';
-import { showcaseSeeds } from './demo-showcase.js';
 
 export interface MigrateAndSeedOptions {
   readonly databaseUrl: string;

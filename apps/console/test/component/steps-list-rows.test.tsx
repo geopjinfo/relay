@@ -35,7 +35,11 @@ const TYPE_NAMES = {};
 function list(
   definition: WorkflowDefinition,
   onAdd: (edge: unknown) => void,
-  more: { names?: Readonly<Record<string, string>>; selected?: readonly string[] } = {},
+  more: {
+    names?: Readonly<Record<string, string>>;
+    selected?: readonly string[];
+    counts?: ReadonlyMap<string, { fix: number; check: number }>;
+  } = {},
 ) {
   return (
     <StepsList
@@ -47,6 +51,7 @@ function list(
       onSelect={() => undefined}
       onAdd={onAdd}
       onDelete={() => undefined}
+      {...(more.counts === undefined ? {} : { counts: more.counts })}
     />
   );
 }
@@ -126,5 +131,50 @@ describe('Steps list on a large flow (REQ-326)', () => {
     view.rerender(list(def, () => undefined));
     expect(warnings()).toHaveLength(0);
     expect(view.container.querySelectorAll('[data-step-row]')).toHaveLength(LARGE);
+  });
+
+  it('REQ-317: rows read as the app preview: a run-order number, a mark on a step with problems, a "+" per way out, and one redraw when a count changes (D-3209)', () => {
+    const sentence = vi.mocked(narrate.stepSentence);
+    const def = chain();
+    const view = render(list(def, () => undefined));
+    const row = (i: number) =>
+      view.container.querySelector<HTMLElement>(`[data-step-row="${String(i)}"]`);
+    // The number is drawn, not read: the row's name stays the step's own.
+    expect(row(2)?.children[0]).toHaveTextContent('3');
+    expect(row(2)?.children[0]).toHaveAttribute('aria-hidden', 'true');
+    expect(row(2)?.querySelector('svg.text-danger-text, svg.text-warning-text')).toBeNull();
+    // The sentence stays the row's description, out of sight as in the preview.
+    const said = document.getElementById(row(2)?.getAttribute('aria-describedby') ?? '');
+    expect(said).toHaveClass('sr-only');
+    const add = within(view.container).getByRole('button', { name: 'Add step after s3' });
+    expect(add).toHaveClass(
+      'opacity-0',
+      'group-focus-within:opacity-100',
+      'focus-visible:opacity-100',
+      'pointer-coarse:opacity-100',
+      'group-has-aria-pressed:opacity-100',
+      // Out of sight, it takes no tap meant for the row.
+      'pointer-events-none',
+    );
+
+    sentence.mockClear();
+    view.rerender(
+      list(def, () => undefined, {
+        counts: new Map([
+          ['s3', { fix: 1, check: 0 }],
+          ['s4', { fix: 0, check: 2 }],
+        ]),
+      }),
+    );
+    expect(sentence).toHaveBeenCalledTimes(2);
+    // A shape per kind, not colour alone: a cross to fix, a triangle to check.
+    expect(row(2)?.querySelector('svg.lucide-circle-x.text-danger-text')).not.toBeNull();
+    expect(row(3)?.querySelector('svg.lucide-triangle-alert.text-warning-text')).not.toBeNull();
+    expect(
+      document.getElementById(row(2)?.getAttribute('aria-describedby') ?? ''),
+    ).toHaveTextContent(/ 1 to fix\.$/);
+    expect(
+      document.getElementById(row(3)?.getAttribute('aria-describedby') ?? ''),
+    ).toHaveTextContent(/ 2 to check\.$/);
   });
 });

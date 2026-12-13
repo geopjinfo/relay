@@ -2,6 +2,7 @@ import type { JSX } from 'react';
 import type { AiSpendForecast } from '@relay/contract';
 import {
   bandText,
+  projectedTotal,
   budgetConsequenceText,
   budgetName,
   budgetOutlookText,
@@ -23,8 +24,10 @@ export const FORECAST_ROWS = 10;
 
 type Series = AiSpendForecast['total'];
 
-const projectedText = (f: Series): string =>
-  f.projected_micros === null ? 'Not enough history' : formatMicros(f.projected_micros);
+const projectedText = (f: Series): string => {
+  const projected = projectedTotal(f);
+  return projected === null ? 'Not enough history' : formatMicros(projected);
+};
 
 /** A failed read is a hint gone missing, not an outage: a line and a retry, no alert. */
 function Unavailable(props: { onRetry: () => void }): JSX.Element {

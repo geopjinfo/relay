@@ -53,14 +53,19 @@ const API_DIR = fileURLToPath(new URL('../../..', import.meta.url));
 const TSX = fileURLToPath(new URL('../../../../../node_modules/.bin/tsx', import.meta.url));
 
 // The operator's user-create, as the RUNBOOK runs it, with the owner's login.
-async function userCreate(args: readonly string[]): Promise<{ code: number; stderr: string }> {
+async function userCreate(
+  args: readonly string[],
+  password?: string,
+): Promise<{ code: number; stderr: string; stdout: string }> {
   try {
-    const out = await run(TSX, ['--conditions=@relay/source', 'src/user-create.ts', ...args], {
+    const pending = run(TSX, ['--conditions=@relay/source', 'src/user-create.ts', ...args], {
       cwd: API_DIR,
       env: { PATH: process.env['PATH'] ?? '', DATABASE_URL: owner.tdb.url, NODE_ENV: 'test' },
       timeout: 60_000,
     });
-    return { code: 0, stderr: out.stderr };
+    if (password !== undefined) pending.child.stdin?.end(`${password}\n`);
+    const out = await pending;
+    return { code: 0, stderr: out.stderr, stdout: out.stdout };
   } catch (err) {
     const field = (name: string): unknown =>
       typeof err === 'object' && err !== null ? Reflect.get(err, name) : undefined;
@@ -69,6 +74,7 @@ async function userCreate(args: readonly string[]): Promise<{ code: number; stde
     return {
       code: typeof code === 'number' ? code : -1,
       stderr: typeof stderr === 'string' ? stderr : '',
+      stdout: '',
     };
   }
 }
@@ -207,6 +213,105 @@ describe('demo account in the trial org on a multi-mode api (REQ-719)', () => {
     expect(users).toEqual([]);
     const made = await sso('trial-member@example.com', WS);
     expect(made.code, made.stderr).toBe(0);
+  }, 60_000);
+
+  it("REQ-725: user-create --no-totp makes a password-only member of an org that doesn't ask for two-step, who can act there (D-3235)", async () => {
+    await owner.db
+      .insertInto('organizations')
+      .values({ id: 'org_open', name: 'Open', require_member_totp: false })
+      .execute();
+    await owner.db
+      .insertInto('workspaces')
+      .values({ id: 'ws_open', org_id: 'org_open', name: 'Open' })
+      .execute();
+    const create = (email: string, org: string, ws: string) =>
+      userCreate(
+        ['--no-totp', '--email', email, '--org', org, '--workspace', ws, '--role', 'editor'],
+        PASSWORD,
+      );
+    // The org asks for two-step: refused, nothing written.
+    const refused = await create('closed@example.com', ORG, WS);
+    expect(refused.code).toBe(1);
+    expect(refused.stderr).toContain('two-step');
+    const closed = await owner.db
+      .selectFrom('users')
+      .select('id')
+      .where('email', '=', 'closed@example.com')
+      .execute();
+    expect(closed).toEqual([]);
+    // Two people in the org, so it is shared and only the setting keeps TOTP off.
+    for (const email of ['open-a@example.com', 'open-b@example.com']) {
+      const made = await create(email, 'org_open', 'ws_open');
+      expect(made.code, made.stderr).toBe(0);
+      expect(made.stdout).not.toContain('otpauth://');
+    }
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/auth/login',
+      headers: { 'x-relay-csrf': '1', 'content-type': 'application/json' },
+      payload: JSON.stringify({ email: 'open-a@example.com', password: PASSWORD }),
+      remoteAddress: `203.0.113.${String(++address)}`,
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    const read = await h.app.inject({
+      url: '/workflows',
+      headers: { cookie: cookieOf(res), 'x-relay-csrf': '1', [WORKSPACE_HEADER]: 'ws_open' },
+    });
+    expect(read.statusCode, read.body).toBe(200);
+  }, 60_000);
+
+  it('REQ-725: the require-TOTP-for-admins setting still applies in an org that turned two-step off for members (D-3235)', async () => {
+    // A workspace of its own, so no earlier read has the setting cached.
+    await owner.db
+      .insertInto('workspaces')
+      .values({ id: 'ws_open_admins', org_id: 'org_open', name: 'Open admins' })
+      .execute();
+    await owner.db
+      .insertInto('workspace_settings')
+      .values({
+        workspace_id: 'ws_open_admins',
+        key: 'require_totp_for_admins',
+        value: JSON.stringify(1),
+        version: 1,
+        changed_by: 'test',
+      })
+      .execute();
+    const args = (role: string) => [
+      '--no-totp',
+      '--email',
+      'open-admin@example.com',
+      '--org',
+      'org_open',
+      '--workspace',
+      'ws_open_admins',
+      '--role',
+      role,
+    ];
+    // A password-only account is an editor at most (D-2196), so an admin is made by hand.
+    expect((await userCreate(args('admin'), PASSWORD)).code).toBe(2);
+    const made = await userCreate(args('editor'), PASSWORD);
+    expect(made.code, made.stderr).toBe(0);
+    await owner.tdb.pool.query(
+      `UPDATE workspace_memberships SET role = 'admin'
+        WHERE workspace_id = 'ws_open_admins'
+          AND user_id = (SELECT id FROM users WHERE email = 'open-admin@example.com')`,
+    );
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/auth/login',
+      headers: { 'x-relay-csrf': '1', 'content-type': 'application/json' },
+      payload: JSON.stringify({ email: 'open-admin@example.com', password: PASSWORD }),
+      remoteAddress: `203.0.113.${String(++address)}`,
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    const read = await h.app.inject({
+      url: '/workflows',
+      headers: { cookie: cookieOf(res), 'x-relay-csrf': '1', [WORKSPACE_HEADER]: 'ws_open_admins' },
+    });
+    expect(read.statusCode, read.body).toBe(403);
+    // The admin rule's own refusal, not the shared-org one (totp_enrolment_required).
+    expect(JSON.parse(read.body)).toMatchObject({ error: { code: 'forbidden' } });
+    expect(read.body).toContain('Admins and owners must enrol');
   }, 60_000);
 
   it('REQ-719: with no workspace membership left, the password-only path is off', async () => {
