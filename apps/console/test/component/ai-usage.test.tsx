@@ -432,6 +432,33 @@ describe('REQ-418: AI usage page', () => {
     expect(week).toHaveTextContent('Actual');
   });
 
+  it('REQ-418: a month with a projection but no range and no budget keys only what it draws', async () => {
+    const bare: AiSpendForecast = {
+      ...FORECAST_DEC,
+      total: { ...FORECAST_DEC.total, low_micros: null, high_micros: null },
+      budgets: [],
+    };
+    renderSignedIn({
+      hash: '#/ai/usage',
+      routes: {
+        ...ON,
+        [MONTH]: () => json(200, spend),
+        'GET /stats/ai-spend/forecast': () => json(200, bare),
+      },
+    });
+    const chart = await screen.findByRole('region', {
+      name: 'Cumulative spend against the budget',
+    });
+    await waitFor(() => {
+      expect(chart.querySelector('[data-forecast]')).not.toBeNull();
+    });
+    expect(chart.querySelector('[data-budget]')).toBeNull();
+    expect(chart.querySelector('[data-forecast] path.fill-accent\\/15')).toBeNull();
+    expect(chart).toHaveTextContent('ActualForecast');
+    expect(chart).not.toHaveTextContent('Forecast range');
+    expect(chart).not.toHaveTextContent('Budget');
+  });
+
   it('REQ-418: the window lives in the URL and a new window reads once more', async () => {
     const user = userEvent.setup();
     const { calls } = renderSignedIn({
