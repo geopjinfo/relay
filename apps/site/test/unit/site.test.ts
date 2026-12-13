@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CONSOLE_CSP_STRICT } from '../../../api/src/console.js';
 import { OIDC_PRESETS } from '../../../api/src/lib/oidc-presets.js';
 import { ABUSE_ADDRESS, LEGAL_PAGES } from '../../src/legal.js';
+import { withSiteChrome } from '../../plugins/site-chrome.js';
 import { siteConfig } from '../../vite.config.js';
 
 const siteDir = fileURLToPath(new URL('../..', import.meta.url));
@@ -57,6 +58,50 @@ describe('site app (REQ-390)', () => {
     expect(html).not.toMatch(/\son[a-z]+=/);
     expect(assets.filter((f) => f.endsWith('.css'))).toHaveLength(1);
     expect(assets.filter((f) => f.endsWith('.js'))).toHaveLength(1);
+  });
+
+  it('REQ-390: every page carries the landing header and footer from one source', () => {
+    const pages = readdirSync(outDir).filter((f) => f.endsWith('.html'));
+    expect(pages.length).toBeGreaterThanOrEqual(6);
+    const chrome = (page: string) => {
+      const built = readFileSync(join(outDir, page), 'utf8');
+      expect(built, page).not.toMatch(/site-header|site-footer|account-links/);
+      const header = /<header class="bar">[\s\S]*?<\/header>/.exec(built)?.[0] ?? '';
+      const footer = /<footer class="foot">[\s\S]*?<\/footer>/.exec(built)?.[0] ?? '';
+      return { header, footer };
+    };
+    // Same markup everywhere, apart from the current page's mark and the way back to sections.
+    const same = (part: string): string =>
+      part.replace(/ aria-current="page"/g, '').replace(/href="\/#/g, 'href="#');
+    const home = chrome('index.html');
+    expect(home.header).toContain('class="bar-inner"');
+    expect(home.footer).toContain('data-motion-toggle');
+    for (const page of pages) {
+      const { header, footer } = chrome(page);
+      expect(same(header), page).toBe(same(home.header));
+      expect(same(footer), page).toBe(same(home.footer));
+    }
+    // Off the landing page, the section links lead back to it; Templates marks its own page.
+    const templates = chrome('templates.html').header;
+    expect(templates).toContain('href="/#story"');
+    expect(templates).toContain('href="/#faq-title"');
+    expect(templates).toContain('<a href="/templates.html" aria-current="page">Templates</a>');
+    expect(home.header).toContain('href="#story"');
+    expect(home.header).not.toContain('aria-current');
+    // Script-free legal pages keep the motion toggle hidden: nothing there could unhide it.
+    expect(chrome('terms.html').footer).toMatch(/data-motion-toggle[^>]*hidden/);
+    expect(() => withSiteChrome('<body></body>', '/x.html')).toThrow(/site-header/);
+  });
+
+  it('REQ-390: the site Docs links point at the wiki, never at the README', () => {
+    for (const page of readdirSync(outDir).filter((f) => f.endsWith('.html'))) {
+      const built = readFileSync(join(outDir, page), 'utf8');
+      const docs = [
+        ...built.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>\s*(?:Docs|Read the docs)\s*<\/a\s*>/g),
+      ];
+      expect(docs.length, page).toBeGreaterThanOrEqual(2);
+      for (const m of docs) expect(m[1], page).toBe('https://github.com/geopjinfo/relay/wiki');
+    }
   });
 
   it('REQ-594: the site has no proof page, no Proof links and no requirement or grading words', () => {
@@ -226,10 +271,15 @@ describe('legal pages (REQ-784)', () => {
     (path, page) => {
       const footer = footerOf(built(path));
       const links = [...footer.matchAll(/<a href="([^"]+)"( aria-current="page")?>([^<]+)<\/a>/g)];
-      expect(links.map((m) => [m[1], m[3], m[2] !== undefined])).toEqual([
+      // The shared footer (D-3150): the landing page's links, then the three legal pages.
+      const legal = links.filter(
+        (m) => (m[1] ?? '').startsWith('/') || (m[1] ?? '').startsWith('mailto:'),
+      );
+      expect(legal.map((m) => [m[1], m[3], m[2] !== undefined])).toEqual([
         ...LEGAL_PAGES.map((p) => [p.path, p.label, p.id === page.id]),
         [`mailto:${ABUSE_ADDRESS}`, ABUSE_ADDRESS, false],
       ]);
+      expect(links.filter((m) => m[2] !== undefined)).toHaveLength(1);
       expect(footer).toContain('<nav aria-label="Footer">');
     },
   );

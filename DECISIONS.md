@@ -9875,6 +9875,20 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** these are product numbers, so they stay on the landing page and link the product-voice wiki pages that explain them rather than the REQ proof. A redirect keeps old links from ending on a 404.
 - **Trade-off:** a 301 is cached by browsers, so bringing a page back at that path later needs a new path; the wiki pages give the explanation, not the dated record, which stays in `docs/proof.md`.
 
+## D-3150 One header and footer for every site page, from one source (REQ-390)
+- **Date:** 2026-12-13
+- **Context:** D-3055 moved the demo, templates and legal content onto their own pages, and its trade-off left those pages with a plain wordmark header and their own copies of the footer; the legal pages had a three-link footer and no Docs, Source or Sign in. A visitor who left the landing page lost the site's navigation.
+- **Decision:** `apps/site/plugins/site-chrome.ts` holds the landing page's header (wordmark with its cursor, the section links, Templates, Docs, Source and the account-links marker) and footer (links, licence line, abuse address and the Reduce motion toggle). Every page has `<!-- site-header -->` and `<!-- site-footer -->`, and the plugin, first in the build, throws when a page lacks either. Off the landing page the section links read `/#story` and `/#faq-title`; the current page's link carries `aria-current="page"`. `try-link.ts` fills Sign in and Sign up on every page and keeps See it live to the landing hero. The motion toggle stays `hidden` until the demo script shows it, so the script-free legal pages never show a button that can't work; the cursor's five blinks are CSS.
+- **Why:** one source means a nav change reaches every page at once, and a test compares every built page's header and footer with the landing page's.
+- **Trade-off:** this supersedes the header and footer half of D-3055's trade-off; its sitemap and scroll notes still stand. The legal pages now link to GitHub from their header and footer, and to the console's Sign in and Sign up when a console is named. They carry no script, so a Reduce motion choice saved on another page isn't applied there and the wordmark's cursor still blinks its five times (the system's reduced-motion setting still stops it). The source HTML no longer shows the header or footer, so a reader of a page's file follows the marker to the plugin.
+
+## D-3151 The site's Docs links open the wiki (REQ-390)
+- **Date:** 2026-12-13
+- **Context:** the header, footer and hero "Read the docs" linked `github.com/geopjinfo/relay#readme`. After D-3156 and D-3157 the README is the reviewer's document and the wiki carries the product docs.
+- **Decision:** the site's header and footer Docs links and the hero's Read the docs open `https://github.com/geopjinfo/relay/wiki`. The header link keeps `data-cta="nav-docs"` and the hero link `data-cta="hero-docs"`; the header's Docs and Source now carry their ping on every page, not only the landing page, so their counts include clicks from the other pages. The setup and architecture links further down the landing page still open their README sections.
+- **Why:** a visitor who asks for docs wants the product docs; the README's review material is one link away from the wiki.
+- **Trade-off:** the wiki is a GitHub wiki, so it isn't covered by the repository's checks on links; the wiki build in the README/wiki lane checks its pages exist.
+
 ## D-3251 Admin integration sections say they are off whenever their own flag is off (REQ-437, supersedes D-920's opt-in for reported flags)
 - **Date:** 2026-12-13
 - **Context:** D-920 let API keys, secrets, outbound webhooks and schedules explain an off deployment flag only when `RELAY_ADMIN_INTEGRATIONS` was on; otherwise each called its routes and read the answer. The api mounts those routes only when the section's flag is on, so a production stack with `RELAY_WEBHOOKS` off and the opt-in off sent `GET /webhooks` and showed a 404 "No route for GET /webhooks".

@@ -4,10 +4,12 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MOTION_KEY, mountMotion, type MotionStore } from '../../src/demo/demo.js';
 import { ABUSE_ADDRESS } from '../../src/legal.js';
+import { withSiteChrome } from '../../plugins/site-chrome.js';
 
 // jsdom can't read files by import.meta.url, so find the page from the repo root.
 const site = (path: string): string => readFileSync(join(process.cwd(), 'apps/site', path), 'utf8');
-const html = site('index.html');
+// The page as built: the shared header and footer in place (D-3150).
+const html = withSiteChrome(site('index.html'), '/index.html');
 const css = site('src/site.css');
 const repo = 'https://github.com/geopjinfo/relay';
 
@@ -121,7 +123,7 @@ describe('FAQ and footer (REQ-402)', () => {
       m[1] ?? '',
     ]);
     expect(Object.fromEntries(links)).toEqual({
-      Docs: `${repo}#readme`,
+      Docs: `${repo}/wiki`,
       Source: repo,
       Changelog: `${repo}/blob/main/CHANGELOG.md`,
       Security: `${repo}/security`,

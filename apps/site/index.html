@@ -15,27 +15,7 @@
   <body>
     <a class="skip" href="#main">Skip to content</a>
     <div class="progress" aria-hidden="true"></div>
-    <header class="bar">
-      <div class="bar-inner">
-        <a class="wordmark" href="/" aria-label="Relay home"
-          ><svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true" focusable="false">
-            <rect x="4" y="4" width="40" height="40" rx="2" />
-            <path d="M12 32H24V24H36V21" />
-            <rect class="fill" x="8.5" y="28.5" width="7" height="7" />
-            <rect class="fill" x="20.5" y="20.5" width="7" height="7" />
-            <rect class="end" x="32.5" y="12.5" width="7" height="7" /></svg
-          >relay<span class="cursor" aria-hidden="true"></span
-        ></a>
-        <nav aria-label="Site">
-          <a class="nav-section" href="#story">How it works</a>
-          <a class="nav-section" href="#faq-title">Questions</a>
-          <a href="/templates.html">Templates</a>
-          <a href="https://github.com/geopjinfo/relay#readme" data-cta="nav-docs">Docs</a>
-          <a href="https://github.com/geopjinfo/relay" data-cta="nav-source">Source</a>
-          <!-- account-links -->
-        </nav>
-      </div>
-    </header>
+    <!-- site-header -->
     <main id="main" tabindex="-1">
       <section class="hero" aria-labelledby="promise">
         <div class="hero-bg" aria-hidden="true"></div>
@@ -59,10 +39,7 @@
           <p class="cta">
             <a class="btn-link primary" href="/demo.html" data-cta="hero-see-it-run">See it run</a>
             <!-- try-link -->
-            <a
-              class="btn-link"
-              href="https://github.com/geopjinfo/relay#readme"
-              data-cta="hero-docs"
+            <a class="btn-link" href="https://github.com/geopjinfo/relay/wiki" data-cta="hero-docs"
               >Read the docs</a
             >
           </p>
@@ -767,31 +744,7 @@ docker compose up</code></pre>
         </p>
       </section>
     </main>
-    <footer class="foot">
-      <nav aria-label="Footer">
-        <ul>
-          <li><a href="https://github.com/geopjinfo/relay#readme">Docs</a></li>
-          <li><a href="https://github.com/geopjinfo/relay">Source</a></li>
-          <li>
-            <a href="https://github.com/geopjinfo/relay/blob/main/CHANGELOG.md">Changelog</a>
-          </li>
-          <li><a href="https://github.com/geopjinfo/relay/security">Security</a></li>
-          <li>
-            <a href="https://github.com/geopjinfo/relay/blob/main/LICENSE">Licence</a>
-          </li>
-          <li><a href="/terms.html">Terms</a></li>
-          <li><a href="/privacy.html">Privacy</a></li>
-          <li><a href="/acceptable-use.html">Acceptable use</a></li>
-        </ul>
-      </nav>
-      <p>Relay is open source under the Apache-2.0 licence.</p>
-      <p>Report abuse: <a href="mailto:info@georgepj.me">info@georgepj.me</a></p>
-      <div class="motion-pref">
-        <button type="button" class="motion-toggle" data-motion-toggle aria-pressed="false" hidden>
-          Reduce motion
-        </button>
-      </div>
-    </footer>
+    <!-- site-footer -->
     <script type="module" src="./src/demo/demo.ts"></script>
   </body>
 </html>
