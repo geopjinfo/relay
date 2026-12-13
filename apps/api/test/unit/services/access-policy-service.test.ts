@@ -27,6 +27,8 @@ function fixture() {
       forOrg: () => Promise.resolve(null),
       setForOrg: () => Promise.resolve('denied'),
       install,
+      memberTotp: () => Promise.reject(new Error('not used here')),
+      setMemberTotp: () => Promise.reject(new Error('not used here')),
     },
     sso: { sso: () => Promise.resolve(null), domains: () => Promise.resolve([]) },
     installUow: {
@@ -89,6 +91,8 @@ describe('org access policy writes (REQ-729)', () => {
         forOrg: () => Promise.resolve(stored),
         setForOrg,
         install: () => Promise.resolve(null),
+        memberTotp: () => Promise.reject(new Error('not used here')),
+        setMemberTotp: () => Promise.reject(new Error('not used here')),
       },
       sso: { sso: () => Promise.resolve(null), domains: () => Promise.resolve([]) },
       installUow: { transaction: () => Promise.reject(new Error('single mode only')) },
