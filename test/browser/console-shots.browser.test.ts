@@ -309,7 +309,7 @@ async function frame(page: Page, origin: string, id: ShotId, ids: Ids): Promise<
       await page.getByRole('heading', { name: `Run ${ids.runId}` }).waitFor();
       await page.getByRole('button', { name: 'Re-run' }).waitFor();
       await page.getByText('Steps').first().waitFor();
-      await page.getByText('5 of 50').waitFor();
+      await page.getByText('5 / 50').waitFor();
       await page.getByRole('heading', { name: 'Graph' }).waitFor();
       await page.getByRole('region', { name: 'Step 4: issue_refund (order_action)' }).waitFor();
       return shoot(page, null);
