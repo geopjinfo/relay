@@ -344,7 +344,8 @@ case "${1:-}" in
       shift
     done
     [[ "$tag" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || die "--tag $tag is not a Docker tag"
-    snippets=$(snippets_hash) || die "couldn't hash the edge's snippets"
+    # Hashed once now only to fail before a long build; the hash stored is taken after it.
+    snippets_hash >/dev/null || die "couldn't hash the edge's snippets"
     [ "$build" = true ] && [ "$pinned" = true ] && die "--tag and --build don't go together"
     if [ "$build" = true ]; then
       # One image at a time: builds run outside the services' caps, on a host other services share.
@@ -385,8 +386,12 @@ case "${1:-}" in
       printf 'RELAY_TRIAL_IMAGES=%s\nRELAY_TRIAL_TAG=%s\n' "$images" "$tag" >"$DEPLOYED"
     fi
     [ "$account" = true ] && ensure_account_user
+    # Hashed after the build or pull, so a snippet edited meanwhile is the one loaded and stored.
+    # A failed hash or recreate stops here with the old hash kept, so the next up tries again.
+    snippets=$(snippets_hash) || die "couldn't hash the edge's snippets"
     if [ "$(cat "$EDGE_SNIPPETS" 2>/dev/null)" != "$snippets" ]; then
-      compose up -d --wait --no-build --no-deps --force-recreate demo-edge
+      compose up -d --wait --no-build --no-deps --force-recreate demo-edge ||
+        die "couldn't recreate the edge with its new snippets; see: deploy.sh logs"
       printf '%s\n' "$snippets" >"$EDGE_SNIPPETS"
     fi
     ready

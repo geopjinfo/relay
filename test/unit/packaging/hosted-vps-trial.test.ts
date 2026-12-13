@@ -313,9 +313,18 @@ describe('REQ-486: deploy.sh', () => {
     // Its own folder, so the stored snippet hash is this test's alone.
     const envFile = join(dir, 'snippets', 'trial.env');
     const stored = join(dir, 'snippets', 'edge-snippets');
+    // The build runs ${dir}/on-build once when it is there; ${dir}/fail-recreate fails the recreate.
     fake(
       'docker',
-      `if [ "$2" = version ]; then echo 2.29.1; exit 0; fi\necho "$*" >> "${dir}/docker.log"`,
+      [
+        'if [ "$2" = version ]; then echo 2.29.1; exit 0; fi',
+        `echo "$*" >> "${dir}/docker.log"`,
+        'case "$*" in',
+        `  *" build") if [ -f "${dir}/on-build" ]; then sh "${dir}/on-build"; rm -f "${dir}/on-build"; fi ;;`,
+        `  *--force-recreate*) if [ -f "${dir}/fail-recreate" ]; then exit 1; fi ;;`,
+        'esac',
+        'exit 0',
+      ].join('\n'),
     );
     const recreate = `compose -p relay-trial -f compose.yaml -f compose.demo.yaml -f ${VPS} --profile demo up -d --wait --no-build --no-deps --force-recreate demo-edge`;
     const up = () => {
@@ -358,6 +367,44 @@ describe('REQ-486: deploy.sh', () => {
     expect(up().at(-1)).toBe(recreate);
     expect(readFileSync(stored, 'utf8')).toBe(`${hash()}\n`);
     expect(up()).not.toContain(recreate);
+
+    // A snippet edited while the images build: the edge loads it and the hash stored is its.
+    const during = join(vps, 'edge-try', 'zz-during-build.caddy');
+    try {
+      writeFileSync(join(dir, 'on-build'), `printf '# during\\n' > '${during}'\n`);
+      expect(up().at(-1)).toBe(recreate);
+      expect(readFileSync(stored, 'utf8')).toBe(`${hash()}\n`);
+      expect(hash()).not.toBe(unchanged);
+    } finally {
+      rmSync(during, { force: true });
+    }
+    expect(up().at(-1)).toBe(recreate);
+    expect(readFileSync(stored, 'utf8')).toBe(`${unchanged}\n`);
+
+    // A failed recreate and a failed hash both stop up before storing, so the next up retries.
+    const stale = `${'0'.repeat(64)}\n`;
+    writeFileSync(stored, stale);
+    try {
+      writeFileSync(join(dir, 'fail-recreate'), '');
+      expect(() => up()).toThrow(/couldn't recreate the edge/);
+    } finally {
+      rmSync(join(dir, 'fail-recreate'), { force: true });
+    }
+    expect(readFileSync(stored, 'utf8')).toBe(stale);
+    try {
+      // sha256sum starts failing once the build has run, so only the hash after it fails.
+      writeFileSync(
+        join(dir, 'on-build'),
+        `printf '#!/bin/sh\\nexit 1\\n' > '${dir}/sha256sum'; chmod +x '${dir}/sha256sum'\n`,
+      );
+      expect(() => up()).toThrow(/couldn't hash the edge's snippets/);
+      expect(readFileSync(join(dir, 'docker.log'), 'utf8')).not.toContain(recreate);
+    } finally {
+      rmSync(join(dir, 'sha256sum'), { force: true });
+    }
+    expect(readFileSync(stored, 'utf8')).toBe(stale);
+    expect(up().at(-1)).toBe(recreate);
+    expect(readFileSync(stored, 'utf8')).toBe(`${unchanged}\n`);
   });
 
   it('REQ-486: sets the Postgres password on every up through stdin, adds one to an older env file, and refuses a weak one', () => {
