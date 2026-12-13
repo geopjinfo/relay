@@ -322,10 +322,13 @@ describe('v3 sign-in and access policy (REQ-729)', () => {
       queryFn: () => new Promise<never>(() => undefined),
     });
     const stop = audit.subscribe(() => undefined);
-    await user.click(await screen.findByRole('radio', { name: /^Anyone/ }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('Setting saved.')).toBeInTheDocument();
-    stop();
+    try {
+      await user.click(await screen.findByRole('radio', { name: /^Anyone/ }));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText('Setting saved.')).toBeInTheDocument();
+    } finally {
+      stop();
+    }
   });
 
   it('REQ-729: a refused save is said in an alert, not the polite status line (D-3257)', async () => {

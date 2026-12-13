@@ -137,6 +137,7 @@ function PolicyForm(props: {
     setProblem(found);
     if (found !== null) {
       setStatus('');
+      setFailure('');
       domainsInput.current?.focus();
       return;
     }
@@ -276,9 +277,11 @@ function PolicyForm(props: {
       <p role="status" className="m-0">
         {status}
       </p>
-      <p role="alert" className="m-0 empty:hidden">
-        {failure}
-      </p>
+      {failure !== '' && (
+        <p role="alert" className="m-0 text-danger-text">
+          {failure}
+        </p>
+      )}
     </form>
   );
 }
