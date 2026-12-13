@@ -1887,6 +1887,7 @@ Depends on REQ-301. Decision D-1508.
 - The glossary gives each plain term one sentence and, where there is one, the developer term.
 - A test reads every string a person sees or hears in the console source (JSX text and readable attributes) and the catalogue, and fails on forbidden claims (exactly-once, never fails, 100% reliable, zero downtime, the AI is always right, hype words), on "Oops" and friends, on "!", on the product saying "I" or "we", and on "Something went wrong".
 - The landing page passes the same check: every text node, readable attribute (alt, aria-label, title, placeholder) and its title, description and Open Graph copy (D-1858).
+- Since D-3154/D-3155 an action reads as what it opens ("About the hosted trial", "Set it up", "How it was measured"), never as a file or a place in the repository ("Find the trial in the README"); no site page names the README.
 
 ### REQ-308 Error catalogue (v2 Must, G7a)
 - `apps/console/src/copy/errors.ts` has one entry for every code a run or step can end with: every `StepErrorCode` the engine declares, the limit cancels `run_timeout` and `queue_ttl_expired`, plus `approval_rejected` and `cancelled`, which the api writes. A test reads the engine's union and the db's `CANCEL_REASONS`, so a new code fails until it has an entry.

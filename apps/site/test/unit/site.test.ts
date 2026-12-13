@@ -176,7 +176,7 @@ describe('site app (REQ-390)', () => {
     }
     // The landing's three use cases, six cells, two price cards, three band items and the
     // closing call, plus the two sub-pages' closing calls.
-    expect(seen).toBeGreaterThanOrEqual(17);
+    expect(seen).toBe(17);
   });
 
   it('REQ-390: no site link points at the README', () => {
