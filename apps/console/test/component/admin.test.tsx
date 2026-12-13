@@ -1163,7 +1163,7 @@ it('REQ-444: Changed by and History name a member by email, yourself as you, and
   expect(own.getByText('You')).toBeInTheDocument();
   await user.click(row.getByRole('button', { name: 'Show history' }));
   const history = within(await row.findByRole('region', { name: 'History' }));
-  const items = history.getAllByRole('listitem').map((item) => item.textContent ?? '');
+  const items = history.getAllByRole('listitem').map((item) => item.textContent);
   expect(items).toEqual([
     expect.stringContaining('Version 4: 300 to 450. Changed by operator@example.com at '),
     expect.stringContaining('Version 3: Not set to 300. Changed by API key key_ops at '),
