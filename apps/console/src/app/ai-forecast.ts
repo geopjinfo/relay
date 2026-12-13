@@ -59,7 +59,10 @@ export function budgetsByUrgency(budgets: readonly ForecastBudget[]): ForecastBu
 /** "$1.20 to $1.50", or null when there is no projection. */
 export function bandText(f: AiSpendForecast['total']): string | null {
   if (f.low_micros === null || f.high_micros === null) return null;
-  return `${formatMicros(f.low_micros)} to ${formatMicros(f.high_micros)}`;
+  // Clamped like the projection, so the range never sits below the spend it is printed beside.
+  const floor = BigInt(f.month_to_date_micros);
+  const clamp = (v: string): string => (BigInt(v) < floor ? f.month_to_date_micros : v);
+  return `${formatMicros(clamp(f.low_micros))} to ${formatMicros(clamp(f.high_micros))}`;
 }
 
 /** How the projection was made, from the days of history the api says it learned from. */
@@ -67,6 +70,14 @@ export function methodText(historyDays: number): string {
   return historyDays < 7
     ? `A projection needs 7 days of history; there are ${String(historyDays)} so far.`
     : `Each day left is expected to cost what that weekday averaged over the last ${String(historyDays)} days.`;
+}
+
+/** The month-end projection, never below what the month has already spent (D-3214). */
+export function projectedTotal(t: AiSpendForecast['total']): string | null {
+  if (t.projected_micros === null) return null;
+  return BigInt(t.projected_micros) < BigInt(t.month_to_date_micros)
+    ? t.month_to_date_micros
+    : t.projected_micros;
 }
 
 /** "$792": a projection is an estimate, so the headline rounds it to whole dollars. */
@@ -91,13 +102,7 @@ export function leadText(f: AiSpendForecast): LeadText {
   const t = f.total;
   const spent = formatMicros(t.month_to_date_micros);
   const ws = f.budgets.find((b) => b.scope === 'workspace');
-  // A month never ends below what it has already spent, whatever the projection says.
-  const projected =
-    t.projected_micros === null
-      ? null
-      : BigInt(t.projected_micros) < BigInt(t.month_to_date_micros)
-        ? t.month_to_date_micros
-        : t.projected_micros;
+  const projected = projectedTotal(t);
   const heading =
     projected === null ? null : `about ${aboutDollars(projected)} by ${formatDay(f.month_end)}`;
   if (ws === undefined) {
