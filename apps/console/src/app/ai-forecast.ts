@@ -59,7 +59,10 @@ export function budgetsByUrgency(budgets: readonly ForecastBudget[]): ForecastBu
 /** "$1.20 to $1.50", or null when there is no projection. */
 export function bandText(f: AiSpendForecast['total']): string | null {
   if (f.low_micros === null || f.high_micros === null) return null;
-  return `${formatMicros(f.low_micros)} to ${formatMicros(f.high_micros)}`;
+  // Clamped like the projection, so the range never sits below the spend it is printed beside.
+  const floor = BigInt(f.month_to_date_micros);
+  const clamp = (v: string): string => (BigInt(v) < floor ? f.month_to_date_micros : v);
+  return `${formatMicros(clamp(f.low_micros))} to ${formatMicros(clamp(f.high_micros))}`;
 }
 
 /** How the projection was made, from the days of history the api says it learned from. */

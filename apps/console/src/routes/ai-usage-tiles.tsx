@@ -38,6 +38,8 @@ export function Tiles(props: {
   days: readonly DaySpendRow[] | null;
   range: ReadableRange;
   forecast: AiSpendForecast | undefined;
+  /** The forecast read failed; the panel below has its retry. */
+  forecastFailed: boolean;
   gateway: boolean;
 }): JSX.Element {
   const { total } = props.spend;
@@ -73,7 +75,13 @@ export function Tiles(props: {
       <Kpi
         label={f === undefined ? 'Forecast, month end' : `Forecast, ${formatDay(f.month_end)}`}
         detail={
-          f === undefined ? undefined : band === null ? 'needs 7 days of history' : `range ${band}`
+          f === undefined
+            ? props.forecastFailed
+              ? "couldn't load"
+              : 'loading'
+            : band === null
+              ? 'needs 7 days of history'
+              : `range ${band}`
         }
         spark={
           budget === undefined || f === undefined ? undefined : (

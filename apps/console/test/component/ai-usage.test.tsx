@@ -329,6 +329,70 @@ describe('REQ-418: AI usage page', () => {
     expect(screen.getAllByText('unknown')).toHaveLength(3);
   });
 
+  it('REQ-418: the forecast tile says when the forecast failed or has too little history, and never reads below the spend', async () => {
+    const tile = () => screen.getByText(/^Forecast, /, { selector: 'dt' }).parentElement;
+    const { unmount } = renderSignedIn({
+      hash: '#/ai/usage',
+      routes: {
+        ...ON,
+        [MONTH]: () => json(200, spend),
+        'GET /stats/ai-spend/forecast': () => apiError(500, 'internal_error', 'Down'),
+      },
+    });
+    await waitFor(() => {
+      expect(tile()).toHaveTextContent("Forecast, month end—unknowncouldn't load");
+    });
+    unmount();
+    const young = {
+      as_of: NOW.toISOString(),
+      month_start: '2026-12-01',
+      month_end: '2026-12-31',
+      history_days: 3,
+      total: {
+        month_to_date_micros: '3000000',
+        projected_micros: null,
+        low_micros: null,
+        high_micros: null,
+      },
+      workflows: [],
+      models: [],
+      budgets: [],
+    };
+    const { unmount: second } = renderSignedIn({
+      hash: '#/ai/usage',
+      routes: {
+        ...ON,
+        [MONTH]: () => json(200, spend),
+        'GET /stats/ai-spend/forecast': () => json(200, young),
+      },
+    });
+    await waitFor(() => {
+      expect(tile()).toHaveTextContent('Forecast, Dec 31—unknownneeds 7 days of history');
+    });
+    second();
+    const low = {
+      ...young,
+      history_days: 28,
+      total: {
+        ...young.total,
+        projected_micros: '2900000',
+        low_micros: '2600000',
+        high_micros: '3200000',
+      },
+    };
+    renderSignedIn({
+      hash: '#/ai/usage',
+      routes: {
+        ...ON,
+        [MONTH]: () => json(200, spend),
+        'GET /stats/ai-spend/forecast': () => json(200, low),
+      },
+    });
+    await waitFor(() => {
+      expect(tile()).toHaveTextContent('Forecast, Dec 31$3.00range $3.00 to $3.20');
+    });
+  });
+
   it('REQ-418: the window lives in the URL and a new window reads once more', async () => {
     const user = userEvent.setup();
     const { calls } = renderSignedIn({

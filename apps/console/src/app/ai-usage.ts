@@ -25,8 +25,9 @@ const WEEK_MS = 7 * 86_400_000;
 
 /**
  * Only `from`: the api ends the window at its own clock. Month to date starts at the UTC month,
- * as the forecast's month does. A browser clock off by hours can still make the api refuse the
- * window (from after its now); the error banner shows why.
+ * as the forecast's month does. A browser clock off by hours, or a page left open past the month,
+ * can still make the api refuse the window (from after its now, or over 31 days); the error
+ * banner shows why and reloading the page starts the new month.
  */
 export function usageParams(range: ReadableRange, now: number): URLSearchParams {
   const d = new Date(now);

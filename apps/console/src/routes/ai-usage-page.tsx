@@ -308,7 +308,8 @@ function Usage(props: {
 }): JSX.Element {
   const { spend } = props;
   // One read with the page's headline: the same query key, so no second call.
-  const forecast = useAiSpendForecast().data;
+  const forecastQuery = useAiSpendForecast();
+  const forecast = forecastQuery.data;
   // The window split by UTC day, model and step (REQ-418 part four), read beside the roll-up.
   const split = useAiSpendBreakdown(props.params);
   const days = split.data === undefined ? null : fillDays(split.data);
@@ -328,6 +329,7 @@ function Usage(props: {
         days={days}
         range={props.range}
         forecast={forecast}
+        forecastFailed={forecastQuery.isError}
         gateway={props.gateway}
       />
       {spend.total.unpriced_calls > 0 && (
