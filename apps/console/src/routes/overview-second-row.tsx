@@ -16,7 +16,8 @@ import { useSystemHealth } from '../hooks/use-system-health.js';
 /** How many runs the Recent runs table shows; "All runs" goes on to the rest. */
 const RECENT_ROWS = 10;
 
-const CELL = 'px-4 py-2.5 align-middle';
+// Cells never break inside a word; a long run id is cut with an ellipsis instead.
+const CELL = 'px-4 py-2.5 align-middle whitespace-nowrap';
 const HEAD = `${CELL} label-caps text-left font-medium text-fg-muted`;
 
 /** The preview's live chip: a running-tone dot and "live", since the table polls. */
@@ -95,10 +96,16 @@ export function RecentRuns(): JSX.Element {
                   <td className={CELL}>
                     <StatusChip status={r.status} labelled />
                   </td>
-                  <td className={`${CELL} font-mono text-xs whitespace-nowrap`}>
-                    <a href={hrefFor({ name: 'run', runId: r.run_id })}>{r.run_id}</a>
+                  <td className={`${CELL} font-mono text-xs`}>
+                    <a
+                      href={hrefFor({ name: 'run', runId: r.run_id })}
+                      title={r.run_id}
+                      className="block max-w-40 truncate"
+                    >
+                      {r.run_id}
+                    </a>
                   </td>
-                  <td className={`${CELL} font-medium`}>{r.workflow_name}</td>
+                  <td className={`${CELL} max-w-56 truncate font-medium`}>{r.workflow_name}</td>
                   <td className={`${CELL} font-mono text-xs text-fg-muted max-sm:hidden`}>
                     <RelativeTime value={r.created_at} now={recent.dataUpdatedAt} />
                   </td>
