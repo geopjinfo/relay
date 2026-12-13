@@ -97,9 +97,8 @@ const noSpend: AiSpend = {
   workflows: [],
   runs: [],
 };
-const MONTH = `GET /stats/ai-spend?from=${encodeURIComponent(
-  new Date(NOW.getTime() - 30 * 86_400_000).toISOString(),
-)}`;
+// The page opens on the month to date (D-3214).
+const MONTH = `GET /stats/ai-spend?from=${encodeURIComponent('2026-11-01T00:00:00.000Z')}`;
 const asRole =
   (role: 'owner' | 'admin' | 'editor' | 'viewer'): Responder =>
   () =>

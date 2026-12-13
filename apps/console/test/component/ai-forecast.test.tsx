@@ -99,9 +99,8 @@ const noSpend: AiSpend = {
   workflows: [],
   runs: [],
 };
-const MONTH = `GET /stats/ai-spend?from=${encodeURIComponent(
-  new Date(NOW.getTime() - 30 * 86_400_000).toISOString(),
-)}`;
+// The page opens on the month to date (D-3214).
+const MONTH = `GET /stats/ai-spend?from=${encodeURIComponent('2026-11-01T00:00:00.000Z')}`;
 const usage = (over: Record<string, Responder> = {}): Record<string, Responder> => ({
   'GET /ops/flags': () => flags(true),
   [MONTH]: () => json(200, noSpend),
@@ -396,7 +395,7 @@ describe('REQ-429: spend forecast panels', () => {
     expect(lead.closest('p')).toHaveTextContent(
       'AI spend is on track: $0.1174 so far, about $0 by Nov 30, under the $1000.00 budget.',
     );
-    expect(screen.getByText('AI · Model calls, tokens and cost')).toBeInTheDocument();
+    expect(screen.getByText('Usage and cost · all providers')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'This month, UTC' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Budgets and routes' })).toHaveAttribute(
       'href',

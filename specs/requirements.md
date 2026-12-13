@@ -4912,7 +4912,7 @@ Dependencies REQ-126, REQ-281 and REQ-248. Decisions D-1380 onward. Console "AI 
 Part one, the page (D-1380):
 
 - A signed-in session opens `#/ai/usage`, titled "AI usage". A token tab gets a line asking for a session and makes no call. The main nav always links it as "Usage and cost", marked Off outside production with `RELAY_COST_LEDGER` on (D-2350), read from the flags the shell already fetched; there the page says the usage page is off and calls nothing.
-- The page reads `GET /stats/ai-spend` once for the chosen window: the last hour, 24 hours, 7 days or 30 days (30 days by default, inside the api's 31-day cap). The window sits in the URL as `?range=`; an unknown value falls back to the default.
+- The page reads `GET /stats/ai-spend` once for the chosen window (the windows and default are in part six, D-3214; before it, the last hour, 24 hours, 7 days or 30 days, 30 by default), inside the api's 31-day cap. The window sits in the URL as `?range=`; an unknown value falls back to the default.
 - It shows the window's total cost, calls, prompt and completion tokens and unpriced calls; a table of workflows, dearest first, with calls, tokens, cost and share of the total, each linking to its workflow; and a table of the dearest runs, each linking to its run. When the api cut a list at 100 the page says the list is cut and the rows may not add up to the total. Costs are shown from the api's micro-dollar digits with no floating point.
 - "Download CSV" saves both tables as one CSV file named for the window, with cost as exact dollars. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is prefixed with `'`, so a workflow id can't run as a spreadsheet formula.
 - No spend in the window shows an empty state. A 403 says the sign-in can't read usage; any other error shows the api's message and code. The page passes axe.
@@ -4937,8 +4937,14 @@ Part four, the splits on the page (D-1383):
 Part five, the app preview layout (D-2490):
 
 - The page opens with a header (the eyebrow "AI · Model calls, tokens and cost", the "AI usage" h1 and, once the cost ledger is on, a "Budgets and routes" link to Admin AI) and one sentence on the month from the forecast: on track, heading past the budget, or budget reached (spend at the limit, or the api marking the workspace budget hit), with the projection in whole dollars and never below the spend so far; without a workspace budget or a projection it says only what it knows. The colour of the verdict repeats the words.
-- The window is a segmented group named "Window" (1h, 24h, 7d, 30d, the chosen one pressed) beside Download CSV. The window's totals sit in one joined KPI strip, each with its trend by day once the splits load and cover two days or more.
+- The window is a segmented group named "Window" with the chosen one pressed (its windows are in part six). The window's totals sit in one joined KPI strip, each with its trend by day once the splits load and cover two days or more.
 - Spend by day is a column chart with dollar gridlines and the dearest day marked, beside last week's insights when those are on; the day table stays for assistive tech. Every block (workflows with a cost bar, models, steps, dearest runs, this month with budget bars, spend flags, past weeks) is a titled panel. A failed split read shows its error once, in the day panel.
+
+Part six, the preview's head, window and tiles (D-3214):
+
+- The page's name is the eyebrow ("AI usage", still the one h1, then "Usage and cost · all providers") and the month's sentence is the headline under it. The window switch and a "Budgets and routes" button sit at the head's far end.
+- The window is 7d, MTD or 90d, MTD by default. Month to date reads from the UTC month's start, as the forecast's month does. 90d is listed, `aria-disabled` and described as over the api's 31-day cap, and reads nothing. `?range=` takes `7d` or `mtd`; anything else, the old `1h`, `24h` and `30d` included, falls back to the month.
+- Six tiles: spend for the window (unpriced calls under it), the month-end forecast with its range and a bar of the month so far and the forecast against the workspace budget, tokens (in compact form, with calls and in / out under it), cache hit rate, fallbacks and schema repairs. Cache hit rate shows a dash read as "unknown" with "needs the AI gateway" when the window has no hit and the gateway is off; fallbacks and schema repairs always do, with why, since the cost ledger records neither.
 
 ### REQ-422 Exact-match cache for Relay's AI calls (v2 Could, G8, size S)
 
@@ -4956,7 +4962,7 @@ Part two, the hit rate (D-1775):
 
 - Each cost ledger row records `cache_hit`: true when the gateway answered the call from its exact-match cache (`x-prism-cache: hit` on the answer), false otherwise. Migration `ai_ledger_cache_hits` adds the column with a constant default, so it rewrites nothing and earlier rows read false.
 - `GET /stats/ai-spend` and `GET /stats/ai-spend/breakdown` add `cache_hits` beside `calls` on the total and on every row (workflow, run, model, step, day), from the same snapshot, so a split's hits sum to the total's while it isn't cut.
-- The AI usage page shows a "Cache hits" tile, the count and its whole-percent share of the window's calls (rounded down, so 100% means every call), only when the window has at least one hit. The CSV is unchanged.
+- The AI usage page shows the cache's whole-percent share of the window's calls (rounded down, so 100% means every call) with the count of cached calls; since REQ-418 part six the tile is always there as "Cache hit rate", a dash with the reason when the window has no hit and the gateway is off. The CSV is unchanged.
 
 Part three, per route (D-1776):
 
