@@ -73,8 +73,9 @@ describe('builder panes (D-1981)', () => {
       level: 1,
       name: `Builder: ${workflowFor(WF).name}`,
     });
-    // The title row sits in the shell's top bar (D-2364); the tools row stays the builder's.
-    const bar = screen.getByRole('banner');
+    // The builder draws its own bar (D-3207), the tools row under it.
+    const bar = document.querySelector<HTMLElement>('[data-builder-bar]');
+    if (bar === null) throw new Error('no builder bar');
     expect(bar).toContainElement(title);
     expect(within(bar).getByRole('link', { name: 'Workflows' })).toHaveAttribute(
       'href',
@@ -107,5 +108,98 @@ describe('builder panes (D-1981)', () => {
     for (const name of ['Zoom out', 'Zoom in', 'Fit']) {
       expect(within(zoom).getByRole('button', { name })).toBeInTheDocument();
     }
+  });
+
+  it('REQ-315: the bar carries the draft chip, the View switch, Test run and Publish, with the tools in preview order', async () => {
+    const user = userEvent.setup();
+    renderSignedIn({
+      hash: `#/workflows/${WF}/builder`,
+      routes: {
+        'GET /ops/flags': () => json(200, { profile: 'production', flags: [] }),
+        [`GET /workflows/${WF}`]: () => json(200, workflowFor(WF)),
+        // A stored layout, so the editor offers notes.
+        [`GET /workflows/${WF}/builder`]: () =>
+          json(200, {
+            workflow: workflowFor(WF),
+            ui: { schema: 1, nodes: {}, notes: [], groups: [] },
+            revision: 1,
+            updated_at: null,
+          }),
+        'GET /catalog': () => json(200, { nodes: [] }),
+      },
+    });
+    const canvas = await screen.findByRole('group', { name: 'Builder canvas' });
+    await within(canvas).findByText('refund_gate');
+    const bar = document.querySelector<HTMLElement>('[data-builder-bar]');
+    if (bar === null) throw new Error('no builder bar');
+    // Nothing edited yet, so the draft is what the server holds (D-3208).
+    expect(within(bar).getByText('Draft, saved')).toBeInTheDocument();
+    const view = within(bar).getByRole('group', { name: 'View' });
+    const simple = within(view).getByRole('button', { name: 'Simple' });
+    const developer = within(view).getByRole('button', { name: 'Developer' });
+    expect(developer).toHaveAttribute('aria-pressed', 'true');
+    await user.click(simple);
+    expect(simple).toHaveAttribute('aria-pressed', 'true');
+    expect(document.documentElement.dataset.view).toBe('simple');
+    await user.click(developer);
+    // The tools row runs as the preview's: Undo, Redo, Tidy up, Note, History, Commands.
+    const tools = within(bar).getByRole('toolbar', { name: 'Edit' });
+    const names = within(tools)
+      .getAllByRole('button')
+      .map((b) => b.textContent.replace(/Ctrl K$/, '').trim() || b.getAttribute('aria-label'));
+    expect(names).toEqual(['Undo', 'Redo', 'Tidy up', 'Note', 'History', 'Commands', 'JSON']);
+    // Test run leads to the Simulation panel; History to the version compare.
+    await user.click(within(bar).getByRole('button', { name: 'Test run' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Simulation' })).toHaveFocus();
+    await user.click(within(tools).getByRole('button', { name: 'History' }));
+    const compare = screen.getByRole('region', { name: 'Compare with a version' });
+    expect(compare.contains(document.activeElement)).toBe(true);
+  });
+
+  it('REQ-315: T from the canvas leads to Simulation, N and T are left alone while typing, and the chip follows edits', async () => {
+    const user = userEvent.setup();
+    renderSignedIn({
+      hash: `#/workflows/${WF}/builder`,
+      routes: {
+        'GET /ops/flags': () => json(200, { profile: 'production', flags: [] }),
+        [`GET /workflows/${WF}`]: () => json(200, workflowFor(WF)),
+        [`GET /workflows/${WF}/builder`]: () =>
+          json(200, {
+            workflow: workflowFor(WF),
+            ui: { schema: 1, nodes: {}, notes: [], groups: [] },
+            revision: 1,
+            updated_at: null,
+          }),
+        'GET /catalog': () => json(200, { nodes: [] }),
+      },
+    });
+    const canvas = await screen.findByRole('group', { name: 'Builder canvas' });
+    await within(canvas).findByText('refund_gate');
+    const bar = document.querySelector<HTMLElement>('[data-builder-bar]');
+    if (bar === null) throw new Error('no builder bar');
+    // T on a Steps row goes to the Simulation panel, as the hint says (D-3208).
+    const rows = document.querySelectorAll<HTMLElement>('[data-step-row]');
+    const last = rows[rows.length - 1];
+    if (last === undefined) throw new Error('no step rows');
+    last.focus();
+    await user.keyboard('t');
+    expect(screen.getByRole('heading', { level: 2, name: 'Simulation' })).toHaveFocus();
+    // Typed into a field, N and T are letters, not shortcuts (WCAG 2.1.4).
+    await user.click(within(bar).getByRole('button', { name: 'Note' }));
+    const words = await screen.findByRole('textbox', { name: 'Note 1' });
+    await waitFor(() => {
+      expect(words).toHaveFocus();
+    });
+    await user.keyboard('nt');
+    expect(words).toHaveValue('nt');
+    expect(screen.queryByRole('textbox', { name: 'Note 2' })).toBeNull();
+    // An edit makes the draft differ from what the server holds; undo brings it back.
+    expect(within(bar).getByText('Draft, saved')).toBeInTheDocument();
+    last.focus();
+    await user.click(last);
+    await user.keyboard('{Delete}');
+    expect(await within(bar).findByText('Draft, not published')).toBeInTheDocument();
+    await user.click(within(bar).getByRole('button', { name: 'Undo' }));
+    expect(await within(bar).findByText('Draft, saved')).toBeInTheDocument();
   });
 });

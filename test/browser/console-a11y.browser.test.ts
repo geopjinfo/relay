@@ -923,7 +923,7 @@ describe('top bar below xl', () => {
       expect(Math.abs(publish.y - title.y)).toBeLessThanOrEqual(8);
       expect(bar.height).toBeLessThanOrEqual(64);
       // The way back to the workflow stays; the name is whole for anyone who hovers or reads it.
-      expect(await page.getByRole('link', { name: 'Back to the workflow' }).isVisible()).toBe(true);
+      expect(await page.getByRole('link', { name: 'Back to workflow' }).isVisible()).toBe(true);
       expect(await page.locator('#builder-title').getAttribute('title')).not.toBeNull();
     } finally {
       await page.close();

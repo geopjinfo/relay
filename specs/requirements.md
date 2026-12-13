@@ -1368,6 +1368,7 @@ Decision D-1421. Met by the builder REQs under ADR-0004 (REQ-310 to REQ-332).
 ### REQ-253a Live updates by polling (v2 Must, G4b)
 - A signed-in session's polls adapt: they stop while the tab is hidden (TanStack Query never polls in the background) and while the reader has paused them; a poll whose last read failed backs off to four times its interval, at most 30 s; a runs list whose first page holds only finished runs polls every 10 s instead of 5 s. A token tab polls exactly like v1 (run detail every 2 s until terminal, lists every 5 s and on window focus), as the graded tests pin it.
 - The top bar shows a Live toggle (a button with `aria-pressed`, named "Live updates") that pauses and resumes every poll on the page (WCAG 2.2.2); resuming reads what is on screen at once. Beside it, how fresh the data is ("Updated 12 s ago", ticking each second, not a live region), or Paused, Offline, or "Can't reach Relay. Retrying." when the last poll of something on screen failed on the network or a 5xx.
+- In the builder, which draws no console top bar (D-3207), the Live toggle and the freshness line sit behind the bar's More button, mounted while it is closed so a lost connection is still said; while paused the bar itself shows "Live updates paused".
 - One polite, atomic aria-live region for polled changes. Per subject, at most one announcement in 5 s; later ones wait and only the newest is said. Run detail says "Run status: X" when the status changes (not on the first load); the runs list says how many runs are new or changed status after a poll; losing and regaining the connection is said once.
 - No new api call and no new dependency.
 
@@ -2976,6 +2977,9 @@ Depends on the NL compiler (REQ-101), the builder canvas (REQ-315) and REQ-562. 
 - Builder cards and Steps rows read as the app preview's (D-2356): each leads with its category's icon on a 28 px hue tile, then the category's words in its own ink with the type (and, for a named step, its id) over the step's name or id. A type with no category shows a neutral tile and Other. Steps rows drop their outline until hovered or selected.
 - For a signed-in session the builder's title row (the way back, the crumb, the issue count and Publish) sits in the console's own top bar, between the product mark and the search, environment and account controls, so the builder shows one bar over its tools row like the app preview (D-2364). On a phone the title row comes first and the account row wraps under it, in reading order.
 
+- The builder owns the viewport like the app preview (D-3207, supersedes the shell-bar bullet above): the console draws no top bar and no nav there, at any width. A strip leads back ("Back to workflow") and says what is being edited and whether live runs keep a published version. The bar holds the mark, the "Workflows / name" crumb and the builder's actions; the environment, the Live toggle (REQ-253a) and the account menu sit behind its "More" button.
+- The bar runs as the preview's (D-3208): a draft chip ("Draft, saved", or "Draft, not published" after an edit), the issue count, a Simple/Developer switch that saves the view (REQ-359), Test run (to the Simulation panel) and Publish. The tools row runs Undo, Redo, Tidy up, Note, History (to Compare with a version), Commands and, in Developer view, JSON, then the key hints; N adds a note and T leads to Test run from the canvas or a Steps row.
+
 ### REQ-316 Editing commands (v2 Must, G7b)
 - The builder changes the definition through commands that each return a new definition and never edit the one they were given. The edited definition is page state until the builder saves drafts (REQ-314); each edit lays the canvas out again.
 - Insert: a new step of a catalog type goes on any edge, including the trigger's and an End pill's. The edge's source then points at it and it points where the edge went: through `next`, or through `on_true` for a condition, whose No branch starts at End. Its id is the type, or the type plus the first free number when that's taken (`delay`, then `delay_2`).
@@ -2993,7 +2997,7 @@ Depends on the NL compiler (REQ-101), the builder canvas (REQ-315) and REQ-562. 
 - Keyboard map, with focus on a row: Up and Down move between rows, Home and End go to the first and last, Enter or Space selects the row alone, Shift+Enter adds or removes it, Delete or Backspace deletes the selection (asking for a condition's branch), Escape clears the selection, and Ctrl/Cmd+C, V, Z, Shift+Z and Y work as on the canvas. A "Keys" disclosure in the pane lists them.
 - Under 768 px the Steps list is the editor: it comes first and the canvas stays hidden until "Show the canvas" opens it. From 768 px up the canvas and the pane sit side by side.
 - Every button in the pane is at least 24 by 24 CSS pixels (2.5.8). A row reached by a key is scrolled into view at the nearest edge and nothing in the pane is sticky, so focus is never covered (2.4.11). Selections and edits made from the list are announced in the builder's status line (4.1.3).
-- The "Step categories" legend (REQ-510) sits in the Steps pane.
+- The Steps pane runs as the app preview's left column (D-3209, superseding this REQ's bullet on what a row shows and the legend's place): a row shows its run-order number among the steps that run (drawn, not read; the row's name stays the step's own), category tile, name and a mark when the step has a problem, a cross with something to fix and a triangle with something to check. The narrator's sentence and the problem count stay its description, out of sight. Each way out is a "+" at the row's end, shown on hover, on focus in the row, on the selected row and always on a touch screen, and named "Add step after {id}" or "Add step on {way} of {id}"; hidden, it takes no click. Under the pane come "In plain words" (the narrator, REQ-327) and the "Step types" legend (REQ-510). The pane keeps its place between the canvas and the step form (D-1981): drawn first, it would put a Tab stop per row ahead of the canvas.
 
 ### REQ-513 Step picker (v2 Must, G7b)
 - Every way to add a step opens the same picker: the "+" on each forward edge, including the trigger's and each End pill's (after the last step), and "Add a first step" and "Add a step on …" in the step actions panel. The Steps list (REQ-317) opens it from each of its rows.
@@ -3014,7 +3018,7 @@ Decision D-1485.
 - Ultraviolet stays reserved for selection and the run trace: no category token reuses an accent, link, focus or secondary colour, and every category hue sits at least 30 degrees from the accent's.
 - Colour is never the only signal: wherever a category's hue shows, its icon and its label show too.
 - In the builder each step card shows its type's category, the trigger card shows the Trigger icon beside its word, and each row of the step picker shows its step's category (Other for a type with no overlay). A card's accessible name carries its category too, so the words on it are all in its name. The read-only graph view doesn't, since it loads no catalog.
-- The builder has a "Step categories" legend listing all eight with icon, label and what each does, in the Steps pane (REQ-317).
+- The builder has a "Step types" legend listing all eight with icon, label and what each does, under the Steps pane with "In plain words" (REQ-317, D-3209).
 
 ### REQ-318 Generated form panel (v2 Must, G7b)
 - Selecting one step in the builder shows its settings, generated in the console from the step type's `params_schema` and `ui` overlay on `GET /catalog` (REQ-311): one field per schema property in schema order, labelled by the overlay (else the param name), with the overlay's help (else the schema's `description`) and placeholder, and required fields marked.
@@ -4918,7 +4922,7 @@ Dependencies REQ-126, REQ-281 and REQ-248. Decisions D-1380 onward. Console "AI 
 Part one, the page (D-1380):
 
 - A signed-in session opens `#/ai/usage`, titled "AI usage". A token tab gets a line asking for a session and makes no call. The main nav always links it as "Usage and cost", marked Off outside production with `RELAY_COST_LEDGER` on (D-2350), read from the flags the shell already fetched; there the page says the usage page is off and calls nothing.
-- The page reads `GET /stats/ai-spend` once for the chosen window: the last hour, 24 hours, 7 days or 30 days (30 days by default, inside the api's 31-day cap). The window sits in the URL as `?range=`; an unknown value falls back to the default.
+- The page reads `GET /stats/ai-spend` once for the chosen window (the windows and default are in part six, D-3214; before it, the last hour, 24 hours, 7 days or 30 days, 30 by default), inside the api's 31-day cap. The window sits in the URL as `?range=`; an unknown value falls back to the default.
 - It shows the window's total cost, calls, prompt and completion tokens and unpriced calls; a table of workflows, dearest first, with calls, tokens, cost and share of the total, each linking to its workflow; and a table of the dearest runs, each linking to its run. When the api cut a list at 100 the page says the list is cut and the rows may not add up to the total. Costs are shown from the api's micro-dollar digits with no floating point.
 - "Download CSV" saves both tables as one CSV file named for the window, with cost as exact dollars. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is prefixed with `'`, so a workflow id can't run as a spreadsheet formula.
 - No spend in the window shows an empty state. A 403 says the sign-in can't read usage; any other error shows the api's message and code. The page passes axe.
@@ -4942,9 +4946,15 @@ Part four, the splits on the page (D-1383):
 
 Part five, the app preview layout (D-2490):
 
-- The page opens with a header (the eyebrow "AI · Model calls, tokens and cost", the "AI usage" h1 and, once the cost ledger is on, a "Budgets and routes" link to Admin AI) and one sentence on the month from the forecast: on track, heading past the budget, or budget reached (spend at the limit, or the api marking the workspace budget hit), with the projection in whole dollars and never below the spend so far; without a workspace budget or a projection it says only what it knows. The colour of the verdict repeats the words.
-- The window is a segmented group named "Window" (1h, 24h, 7d, 30d, the chosen one pressed) beside Download CSV. The window's totals sit in one joined KPI strip, each with its trend by day once the splits load and cover two days or more.
+- The page opens with a header (the eyebrow "AI · Model calls, tokens and cost" until part six moved the name into it, the "AI usage" h1 and, once the cost ledger is on, a "Budgets and routes" link to Admin AI) and one sentence on the month from the forecast: on track, heading past the budget, or budget reached (spend at the limit, or the api marking the workspace budget hit), with the projection in whole dollars and never below the spend so far; without a workspace budget or a projection it says only what it knows. The colour of the verdict repeats the words.
+- The window is a segmented group named "Window" with the chosen one pressed (its windows are in part six). The window's totals sit in one joined KPI strip, each tile with a number by day showing its trend once the splits load and cover two days or more (part six lists the tiles).
 - Spend by day is a column chart with dollar gridlines and the dearest day marked, beside last week's insights when those are on; the day table stays for assistive tech. Every block (workflows with a cost bar, models, steps, dearest runs, this month with budget bars, spend flags, past weeks) is a titled panel. A failed split read shows its error once, in the day panel.
+
+Part six, the preview's head, window and tiles (D-3214):
+
+- The page's name is the eyebrow ("AI usage", still the one h1, then "Usage and cost · all providers") and the month's sentence is the headline under it. The window switch and a "Budgets and routes" button sit at the head's far end.
+- The window is 7d, MTD or 90d, MTD by default. Month to date reads from the UTC month's start, as the forecast's month does. 90d is listed, `aria-disabled` and described as over the api's 31-day cap, and reads nothing. `?range=` takes `7d` or `mtd`; anything else, the old `1h`, `24h` and `30d` included, falls back to the month.
+- Six tiles: spend for the window (unpriced calls under it), the month-end forecast with its range and a bar of the month so far and the forecast against the workspace budget, tokens (in compact form, with calls and in / out under it), cache hit rate, fallbacks and schema repairs. The forecast tile says "loading" or "couldn't load" until the forecast is in, and clamps the projection and its range to the spend so far, as the headline does; the forecast panel and the month's meter clamp it the same way. Cache hit rate shows a dash read as "unknown" with "needs the AI gateway" when the window has no hit and the gateway is off; fallbacks and schema repairs always do, with why, since the cost ledger records neither.
 
 ### REQ-422 Exact-match cache for Relay's AI calls (v2 Could, G8, size S)
 
@@ -4962,7 +4972,7 @@ Part two, the hit rate (D-1775):
 
 - Each cost ledger row records `cache_hit`: true when the gateway answered the call from its exact-match cache (`x-prism-cache: hit` on the answer), false otherwise. Migration `ai_ledger_cache_hits` adds the column with a constant default, so it rewrites nothing and earlier rows read false.
 - `GET /stats/ai-spend` and `GET /stats/ai-spend/breakdown` add `cache_hits` beside `calls` on the total and on every row (workflow, run, model, step, day), from the same snapshot, so a split's hits sum to the total's while it isn't cut.
-- The AI usage page shows a "Cache hits" tile, the count and its whole-percent share of the window's calls (rounded down, so 100% means every call), only when the window has at least one hit. The CSV is unchanged.
+- The AI usage page shows the cache's whole-percent share of the window's calls (rounded down, so 100% means every call) with the count of cached calls; since REQ-418 part six the tile is always there as "Cache hit rate", a dash with the reason when the window has no hit and the gateway is off. The CSV is unchanged.
 
 Part three, per route (D-1776):
 
