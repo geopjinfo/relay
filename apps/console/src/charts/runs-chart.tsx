@@ -10,6 +10,7 @@ import {
 import { prefersReducedMotion } from '../motion/reduced.js';
 import { niceMax, type Bucket, type Column } from '../app/overview-range.js';
 import { plural } from '../app/format.js';
+import { buttonClass } from '../components/button.js';
 
 const HOUR = new Intl.DateTimeFormat(undefined, {
   hour: '2-digit',
@@ -91,11 +92,11 @@ function peakFailure(columns: readonly Column[]): number | null {
  * runs sit above it after a gap.
  */
 /**
- * A bar's stack from the baseline up (D-2286): failed (hatched), waiting for approval, succeeded,
- * then every other run. Failed sits on the baseline so the worst news is always measured from
- * zero; segments with no runs are left out.
+ * A bar's stack from the baseline up, in the app preview's order (D-3197, superseding D-2286):
+ * succeeded, every other run, waiting for approval, then failed on top, where the eye lands
+ * first. Segments with no runs are left out.
  */
-const SERIES = ['failed', 'waiting', 'succeeded', 'other'] as const;
+const SERIES = ['succeeded', 'other', 'waiting', 'failed'] as const;
 type Series = (typeof SERIES)[number];
 
 function segments(c: Column): { series: Series; count: number }[] {
@@ -275,29 +276,12 @@ export function RunsChart(props: {
       className={`m-0 grid gap-2${playing ? ` chart-enter-${entrance}` : ''}`}
       onAnimationEnd={ended}
     >
-      <figcaption className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-        <span className="font-medium">{label}</span>
-        <span className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="chart-failed inline-block size-3 rounded-control" />
-          Failed
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="chart-waiting inline-block size-3 rounded-control" />
-          Needs approval
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span
-            aria-hidden="true"
-            className="chart-succeeded inline-block size-3 rounded-control"
-          />
-          Succeeded
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="chart-other inline-block size-3 rounded-control" />
-          Other runs
-        </span>
+      {/* The panel's head shows the title and legend; the caption says them to screen readers. */}
+      <figcaption className="visually-hidden">
+        {label}.
         {peakColumn !== undefined && (
-          <span data-peak-summary="" className="text-fg-muted">
+          <span data-peak-summary="">
+            {' '}
             Most failures: {peakColumn.by_status.failed} at {bucketName(peakColumn.start, bucket)}{' '}
             UTC
           </span>
@@ -366,11 +350,18 @@ export function RunsChart(props: {
               {columns.map((c, i) => (
                 <span key={c.start} className="relative min-w-0 flex-1">
                   {i === peak && (
+                    // The preview's annotation: a short tick above the column and the words beside
+                    // it, turned to the left in the chart's last third so it stays inside.
                     <span
                       data-peak=""
-                      className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-full pb-0.5 text-xs font-medium whitespace-nowrap text-danger-text tabular-nums"
+                      className={`absolute top-0 -translate-y-full border-danger-solid pb-0.5 text-xs font-medium whitespace-nowrap text-danger-text tabular-nums ${
+                        i > (columns.length * 2) / 3
+                          ? 'right-1/2 border-r pr-1.5'
+                          : 'left-1/2 border-l pl-1.5'
+                      }`}
                     >
-                      {c.by_status.failed} failed
+                      {plural(c.by_status.failed, 'failure', 'failures')} at{' '}
+                      {tickLabel(c.start, bucket)}
                     </span>
                   )}
                 </span>
@@ -389,7 +380,10 @@ export function RunsChart(props: {
       </div>
       <p className="m-0 text-xs text-fg-muted">Times in UTC.</p>
       <details>
-        <summary className="text-sm">Show the numbers as a table</summary>
+        {/* The console's own table toggle, kept and set as a ghost button (D-3197). */}
+        <summary className={buttonClass('ghost', 'w-fit text-sm')}>
+          Show the numbers as a table
+        </summary>
         <div className="table-scroll" role="region" aria-label="Run counts" tabIndex={0}>
           <table className="mt-2">
             <caption className="visually-hidden">{label}, times in UTC</caption>
