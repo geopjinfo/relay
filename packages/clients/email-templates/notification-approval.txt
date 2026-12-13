@@ -4,6 +4,7 @@ Workflow: {{workflow}}
 Run: {{run_id}}
 Step: {{step}}
 When: {{at}}
+Input: {{input}}
 
 Open a link, sign in and confirm; opening it alone decides nothing.
 Approve: {{approve_url}}

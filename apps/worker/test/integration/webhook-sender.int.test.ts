@@ -30,6 +30,7 @@ import {
   type EmailSendOptions,
   type SecretCipher,
 } from '@relay/engine';
+import { insertWorkflow } from '../../../../test/harness/builders.js';
 import { createTestDatabase, type TestDatabase } from '../../../../test/harness/test-db.js';
 import {
   createWebhookSender,
@@ -72,6 +73,7 @@ const received: Received[] = [];
 let answer = 200;
 let hang = false;
 let onReceived: (() => void) | null = null;
+let workflowId: string;
 
 function urlAs(login: string): string {
   const u = new URL(db.url);
@@ -129,6 +131,7 @@ beforeAll(async () => {
      VALUES ($1, $2, $3, '{run.succeeded,run.waiting_approval}', $4)`,
     [ENDPOINT, WS, `${base}/hook?token=t`, sealed],
   );
+  workflowId = await insertWorkflow(db.pool);
 });
 afterAll(async () => {
   server.closeAllConnections();
@@ -163,6 +166,16 @@ async function delivery(
     await db.pool.query(`UPDATE webhook_deliveries SET ${k} = $2 WHERE id = $1`, [id, v]);
   }
   return id;
+}
+
+/** A run row with this id, so an email that shows the run's details can read them (REQ-728). */
+async function realRun(id: string, input: unknown = {}): Promise<void> {
+  const res = await db.pool.query(
+    `INSERT INTO runs (id, workflow_id, definition_snapshot, status, trigger_type, input, trace_id)
+     SELECT $1, w.id, w.definition, 'queued', 'manual', $3, $4 FROM workflows w WHERE w.id = $2`,
+    [id, workflowId, input, randomBytes(16).toString('hex')],
+  );
+  if (res.rowCount !== 1) throw new Error(`run ${id} was not written`);
 }
 
 async function row(id: string) {
@@ -451,6 +464,164 @@ describe('webhook sender', () => {
     expect(await row(id)).toMatchObject({ state: 'succeeded', attempts: 1, last_status: 200 });
   });
 
+  it('REQ-728: a failed run email reads its start, duration, attempts as the worker role; a gone run is a failed attempt', async () => {
+    const sent: EmailMessage[] = [];
+    const email: WebhookEmail = {
+      transport: {
+        name: 'fake',
+        send: (message) => {
+          sent.push(message);
+          return Promise.resolve({ messageId: 'em_5', status: 200, replayed: false });
+        },
+      },
+      from: 'relay@example.com',
+      credential: 're_test_only',
+      allowedDomains: [],
+      timeoutMs: 2_000,
+      templates: TEMPLATES,
+    };
+    const approvalLinks: ApprovalLinks = {
+      publicUrl: 'https://relay.example.com',
+      ttlSeconds: 3_600,
+      sign: () => 'unused',
+      pendingGate: () => Promise.resolve(null),
+    };
+    const runId = `run_${randomBytes(6).toString('hex')}`;
+    await realRun(runId);
+    await db.pool.query(
+      `UPDATE runs SET status = 'failed', current_node_id = 'charge',
+         started_at = '2026-12-04T23:57:55Z', finished_at = '2026-12-05T00:00:00Z' WHERE id = $1`,
+      [runId],
+    );
+    // Two steps at the node: the email counts the latest one's attempts.
+    for (const [seq, attempt] of [
+      [1, 1],
+      [2, 3],
+    ])
+      await db.pool.query(
+        `INSERT INTO steps (run_id, step_seq, node_id, node_type, status, attempt, idempotency_key)
+         VALUES ($1, $2::int, 'charge', 'http_request', 'failed', $3, $1 || ':' || $2::text)`,
+        [runId, seq, attempt],
+      );
+    const failed = async (run: string) => {
+      const id = await delivery({}, 'run.failed');
+      await db.pool.query(`UPDATE webhook_deliveries SET payload = $2 WHERE id = $1`, [
+        id,
+        {
+          type: 'run.failed',
+          timestamp: '2026-12-05T00:00:00.000Z',
+          data: {
+            run_id: run,
+            workflow_id: 'wf_pay',
+            to_status: 'failed',
+            current_node_id: 'charge',
+          },
+        },
+      ]);
+      return id;
+    };
+    await db.pool.query(
+      `UPDATE webhook_endpoints SET kind = 'email', url = 'mailto:ops@example.com' WHERE id = $1`,
+      [ENDPOINT],
+    );
+    let gone: string | undefined;
+    try {
+      const ok = await failed(runId);
+      expect(await sender({ email, approvalLinks }).pass()).toBe(1);
+      expect(await row(ok)).toMatchObject({ state: 'succeeded' });
+      expect(sent[0]?.text).toContain(
+        'Started: Dec 4, 2026, 23:57 UTC\nDuration: 2m 05s\nAttempts: 3',
+      );
+      await db.pool.query(`UPDATE webhook_deliveries SET state = 'dead' WHERE id = $1`, [ok]);
+      gone = await failed('run_never_written');
+      expect(await sender({ email, approvalLinks }).pass()).toBe(1);
+      expect(sent).toHaveLength(1);
+      expect(await row(gone)).toMatchObject({
+        state: 'pending',
+        attempts: 1,
+        last_error: 'run_details_unavailable: the run is gone',
+      });
+    } finally {
+      if (gone !== undefined)
+        await db.pool.query(`UPDATE webhook_deliveries SET state = 'dead' WHERE id = $1`, [gone]);
+      await db.pool.query(
+        `UPDATE webhook_endpoints SET kind = 'standard', url = $2 WHERE id = $1`,
+        [ENDPOINT, `${base}/hook?token=t`],
+      );
+    }
+  });
+
+  it('REQ-728: run facts are not read across workspaces', async () => {
+    const sent: EmailMessage[] = [];
+    const email: WebhookEmail = {
+      transport: {
+        name: 'fake',
+        send: (message) => {
+          sent.push(message);
+          return Promise.resolve({ messageId: 'em_x', status: 200, replayed: false });
+        },
+      },
+      from: 'relay@example.com',
+      credential: 're_test_only',
+      allowedDomains: [],
+      timeoutMs: 2_000,
+      templates: TEMPLATES,
+    };
+    const approvalLinks: ApprovalLinks = {
+      publicUrl: 'https://relay.example.com',
+      ttlSeconds: 3_600,
+      sign: () => 'unused',
+      pendingGate: () => Promise.resolve(null),
+    };
+    // A second workspace with its own published workflow and a failed run in it.
+    const otherWs = `ws_other_${suffix}`;
+    await db.pool.query(
+      `INSERT INTO workspaces (id, org_id, name) VALUES ($1, 'org_default', 'Other')`,
+      [otherWs],
+    );
+    const otherWf = await insertWorkflow(db.pool, { workspaceId: otherWs, status: 'published' });
+    const otherRun = `run_${randomBytes(6).toString('hex')}`;
+    await db.pool.query(
+      `INSERT INTO runs (id, workflow_id, workspace_id, definition_snapshot, status, trigger_type, input, trace_id, finished_at)
+       SELECT $1, w.id, $4, w.definition, 'failed', 'manual', '{}'::jsonb, $3, now() FROM workflows w WHERE w.id = $2`,
+      [otherRun, otherWf, randomBytes(16).toString('hex'), otherWs],
+    );
+    // The delivery belongs to WS (its endpoint), but it names the run in the other workspace.
+    const id = await delivery({}, 'run.failed');
+    await db.pool.query(`UPDATE webhook_deliveries SET payload = $2 WHERE id = $1`, [
+      id,
+      {
+        type: 'run.failed',
+        timestamp: '2026-12-05T00:00:00.000Z',
+        data: {
+          run_id: otherRun,
+          workflow_id: 'wf_pay',
+          to_status: 'failed',
+          current_node_id: 'charge',
+        },
+      },
+    ]);
+    await db.pool.query(
+      `UPDATE webhook_endpoints SET kind = 'email', url = 'mailto:ops@example.com' WHERE id = $1`,
+      [ENDPOINT],
+    );
+    try {
+      expect(await sender({ email, approvalLinks }).pass()).toBe(1);
+      expect(sent).toHaveLength(0);
+      expect(await row(id)).toMatchObject({
+        state: 'pending',
+        attempts: 1,
+        last_error: 'run_details_unavailable: the run is gone',
+      });
+    } finally {
+      await db.pool.query(`UPDATE webhook_deliveries SET state = 'dead' WHERE id = $1`, [id]);
+      await db.pool.query(
+        `UPDATE webhook_endpoints SET kind = 'standard', url = $2 WHERE id = $1`,
+        [ENDPOINT, `${base}/hook?token=t`],
+      );
+    }
+  });
+
   it('REQ-464: a pending approval email carries signed Approve and Reject links for its address and step; a decided gate gets none', async () => {
     const LINK_SECRET = 'approval-link-secret-for-worker-tests-0123';
     const sent: EmailMessage[] = [];
@@ -498,6 +669,7 @@ describe('webhook sender', () => {
       ]);
       return id;
     };
+    await realRun('run_7', { amount: 120 });
     await db.pool.query(
       `UPDATE webhook_endpoints SET kind = 'email', url = 'mailto:Ops@Example.com' WHERE id = $1`,
       [ENDPOINT],
@@ -524,6 +696,7 @@ describe('webhook sender', () => {
     const text = withLinks?.text ?? '';
     expect(text.startsWith(line)).toBe(true);
     expect(text).toContain('opening it alone decides nothing');
+    expect(text).toContain('Input: amount: 120');
     const tokens = [...text.matchAll(/\/console\/#\/approvals\/confirm\?t=([\w.-]+)/g)].map(
       (m) => m[1] ?? '',
     );
@@ -586,6 +759,7 @@ describe('webhook sender', () => {
       `UPDATE webhook_endpoints SET kind = 'email', url = 'mailto:ops@example.com' WHERE id = $1`,
       [ENDPOINT],
     );
+    await realRun('run_9');
     const id = await delivery({}, 'run.waiting_approval');
     await db.pool.query(`UPDATE webhook_deliveries SET payload = $2 WHERE id = $1`, [
       id,
@@ -635,6 +809,7 @@ describe('webhook sender', () => {
       `UPDATE webhook_endpoints SET kind = 'email', url = 'mailto:ops@example.com' WHERE id = $1`,
       [ENDPOINT],
     );
+    await realRun('run_8');
     try {
       const id = await delivery({}, 'run.waiting_approval');
       await db.pool.query(`UPDATE webhook_deliveries SET payload = $2 WHERE id = $1`, [

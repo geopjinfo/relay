@@ -16,7 +16,7 @@ const VALUES: Readonly<Record<string, readonly string[]>> = {
   'verify-email': ['greeting', 'action_url', 'expires_in', 'expires_at'],
   'reset-password': ['action_url', 'expires_in', 'expires_at'],
   invite: ['invited_by', 'org_name', 'role', 'action_url', 'expires_in', 'expires_at'],
-  'data-export': ['expires_at', 'action_url'],
+  'data-export': ['expires_at', 'contents', 'size', 'action_url'],
   notification: ['line'],
   'notification-run': [
     'line',
@@ -26,6 +26,19 @@ const VALUES: Readonly<Record<string, readonly string[]>> = {
     'step',
     'status',
     'at',
+    'settings_url',
+  ],
+  'notification-run-failed': [
+    'line',
+    'run_url',
+    'workflow',
+    'run_id',
+    'step',
+    'status',
+    'at',
+    'started',
+    'duration',
+    'attempts',
     'settings_url',
   ],
   'notification-approval': [
@@ -39,6 +52,7 @@ const VALUES: Readonly<Record<string, readonly string[]>> = {
     'run_id',
     'step',
     'at',
+    'input',
     'settings_url',
   ],
 };

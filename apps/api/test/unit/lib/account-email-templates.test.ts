@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { loadEmailTemplates } from '@relay/clients';
 import { describe, expect, it } from 'vitest';
 import {
+  ACCOUNT_EXPORT_SECTIONS,
   ACCOUNT_LINK_LIFETIME_SECONDS,
+  readableBytes,
   renderAccountEmail,
 } from '../../../src/lib/account-email-templates.js';
 import { ACCOUNT_TOKEN_TTL_SECONDS } from '../../../src/services/account-token-service.js';
@@ -95,7 +98,12 @@ describe('account email templates', () => {
   it('REQ-726: the data export notice links to the account page by export id and names the last day', () => {
     const id = 'exp_0f8fad5b-d9cb-469f-a165-70867728950e';
     const mail = renderAccountEmail(
-      { template: 'data_export', exportId: id, expiresAt: new Date('2026-12-17T10:00:00Z') },
+      {
+        template: 'data_export',
+        exportId: id,
+        expiresAt: new Date('2026-12-17T10:00:00Z'),
+        bytes: 48_213,
+      },
       opts,
     );
     expect(mail.subject).toBe('Your Relay data export is ready');
@@ -104,10 +112,54 @@ describe('account email templates', () => {
     expect(mail.html).toContain('Download export');
     expect(() =>
       renderAccountEmail(
-        { template: 'data_export', exportId: 'exp_../../x', expiresAt: new Date() },
+        { template: 'data_export', exportId: 'exp_../../x', expiresAt: new Date(), bytes: 1 },
         opts,
       ),
     ).toThrow(/not a minted id/);
+  });
+
+  it('REQ-728: the data export notice states its size and every section the file holds', () => {
+    const id = 'exp_0f8fad5b-d9cb-469f-a165-70867728950e';
+    const mail = renderAccountEmail(
+      { template: 'data_export', exportId: id, expiresAt: NOW, bytes: 48_213 },
+      opts,
+    );
+    expect(mail.text).toContain('The file is 47.1 KB');
+    for (const section of ACCOUNT_EXPORT_SECTIONS) {
+      expect(mail.text).toContain(section.label);
+      expect(mail.html).toContain(section.label);
+    }
+    expect(() =>
+      renderAccountEmail(
+        { template: 'data_export', exportId: id, expiresAt: NOW, bytes: -1 },
+        opts,
+      ),
+    ).toThrow(/size/);
+  });
+
+  it('REQ-728: export sizes read in bytes, KB and MB', () => {
+    expect(readableBytes(0)).toBe('0 bytes');
+    expect(readableBytes(1)).toBe('1 byte');
+    expect(readableBytes(1_023)).toBe('1023 bytes');
+    expect(readableBytes(1_024)).toBe('1.0 KB');
+    expect(readableBytes(5 * 1_048_576 + 1)).toBe('5.0 MB');
+    expect(readableBytes(1_048_575)).toBe('1.0 MB');
+    expect(() => readableBytes(1.5)).toThrow(/size/);
+  });
+
+  it('REQ-728: the listed export sections are exactly the ones the export function builds', () => {
+    const sql = readFileSync(
+      new URL('../../../../../packages/db/migrations/0200_account_exports.sql', import.meta.url),
+      'utf8',
+    );
+    // The top-level keys of the document, minus the envelope and the truncation flag.
+    const built = [...sql.matchAll(/^ {8}'([a-z_]+)', /gm)]
+      .map((m) => m[1])
+      .filter(
+        (k) =>
+          !['format', 'version', 'generated_at', 'approval_decisions_truncated'].includes(k ?? ''),
+      );
+    expect(ACCOUNT_EXPORT_SECTIONS.map((s) => s.key)).toEqual(built);
   });
 
   it('REQ-728: all four account emails use the branded layout with a text part, links on the configured console URL and no remote images', () => {
@@ -116,7 +168,12 @@ describe('account email templates', () => {
       { template: 'verify_email', token: TOKEN, displayName: 'Ann' },
       { template: 'reset_password', token: TOKEN },
       { template: 'invite', token: TOKEN, orgName: 'Acme', invitedBy: 'Bo', role: 'member' },
-      { template: 'data_export', exportId: id, expiresAt: new Date('2026-12-17T10:00:00Z') },
+      {
+        template: 'data_export',
+        exportId: id,
+        expiresAt: new Date('2026-12-17T10:00:00Z'),
+        bytes: 48_213,
+      },
     ] as const;
     for (const e of all) {
       const r = renderAccountEmail(e, opts);

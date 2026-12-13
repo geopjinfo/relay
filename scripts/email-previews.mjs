@@ -48,6 +48,7 @@ const account = {
     template: 'data_export',
     exportId: 'exp_0f8fad5b-d9cb-469f-a165-70867728950e',
     expiresAt: new Date('2026-12-20T10:00:00Z'),
+    bytes: 48_213,
   },
 };
 
@@ -62,6 +63,14 @@ const links = {
   reject: 'https://relay.example.com/console/#/approvals/confirm?t=sample.reject',
   to: 'ops@example.com',
   expiresAt: '2026-12-16T10:00:00.000Z',
+};
+// What the run row adds to a failed run or approval email; `card` is listed for redaction.
+const facts = {
+  startedAt: new Date('2026-12-13T09:38:12.000Z'),
+  finishedAt: new Date('2026-12-13T09:41:00.000Z'),
+  input: { invoice: 'INV-2041', amount: 1280.5, card: '4111 1111 1111 1111', lines: [1, 2, 3] },
+  redaction: { paths: ['trigger.body.card'], patterns: ['email', 'phone', 'card'] },
+  stepAttempt: 3,
 };
 const notifications = {
   'notification-run-failed': [
@@ -91,7 +100,7 @@ for (const [name, email] of Object.entries(account)) {
   write(`account-${name}`, r.subject, r.text, r.html);
 }
 for (const [name, [payload, consoleUrl, l]] of Object.entries(notifications)) {
-  const mail = notificationEmail(payload, { templates, consoleUrl, links: l });
+  const mail = notificationEmail(payload, { templates, consoleUrl, links: l, facts });
   write(name, `Relay: ${notificationText(payload)}`, mail.text, mail.html);
 }
 console.log(`wrote ${String(written.length)} files to ${dir}\n${written.join('\n')}`);

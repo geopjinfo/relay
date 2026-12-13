@@ -1,5 +1,7 @@
 The export of your {{brand.name}} account data is ready.
 
+It holds {{contents}}. The file is {{size}}.
+
 Sign in to download it. It can be downloaded until {{expires_at}}, then it is deleted.
 
 {{action_url}}

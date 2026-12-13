@@ -21,7 +21,7 @@
   </head>
   <body class="rl-bg" style="margin:0;padding:0;background:{{brand.background}}">
     <div style="display: none; max-height: 0; overflow: hidden; opacity: 0; mso-hide: all">
-      Your {{brand.name}} data export is ready. Download it until {{expires_at}}.
+      Your {{brand.name}} data export ({{size}}) is ready. Download it until {{expires_at}}.
     </div>
     <table
       role="presentation"
@@ -81,6 +81,12 @@
                   style="margin:0 0 16px;font-family:{{brand.font}};font-size:15px;line-height:1.6;color:{{brand.text}}"
                 >
                   The export of your {{brand.name}} account data is ready.
+                </p>
+                <p
+                  class="rl-text"
+                  style="margin:0 0 16px;font-family:{{brand.font}};font-size:15px;line-height:1.6;color:{{brand.text}}"
+                >
+                  It holds {{contents}}. The file is {{size}}.
                 </p>
                 <p
                   class="rl-text"

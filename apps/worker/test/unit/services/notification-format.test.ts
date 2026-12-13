@@ -1,9 +1,12 @@
 import { loadEmailTemplates } from '@relay/clients';
 import { describe, expect, it } from 'vitest';
 import {
+  inputSummary,
   notificationEmail,
   notificationText,
+  readableDuration,
   renderBody,
+  type RunEmailFacts,
 } from '../../../src/services/notification-format.js';
 
 const event = (data: Record<string, unknown>, type = 'run.failed') => ({
@@ -454,6 +457,14 @@ describe('notification email', () => {
     'run.waiting_approval',
   );
 
+  const facts: RunEmailFacts = {
+    startedAt: new Date('2026-12-04T23:57:55.000Z'),
+    finishedAt: new Date('2026-12-05T00:00:00.000Z'),
+    input: { amount: 120 },
+    redaction: null,
+    stepAttempt: 3,
+  };
+
   const footer =
     '\n\nSent by Relay.\nYou got this email because this address is a notification channel of a Relay workspace.';
   const settings = 'https://relay.example.com/console/#/settings/outbound-webhooks';
@@ -463,6 +474,7 @@ describe('notification email', () => {
       templates,
       consoleUrl: 'https://relay.example.com',
       links,
+      facts,
     });
     const line = 'Run run_9 of workflow wf_pay is waiting for approval at step gate.';
     expect(mail.html).toContain(line);
@@ -476,7 +488,8 @@ describe('notification email', () => {
     expect(flat(mail.html)).toContain('opening it alone decides nothing');
     expect(flat(mail.html)).toContain('max-width: 600px');
     for (const src of mail.html.matchAll(/src="([^"]*)"/g)) expect(src[1]).toMatch(/^data:/);
-    const details = 'Workflow: wf_pay\nRun: run_9\nStep: gate\nWhen: Dec 5, 2026, 00:00 UTC';
+    const details =
+      'Workflow: wf_pay\nRun: run_9\nStep: gate\nWhen: Dec 5, 2026, 00:00 UTC\nInput: amount: 120';
     expect(mail.text).toBe(
       `${line}\n\n${details}\n\nOpen a link, sign in and confirm; opening it alone decides nothing.` +
         `\nApprove: ${links.approve}\nReject: ${links.reject}` +
@@ -496,7 +509,7 @@ describe('notification email', () => {
         run_id: '"><img src=https://evil.example/p.gif>',
         workflow_id: '<script>alert(1)</script>',
       }),
-      { templates, consoleUrl: null, links: null },
+      { templates, consoleUrl: null, links: null, facts: null },
     );
     expect(mail.html).not.toMatch(/<script>|<img src=https/i);
     expect(mail.html).not.toMatch(/src="https?:/i);
@@ -520,12 +533,13 @@ describe('notification email', () => {
       templates,
       consoleUrl: 'https://relay.example.com',
       links: null,
+      facts,
     });
     expect(hrefs(run.html)).toEqual(['https://relay.example.com/console/#/runs/run_9', settings]);
     expect(run.text.split('\n')[0]).toBe('Run run_9 of workflow wf_pay failed.');
     const test = notificationEmail(
       { type: 'notification.test', data: {} },
-      { templates, consoleUrl: 'https://relay.example.com', links: null },
+      { templates, consoleUrl: 'https://relay.example.com', links: null, facts },
     );
     expect(flat(test.html)).toContain('Test notification from Relay: this channel is connected.');
     expect(hrefs(test.html)).toEqual([]);
@@ -534,7 +548,7 @@ describe('notification email', () => {
   it('REQ-728: a failed run email names the workflow, failing step, error code and failure time, with the run link written out', () => {
     const mail = notificationEmail(
       event({ to_status: 'failed', current_node_id: 'charge', error_code: 'http_5xx' }),
-      { templates, consoleUrl: 'https://relay.example.com', links: null },
+      { templates, consoleUrl: 'https://relay.example.com', links: null, facts },
     );
     const details = [
       'Workflow: wf_pay',
@@ -558,13 +572,110 @@ describe('notification email', () => {
       templates,
       consoleUrl: 'https://relay.example.com',
       links: null,
+      facts,
     });
     expect(done.text).toContain('Step: none\nStatus: waiting approval');
     expect(() =>
       notificationEmail(
         { type: 'run.failed', data: { run_id: 'run_9', workflow_id: 'wf', to_status: 'failed' } },
-        { templates, consoleUrl: 'https://relay.example.com', links: null },
+        { templates, consoleUrl: 'https://relay.example.com', links: null, facts },
       ),
     ).toThrow(/not a time/);
+  });
+  it('REQ-728: a failed run email states the start time, duration and attempts from the run row', () => {
+    const mail = notificationEmail(
+      event({ to_status: 'failed', current_node_id: 'charge', error_code: 'http_5xx' }),
+      { templates, consoleUrl: 'https://relay.example.com', links: null, facts },
+    );
+    const rows = 'Started: Dec 4, 2026, 23:57 UTC\nDuration: 2m 05s\nAttempts: 3';
+    expect(mail.text).toContain(`When: Dec 5, 2026, 00:00 UTC\n${rows}`);
+    for (const l of rows.split('\n')) expect(flat(mail.html)).toContain(l);
+    const unstarted = notificationEmail(event({ to_status: 'failed' }), {
+      templates,
+      consoleUrl: 'https://relay.example.com',
+      links: null,
+      facts: { ...facts, startedAt: null, finishedAt: null, stepAttempt: null },
+    });
+    expect(unstarted.text).toContain('Started: not started\nDuration: none\nAttempts: none');
+    // An unfinished run's duration runs to the event.
+    const open = notificationEmail(event({ to_status: 'failed' }), {
+      templates,
+      consoleUrl: 'https://relay.example.com',
+      links: null,
+      facts: { ...facts, finishedAt: null },
+    });
+    expect(open.text).toContain('Duration: 2m 05s');
+  });
+
+  it('REQ-728: a failed run or approval email with a console URL fails loudly when the run was not read', () => {
+    for (const [payload, l] of [
+      [event({ to_status: 'failed' }), null],
+      [waiting, links],
+    ] as const)
+      expect(() =>
+        notificationEmail(payload, {
+          templates,
+          consoleUrl: 'https://relay.example.com',
+          links: l,
+          facts: null,
+        }),
+      ).toThrow(/not read/);
+  });
+
+  it('REQ-728: run durations read in the two largest units, and a negative one fails', () => {
+    expect(readableDuration(400)).toBe('under 1s');
+    expect(readableDuration(45_000)).toBe('45s');
+    expect(readableDuration(125_000)).toBe('2m 05s');
+    expect(readableDuration(8_040_000)).toBe('2h 14m');
+    expect(readableDuration(97_200_000)).toBe('1d 3h');
+    expect(() => readableDuration(-1)).toThrow(/negative/);
+  });
+
+  it('REQ-728: the approval email summarises the input, and redacted fields stay redacted', () => {
+    const redaction = { paths: ['trigger.body.card'], patterns: ['email'] };
+    const input = {
+      amount: 120,
+      card: '4111 1111 1111 1111',
+      note: 'ask ann@example.com',
+      lines: [1, 2],
+      customer: { email: 'bo@example.com' },
+      rush: true,
+      extra: 'x',
+    };
+    const summary = inputSummary(input, redaction);
+    expect(summary).toBe(
+      'amount: 120, card: [Redacted], note: "ask [email]", lines: [2 items], customer: {1 field}, and 2 more',
+    );
+    const mail = notificationEmail(waiting, {
+      templates,
+      consoleUrl: 'https://relay.example.com',
+      links,
+      facts: { ...facts, input, redaction },
+    });
+    for (const part of [mail.text, mail.html]) {
+      expect(part).not.toContain('4111');
+      expect(part).not.toContain('bo@');
+      expect(part).not.toContain('ann@');
+    }
+    expect(mail.text).toContain(`Input: ${summary}`);
+    expect(flat(mail.html)).toContain('card: [Redacted]');
+  });
+
+  it('REQ-728: a rule over the whole body or a wildcard redacts every field, and odd input reads plainly', () => {
+    expect(inputSummary({ a: 1 }, { paths: ['trigger.body'] })).toBe('[Redacted]');
+    expect(inputSummary({ a: 1 }, { paths: ['trigger.*'] })).toBe('[Redacted]');
+    expect(inputSummary({ a: 1, b: 2 }, { paths: ['trigger.body.*'] })).toBe(
+      'a: [Redacted], b: [Redacted]',
+    );
+    expect(inputSummary({}, null)).toBe('none');
+    // A number or boolean is scrubbed like text: a card number in a numeric field must not leak.
+    expect(inputSummary({ card: 4111111111111111 }, { paths: [], patterns: ['card'] })).toBe(
+      'card: [card]',
+    );
+    expect(inputSummary({ flag: true }, null)).toBe('flag: true');
+    expect(inputSummary([1, 2, 3], null)).toBe('[3 items]');
+    expect(inputSummary({ 'k\nx': 'line\u2028two' }, null)).toBe('k x: "line two"');
+    expect(inputSummary({ long: 'y'.repeat(100) }, null)).toBe(`long: "${'y'.repeat(59)}…"`);
+    expect(() => inputSummary({ a: 1 }, 'all')).toThrow(/redaction/);
   });
 });

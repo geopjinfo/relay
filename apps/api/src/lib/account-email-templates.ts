@@ -30,6 +30,8 @@ export type AccountEmail =
       readonly template: 'data_export';
       readonly exportId: string;
       readonly expiresAt: Date;
+      /** The stored file's size in bytes, as the export function measured it. */
+      readonly bytes: number;
     };
 
 export interface RenderedEmail {
@@ -71,6 +73,31 @@ function expiry(opts: RenderOptions, purpose: keyof typeof ACCOUNT_LINK_LIFETIME
   const seconds = ACCOUNT_LINK_LIFETIME_SECONDS[purpose];
   const at = (opts.now?.() ?? new Date()).getTime() + seconds * 1_000;
   return { expires_in: lifetime(seconds), expires_at: readableUtc(new Date(at).toISOString()) };
+}
+
+/**
+ * The sections of an account export, in the order `relay_create_account_export` builds them
+ * (migration 0200, format version 1); a test checks the two lists match (D-3079).
+ */
+export const ACCOUNT_EXPORT_SECTIONS = [
+  { key: 'account', label: 'your profile' },
+  { key: 'identities', label: 'linked sign-in identities' },
+  { key: 'terms_acceptances', label: 'terms acceptances' },
+  { key: 'orgs', label: 'organization memberships' },
+  { key: 'workspaces', label: 'workspace memberships' },
+  { key: 'api_keys', label: 'API keys (names and prefixes, never the keys)' },
+  { key: 'sessions', label: 'sign-in sessions' },
+  { key: 'approval_decisions', label: 'approval decisions (the latest 5,000)' },
+] as const;
+
+/** "512 bytes", "47.1 KB", "5.0 MB": binary units, one decimal from a kilobyte up. */
+export function readableBytes(bytes: number): string {
+  if (!Number.isSafeInteger(bytes) || bytes < 0) throw new Error('export size is not a size');
+  if (bytes < 1_024) return bytes === 1 ? '1 byte' : `${String(bytes)} bytes`;
+  // Pick the unit after rounding, so 1,048,575 bytes reads as 1.0 MB, not 1024.0 KB.
+  const kb = (bytes / 1_024).toFixed(1);
+  if (Number(kb) < 1_024) return `${kb} KB`;
+  return `${(bytes / 1_048_576).toFixed(1)} MB`;
 }
 
 // One line, no control characters, so a name can't add a header or fake a second paragraph.
@@ -138,6 +165,8 @@ export function renderAccountEmail(email: AccountEmail, opts: RenderOptions): Re
         subject: `Your ${product} data export is ready`,
         ...render('data-export', {
           expires_at: readableUtc(email.expiresAt.toISOString()),
+          size: readableBytes(email.bytes),
+          contents: ACCOUNT_EXPORT_SECTIONS.map((s) => s.label).join(', '),
           action_url: url,
         }),
       };
