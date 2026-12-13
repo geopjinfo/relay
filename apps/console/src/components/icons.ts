@@ -24,6 +24,7 @@ export {
   CreditCard,
   Ellipsis,
   Flag,
+  Funnel,
   FlaskConical,
   GitBranch,
   Globe,

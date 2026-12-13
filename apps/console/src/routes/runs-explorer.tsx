@@ -17,6 +17,7 @@ import { useAnnounceChange } from '../app/announcer.js';
 import { hrefFor } from '../app/router.js';
 import { runListChange } from '../app/run-list-change.js';
 import { useHeldRows } from '../app/held-rows.js';
+import { Badge } from '../components/badge.js';
 import { Button, buttonClass } from '../components/button.js';
 import { Duration } from '../components/duration.js';
 import { EmptyState } from '../components/empty-state.js';
@@ -25,10 +26,15 @@ import { TeachingEmptyState } from '../components/teaching-empty-state.js';
 import { EMPTY_STATES } from '../copy/copy.js';
 import { ErrorBanner } from '../components/error-banner.js';
 import { FacetGroup } from '../components/facet-group.js';
-import { IdCell } from '../components/id-cell.js';
 import { SavedViews } from '../components/saved-views.js';
 import { LiveStatusChip } from '../components/live-status-chip.js';
-import { Time } from '../components/time.js';
+import { RelativeTime } from '../components/relative-time.js';
+import {
+  RangeSegments,
+  RunViews,
+  SaveViewButton,
+  type RunPreset,
+} from '../components/runs-head.js';
 import { useRunCounts, useRunHistory } from '../hooks/use-runs.js';
 import { useSavedViews } from '../hooks/use-saved-views.js';
 import { TableSkeleton } from '../components/table-skeleton.js';
@@ -36,6 +42,7 @@ import { useRowEntrance } from '../motion/use-row-entrance.js';
 import { useChangeFlash } from '../motion/use-change-flash.js';
 import { ContextualHint } from '../components/contextual-hint.js';
 import { useBootFlagsQuery } from '../hooks/use-profile.js';
+import { shortRunId, StepProgress } from '../components/run-cells.js';
 import { retryLabel, retryOf } from '../app/run-retry.js';
 import { stepCountsOf } from '../app/run-steps.js';
 import { useView } from '../app/view.js';
@@ -63,58 +70,17 @@ const WINDOW_PHRASE: Readonly<Record<TimeRange, string>> = {
 };
 
 // The skeleton's header, in the list's column order (D-2351); Steps only in production.
-const RUN_COLUMNS = ['Status', 'Run', 'Workflow', 'Created', 'Duration', 'Trigger'];
+const RUN_COLUMNS = ['Status', 'Run', 'Workflow', 'Started', 'Duration', 'Trigger'];
 
-/** The app preview's saved views above the list (D-2360): each sets the status and slow filters. */
-const PRESETS = [
+/** The app preview's quick views above the list (D-2360). */
+const PRESETS: readonly RunPreset[] = [
   { key: 'all', label: 'All runs', status: [], slow: false },
   { key: 'waiting', label: 'Waiting on people', status: ['waiting_approval'], slow: false },
   { key: 'failed', label: 'Failed', status: ['failed'], slow: false },
   { key: 'slow', label: 'Slower than 1 min', status: [], slow: true },
-] as const satisfies readonly {
-  key: string;
-  label: string;
-  status: readonly RunFilter['status'][number][];
-  slow: boolean;
-}[];
+];
 
-function presetMatches(filter: RunFilter, preset: (typeof PRESETS)[number]): boolean {
-  return (
-    filter.slow === preset.slow &&
-    filter.status.length === preset.status.length &&
-    preset.status.every((s) => filter.status.includes(s))
-  );
-}
-
-/** How far the run got: a thin bar of its succeeded steps, the count in its title. */
-function StepProgress(props: { total: number; succeeded: number; failed: boolean }): JSX.Element {
-  const { total, succeeded } = props;
-  const share = total === 0 ? 0 : (succeeded / total) * 100;
-  return (
-    <span
-      className="inline-flex items-center gap-2"
-      title={`${String(succeeded)} of ${String(total)} steps succeeded`}
-    >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 100 4"
-        preserveAspectRatio="none"
-        className="h-1 w-12 shrink-0"
-      >
-        <rect x="0" y="0" width="100" height="4" className="fill-subtle" />
-        <rect
-          x="0"
-          y="0"
-          width={share}
-          height="4"
-          className={props.failed ? 'fill-danger-solid' : 'fill-fg-subtle'}
-        />
-      </svg>
-      {/* The bar's length is the cue, as in the preview; the count is for screen readers. */}
-      <span className="visually-hidden">{`${String(succeeded)} of ${String(total)} steps succeeded`}</span>
-    </span>
-  );
-}
+const LIVE = new Set(['running', 'waiting_approval']);
 
 function byDuration(rows: RunSummary[]): RunSummary[] {
   return [...rows].sort((a, b) => (b.duration_ms ?? -1) - (a.duration_ms ?? -1));
@@ -136,22 +102,38 @@ function RunRow(props: {
   const retry = retryOf(run);
   const label = retry === null ? null : retryLabel(retry, props.now);
   const simple = useView() === 'simple';
+  const href = hrefFor({ name: 'run', runId: run.run_id });
+  // Unfinished runs show their time so far, muted, as the preview does.
+  const elapsed =
+    run.duration_ms === null && run.started_at !== null && LIVE.has(run.status)
+      ? props.now - Date.parse(run.started_at)
+      : null;
   return (
     <tr
       role="row"
       ref={ref}
       data-arrived={props.arrived ? '' : undefined}
-      className={`max-md:block max-md:rounded-control max-md:border max-md:border-border max-md:p-2 ${props.entering ? 'row-enter' : ''} ${props.arrived ? 'row-arrive' : ''}`}
+      // The whole row opens the run, as in the preview; the id link stays the keyboard target.
+      onClick={(e) => {
+        if (e.target instanceof Element && e.target.closest('a, button') !== null) return;
+        // A modified click is for a new tab or window; only the id link offers that.
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        if (window.getSelection()?.isCollapsed === false) return;
+        window.location.hash = href;
+      }}
+      className={`cursor-pointer max-md:block max-md:rounded-control max-md:border max-md:border-border max-md:p-2 ${props.entering ? 'row-enter' : ''} ${props.arrived ? 'row-arrive' : ''}`}
     >
       <td role="cell" data-label="Status" className={CELL}>
         <span className="grid justify-items-start gap-0.5">
-          <LiveStatusChip status={run.status} labelled />
+          <LiveStatusChip status={run.status} labelled mark="dot" />
           {updated && <span className="text-xs text-fg-muted">updated</span>}
           {/* With motion cut the tint doesn't play, so the row says it is new instead. */}
           {props.arrived && (
             <span className="hidden text-xs text-fg-muted motion-cut:inline">new</span>
           )}
+          {/* The error code is a second line on failed rows only (D-3200). */}
           {run.error !== null &&
+            run.status === 'failed' &&
             (simple ? (
               // The Simple view (REQ-359) reads the error's plain title; the code is Developer.
               <span className="text-xs text-fg-muted">{explainRunError(run.error.code).title}</span>
@@ -171,38 +153,57 @@ function RunRow(props: {
       <td role="cell" data-label="Run" className={`${CELL} md:whitespace-nowrap`}>
         {simple ? (
           // The Simple view (REQ-359) keeps ids out of sight; the link's name still carries it.
-          <a href={hrefFor({ name: 'run', runId: run.run_id })}>
+          <a href={href}>
             Open run<span className="visually-hidden"> {run.run_id}</span>
           </a>
         ) : (
-          <IdCell id={run.run_id} href={hrefFor({ name: 'run', runId: run.run_id })} />
+          // The preview's short mono id; the whole id is the link's name and its hover title.
+          <a
+            href={href}
+            title={run.run_id}
+            className="font-mono text-xs text-fg-muted no-underline hover:underline"
+          >
+            <span aria-hidden="true">{shortRunId(run.run_id)}</span>
+            <span className="visually-hidden">{run.run_id}</span>
+          </a>
         )}
       </td>
       <td role="cell" data-label="Workflow" className={CELL}>
-        <span className="grid">
-          <span className="font-medium">{run.workflow_name}</span>
-          {!simple && (
-            <span className="font-mono text-xs text-fg-muted md:whitespace-nowrap">
-              {run.workflow_id}
-            </span>
-          )}
+        <span className="block max-w-70 truncate font-medium" title={run.workflow_name}>
+          {run.workflow_name}
         </span>
+        {/* The Developer view keeps the workflow id (REQ-359); the preview's name-only is Simple. */}
+        {!simple && (
+          <span className="block font-mono text-xs text-fg-muted md:whitespace-nowrap">
+            {run.workflow_id}
+          </span>
+        )}
       </td>
-      {/* The time may wrap under its date, so the Steps column fits beside the facets at 1440. */}
-      <td role="cell" data-label="Created" className={CELL}>
-        <Time value={run.created_at} />
+      {/* How long ago, the exact time on hover (REQ-242). */}
+      <td
+        role="cell"
+        data-label="Started"
+        className={`${CELL} font-mono text-xs text-fg-muted md:whitespace-nowrap`}
+      >
+        <RelativeTime value={run.started_at} now={props.now} />
       </td>
       <td
         role="cell"
         data-label="Duration"
         className={`${CELL} md:text-right md:whitespace-nowrap`}
       >
-        <Duration ms={run.duration_ms} />
+        {elapsed === null || !Number.isFinite(elapsed) ? (
+          <Duration ms={run.duration_ms} />
+        ) : (
+          <span className="text-fg-muted">
+            <Duration ms={Math.max(0, elapsed)} />
+          </span>
+        )}
       </td>
       <td role="cell" data-label="Trigger" className={`${CELL} md:whitespace-nowrap`}>
-        <span className="rounded-control border border-border px-1.5 py-px font-mono text-xs text-fg-muted">
+        <Badge tone="neutral" className="inline-flex h-5.5 items-center px-2! font-mono">
           {run.trigger_type}
-        </span>
+        </Badge>
       </td>
       {props.steps && (
         <td role="cell" data-label="Steps" className={`${CELL} md:whitespace-nowrap`}>
@@ -341,38 +342,31 @@ export function RunsExplorer(props: {
         titleId="runs-title"
         title={filter.workflowId === null ? 'Runs' : `Runs of ${filter.workflowId}`}
         eyebrow={eyebrow}
-        help={<ConceptHelp term="Run" />}
+        help={<ConceptHelp term="Run" look="ghost" />}
+        actions={
+          <>
+            <RangeSegments
+              range={filter.range}
+              onRange={(range) => {
+                onChange({ ...filter, range });
+              }}
+            />
+            <SaveViewButton query={isFiltered(filter) ? props.query : ''} onSave={views.save} />
+          </>
+        }
       />
-      <ContextualHint screen="runs" heading={() => document.getElementById('runs-title')} />
+      <ContextualHint
+        screen="runs"
+        look="callout"
+        heading={() => document.getElementById('runs-title')}
+      />
       {filter.workflowId !== null && (
         <p>
           <a href={hrefFor({ name: 'runs', workflowId: null })}>Show runs of every workflow</a>
         </p>
       )}
-      <div role="group" aria-label="Views" className="mt-4 flex flex-wrap gap-1.5">
-        {presets.map((preset) => {
-          const on = presetMatches(filter, preset);
-          return (
-            <button
-              key={preset.key}
-              type="button"
-              aria-pressed={on}
-              className={`h-7 rounded-control border px-2.5 text-xs ${on ? 'border-accent bg-accent-subtle text-accent-text' : 'border-border bg-surface text-fg-muted hover:text-fg'}`}
-              onClick={() => {
-                onChange({
-                  ...filter,
-                  // Views are exclusive: Failed after the slow view drops the slow flag.
-                  status: [...preset.status],
-                  slow: preset.slow,
-                  // The duration filter has no index of its own, so it always gets a window.
-                  range: preset.slow && filter.range === null ? '24h' : filter.range,
-                });
-              }}
-            >
-              {preset.label}
-            </button>
-          );
-        })}
+      <div className="mt-4">
+        <RunViews presets={presets} filter={filter} onChange={onChange} grouping={failureRouting} />
       </div>
       {/*
         A filter bar above the list on a narrow page (D-2163); from 64rem of page a column
@@ -627,7 +621,7 @@ export function RunsExplorer(props: {
                         Workflow
                       </th>
                       <th role="columnheader" scope="col">
-                        Created
+                        Started
                       </th>
                       <th role="columnheader" scope="col" className="md:text-right">
                         Duration
