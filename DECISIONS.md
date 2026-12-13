@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-13 -->
+<!-- doc: vetted 2026-12-14 -->
 # Decisions
 
 Short entries, newest last. Larger choices get an ADR in `docs/adr/` and a one-line entry here. An entry is never edited after it's accepted. Supersede it with a new one.
@@ -9781,3 +9781,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** supersedes REQ-302's "field labels use `label-caps`" for form fields. `SETTINGS_LABEL`, the one label class those forms share, becomes a 13/20 sans label at medium weight in the foreground colour, through a new `text-label` theme size rather than an arbitrary pixel size. `SETTINGS_INPUT` gives every control at least 36 px of height with the preview's 10 px side padding, at normal weight. Section labels, table heads and the eyebrow keep `label-caps`.
 - **Why:** the preview is the source of truth for field styling, and fixing the shared class fixes all 24 screens at once, ahead of the settings, organization and account rows that build on it.
 - **Trade-off:** a few long labels now wrap at 288 px where the narrower caps fit; the label keeps its `max-w-72`, so the form's column doesn't widen.
+
+## D-3166 The README's console screenshots are recorded by the landing shots test (REQ-797)
+- **Date:** 2026-12-14
+- **Context:** the five README Console pictures were taken by hand (CHANGELOG 1094) on the old demo-token console, so every console change left them stale with nothing to notice it.
+- **Decision:** `RELAY_RECORD_DOC_SHOTS=1` on `test/browser/console-shots.browser.test.ts` writes them from the same seeded run the landing shots use, rather than a sibling test with its own stack: light theme, 1280 x 800 at one device pixel, palette PNG through `sharp` with the fewest colours down to 64 that fit under 120 KB. The list lives in `test/browser/support/doc-shots.ts`, and a README unit test checks the Console section links exactly that list. The failed-run picture is now `wf_runaway` stopped by the step cap, since a run that spends all its retries would add minutes to the run; the README's six-attempts paragraph goes with it. The workflows list gives way to the builder (`console-builder.png`).
+- **Why:** one stack and one run keep the recording under two minutes and in step with the landing shots.
+- **Trade-off:** the README no longer shows a send that exhausted its retries on one key; the landing gallery's timeline still shows a 503 then a 200 on one key.

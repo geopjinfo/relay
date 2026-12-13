@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-13 -->
+<!-- doc: vetted 2026-12-14 -->
 # Changelog
 
 All notable changes are listed here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [SemVer](https://semver.org/).
@@ -12,6 +12,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Guided two-step set-up (REQ-799, D-3170, no issue): `#/two-step` walks a signed-in person through why, scan, confirm and done, with a stepper, six code boxes and Skip for now when no organization requires it. The Account card offers "Use the guided set-up", and a page refused until two-step is on links to the guide and loads again once it is.
 
 ### Fixed
+- The README's Console screenshots show the current console (REQ-797, D-3166): a run waiting at its approval gate, the approvals inbox open on the oldest waiting approval, a run the step cap stopped, the runs list and the builder. `RELAY_RECORD_DOC_SHOTS=1` on the console shots test records them, so they no longer go stale by hand; `console-workflows.png` becomes `console-builder.png`.
 - Outbound webhooks, API keys, secrets and schedules in Admin show their off state, naming the flag, whenever that flag is off in production (REQ-437, D-3251, no issue). Before, they did so only with `RELAY_ADMIN_INTEGRATIONS` on, so on a stack without it the Outbound webhooks page called `GET /webhooks` and got a 404 "No route" error, as the routes mount only with `RELAY_WEBHOOKS`.
 - The REQ-303 corner check passes on Windows (D-3252, no issue): the styles test now lists console sources with `/` separators, so its `components/dialog-frame.ts` exception matches there too; the check itself is unchanged.
 - "Who sees my data?" in the README and on the landing page separates self-hosting from the hosted trial (REQ-797, D-3240): your data stays in your own Postgres when you self-host, and the hosted trial is a demo org on the project's server, so real data stays out of it. Before, the answer said "You do" next to an invitation to the trial.

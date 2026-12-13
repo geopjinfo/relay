@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-13 -->
+<!-- doc: vetted 2026-12-14 -->
 # Requirements
 
 Each requirement has an id, a source, and acceptance criteria. Tests name the id they cover (`it('REQ-012: …')`). `pnpm req:coverage` lists ids with no test.
@@ -6516,6 +6516,7 @@ Decisions D-3070 onward. Relay is open source and free to self-host, with a host
 - The README banner (`docs/assets/banner.svg`, its `<title>` and `aria-label`) and its `alt` text say "Relay: automate the work that can't go wrong twice", the landing's headline, instead of the old "survive kill -9" tagline (D-3158).
 
 - Docs links in the console and CLI go to the wiki, never to README.md (D-3160); the CLI's licence link goes to the `LICENSE` file on main (D-3161). A unit test fails on any `README.md` or `#readme` in `apps/console/src` or `apps/cli/src`.
+- The README's Console pictures are recorded, not taken by hand: `RELAY_RECORD_DOC_SHOTS=1` on the console shots test writes `docs/images/console-{run-waiting,approvals,run-failed,runs,builder}.png` from its seeded run, light theme at 1280 px, as palette PNGs under 120 KB each. A unit test checks the Console section links exactly that list and each file fits (D-3166).
 
 
 ### REQ-798 Admin > Add-ons (v2 Should, G7)

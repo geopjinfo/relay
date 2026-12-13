@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-13 -->
+<!-- doc: vetted 2026-12-14 -->
 <p align="center">
   <img alt="Relay: automate the work that can't go wrong twice" src="docs/assets/banner.svg" width="100%">
 </p>
@@ -191,15 +191,15 @@ The console is served by the api at `/console/`. It lists workflows and runs, sh
 
 In the signed-in console, open **Settings → Admin** for workspace roles, API keys, secrets, webhooks and schedules. Owners and admins manage these settings in production. **Workspace overview** shows the workspace name and ID. Production owners and admins can use **Runtime limits** to see quota values and their sources, edit database-backed quotas, and create overrides for defaults. **Security** uses the same editor for session idle timeout, maximum lifetime, and Relay TOTP enrolment for admins and owners. The API reports inherited values as organization settings. Environment overrides show the variable to change. The profile and rate limit window are read-only, and **System** shows the boot profile and the API's feature flags. In production, open **Features** under System to see the full flag registry, each boot environment variable, the profile default and availability, and the current values and sources the API reports. When run retention is enabled, **Data and retention** lets production owners and admins set how long finished runs are kept and erase runs by ID or subject.
 
-The screenshots below show the demo-token console running the seeds against the mock world.
+The screenshots below come from the console running the seeds against the mock world, signed in as an admin. The shots test records them (`RELAY_RECORD_DOC_SHOTS=1`), so they follow the console.
 
 | A run parked on its approval gate | Deciding the approval |
 |---|---|
-| [![Run detail for wf_expense_approval waiting at finance_gate](docs/images/console-run-waiting.png)](docs/images/console-run-waiting.png) | [![Pending approvals with Approve and Reject](docs/images/console-approvals.png)](docs/images/console-approvals.png) |
-| **A step that ran out of retries while the mock world was down** | **Runs and workflows** |
-| [![Run detail with six upstream_network attempts on the same idempotency key](docs/images/console-run-failed.png)](docs/images/console-run-failed.png) | [![Runs list](docs/images/console-runs.png)](docs/images/console-runs.png) [![Workflows list](docs/images/console-workflows.png)](docs/images/console-workflows.png) |
+| [![Run page for wf_support_triage waiting at refund_gate](docs/images/console-run-waiting.png)](docs/images/console-run-waiting.png) | [![Approvals inbox open on the oldest waiting approval, with Approve and Reject](docs/images/console-approvals.png)](docs/images/console-approvals.png) |
+| **A run the step cap stopped** | **Runs and the builder** |
+| [![Run page for wf_runaway failed with max_steps_exceeded](docs/images/console-run-failed.png)](docs/images/console-run-failed.png) | [![Runs list](docs/images/console-runs.png)](docs/images/console-runs.png) [![Builder open on wf_support_triage](docs/images/console-builder.png)](docs/images/console-builder.png) |
 
-The failed run shows the recovery model at work: six attempts of `approved_notice`, all with the key `{run_id}:3`, so if any had landed, the receiver would have replayed it instead of sending twice.
+The failed run is `wf_runaway`, a polling loop that never ends by design: the step cap stops it at 12 steps and fails the run with `max_steps_exceeded`, instead of letting it run forever.
 
 ## Demo workflows
 
