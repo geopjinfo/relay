@@ -454,7 +454,11 @@ describe('notification email', () => {
     'run.waiting_approval',
   );
 
-  it('REQ-464: a pending approval gets Approve, Reject and Open run buttons on the configured console URL, and the text part is unchanged', () => {
+  const footer =
+    '\n\nSent by Relay.\nYou got this email because this address is a notification channel of a Relay workspace.';
+  const settings = 'https://relay.example.com/console/#/settings/outbound-webhooks';
+
+  it('REQ-464: a pending approval gets Approve, Reject and View run buttons on the configured console URL, with the workflow, run, step and time', () => {
     const mail = notificationEmail(waiting, {
       templates,
       consoleUrl: 'https://relay.example.com',
@@ -466,15 +470,23 @@ describe('notification email', () => {
       links.approve,
       links.reject,
       'https://relay.example.com/console/#/runs/run_9',
+      settings,
     ]);
+    expect(mail.html).toMatch(/<h1\b[^>]*>\s*Approval needed\s*<\/h1>/);
     expect(flat(mail.html)).toContain('opening it alone decides nothing');
     expect(flat(mail.html)).toContain('max-width: 600px');
     for (const src of mail.html.matchAll(/src="([^"]*)"/g)) expect(src[1]).toMatch(/^data:/);
+    const details = 'Workflow: wf_pay\nRun: run_9\nStep: gate\nWhen: Dec 5, 2026, 00:00 UTC';
     expect(mail.text).toBe(
-      `${line}\n\nOpen a link, sign in and confirm; opening it alone decides nothing.` +
+      `${line}\n\n${details}\n\nOpen a link, sign in and confirm; opening it alone decides nothing.` +
         `\nApprove: ${links.approve}\nReject: ${links.reject}` +
-        '\nThe links work only for ops@example.com and expire Dec 8, 2026, 00:00 UTC.',
+        '\nView run: https://relay.example.com/console/#/runs/run_9' +
+        '\nThe links work only for ops@example.com and expire Dec 8, 2026, 00:00 UTC.' +
+        `${footer}\nNotification settings: ${settings}`,
     );
+    for (const l of details.split('\n')) expect(flat(mail.html)).toContain(l);
+    // Each button's link is also written out, for a client that drops the buttons.
+    for (const h of [links.approve, links.reject]) expect(mail.html.split(h)).toHaveLength(3);
   });
 
   it('REQ-463: a hostile workflow or run id is text in the html, and with no console URL there are no buttons', () => {
@@ -492,29 +504,67 @@ describe('notification email', () => {
     expect(flat(mail.html)).toContain('workflow _script_alert_1___script_');
     expect(flat(mail.html)).toMatch(/notification channel of a Relay workspace/);
     expect(mail.text).toBe(
-      notificationText(
+      `${notificationText(
         event({
           to_status: 'failed',
           run_id: '"><img src=https://evil.example/p.gif>',
           workflow_id: '<script>alert(1)</script>',
         }),
-      ),
+      )}${footer}`,
     );
+    expect(mail.text).not.toContain('Notification settings');
   });
 
-  it('REQ-463: a failed run gets an Open run button when the console URL is known; a test notification has none', () => {
+  it('REQ-463: a failed run gets a View run button when the console URL is known; a test notification has none', () => {
     const run = notificationEmail(event({ to_status: 'failed' }), {
       templates,
       consoleUrl: 'https://relay.example.com',
       links: null,
     });
-    expect(hrefs(run.html)).toEqual(['https://relay.example.com/console/#/runs/run_9']);
-    expect(run.text).toBe('Run run_9 of workflow wf_pay failed.');
+    expect(hrefs(run.html)).toEqual(['https://relay.example.com/console/#/runs/run_9', settings]);
+    expect(run.text.split('\n')[0]).toBe('Run run_9 of workflow wf_pay failed.');
     const test = notificationEmail(
       { type: 'notification.test', data: {} },
       { templates, consoleUrl: 'https://relay.example.com', links: null },
     );
     expect(flat(test.html)).toContain('Test notification from Relay: this channel is connected.');
     expect(hrefs(test.html)).toEqual([]);
+  });
+
+  it('REQ-728: a failed run email names the workflow, failing step, error code and failure time, with the run link written out', () => {
+    const mail = notificationEmail(
+      event({ to_status: 'failed', current_node_id: 'charge', error_code: 'http_5xx' }),
+      { templates, consoleUrl: 'https://relay.example.com', links: null },
+    );
+    const details = [
+      'Workflow: wf_pay',
+      'Run: run_9',
+      'Step: charge',
+      'Status: failed (http_5xx)',
+      'When: Dec 5, 2026, 00:00 UTC',
+    ];
+    expect(mail.text).toContain(details.join('\n'));
+    for (const l of details) expect(flat(mail.html)).toContain(l);
+    expect(mail.html).toMatch(/<h1\b[^>]*>\s*Run failed \(http_5xx\)\s*<\/h1>/);
+    expect(mail.text).toContain('View run: https://relay.example.com/console/#/runs/run_9');
+    expect(flat(mail.html)).toContain(
+      'Or paste this link into your browser: https://relay.example.com/console/#/runs/run_9',
+    );
+    expect(mail.text).toContain(`Notification settings: ${settings}`);
+  });
+
+  it('REQ-728: a run with no step or a status with an underscore reads plainly, and a payload with no time fails loudly', () => {
+    const done = notificationEmail(event({ to_status: 'waiting_approval' }), {
+      templates,
+      consoleUrl: 'https://relay.example.com',
+      links: null,
+    });
+    expect(done.text).toContain('Step: none\nStatus: waiting approval');
+    expect(() =>
+      notificationEmail(
+        { type: 'run.failed', data: { run_id: 'run_9', workflow_id: 'wf', to_status: 'failed' } },
+        { templates, consoleUrl: 'https://relay.example.com', links: null },
+      ),
+    ).toThrow(/not a time/);
   });
 });

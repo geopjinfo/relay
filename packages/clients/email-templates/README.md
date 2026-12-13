@@ -13,6 +13,11 @@ plain-text part, the `.html` the HTML part. Subjects stay in code.
   loudly, so a renamed placeholder can't send a half-filled email. A test checks every pair.
 - A value whose key ends in `_url` must be an http or https link.
 - The final newline of a `.txt` file is not part of the email.
+- Every email has a preheader, an `<h1>` heading, the full link written out under each button
+  and a footer that starts `Sent by {{brand.name}}` and says why the email came (D-3074). A test
+  checks every pair for them. Show only values the sender already holds; no guessed values.
+- A lifetime or date is a placeholder (`expires_in`, `expires_at`, `at`), never typed in: dates
+  read `Dec 16, 2026, 10:00 UTC` (`readableUtc` in `@relay/contract`).
 - No colour, font or logo is written in a template: use the `brand.*` placeholders. A test
   fails on a hex, `rgb()`, `hsl()`, `oklch()` or named colour, and on a `font-family` that
   isn't a brand font.
@@ -29,13 +34,13 @@ Preview every email with sample data, outside the repository:
 
 | Template | Sent by | Placeholders |
 |---|---|---|
-| `verify-email` | api, sign-up (REQ-728) | `greeting`, `action_url` |
-| `reset-password` | api, password reset (REQ-728) | `action_url` |
-| `invite` | api, org invite (REQ-728) | `invited_by`, `org_name`, `role`, `action_url` |
-| `data-export` | api, account data export (REQ-726) | `until`, `action_url` |
+| `verify-email` | api, sign-up (REQ-728) | `greeting`, `action_url`, `expires_in`, `expires_at` |
+| `reset-password` | api, password reset (REQ-728) | `action_url`, `expires_in`, `expires_at` |
+| `invite` | api, org invite (REQ-728) | `invited_by`, `org_name`, `role`, `action_url`, `expires_in`, `expires_at` |
+| `data-export` | api, account data export (REQ-726) | `expires_at`, `action_url` |
 | `notification` | worker, email channel event (REQ-463) | `line` |
-| `notification-run` | worker, email channel event when the console URL is known | `line`, `run_url` |
-| `notification-approval` | worker, pending approval with email links (REQ-464) | `line`, `approve_url`, `reject_url`, `run_url`, `to`, `expires_at` |
+| `notification-run` | worker, email channel run event when the console URL is known | `line`, `run_url`, `workflow`, `run_id`, `step`, `status`, `at`, `settings_url` |
+| `notification-approval` | worker, pending approval with email links (REQ-464) | `line`, `approve_url`, `reject_url`, `run_url`, `to`, `expires_at`, `workflow`, `run_id`, `step`, `at`, `settings_url` |
 
 ## Brand placeholders
 

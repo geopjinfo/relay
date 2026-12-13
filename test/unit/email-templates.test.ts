@@ -18,8 +18,29 @@ const VALUES: Readonly<Record<string, readonly string[]>> = {
   invite: ['invited_by', 'org_name', 'role', 'action_url', 'expires_in', 'expires_at'],
   'data-export': ['expires_at', 'action_url'],
   notification: ['line'],
-  'notification-run': ['line', 'run_url'],
-  'notification-approval': ['line', 'approve_url', 'reject_url', 'run_url', 'to', 'expires_at'],
+  'notification-run': [
+    'line',
+    'run_url',
+    'workflow',
+    'run_id',
+    'step',
+    'status',
+    'at',
+    'settings_url',
+  ],
+  'notification-approval': [
+    'line',
+    'approve_url',
+    'reject_url',
+    'run_url',
+    'to',
+    'expires_at',
+    'workflow',
+    'run_id',
+    'step',
+    'at',
+    'settings_url',
+  ],
 };
 const sample = (name: string) =>
   Object.fromEntries(
@@ -96,8 +117,8 @@ describe('email templates (D-3080)', () => {
     expect(r.text).toContain('join <i>x</i> on <b>Acme & "Co"</b> as role.');
   });
 
-  it('REQ-728: every account email has a preheader, a heading, the link under each button and a Sent by footer', () => {
-    for (const name of NAMES.filter((n) => !n.startsWith('notification'))) {
+  it('REQ-728: every email has a preheader, a heading, the link under each button and a Sent by footer', () => {
+    for (const name of NAMES) {
       const r = renderEmailTemplate(SET, name, sample(name), 'Relay');
       const flat = r.html.replace(/\s+/g, ' ');
       expect(flat, name).toMatch(/<div style="display: none[^>]*> ?\S[^<]*<\/div>/);

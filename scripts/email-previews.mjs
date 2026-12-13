@@ -27,7 +27,12 @@ const { notificationEmail, notificationText } = await built(
 );
 
 const templates = loadEmailTemplates(pathToFileURL(`${root}/`));
-const opts = { publicUrl: 'https://relay.example.com', product: 'Relay', templates };
+const opts = {
+  publicUrl: 'https://relay.example.com',
+  product: 'Relay',
+  templates,
+  now: () => new Date('2026-12-13T09:30:00Z'),
+};
 const token = 'A'.repeat(43);
 const account = {
   verify_email: { template: 'verify_email', token, displayName: 'Ann Example' },
@@ -46,8 +51,10 @@ const account = {
   },
 };
 
+// Every run event carries its time; the run emails show it (REQ-728).
 const run = (status, extra = {}) => ({
   type: `run.${status}`,
+  timestamp: '2026-12-13T09:41:00.000Z',
   data: { run_id: 'run_42', workflow_id: 'wf_invoice_sync', to_status: status, ...extra },
 });
 const links = {
@@ -67,6 +74,7 @@ const notifications = {
     opts.publicUrl,
     links,
   ],
+  'notification-run-succeeded': [run('succeeded'), opts.publicUrl, null],
   'notification-no-console-url': [run('succeeded'), null, null],
   'notification-test': [{ type: 'notification.test', data: {} }, opts.publicUrl, null],
 };

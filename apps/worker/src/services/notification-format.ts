@@ -1,6 +1,7 @@
 import {
   AI_DRIFT_EVENT_TYPE,
   AI_ENUM_DRIFT_EVENT_TYPE,
+  readableUtc,
   renderEmailTemplate,
   SLACK_APPROVE_ACTION,
   SLACK_REASON_ACTION,
@@ -178,21 +179,17 @@ export interface ApprovalEmailLinks {
   readonly expiresAt: string;
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** An ISO time as `Dec 16, 2026, 10:00 UTC`, the same in every email and with no locale. */
-export function readableUtc(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) throw new Error('email expiry is not a time');
-  const hh = String(d.getUTCHours()).padStart(2, '0');
-  const mm = String(d.getUTCMinutes()).padStart(2, '0');
-  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}, ${hh}:${mm} UTC`;
+/** "failed (http_5xx)", "waiting approval": the run's status as words, with a failure's code. */
+function statusWords(data: Record<string, unknown>): string {
+  const status = (plain(data.to_status) ?? 'unknown').replaceAll('_', ' ');
+  const code = data.to_status === 'failed' ? plain(data.error_code) : null;
+  return code === null ? status : `${status} (${code})`;
 }
 
 /**
- * An email channel's text and HTML from the email templates (D-3080): the event line, then
- * Approve and Reject for a pending approval and Open run when the console URL is known. The
- * text part is the line, plus the REQ-464 link lines for an approval, as before.
+ * An email channel's text and HTML from the email templates (D-3080): the event line, then for
+ * a run its workflow, run, step, status and time (D-3076), with Approve and Reject for a pending
+ * approval and View run and the notification settings when the console URL is known.
  */
 export function notificationEmail(
   payload: unknown,
@@ -203,13 +200,23 @@ export function notificationEmail(
   },
 ): RenderedTemplate {
   const line = notificationText(payload);
-  const run = plain(record(record(payload).data).run_id);
-  const runUrl =
-    opts.consoleUrl === null || run === null ? null : `${opts.consoleUrl}/console/#/runs/${run}`;
-  const { links } = opts;
+  const body = record(payload);
+  const data = record(body.data);
+  const run = plain(data.run_id);
+  const { consoleUrl, links } = opts;
+  const runUrl = consoleUrl === null || run === null ? null : `${consoleUrl}/console/#/runs/${run}`;
+  // Email channels are outbound webhooks of kind email, so that page is where they're changed.
+  const about = (base: string) => ({
+    workflow: plain(data.workflow_id) ?? 'unknown',
+    run_id: run ?? 'unknown',
+    step: plain(data.current_node_id) ?? 'none',
+    at: readableUtc(typeof body.timestamp === 'string' ? body.timestamp : ''),
+    settings_url: `${base}/console/#/settings/outbound-webhooks`,
+  });
   if (links !== null) {
     // Links come only with a console URL and a gate's run id, so this is a bug, not an event.
-    if (runUrl === null) throw new Error('approval email links without a run link');
+    if (runUrl === null || consoleUrl === null)
+      throw new Error('approval email links without a run link');
     return renderEmailTemplate(
       opts.templates,
       'notification-approval',
@@ -220,15 +227,16 @@ export function notificationEmail(
         run_url: runUrl,
         to: links.to,
         expires_at: readableUtc(links.expiresAt),
+        ...about(consoleUrl),
       },
       'Relay',
     );
   }
-  if (runUrl !== null)
+  if (runUrl !== null && consoleUrl !== null)
     return renderEmailTemplate(
       opts.templates,
       'notification-run',
-      { line, run_url: runUrl },
+      { line, run_url: runUrl, status: statusWords(data), ...about(consoleUrl) },
       'Relay',
     );
   return renderEmailTemplate(opts.templates, 'notification', { line }, 'Relay');
