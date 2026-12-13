@@ -383,6 +383,10 @@ describe('REQ-486: deploy.sh', () => {
     expect(statSync(stored).mode & 0o777).toBe(0o600);
     // Unchanged snippets: the edge stays as it is.
     expect(up()).not.toContain(recreate);
+    // A file an older deploy.sh left group-readable is made owner-only even when the hash is unchanged.
+    chmodSync(stored, 0o664);
+    expect(up()).not.toContain(recreate);
+    expect(statSync(stored).mode & 0o777).toBe(0o600);
     // A snippet edited since the last up: the stored hash no longer matches, so the edge restarts.
     // A file left readable by others is made owner-only again when it is rewritten.
     writeFileSync(stored, `${'0'.repeat(64)}\n`);

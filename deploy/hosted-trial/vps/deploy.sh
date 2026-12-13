@@ -401,6 +401,9 @@ case "${1:-}" in
         rm -f "${snippets_tmp:-}"
         die "couldn't store the edge's snippet hash in $EDGE_SNIPPETS"
       }
+    else
+      # An older deploy.sh left the file group-readable; an unchanged hash still makes it owner-only.
+      chmod 600 "$EDGE_SNIPPETS" || die "couldn't make $EDGE_SNIPPETS owner-only"
     fi
     ready
     ;;
