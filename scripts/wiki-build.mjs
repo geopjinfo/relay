@@ -1,8 +1,8 @@
 // Builds the GitHub wiki pages from the repo docs (REQ-578), run at each gate exit:
 //   node scripts/wiki-build.mjs --out <dir> [--diff <wiki-clone>] [--repo owner/name]
 // The wiki is a reading copy: README sections become pages (the README-only ones are left out),
-// RUNBOOK, DEMO and the verification report are copied whole, and the Architecture page ends with
-// a map of the SAD's sections.
+// RUNBOOK and CAPACITY are copied whole, and the Architecture page ends with a map of the SAD's
+// sections.
 // Repo-relative links become blob/tree URLs, links between pages stay wiki links. With --diff it
 // prints which pages differ from a checkout of the wiki, so the output is read before it's posted.
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
