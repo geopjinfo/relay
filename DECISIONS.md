@@ -9774,3 +9774,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the REQ-303 block's source list keeps each path with every `\` turned into `/`; files are still read through the original path. No assertion, title or exception changes. The other path uses in the file only read files or name them in messages, so they need nothing.
 - **Why:** the exception names a path, and a path written with `/` should mean the same file on every OS the lanes run on.
 - **Trade-off:** failure messages in that block now show `/` paths on Windows too.
+
+## D-3218 Form field labels are the preview's sentence-case sans over a 36 px field (REQ-302)
+- **Date:** 2026-12-13
+- **Context:** the app preview draws every form field as `.field`: a 13 px medium sans label in sentence case over a 36 px input with a strong border. The console's settings, organization and account forms labelled fields with `label-caps` (uppercase 11/16 mono), so labels and any hint text inside them read as mono caps, and inputs were 24 to 28 px tall.
+- **Decision:** supersedes REQ-302's "field labels use `label-caps`" for form fields. `SETTINGS_LABEL`, the one label class those forms share, becomes a 13/20 sans label at medium weight in the foreground colour, through a new `text-label` theme size rather than an arbitrary pixel size. `SETTINGS_INPUT` gives every control at least 36 px of height with the preview's 10 px side padding, at normal weight. Section labels, table heads and the eyebrow keep `label-caps`.
+- **Why:** the preview is the source of truth for field styling, and fixing the shared class fixes all 24 screens at once, ahead of the settings, organization and account rows that build on it.
+- **Trade-off:** a few long labels now wrap at 288 px where the narrower caps fit; the label keeps its `max-w-72`, so the form's column doesn't widen.

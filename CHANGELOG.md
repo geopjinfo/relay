@@ -34,6 +34,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ### Changed
 - The wiki reads as a product (REQ-578, D-3159): the demo script and verification report are no longer copied, `readme-only` fences keep grading steps and `pack/` paths out, REQ ids are stripped, and the build fails on any page that still names the graded gate, a `pack/` path, reviewers or a REQ id. The README and RUNBOOK write the profile as `graded`, and RUNBOOK moves REQ ids out of running text.
+- Form fields in settings, the organization pages and the account page take the app preview's field (REQ-302, D-3218): the label is sentence-case Plex Sans 13/20 at medium weight instead of an uppercase mono caption, and inputs, selects and file pickers are at least 36 px tall.
 - "Show prompt" on a call made with capture off keeps its quiet "No prompt was stored for this call" note, with no alert and nothing on `console.error`, and a test now holds that (REQ-424, D-3250). The call still answers 404 at the network level, because the request log's rows don't say whether text was stored.
 - The README banner and its alt text say the landing's headline, "Relay: automate the work that can't go wrong twice", instead of the old "survive kill -9" tagline (REQ-797, D-3158).
 - The approvals inbox opens the oldest waiting approval on arrival, as the app preview does (REQ-247, D-3190), without moving focus or changing the address. The page head counts the approvals waiting, Pending drops the Close link, and the card link reads Phone view.
