@@ -7,6 +7,7 @@ import {
   type ErrorReporter,
   createStripeClient,
   loadEmailTemplates,
+  newWebhookSecret,
 } from '@relay/clients';
 import { failoverBuckets } from '@relay/adapters-redis';
 import type { EventBus, RateLimitBuckets } from '@relay/platform';
@@ -103,6 +104,7 @@ import {
   type RunEvent,
   newTenantId,
   newWorkflowId,
+  seedDemoWorkflows,
 } from '@relay/db';
 import {
   AUDIT_EXPORT_MAX,
@@ -753,6 +755,15 @@ export interface Wiring {
   readonly catalogFiles?: CatalogFiles;
   /** The checked-in templates; main.ts loads them only with RELAY_TEMPLATES on (REQ-341). */
   readonly templates?: TemplateStore;
+  /**
+   * The pack files and templates folder a new personal org's demo workflows come from; main.ts
+   * passes them only with RELAY_SEED_DEMO=showcase (REQ-719 part four, D-3243).
+   */
+  readonly demoWorkflows?: {
+    readonly catalog: unknown;
+    readonly packSeeds: unknown;
+    readonly templatesDir: URL;
+  };
   /** `GET /events` tuning (REQ-235), used only with RELAY_EVENT_STREAM on; defaults when absent. */
   readonly eventStream?: Partial<EventStreamTuning>;
   /** Bulk cancel and re-run (REQ-232), production only; the config's defaults when absent. */
@@ -2019,6 +2030,25 @@ export function wireApi(w: Wiring): WiredApi {
           ...(plansOn ? { planLimits: { log: w.logger } } : {}),
         })
       : undefined;
+  // The trial org's demo workflows in each new personal org (REQ-719 part four, D-3243). Logged
+  // and left when it fails: the account is already made, and the org works without them.
+  const demoSeeds = w.demoWorkflows;
+  const seedPersonalOrg =
+    demoSeeds === undefined
+      ? undefined
+      : async (workspaceId: string): Promise<void> => {
+          try {
+            await seedDemoWorkflows(
+              createUnitOfWork(w.db, (ex) => createRepositories(ex, { workspaceId }), {
+                ...hooks,
+                workspaceId,
+              }),
+              { ...demoSeeds, secret: newWebhookSecret, newId: () => newWorkflowId() },
+            );
+          } catch (err) {
+            w.logger.error({ err, workspace_id: workspaceId }, 'demo workflows not seeded');
+          }
+        };
   // Google and GitHub sign-in (REQ-722): production, multi mode, each provider set up in env.
   const providerSignIn =
     production && tenancyMode() === 'multi' && (w.signInProviders?.length ?? 0) > 0
@@ -2035,6 +2065,7 @@ export function wireApi(w: Wiring): WiredApi {
               buckets: rateLimitBucketsFor(w),
               disposableDomains: loadDisposableDomains(),
             }),
+            ...(seedPersonalOrg === undefined ? {} : { seedPersonalOrg }),
           },
           ...ssoEnforcement,
           ...(orgInvites === undefined
@@ -2129,6 +2160,7 @@ export function wireApi(w: Wiring): WiredApi {
     accountEmail !== null && localOn && w.publicUrl !== undefined && w.publicUrl !== null
       ? createSignupService({
           newTenantId,
+          ...(seedPersonalOrg === undefined ? {} : { seedPersonalOrg }),
           uow: createUnitOfWork(
             w.db,
             (ex) => ({

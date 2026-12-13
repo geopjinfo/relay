@@ -259,6 +259,16 @@ export async function startApi(
     termsVersion: config.termsVersion,
     accessPolicy: config.accessPolicy,
     signup: { mode: config.signup.mode, captcha: opts.signupCaptcha ?? null },
+    // As main.ts does, with RELAY_SEED_DEMO=showcase (REQ-719 part four).
+    ...(config.signup.demoWorkflows
+      ? {
+          demoWorkflows: {
+            catalog: catalogJson,
+            packSeeds: seedsJson,
+            templatesDir: new URL('../../../../templates/', import.meta.url),
+          },
+        }
+      : {}),
     environment: config.environment,
     demo: config.demo,
     // As main.ts does, with RELAY_BYOK on (REQ-653).

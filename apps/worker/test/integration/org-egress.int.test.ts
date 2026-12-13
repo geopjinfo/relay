@@ -1,5 +1,13 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
+import {
+  createDb,
+  createRepositories,
+  createUnitOfWork,
+  newWorkflowId,
+  seedDemoWorkflows,
+} from '@relay/db';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../../../test/harness/test-db.js';
 import { composeWorker } from '../../src/compose.js';
@@ -97,10 +105,40 @@ async function queuedRun(workspaceId: string): Promise<string> {
   return runId;
 }
 
+/** A due run of a workflow already published in `workspaceId`, from its entry node. */
+async function queueRunOf(workspaceId: string, slug: string): Promise<string> {
+  const { rows } = await db.pool.query<{ id: string; definition: { entry: string } }>(
+    'SELECT id, definition FROM workflows WHERE workspace_id = $1 AND slug = $2',
+    [workspaceId, slug],
+  );
+  const wf = rows[0];
+  if (wf === undefined) throw new Error(`${slug} is not seeded in ${workspaceId}`);
+  const runId = `run_${randomUUID()}`;
+  await db.pool.query(
+    `INSERT INTO runs (id, workflow_id, definition_snapshot, status, trigger_type, input, trace_id,
+                       workspace_id, current_node_id)
+     VALUES ($1, $2, $3, 'queued', 'manual', '{}', $4, $5, $6)`,
+    [
+      runId,
+      wf.id,
+      wf.definition,
+      randomUUID().replaceAll('-', ''),
+      workspaceId,
+      wf.definition.entry,
+    ],
+  );
+  await db.pool.query(
+    `INSERT INTO jobs (run_id, state, run_at, workspace_id) VALUES ($1, 'ready', now(), $2)`,
+    [runId, workspaceId],
+  );
+  return runId;
+}
+
 async function finished(
   runIds: readonly string[],
+  waitMs = 15_000,
 ): Promise<Map<string, { status: string; code: string | null }>> {
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + waitMs;
   for (;;) {
     const { rows } = await db.pool.query<{ id: string; status: string; code: string | null }>(
       `SELECT id, status, error->>'code' AS code FROM runs
@@ -148,3 +186,59 @@ it("REQ-719: the demo org's http step reaches its allowed host:port; the same st
   expect(runs.get(other)).toEqual({ status: 'failed', code: 'destination_blocked' });
   expect(hits).toEqual(['/orders/ws_trial']);
 }, 30_000);
+
+const workerEnv = (egress: string) => ({
+  NODE_ENV: 'test',
+  LOG_LEVEL: 'warn',
+  DATABASE_URL: workerUrl(),
+  WORKER_ID: 'egress-2',
+  WORKER_POLL_MS: '50',
+  WORKER_DRAIN_MS: '1000',
+  AI_MODEL: 'alpha-small',
+  AI_API_KEY: 'mock-key',
+  RELAY_PROFILE: 'production',
+  RELAY_TENANCY: 'multi',
+  RELAY_EMAIL_TRANSPORT: 'smtp',
+  RELAY_SMTP_URL: 'smtps://relay@mail.example.com',
+  RELAY_EMAIL_FROM: 'Relay <relay@example.com>',
+  METRICS_HOST: '0.0.0.0',
+  RELAY_ORG_EGRESS_ALLOW: egress,
+});
+
+it("REQ-719: a new personal org's seeded runaway reaches the mock world under the * default and ends max_steps_exceeded", async () => {
+  await db.pool.query(`
+    INSERT INTO organizations (id, name, personal) VALUES ('org_newself', 'Ada', true);
+    INSERT INTO workspaces (id, org_id, name) VALUES ('ws_newself', 'org_newself', 'Default');
+  `);
+  const read = (path: string): unknown =>
+    JSON.parse(readFileSync(new URL(`../../../../${path}`, import.meta.url), 'utf8'));
+  // As sign-up seeds it, with the stack's mock world here standing in for mock-world:9210.
+  await seedDemoWorkflows(
+    createUnitOfWork(
+      createDb(db.pool),
+      (ex) => createRepositories(ex, { workspaceId: 'ws_newself' }),
+      { workspaceId: 'ws_newself' },
+    ),
+    {
+      catalog: read('pack/data/node_catalog.json'),
+      packSeeds: read('pack/data/seed_workflows.json'),
+      templatesDir: new URL('../../../../templates/', import.meta.url),
+      secret: () => `whsec_${randomBytes(24).toString('base64url')}`,
+      mockWorldUrl: `http://127.0.0.1:${String(port)}`,
+      newId: () => newWorkflowId(),
+    },
+  );
+  hits.length = 0;
+  const runaway = await queueRunOf('ws_newself', 'wf_runaway');
+  const worker = composeWorker(loadWorkerConfig(workerEnv(`*=127.0.0.1:${String(port)}`)));
+  let runs: Awaited<ReturnType<typeof finished>>;
+  try {
+    runs = await finished([runaway], 40_000);
+  } finally {
+    await worker.shutdown.stop();
+    await worker.shutdown.close();
+  }
+  expect(runs.get(runaway)).toEqual({ status: 'failed', code: 'max_steps_exceeded' });
+  expect(hits.length).toBeGreaterThan(1);
+  expect(new Set(hits)).toEqual(new Set(['/orders/ord_2001']));
+}, 60_000);

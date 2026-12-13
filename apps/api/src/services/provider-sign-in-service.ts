@@ -150,6 +150,8 @@ export function createProviderSignInService(deps: {
     readonly newUserId?: () => string;
     /** `org_` or `ws_` plus a ULID (REQ-730); wiring passes @relay/db's newTenantId. */
     readonly newTenantId: (prefix: 'org' | 'ws') => string;
+    /** The demo workflows for a new personal org, after commit (REQ-719 part four). */
+    readonly seedPersonalOrg?: (workspaceId: string) => Promise<void>;
   };
   /**
    * True when an org enforces its own provider for the address (REQ-736, D-2204): such an address
@@ -249,7 +251,10 @@ export function createProviderSignInService(deps: {
     flow: ProviderFlow,
     vetted: boolean,
     trail: AuthTrail,
-  ): Promise<{ readonly ok: true; readonly user: Found } | (ProviderOutcome & { ok: false })> {
+  ): Promise<
+    | { readonly ok: true; readonly user: Found; readonly workspaceId: string | null }
+    | (ProviderOutcome & { ok: false })
+  > {
     const signup = deps.signup;
     // Only an attempt `vet` passed outside the transaction gets here.
     if (!vetted || flow.intent !== 'signup' || signup === undefined) {
@@ -264,8 +269,10 @@ export function createProviderSignInService(deps: {
     const fromInvite = flow.invite !== null;
     let outcome: Awaited<ReturnType<typeof repos.account.signUpWithProvider>> = 'slug_taken';
     let orgId: string | null = null;
+    let workspaceId: string | null = null;
     for (let i = 0; i < SLUG_TRIES && outcome === 'slug_taken'; i++) {
       orgId = fromInvite ? null : signup.newTenantId('org');
+      workspaceId = fromInvite ? null : signup.newTenantId('ws');
       outcome = await repos.account.signUpWithProvider({
         userId,
         email,
@@ -279,7 +286,7 @@ export function createProviderSignInService(deps: {
                 id: orgId,
                 name: displayName,
                 slug: personalOrgSlug(displayName, email),
-                workspaceId: signup.newTenantId('ws'),
+                workspaceId: workspaceId ?? signup.newTenantId('ws'),
               },
       });
     }
@@ -304,7 +311,7 @@ export function createProviderSignInService(deps: {
     });
     const user = await repos.users.findByIdentity(account.issuer, account.subject);
     if (user?.id !== userId) throw new Error('the new account is not linked');
-    return { ok: true, user };
+    return { ok: true, user, workspaceId };
   }
 
   return {
@@ -391,7 +398,10 @@ export function createProviderSignInService(deps: {
           vetted = true;
         }
       }
-      return deps.uow.transaction(async ({ users, sessions, audit, terms, account: account_ }) => {
+      const seeded: { workspaceId: string | null } = { workspaceId: null };
+      const finished = await deps.uow.transaction(async (repos): Promise<ProviderOutcome> => {
+        const { users, sessions, audit, terms, account: account_ } = repos;
+        seeded.workspaceId = null;
         let user = await users.findByIdentity(account.issuer, account.subject);
         let linked = false;
         if (user === null) {
@@ -410,6 +420,7 @@ export function createProviderSignInService(deps: {
             );
             if (!made.ok) return made;
             user = made.user;
+            seeded.workspaceId = made.workspaceId;
             linked = true;
           } else {
             if (candidate.disabledAt !== null)
@@ -466,6 +477,10 @@ export function createProviderSignInService(deps: {
         });
         return { ok: true, kind: 'signed_in', signedIn, linked, flow };
       });
+      // After commit, as the email sign-up does: a seeding fault must not undo the account.
+      if (finished.ok && seeded.workspaceId !== null)
+        await deps.signup?.seedPersonalOrg?.(seeded.workspaceId);
+      return finished;
     },
 
     recent,

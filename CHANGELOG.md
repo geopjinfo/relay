@@ -6,6 +6,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
+- Self-serve sign-ups on the shared trial stack can run the demo workflows (REQ-719, D-3243, D-3244, D-3245). With `RELAY_SEED_DEMO=showcase` on the api a new personal org gets the demo org's workflows, `RELAY_ORG_EGRESS_ALLOW` takes `*` so every org's runs reach the listed mock pairs (other private addresses stay blocked), and the seeds call `mock-world:9210` instead of the single-mode `localhost:9210`.
 - A multi-tenant sign-in answers `workspace_role` again (REQ-359, D-3231, no issue): the role is the one in the workspace the session lands in, read without a tenant, instead of a lookup that failed with "no tenant context" and left the role out.
 - A fresh multi-tenant sign-in no longer shows "A signed-in request needs the x-relay-workspace header" on the overview (REQ-710, REQ-718, D-3230, no issue). A session request with no workspace header now acts in the user's last used workspace, else the first active one, as the console already expected. Before, `/ops/flags` was refused too, so the console never learned it was multi-tenant and never opened the switcher that pins a workspace. A malformed header is still 400.
 - The verify, reset, invite and data export emails no longer split ordinary words at the line end (REQ-728, #1424): the "Didn't ask for this?" line had copied `word-break:break-all` from the link line. Only the written-out link now wraps anywhere, through `overflow-wrap:anywhere` on the link itself.

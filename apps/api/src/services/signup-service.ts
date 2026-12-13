@@ -85,6 +85,11 @@ export function createSignupService(deps: {
    * unchecked one would skip the personal org and leave the account in no org at all.
    */
   readonly invitedAddress?: (token: string) => Promise<string | null>;
+  /**
+   * Publishes the demo workflows in a new personal org's workspace once the account has
+   * committed (REQ-719 part four); wiring passes it only with RELAY_SEED_DEMO=showcase.
+   */
+  readonly seedPersonalOrg?: (workspaceId: string) => Promise<void>;
 }): SignupService {
   const links: RenderOptions = {
     publicUrl: deps.publicUrl,
@@ -149,7 +154,10 @@ export function createSignupService(deps: {
       // Hashed for every request past the checks, so a known address takes as long as a new one.
       const passwordHash = await deps.hasher.hash(request.password);
       const displayName = request.displayName.trim();
-      return deps.uow.transaction(async ({ account, users, tokens, outbox, terms, audit }) => {
+      const seeded: { workspaceId: string | null } = { workspaceId: null };
+      const result = await deps.uow.transaction(async (repos) => {
+        const { account, users, tokens, outbox, terms, audit } = repos;
+        seeded.workspaceId = null;
         // Never a verify link for an account that exists: its password may be someone else's,
         // typed when they signed this address up first (D-2200).
         const followUpExisting = async (): Promise<Result<null>> => {
@@ -172,8 +180,10 @@ export function createSignupService(deps: {
         const fromInvite = request.inviteToken !== null;
         let outcome: Awaited<ReturnType<typeof account.signUp>> = 'slug_taken';
         let orgId: string | null = null;
+        let workspaceId: string | null = null;
         for (let i = 0; i < SLUG_TRIES && outcome === 'slug_taken'; i++) {
           orgId = fromInvite ? null : deps.newTenantId('org');
+          workspaceId = fromInvite ? null : deps.newTenantId('ws');
           outcome = await account.signUp({
             userId,
             email,
@@ -186,7 +196,7 @@ export function createSignupService(deps: {
                     id: orgId,
                     name: displayName,
                     slug: personalOrgSlug(displayName, email),
-                    workspaceId: deps.newTenantId('ws'),
+                    workspaceId: workspaceId ?? deps.newTenantId('ws'),
                   },
           });
         }
@@ -217,8 +227,13 @@ export function createSignupService(deps: {
           targetId: userId,
           summary: { personal_org: orgId, from_invite: fromInvite },
         });
+        seeded.workspaceId = workspaceId;
         return ok(null);
       });
+      // After commit, in its own transaction: the api role writes workflows only in a workspace
+      // that exists, and a seeding fault must not undo the account.
+      if (seeded.workspaceId !== null) await deps.seedPersonalOrg?.(seeded.workspaceId);
+      return result;
     },
   };
 }
