@@ -275,4 +275,69 @@ describe('landing motion (REQ-399)', () => {
     expect(await page.locator('script[type="module"][src^="/assets/"]').count()).toBe(1);
     await page.close();
   }, 60_000);
+
+  it.each(['/templates.html', '/demo.html'])(
+    "REQ-399: %s's headline enters like the landing headline, settles, and its hero fits a phone",
+    async (path) => {
+      const page = await open('no-preference', path);
+      // The same keyframes as the landing headline (D-3152), so the same 24 px and blur caps.
+      const names = await page
+        .locator('.page-hero h1 .w')
+        .first()
+        .evaluate((el) =>
+          el.getAnimations().map((a) => (a instanceof CSSAnimation ? a.animationName : '')),
+        );
+      expect(names).toEqual(['rise', 'lift', 'unblur']);
+      // The cards settle on the landing's scroll timeline, never on a clock.
+      const card = path === '/templates.html' ? '.template-card' : '.how-step';
+      const settle = await page
+        .locator(card)
+        .first()
+        .evaluate((el) =>
+          el
+            .getAnimations()
+            .map((a) => [
+              a instanceof CSSAnimation ? a.animationName : '',
+              a.timeline instanceof ViewTimeline,
+            ]),
+        );
+      expect(settle).toContainEqual(['settle', true]);
+      await expect.poll(() => opacity(page, '.page-hero h1 em .w:last-of-type')).toBe(1);
+      // Nothing in the hero repeats.
+      const loops = await page.evaluate(
+        () =>
+          document
+            .querySelector('.page-hero')
+            ?.getAnimations({ subtree: true })
+            .filter((a) => a.effect?.getTiming().iterations === Infinity).length,
+      );
+      expect(loops).toBe(0);
+      await page.setViewportSize({ width: 390, height: 844 });
+      const box = await page.locator('.page-hero').evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { bottom: r.bottom, wide: document.documentElement.scrollWidth };
+      });
+      expect(box.bottom).toBeLessThanOrEqual(844);
+      expect(box.wide).toBe(390);
+      await page.close();
+    },
+    60_000,
+  );
+
+  it.each(['/templates.html', '/demo.html'])(
+    "REQ-399: under reduced motion %s's headline and cards stay where they are",
+    async (path) => {
+      const page = await open('reduce', path);
+      const moving = await page.evaluate(
+        () =>
+          [...document.querySelectorAll('.page-hero h1 .w, .template-card, .how-step')].filter(
+            (el) => el.getAnimations().length > 0,
+          ).length,
+      );
+      expect(moving).toBe(0);
+      expect(await opacity(page, '.page-hero h1 em .w:last-of-type')).toBe(1);
+      await page.close();
+    },
+    60_000,
+  );
 });

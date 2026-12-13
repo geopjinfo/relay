@@ -9889,6 +9889,20 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** a visitor who asks for docs wants the product docs; the README's review material is one link away from the wiki.
 - **Trade-off:** the wiki is a GitHub wiki, so it isn't covered by the repository's checks on links; the wiki build in the README/wiki lane checks its pages exist.
 
+## D-3152 The demo and templates pages open with the landing's hero and close with its setup band (REQ-390, REQ-399)
+- **Date:** 2026-12-13
+- **Context:** after D-3055 the demo and templates pages opened with a small `h1` followed by an `h2` that said the same thing, and ended at their last card, so they read as appendices to the landing page.
+- **Decision:** each opens with `section.page-hero`: a mono label ("Templates", "See it run"), one display `h1` with the accent `em` ("Start from a working workflow.", "Watch three runs Relay was built for."), and the lead that was the old intro. The dot grid and glow are the hero's, drawn as pseudo-elements so they hold no text and need no `aria-hidden` element. The headline's words enter with the landing headline's keyframes and timing, behind the same `motion-ready` guard. The demo's `h1` keeps the `demo-title` id, and the recorded runs and the template grid are each a region named by a visually hidden `h2`, so the headings run `h1`, `h2`, `h3` and no two regions share a name. Both pages end with the landing's closing call, whose Read the setup opens `wiki/Setup`. The legal pages take a plain head: the label "Legal", the `h1` and the version line, with no grid, glow or entrance.
+- **Why:** the pages are part of the product site, so they open and close like its main page. Reusing the landing's keyframes keeps one set of motion caps (ADR-0013, D-3140).
+- **Trade-off:** the closing call's commands now live in three files; a change to the setup steps is made in each, and a unit test fails when a sub-page's commands differ from the landing page's. The page headline's word delays are set by position for headlines of three or five plain words before the accent; another length needs its own rule.
+
+## D-3153 Template cards and the demo steps are landing cards; the template filter reads as the secondary button (REQ-390, REQ-399)
+- **Date:** 2026-12-13
+- **Context:** template cards had a 1 rem pad and no surface, the demo's three steps had no card at all, and the filter buttons were a smaller, lighter style than any button on the landing page.
+- **Decision:** `.template-card` and `.how-step` take the feature card's surface, hairline, radius and 1.75 rem pad, settle in on `view()` one column after another like the landing's cards, and lift 4 px with the deeper shadow layer on hover and keyboard focus (D-3145), inside the same reduced-motion block. The filter buttons take the secondary button's border, size and hover, and the pressed one keeps the accent border on the hover fill.
+- **Why:** the same card and button wherever they appear, so the site reads as one product.
+- **Trade-off:** the template thumbnails sit inside a padded card, so a phone shows a narrower drawing than before.
+
 ## D-3251 Admin integration sections say they are off whenever their own flag is off (REQ-437, supersedes D-920's opt-in for reported flags)
 - **Date:** 2026-12-13
 - **Context:** D-920 let API keys, secrets, outbound webhooks and schedules explain an off deployment flag only when `RELAY_ADMIN_INTEGRATIONS` was on; otherwise each called its routes and read the answer. The api mounts those routes only when the section's flag is on, so a production stack with `RELAY_WEBHOOKS` off and the opt-in off sent `GET /webhooks` and showed a 404 "No route for GET /webhooks".

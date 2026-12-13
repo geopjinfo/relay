@@ -93,6 +93,54 @@ describe('site app (REQ-390)', () => {
     expect(() => withSiteChrome('<body></body>', '/x.html')).toThrow(/site-header/);
   });
 
+  it('REQ-390: templates and demo open with the landing page hero and close with the setup band', () => {
+    // D-3152: one heading level, the landing's label, accent and lead, and the closing call.
+    for (const page of ['templates.html', 'demo.html']) {
+      const built = readFileSync(join(outDir, page), 'utf8');
+      const main = /<main[\s\S]*?<\/main>/.exec(built)?.[0] ?? '';
+      expect(main.match(/<h1\b/g), page).toHaveLength(1);
+      const hero = /<section class="page-hero"[\s\S]*?<\/section>/.exec(main)?.[0] ?? '';
+      expect(main.indexOf(hero), page).toBeLessThan(main.indexOf('<h2'));
+      expect(hero, page).toMatch(/^<section class="page-hero" aria-labelledby="([\w-]+)">/);
+      expect(hero, page).toMatch(/<p class="label">[^<]+<\/p>/);
+      expect(hero, page).toMatch(/<h1 id="[\w-]+">[\s\S]*<em>[\s\S]*<\/em>\s*<\/h1>/);
+      expect(hero, page).toMatch(/<p class="lead">/);
+      // Only the hero is named by the headline, so no two regions share a name.
+      const id = /aria-labelledby="([\w-]+)"/.exec(hero)?.[1] ?? '';
+      expect(main.split(`aria-labelledby="${id}"`), page).toHaveLength(2);
+      // Its grid and glow are pseudo-elements: no decoration element, so nothing to read.
+      expect(hero, page).not.toMatch(/aria-hidden|hero-bg|hero-glow/);
+      // The closing band is the last section, with the commands and its two actions.
+      const sections = [...main.matchAll(/<section class="([^"]+)"/g)].map((m) => m[1]);
+      expect(sections.at(-1), page).toBe('closing');
+      const closing = /<section class="closing"[\s\S]*?<\/section>/.exec(main)?.[0] ?? '';
+      expect(closing).toContain('Run it on your own machine');
+      expect(closing).toContain('docker compose up');
+      // The same commands as the landing page's closing call.
+      const code = (doc: string): string =>
+        /<pre class="closing-code">[\s\S]*?<\/pre>/.exec(doc)?.[0] ?? '';
+      expect(code(closing), page).toBe(code(readFileSync(join(outDir, 'index.html'), 'utf8')));
+      expect(code(closing)).not.toBe('');
+      expect(
+        [...closing.matchAll(/<a class="([^"]+)" href="([^"]+)"\s*>([^<]+)<\/a/g)].map((m) => [
+          m[1],
+          m[2],
+          (m[3] ?? '').trim(),
+        ]),
+      ).toEqual([
+        ['btn-link primary', 'https://github.com/geopjinfo/relay/wiki/Setup', 'Read the setup'],
+        ['btn-link', 'https://github.com/geopjinfo/relay', 'See the source'],
+      ]);
+    }
+    // The legal pages take the plain head: label, headline and version, no grid or glow.
+    for (const page of ['terms.html', 'privacy.html', 'acceptable-use.html']) {
+      const built = readFileSync(join(outDir, page), 'utf8');
+      expect(built, page).toMatch(
+        /<header class="page-hero plain">\s*<p class="label">Legal<\/p>\s*<h1/,
+      );
+    }
+  });
+
   it('REQ-390: the site Docs links point at the wiki, never at the README', () => {
     for (const page of readdirSync(outDir).filter((f) => f.endsWith('.html'))) {
       const built = readFileSync(join(outDir, page), 'utf8');

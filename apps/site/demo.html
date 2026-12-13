@@ -16,14 +16,21 @@
     <a class="skip" href="#main">Skip to content</a>
     <!-- site-header -->
     <main id="main" tabindex="-1">
-      <h1 id="page-title">See it run</h1>
-      <section class="demo" id="demo" aria-labelledby="demo-title">
-        <h2 id="demo-title">Watch three runs Relay was built for</h2>
-        <p>
+      <section class="page-hero" aria-labelledby="demo-title">
+        <p class="label">See it run</p>
+        <h1 id="demo-title">
+          <span class="w">Watch</span> <span class="w">three</span> <span class="w">runs</span>
+          <span class="w">Relay</span> <span class="w">was</span>
+          <em><span class="w">built</span> <span class="w">for.</span></em>
+        </h1>
+        <p class="lead">
           Recorded runs of the three showcase templates: a refund sent under its key, a support
           queue that holds a ticket trying to instruct the AI, and an incident rolled back after a
           person says yes. The page plays recordings and calls no server.
         </p>
+      </section>
+      <section class="demo" id="demo" aria-labelledby="demo-runs-title">
+        <h2 id="demo-runs-title" class="visually-hidden">Recorded runs</h2>
         <div class="demo-tabs" role="tablist" aria-label="Showcases" data-demo="tabs" hidden>
           <button
             type="button"
@@ -259,6 +266,24 @@
             </figure>
           </li>
         </ol>
+      </section>
+
+      <section class="closing" aria-labelledby="closing-title">
+        <h2 id="closing-title">Run it on your own machine</h2>
+        <p>
+          Four commands, with a strong <code>RELAY_DEMO_TOKEN</code> set in <code>.env</code> before
+          the last one. It starts on mock services, so nothing leaves your machine.
+        </p>
+        <pre class="closing-code"><code>git clone https://github.com/geopjinfo/relay.git
+cd relay
+cp .env.example .env    # then set a strong RELAY_DEMO_TOKEN in it
+docker compose up</code></pre>
+        <p class="closing-links">
+          <a class="btn-link primary" href="https://github.com/geopjinfo/relay/wiki/Setup"
+            >Read the setup</a
+          >
+          <a class="btn-link" href="https://github.com/geopjinfo/relay">See the source</a>
+        </p>
       </section>
     </main>
     <!-- site-footer -->

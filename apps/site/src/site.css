@@ -1241,6 +1241,25 @@ code {
   :root:not([data-motion='reduce']) :is(.feature, .use-case):is(:hover, :focus-within)::after {
     opacity: 1;
   }
+
+  /* The sub-pages' template cards and demo steps lift the same way (D-3153). */
+  :root:not([data-motion='reduce']) :is(.template-card, .how-step) {
+    transition: translate 200ms ease;
+  }
+
+  :root:not([data-motion='reduce']) :is(.template-card, .how-step)::after {
+    transition: opacity 200ms ease;
+  }
+
+  :root:not([data-motion='reduce']) :is(.template-card, .how-step):is(:hover, :focus-within) {
+    z-index: 1;
+    translate: 0 -4px;
+  }
+
+  :root:not([data-motion='reduce'])
+    :is(.template-card, .how-step):is(:hover, :focus-within)::after {
+    opacity: 1;
+  }
 }
 
 .glyph {
@@ -2688,5 +2707,211 @@ code {
 .legal-page h2 {
   margin: 2rem 0 0.5rem;
   font-size: 1.125rem;
+  font-weight: 600;
+}
+
+/*
+ * The demo and templates pages open like the landing page (D-3152): a mono label, a display
+ * headline with the accent, the lead, and the hero's dot grid and glow, sized for a page heading.
+ * The decoration is pseudo-elements, so it holds no text. The legal pages take the plain version:
+ * label, headline and version line, no grid or glow.
+ */
+.page-hero:not(.plain) {
+  position: relative;
+  isolation: isolate;
+  margin: -1rem calc(50% - 50vw) 0;
+  padding: 4.5rem max(1.75rem, calc(50vw - 36.25rem)) 3.5rem;
+  overflow: clip;
+}
+
+.page-hero:not(.plain)::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: radial-gradient(var(--border) 1px, transparent 1.2px);
+  background-size: 16px 16px;
+  content: '';
+  pointer-events: none;
+}
+
+.page-hero:not(.plain)::after {
+  position: absolute;
+  top: -20rem;
+  left: 50%;
+  z-index: -1;
+  width: 51.25rem;
+  height: 51.25rem;
+  margin-left: -6.25rem;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--accent) 26%, transparent),
+    transparent 62%
+  );
+  content: '';
+  pointer-events: none;
+}
+
+.page-hero h1 {
+  max-width: 48rem;
+  margin: 0.875rem 0 0;
+  font-size: clamp(2.25rem, 5vw, 3.75rem);
+  font-weight: 500;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+}
+
+.page-hero h1 em {
+  font-style: normal;
+  color: var(--accent);
+}
+
+.page-hero h1 .w {
+  display: inline-block;
+}
+
+.page-hero .lead {
+  max-width: 40rem;
+}
+
+.page-hero.plain {
+  margin-bottom: 1.5rem;
+}
+
+.page-hero.plain h1 {
+  margin: 0.75rem 0 0.5rem;
+  font-size: clamp(2rem, 4vw, 2.75rem);
+}
+
+/* The headline's words enter as the landing headline's do: same keyframes, caps and guard. */
+@media (prefers-reduced-motion: no-preference) {
+  :root.motion-ready:not([data-motion='reduce']) .page-hero h1 .w {
+    animation: rise var(--dur-slow) var(--ease-enter, cubic-bezier(0.2, 0.8, 0.2, 1)) both;
+    animation-name: rise, lift, unblur;
+    animation-delay: calc(100ms + var(--i, 0) * 60ms);
+  }
+}
+
+.page-hero h1 > .w:nth-of-type(2) {
+  --i: 1;
+}
+
+.page-hero h1 > .w:nth-of-type(3) {
+  --i: 2;
+}
+
+.page-hero h1 > .w:nth-of-type(4) {
+  --i: 3;
+}
+
+.page-hero h1 > .w:nth-of-type(5) {
+  --i: 4;
+}
+
+/* The accent words follow straight on: after three plain words, or after five. */
+.page-hero h1 em .w:nth-of-type(1) {
+  --i: 3;
+}
+
+.page-hero h1 em .w:nth-of-type(2) {
+  --i: 4;
+}
+
+.page-hero h1:has(> .w:nth-of-type(5)) em .w:nth-of-type(1) {
+  --i: 5;
+}
+
+.page-hero h1:has(> .w:nth-of-type(5)) em .w:nth-of-type(2) {
+  --i: 6;
+}
+
+/* A heading that names a region for screen readers, kept off the screen. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/*
+ * Template cards and the demo's three steps are landing cards (D-3153): surface, hairline,
+ * the features' padding, and the hover lift with its deeper shadow layer from D-3145.
+ */
+.template-card,
+.how-step {
+  position: relative;
+  isolation: isolate;
+  padding: 1.75rem;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--surface);
+}
+
+.template-card::after,
+.how-step::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  box-shadow: 0 36px 64px -24px rgb(10 11 14 / 0.34);
+  opacity: 0;
+  content: '';
+  pointer-events: none;
+}
+
+/* The cards settle in as they scroll into view, one column after another (D-3142). */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-motion='reduce']) :is(.template-card, .how-step) {
+      animation: settle linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+
+    /* The demo steps sit three to a row from 48 rem. */
+    :root:not([data-motion='reduce']) .how-step:nth-child(3n + 2) {
+      animation-range: entry 6% entry 66%;
+    }
+
+    :root:not([data-motion='reduce']) .how-step:nth-child(3n) {
+      animation-range: entry 12% entry 72%;
+    }
+
+    /* The template grid is two columns, then three; cards the filter hides don't count. */
+    @media (min-width: 48rem) and (max-width: 63.99rem) {
+      :root:not([data-motion='reduce']) .template-card:nth-child(2n of :not([hidden])) {
+        animation-range: entry 6% entry 66%;
+      }
+    }
+
+    @media (min-width: 64rem) {
+      :root:not([data-motion='reduce']) .template-card:nth-child(3n + 2 of :not([hidden])) {
+        animation-range: entry 6% entry 66%;
+      }
+
+      :root:not([data-motion='reduce']) .template-card:nth-child(3n of :not([hidden])) {
+        animation-range: entry 12% entry 72%;
+      }
+    }
+  }
+}
+
+/* The template filter reads as the landing page's secondary buttons. */
+.template-filter button {
+  padding: 0.5rem 1.125rem;
+  border-color: var(--border-strong);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.template-filter button:hover {
+  background: var(--hover);
+}
+
+.template-filter button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--hover);
   font-weight: 600;
 }
