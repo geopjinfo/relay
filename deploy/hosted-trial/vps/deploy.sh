@@ -294,6 +294,13 @@ ensure_account_user() {
   echo "Made the demo account $RELAY_DEMO_ACCOUNT_EMAIL; its password is in $ENV_FILE."
 }
 
+# Caddy reads the edge's snippets only when it starts, so up recreates the edge when they change.
+EDGE_SNIPPETS=$(dirname "$ENV_FILE")/edge-snippets
+snippets_hash() {
+  (cd deploy/hosted-trial/vps && find edge-site edge-try -type f -name '*.caddy' -print0 |
+    LC_ALL=C sort -z | xargs -0 sha256sum) | sha256sum | cut -d' ' -f1
+}
+
 ACCOUNT_SERVICES=(account-mock-world account-chaos account-migrate account-secrets account-api account-worker)
 
 revision() {
@@ -337,6 +344,7 @@ case "${1:-}" in
       shift
     done
     [[ "$tag" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || die "--tag $tag is not a Docker tag"
+    snippets=$(snippets_hash) || die "couldn't hash the edge's snippets"
     [ "$build" = true ] && [ "$pinned" = true ] && die "--tag and --build don't go together"
     if [ "$build" = true ]; then
       # One image at a time: builds run outside the services' caps, on a host other services share.
@@ -377,6 +385,10 @@ case "${1:-}" in
       printf 'RELAY_TRIAL_IMAGES=%s\nRELAY_TRIAL_TAG=%s\n' "$images" "$tag" >"$DEPLOYED"
     fi
     [ "$account" = true ] && ensure_account_user
+    if [ "$(cat "$EDGE_SNIPPETS" 2>/dev/null)" != "$snippets" ]; then
+      compose up -d --wait --no-build --no-deps --force-recreate demo-edge
+      printf '%s\n' "$snippets" >"$EDGE_SNIPPETS"
+    fi
     ready
     ;;
   reset-account)

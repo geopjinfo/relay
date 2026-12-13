@@ -9496,3 +9496,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the export service passes `bytes` to `renderAccountEmail`, which states it in binary units ("47.1 KB"). The sections come from `ACCOUNT_EXPORT_SECTIONS` in the api's lib, the order `relay_create_account_export` builds them in (format version 1); a unit test reads migration 0200 and fails when the two lists differ.
 - **Why:** the person sees what the file holds before signing in, and the test keeps the list honest without reading the document at send time.
 - **Trade-off:** a new export format version must update the list, which the test enforces only while the builder stays in migration 0200.
+
+## D-3110 deploy.sh recreates the trial edge on a Caddy snippet change, by a stored hash (REQ-486)
+- **Date:** 2026-12-13
+- **Context:** the edge bind-mounts `vps/edge-site` and `vps/edge-try`, and Caddy reads them only at start. Compose sees no config change when only a mounted file changes, so `deploy.sh up` left the edge on the old snippets.
+- **Decision:** every `up` hashes both folders (sorted file list, `sha256sum` of each file with its name, hashed once more) before it starts anything, and after a successful `up` compares it with `edge-snippets` beside the env file. On a difference, or no stored hash, it runs `compose up -d --wait --no-build --no-deps --force-recreate demo-edge` and then stores the new hash.
+- **Why:** the hash lives with the other host state deploy.sh keeps, needs no compose change, and recreates only the edge, so the api, workers and database stay up.
+- **Trade-off:** a first `up` on a host recreates the edge once even when nothing changed; an edit made between the hash and the recreate is picked up by the container but stored under the older hash, so the next `up` recreates once more.

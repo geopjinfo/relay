@@ -249,6 +249,7 @@ describe('REQ-652: deploy.sh with the demo account', () => {
       `${base} up -d --wait --remove-orphans`,
       `${base} exec -T postgres psql -qtA -v ON_ERROR_STOP=1 -v email=demo@trial.example -U relay -d relay_account`,
       `${base} exec -T account-api node dist/user-create.js --email demo@trial.example --name Demo account --org-role member --role editor`,
+      `${base} up -d --wait --no-build --no-deps --force-recreate demo-edge`,
     ]);
     expect(readFileSync(join(dir, 'stdin.3'), 'utf8')).toContain(
       'CREATE DATABASE relay_account OWNER relay',

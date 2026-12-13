@@ -6,6 +6,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
+- `deploy.sh up` recreates the hosted trial's edge when its Caddy snippets change (REQ-486, D-3110, no issue): it hashes `vps/edge-site/*.caddy` and `vps/edge-try/*.caddy`, keeps the hash beside the env file and force-recreates `demo-edge` only when it differs, so an edited snippet takes effect without a manual restart. The first `up` with no stored hash recreates the edge once.
 - The multi-tenant api gets a purge login (REQ-218, REQ-782, D-3073, no issue): `compose.multi.yaml` sets `DATABASE_PURGE_URL` to the relay login in the `relay_purge` role, so retention and erasure run instead of logging "run retention is on but DATABASE_PURGE_URL is not set".
 
 ### Changed
