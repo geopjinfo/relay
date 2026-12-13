@@ -6473,6 +6473,7 @@ Decisions D-3070 onward. Relay is open source and free to self-host, with a host
 - Empty states, the first-run wizard and Templates say "featured" where they said "showcase".
 - Every link points at the repository `geopjinfo/relay`.
 - README follows the landing order: headline and intro ("Relay is open source and free to self-host, plus a free hosted trial."), Quickstart, Features (bold leads match the landing's card titles), Use cases, Built for both sides, Security you can check, Price, then For reviewers, How a run moves and the graded sections unchanged and in order, then Questions, Glossary, Docs and License (D-3156). The Price section's first line is the landing's "Open source and free to self-host, plus a free hosted trial"; no trial login, `/#/try` link or "Try it" appears anywhere in the README.
+- The README banner (`docs/assets/banner.svg`, its `<title>` and `aria-label`) and its `alt` text say "Relay: automate the work that can't go wrong twice", the landing's headline, instead of the old "survive kill -9" tagline (D-3158).
 
 
 ### REQ-798 Admin > Add-ons (v2 Should, G7)

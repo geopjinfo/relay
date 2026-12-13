@@ -9538,3 +9538,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** new pages Use-cases (Use cases, Built for both sides), Security and Questions; Home carries Quickstart, Features, Price and How a run moves. `README_ONLY` (For reviewers, Verification, Published proof) is accepted by the unmapped-section check and reaches no page. `Verification-and-limitations` becomes `Limits` (Throughput and capacity, Known limitations), and the old name stays as a one-line page linking Limits. Home's table and the sidebar follow the landing's order, with Throughput-and-capacity last since the landing has no place for it. The REQ-578 tests now expect `#known-limitations` to rewrite to `Limits#known-limitations`, because the page it lives on changed.
 - **Why:** old wiki links still land, and the graded gate and REQ test commands stay in the repo, where they are used.
 - **Trade-off:** the stub page stays in the wiki until someone removes it; the Limits page opens with the throughput text under no heading of its own, as every first section of a page does.
+
+## D-3158 The README banner says the landing's headline (REQ-797)
+- **Date:** 2026-12-13
+- **Context:** the banner and its alt text still said "Relay: durable AI workflows that survive kill -9", the old tagline, above a README and a wiki Home that now open with "Automate the work that can't go wrong twice."
+- **Decision:** regenerate `docs/assets/banner.svg` with the README SVG generator, changing only the pitch line to "Automate the work that can't go wrong twice." and the `<title>` and `aria-label` to "Relay: automate the work that can't go wrong twice". The README's `alt` matches. The other generated SVGs are left as they are in the repo.
+- **Why:** the first thing a reader sees says what the landing says. The generator turns text into glyph paths, so GitHub renders it without web fonts.
+- **Trade-off:** the banner's two lines under the pitch and its diagram still describe the engine (Postgres queue, lease fencing, the kill -9 drill), which is accurate but more technical than the landing's hero.
