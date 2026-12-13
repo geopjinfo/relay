@@ -9,7 +9,7 @@ import { axeViolations } from '../support/axe.js';
 import { apiError, json, type Recorded } from '../support/fake-api.js';
 import { runOf, stepOf } from '../support/fixtures.js';
 import { toggleView } from '../../src/app/view.js';
-import { openRun, renderConsole, renderSignedIn } from '../support/render.js';
+import { NAV_COUNT_READ, openRun, renderConsole, renderSignedIn } from '../support/render.js';
 
 const T0 = '2026-11-27T10:00:00.000Z';
 const T1 = '2026-11-27T10:00:01.000Z';
@@ -360,7 +360,8 @@ describe('run detail v2', () => {
     // (REQ-374) reads once, whatever step is open, and the failed step's Retries card (REQ-386)
     // reads its explanation once.
     const reads = runCalls(calls);
-    const extras = ['GET /runs/run_1/version', 'GET /runs/run_1/steps/3/retries'];
+    // The shell's Approvals count (D-3130) reads the pending list once too.
+    const extras = ['GET /runs/run_1/version', 'GET /runs/run_1/steps/3/retries', NAV_COUNT_READ];
     for (const extra of extras)
       expect(reads.filter((c) => c === extra).length).toBeLessThanOrEqual(1);
     expect(reads.filter((c) => !extras.includes(c)).every((c) => c === 'GET /runs/run_1')).toBe(

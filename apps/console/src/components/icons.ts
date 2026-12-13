@@ -21,6 +21,7 @@ export {
   Clock,
   Command,
   Copy,
+  Cpu,
   CreditCard,
   Ellipsis,
   Flag,

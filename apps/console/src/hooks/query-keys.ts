@@ -103,7 +103,6 @@ export const queryKeys = {
   approvalInboxOlder: (status: string | null, from: string | null) =>
     ['approvals', 'inbox-older', status, from] as const,
   approval: (approvalId: string) => ['approvals', 'detail', approvalId] as const,
-  overviewApprovals: () => ['approvals', 'overview'] as const,
   approvalSla: () => ['approvals', 'sla'] as const,
   // Outside the approvals prefix: a decision refetches the gates, not 30 days of medians.
   approvalStats: () => ['approval-stats'] as const,

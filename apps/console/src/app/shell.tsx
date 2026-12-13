@@ -9,6 +9,7 @@ import {
   useLayoutEffect,
   useState,
   useSyncExternalStore,
+  type ComponentProps,
   type JSX,
 } from 'react';
 import { useApi } from '../api/api-context.js';
@@ -17,6 +18,8 @@ import { notifyRunEventSignOut } from '../api/run-events.js';
 import { probeSession } from '../api/session-probe.js';
 import type { SessionStore } from '../api/session-store.js';
 import { AppShell, EnvironmentBadge } from '../components/app-shell.js';
+import { WorkspaceCard } from '../components/workspace-card.js';
+import { usePendingApprovalCount } from '../hooks/use-pending-approvals.js';
 import { CircleQuestionMark, ICON } from '../components/icons.js';
 import { Button, buttonClass } from '../components/button.js';
 import { PageErrorBoundary } from '../components/error-boundary.js';
@@ -35,6 +38,7 @@ import { LiveIndicator } from '../components/live-indicator.js';
 import { AnnouncerProvider } from './announcer.js';
 import { useCurrentRoute } from './current-route.js';
 import { mainNav } from './main-nav.js';
+import { hrefFor } from './router.js';
 import { KeyboardShortcuts } from './keyboard-shortcuts.js';
 import { SectionBoundary } from '../components/section-boundary.js';
 import { ViewShortcut } from './view-shortcut.js';
@@ -106,6 +110,26 @@ export const SessionsContext = createContext<SessionStore | null>(null);
 function SessionEnvironment(): JSX.Element | null {
   const profile = useProfile();
   return profile === null ? null : <EnvironmentBadge profile={profile} />;
+}
+
+/**
+ * The frame with the Approvals item's count (D-3130). Rendered inside `LiveProvider` on a
+ * session, so the count's poll pauses with live updates; a token tab never reads it.
+ */
+function CountedShell(props: ComponentProps<typeof AppShell> & { signedIn: boolean }): JSX.Element {
+  const { signedIn, nav, ...rest } = props;
+  const count = usePendingApprovalCount(signedIn);
+  const approvals = hrefFor({ name: 'approvals' });
+  return (
+    <AppShell
+      {...rest}
+      nav={
+        count === null
+          ? nav
+          : nav.map((item) => (item.href === approvals ? { ...item, count } : item))
+      }
+    />
+  );
 }
 
 function useSession(sessions: SessionStore) {
@@ -346,7 +370,8 @@ export function Shell(): JSX.Element {
     </PageErrorBoundary>
   );
   const shell = (
-    <AppShell
+    <CountedShell
+      signedIn={signedIn}
       nav={nav}
       // Only a signed-in session asks for the badge: token tabs keep exactly v1's calls.
       environment={
@@ -358,6 +383,7 @@ export function Shell(): JSX.Element {
         ) : null
       }
       user={user}
+      workspace={signedIn ? <WorkspaceCard /> : null}
       // The top bar names the page for a session; a token tab keeps v1's bar (D-2282).
       title={signedIn ? barTitleFor(route, view) : undefined}
       // Only a session gets the builder; a token tab's notice keeps the frame (REQ-315).
@@ -371,7 +397,7 @@ export function Shell(): JSX.Element {
       ) : (
         page
       )}
-    </AppShell>
+    </CountedShell>
   );
   // Adaptive polling, the pause and the announcer are v2's; a token tab polls exactly like v1.
   return signedIn ? (
