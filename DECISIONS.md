@@ -9732,3 +9732,11 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the console keeps the button on every row and turns the 404 into the quiet note "No prompt was stored for this call. Capture was off when it ran, or its text has expired.", with no alert and nothing on `console.error`. A REQ-424 test pins all three.
 - **Why:** the note already tells the admin what happened. Hiding the button needs a `content_stored` field end to end: the gateway's list query, the shared contract, the api, `openapi.production.json` and the generated SDK. That is a contract change across four packages, not a console fix.
 - **Trade-off:** the 404 still happens at the network level, so a browser's network log and the crawl still show one failed load per click on such a row. The full fix, a `content_stored` field on the row that hides "Show prompt" when false, is deferred.
+
+## D-3255 Settings history names people from the roster and shows local time (REQ-444)
+- **Date:** 2026-12-13
+- **Context:** Limits and Sign-in and security showed "Changed by usr_19678383-..." and "Changed at 2026-12-13T17:59:09.705Z", and each History entry did the same with `actor_id` and `at`. The api stores only ids, and the roster (`GET /workspace/members`) has emails, not display names.
+- **Decision:** a shared `actorName` (with a `useActorName` hook over the roster) names a user as the spend-anomaly panel already does: "you", the member's email, or "another member" when the id isn't in the roster or the reader can't read it. An API key reads "API key <id>", the demo token "the demo token", the system "Relay". The settings row stores no actor type, so its `usr_`/`key_` prefix decides. Times use the shared `Time` component: local time on screen, the UTC value in `dateTime` and on hover.
+- **Why:** one rule for naming people across the console, built on reads that already exist, with no api change.
+- **Trade-off:** a member who has left reads "another member", since the roster no longer has them. Organization settings still print `org_changed_by` as an id; it reads org members, not the workspace roster, and is left for a later change.
+
