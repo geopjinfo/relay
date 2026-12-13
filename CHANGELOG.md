@@ -19,6 +19,8 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The multi-tenant api gets a purge login (REQ-218, REQ-782, D-3073, no issue): `compose.multi.yaml` sets `DATABASE_PURGE_URL` to the relay login in the `relay_purge` role, so retention and erasure run instead of logging "run retention is on but DATABASE_PURGE_URL is not set".
 
 ### Changed
+- The overview's head matches the app preview (REQ-248, D-3195): the sentence of what waits and what failed is now the h1, the eyebrow names the environment, range and update time, the range picker uses short mono keys (`24h`, `7d`, `30d`), and editors and up get a New workflow button beside it.
+- The overview shows the app preview's five KPI tiles (REQ-248, D-3196): Runs, Success rate, Waiting on people, p95 duration and AI spend (dollars this month with the usage ledger on, tokens otherwise), each unit set small, linked tiles clickable across their whole area. The Failed and p50 tiles are gone; failures stay in the headline, chart and Needs attention.
 - The README follows the landing page's order (REQ-797, D-3156): Use cases, Built for both sides, Security you can check, Price and Questions now sit where the landing has them, the intro says "plus a free hosted trial", and the Features leads match the landing's card titles.
 - The wiki gets Use cases, Security and Questions pages, Home carries the price, and Verification and limitations becomes Limits with a stub at the old name (REQ-578, D-3157); For reviewers, Verification and Published proof stay in the README only.
 - The REQ-486 snippet test checks the stored hash against `deploy.sh`'s own `snippets_hash`, run through bash, instead of a TypeScript copy of it (#1424).

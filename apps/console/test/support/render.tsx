@@ -101,6 +101,12 @@ export function renderSignedIn(
  * each Suspense reveal for about 300 ms. Under coverage load the two together can pass one findBy
  * window, so a test waits for the page first and the control second (issue #440).
  */
+/**
+ * The overview's h1: "Overview" while its numbers load, then the sentence of what waits and
+ * what failed (D-3195).
+ */
+export const OVERVIEW_HEADING = /^Overview$|for a decision\./;
+
 export function pageHeading(name: string | RegExp): Promise<HTMLElement> {
   return screen.findByRole('heading', { level: 1, name });
 }
