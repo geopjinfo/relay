@@ -81,6 +81,8 @@ export function AppShell(props: {
   environment?: ReactNode;
   /** The workspace card under the brand row (D-3135); a session's only. */
   workspace?: ReactNode;
+  /** The queue footer at the sidebar's foot (D-3131); an owner's or admin's only. */
+  footer?: ReactNode;
   user: ReactNode;
   /** The page's name for the top bar; absent on a token tab, which keeps v1's bar. */
   title?: string | undefined;
@@ -202,6 +204,7 @@ export function AppShell(props: {
             );
           })}
         </nav>
+        {props.footer}
       </div>
       <div className="order-1 contents md:order-none md:flex md:min-w-0 md:flex-col">
         <header className="order-1 flex min-h-13 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface px-4 py-2 max-sm:gap-x-2 md:min-h-14 md:px-6">
