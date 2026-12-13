@@ -6462,3 +6462,9 @@ Decisions D-3070 onward. Relay is open source and free to self-host, with a host
 - Empty states, the first-run wizard and Templates say "featured" where they said "showcase".
 - Every link points at the repository `geopjinfo/relay`.
 
+
+### REQ-798 Admin > Add-ons (v2 Should, G7)
+Decisions D-3100 onward. One place under Admin > System that says which optional parts of Relay run here and where they are used, read from the boot flags (`GET /ops/flags`); no new endpoint.
+- Admin > System > Add-ons shows one card each for the Prism AI gateway (`RELAY_AI_GATEWAY`), the NL workflow compiler (`NL_COMPILER_ENABLED`, REQ-562) and TrustDesk support triage (`RELAY_SUPPORT_DESK`, REQ-548), in every profile.
+- Each card shows On or Off as the console's own gates read it (production with the flag on), the flag's source (environment variable, profile default, or not reported), what it depends on, and links to where it is used: Admin > AI, Start from plain English and the workflows whose builder has Describe it, and the Support desk.
+- Settings with an api stay where that api is: the Prism card links to Admin > AI while the gateway is on. Env-only settings are listed read-only by variable name with a one-line reason; no value, token or secret is shown, and the section has no inputs or buttons.

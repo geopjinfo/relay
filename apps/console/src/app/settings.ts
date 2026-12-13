@@ -54,6 +54,7 @@ export const SETTINGS_PAGES = {
   security: 'Security',
   system: 'System',
   features: 'Features',
+  addons: 'Add-ons',
   ai: 'AI providers and budgets',
   usage: 'Usage and limits',
   billing: 'Plan and billing',
@@ -84,6 +85,7 @@ export function isAdminSection(value: string | undefined): value is AdminSection
     value === 'security' ||
     value === 'system' ||
     value === 'features' ||
+    value === 'addons' ||
     value === 'ai' ||
     value === 'usage' ||
     value === 'billing' ||
