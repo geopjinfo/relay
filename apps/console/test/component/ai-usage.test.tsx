@@ -570,7 +570,12 @@ describe('REQ-418: AI usage page', () => {
     renderSignedIn({ hash: '#/ai/usage', routes: { ...ON, [MONTH]: () => json(200, spend) } });
     await screen.findByRole('table', { name: 'Dearest runs' });
     // The splits too, so their captions and hidden bars are checked.
+    await screen.findByRole('table', { name: 'Spend by day, UTC' });
+    await userEvent.click(screen.getByRole('button', { name: 'By step' }));
     await screen.findByRole('table', { name: 'Spend by step, dearest first' });
+    expect(await axeViolations(document.body)).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'By model' }));
+    await screen.findByRole('table', { name: 'Spend by model that answered, dearest first' });
     expect(await axeViolations(document.body)).toEqual([]);
   });
 
@@ -632,7 +637,9 @@ describe('REQ-418: AI usage page', () => {
     // The bar is for the eye: the cost cell says it.
     for (const bar of byDay.querySelectorAll('svg'))
       expect(bar).toHaveAttribute('aria-hidden', 'true');
-    const byModel = screen.getByRole('table', {
+    const where = screen.getByRole('region', { name: 'Where it goes' });
+    await userEvent.click(within(where).getByRole('button', { name: 'By model' }));
+    const byModel = within(where).getByRole('table', {
       name: 'Spend by model that answered, dearest first',
     });
     expect(
@@ -641,7 +648,8 @@ describe('REQ-418: AI usage page', () => {
         .slice(1)
         .map((r) => r.textContent),
     ).toEqual(['luna39002000$2.0066.6%', 'mini13001001$1.0033.3%']);
-    const bySteps = screen.getByRole('table', { name: 'Spend by step, dearest first' });
+    await userEvent.click(within(where).getByRole('button', { name: 'By step' }));
+    const bySteps = within(where).getByRole('table', { name: 'Spend by step, dearest first' });
     expect(within(bySteps).getByRole('link', { name: 'wf_refund' })).toHaveAttribute(
       'href',
       '#/workflows/wf_refund',
@@ -677,12 +685,60 @@ describe('REQ-418: AI usage page', () => {
     expect(
       screen.getByRole('region', { name: 'Cumulative spend against the budget' }),
     ).toContainElement(alert);
-    expect(screen.queryByRole('table', { name: 'Spend by step, dearest first' })).toBeNull();
+    const where = screen.getByRole('region', { name: 'Where it goes' });
+    await user.click(within(where).getByRole('button', { name: 'By step' }));
+    expect(within(where).queryByRole('table', { name: 'Spend by step, dearest first' })).toBeNull();
+    expect(where).toHaveTextContent('By model and by step come with the chart above.');
+    expect(within(where).queryByRole('alert')).toBeNull();
     expect(screen.getByText('Spend, month to date').closest('div')).toHaveTextContent('$3.00');
     expect(screen.getByRole('table', { name: 'Dearest runs' })).toBeInTheDocument();
     await user.click(within(alert).getByRole('button'));
     expect(await screen.findByRole('table', { name: 'Spend by day, UTC' })).toBeInTheDocument();
+    expect(
+      within(where).getByRole('table', { name: 'Spend by step, dearest first' }),
+    ).toBeInTheDocument();
     expect(reads).toBe(2);
+  });
+
+  it('REQ-418: where it goes is one panel that switches between workflow, model and step, kept across windows', async () => {
+    const { calls } = renderSignedIn({
+      hash: '#/ai/usage',
+      routes: { ...ON, [MONTH]: () => json(200, spend), [WEEK]: () => json(200, spend) },
+    });
+    const where = await screen.findByRole('region', { name: 'Where it goes' });
+    const group = within(where).getByRole('group', { name: 'Group by' });
+    const pressed = (): string[] =>
+      within(group)
+        .getAllByRole('button')
+        .filter((b) => b.getAttribute('aria-pressed') === 'true')
+        .map((b) => b.textContent);
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['By workflow', 'By model', 'By step']);
+    expect(pressed()).toEqual(['By workflow']);
+    expect(within(where).getAllByRole('table')).toHaveLength(1);
+    within(where).getByRole('table', { name: 'Spend by workflow, dearest first' });
+    await screen.findByRole('table', { name: 'Spend by day, UTC' });
+    await userEvent.click(within(group).getByRole('button', { name: 'By model' }));
+    expect(pressed()).toEqual(['By model']);
+    const byModel = within(where).getByRole('table', {
+      name: 'Spend by model that answered, dearest first',
+    });
+    // Each cost has its bar against the dearest row, as in the preview; the figure says it.
+    expect(byModel.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(2);
+    expect(within(where).getAllByRole('table')).toHaveLength(1);
+    // The views share one split read.
+    expect(calls.filter((c) => c.path.includes('breakdown'))).toHaveLength(1);
+    // The model and step panels are gone: one panel, one table at a time.
+    expect(screen.queryByRole('region', { name: 'By model that answered' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'By step' })).toBeNull();
+    // A new window keeps the grouping, as the preview's does.
+    await userEvent.click(screen.getByRole('button', { name: '7d' }));
+    expect(
+      await screen.findByRole('table', { name: 'Spend by model that answered, dearest first' }),
+    ).toBeInTheDocument();
   });
 
   it('REQ-418: no spend in the window reads no splits', async () => {

@@ -9770,6 +9770,13 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the preview is the source of truth for this screen's layout and copy; month to date matches the forecast and the budget, which are monthly, so the headline, tiles and chart all speak of one month.
 - **Trade-off:** 90 days waits on the api reading more than 31 days; the hour and 24-hour windows go (the request log still filters by them). A tile with no data source shows a dash instead of being left out, so the strip keeps the preview's shape.
 
+## D-3215 AI usage shows where it goes in one switched panel, insights as cards and past weeks below (REQ-418, REQ-599)
+- **Date:** 2026-12-13
+- **Context:** the app preview's AI usage page has one "Where it goes" panel switched by workflow, model and route, and an "Insights" card list beside the cumulative chart. The console had a workflow panel, separate model and step panels, and last week's insights with the past weeks stacked beside the chart.
+- **Decision:** supersedes D-2490 where it differs. "Where it goes" is one panel with a By workflow / By model / By step switch, one table at a time, each cost with a bar against the dearest row; the columns stay as they were. Step stands where the preview has route, since the ledger holds no route; p95, repairs and a daily trend per row are left out for the same reason. The insights panel is titled "Insights": last week's spend and summary, then each suggestion as the preview's card (toned icon square, bold title, muted sentence, and a "Review" link on every card but spend flags, which are reviewed in the AI spend flags panel on this page). Past weeks are kept and restyled below the dearest runs, shown once the window's spend has loaded, with a bar per week and the change toned.
+- **Why:** the preview is the source of truth for this screen; one switched panel keeps the page short and puts the model and step splits where a reader already looks for where the money goes.
+- **Trade-off:** model and step are a click away instead of always on screen, and a failed split read leaves only a pointer to the chart's retry in those views. By route lands when the ledger records a route.
+
 ## D-3209 The builder's Steps pane takes the preview's left-column look (REQ-317)
 - **Date:** 2026-12-13
 - **Context:** the preview draws three columns: Steps, "In plain words" and "Step types" on the left, the canvas in the middle and the inspector on the right. Its step rows show a number, a tile, the name and a warning mark, with a "+" that appears on the row. The console's rows carried their full sentence and dashed "Add step after" buttons, and the narration sat at the foot of the page.

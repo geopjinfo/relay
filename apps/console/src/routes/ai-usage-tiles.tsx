@@ -179,6 +179,22 @@ export function WindowPicker(props: {
   );
 }
 
+/** A cost's share of the dearest row as a bar beside the figure, as in the preview's tables. */
+export function CostBar(props: { part: string; max: string }): JSX.Element {
+  return (
+    // The cost cell says it in words; the bar is for the eye.
+    <svg
+      aria-hidden="true"
+      className="mr-2 inline-block h-1.5 w-24 align-middle text-accent max-md:hidden"
+      viewBox="0 0 100 2"
+      preserveAspectRatio="none"
+    >
+      <rect width="100" height="2" className="fill-subtle" />
+      <rect width={barPercent(props.part, props.max)} height="2" fill="currentColor" />
+    </svg>
+  );
+}
+
 /** The chart's key, naming only what the chart draws. */
 export function Legend(props: {
   actual: boolean;

@@ -5001,6 +5001,11 @@ Part seven, the cumulative chart (D-3214):
 
 - The day chart is the window's cumulative spend, titled "Cumulative spend against the budget". For the month it also draws the forecast, clamped to the spend so far as the headline is, as a dashed line to month end inside its range, and the workspace budget as a solid rule labelled in whole dollars (above the rule at the left on a phone). The line's end carries the spend so far. Its key names only what it draws: a week draws the line alone. The day table stays for assistive tech.
 
+Part eight, where it goes, insights and past weeks (D-3215):
+
+- "Where it goes" is one panel with a "Group by" switch: By workflow (the default, from the window's roll-up), By model and By step (from the split read the chart already made, so switching reads nothing). One table shows at a time, each cost with a bar against the dearest row. By route waits on the ledger holding a route (part three); p95, repairs and a daily trend per row wait on the same. While the split read has failed, By model and By step point to the chart's retry instead of showing a second error.
+- The insights beside the chart are one "Insights" panel, and past weeks move below the dearest runs (REQ-599 part four).
+
 ### REQ-422 Exact-match cache for Relay's AI calls (v2 Could, G8, size S)
 
 Depends on REQ-280 (the gateway's exact-match cache) and REQ-410. Decision D-1774. Built in three parts: the opt-in per workflow (part one), the hit rate on the AI usage page (part two), then the opt-in per route (part three).
@@ -5158,6 +5163,7 @@ Part four, the panel on the usage page (D-1743):
 - With `RELAY_AI_INSIGHTS` on as well as `RELAY_COST_LEDGER`, read from the flags the shell already fetched, `#/ai/usage` shows a "Last week" section above the month's forecast. It reads `GET /ai/insights` once and shows the summary, the week's spend against the week before with the change, and each suggestion as one sentence with a link to where its setting lives: the workflow for repair calls and a cheaper model, AI providers and budgets in Settings for a budget. Nothing on the panel changes a setting. A week with no suggestions says so.
 - Below it, "Past weeks" lists the stored digests from `GET /ai/insights/digests`: each week, its spend, the change and how many suggestions it had. No digest yet says the first one comes after a whole week.
 - A failed read shows a line and a retry for that part only, and leaves the rest of the page in place. With the flag off the panel makes no call. The panel passes axe.
+- Since D-3215 the section is titled "Insights" and sits beside the chart. Each suggestion is a card as in the app preview: an icon square toned by kind (a reached budget red, a budget on course to run out and spend flags amber, savings in the accent), a short bold title, the sentence muted, and a "Review" link whose name also says where it goes; the spend flags card has no link, since its flags are reviewed in the AI spend flags panel on this page. "Past weeks" sits below the dearest runs, shown and read only once the window's spend has loaded (so not on a sign-in that can't read usage), each week's spend with a bar against the dearest week and the change toned (up red, down green).
 
 ### REQ-424 Audit and permissions (v2 Must, G8, size S)
 
