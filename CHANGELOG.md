@@ -12,6 +12,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Landing sections settle in as they scroll into view (REQ-399, D-3142): each section's label, heading and lead rise 24 px with a fade, and cards in a row arrive one column after another. The existing card settle rises 24 px instead of 8 px.
 - A dot-grid layer sits behind the features, the use cases and the closing call, and trails each by up to 40 px as it scrolls (REQ-399, D-3143); the closing call takes the hero's glow and drift.
 - The crash story's trace shows its run clock, which counts from 0.0 s to 58.4 s as the story scrolls, with no script (REQ-399, D-3144); screen readers, reduced motion and no-JS readers get the static 58.4 s.
+- Feature and use-case cards lift 4 px with a deeper shadow on hover and keyboard focus, and FAQ answers open with a short fade and height where the browser supports it (REQ-399, D-3145).
 
 ### Fixed
 - Opening a settings page straight from its address no longer draws the focus ring around its title (REQ-432, D-3213). A fresh load or reload now leaves focus where it was, and any move to a settings page inside the console, Back and Forward included, still takes focus to the new heading.

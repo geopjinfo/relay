@@ -196,3 +196,61 @@ describe('story clock (REQ-399, D-3144)', () => {
     );
   });
 });
+
+describe('card hover depth and FAQ open (REQ-399, D-3145)', () => {
+  const cards = ':is(.feature, .use-case)';
+  const motionBlocks = [
+    ...css.matchAll(/@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/g),
+  ].map((m) => m[1] ?? '');
+  const hoverMotion =
+    motionBlocks.find((b) => b.includes(`${cards}:is(:hover, :focus-within)`)) ?? '';
+
+  it('REQ-399: feature and use-case cards lift 4 px on hover and keyboard focus, over 200 ms', () => {
+    expect(block(hoverMotion, `${gate} ${cards}`)).toMatch(/transition: translate 200ms ease;/);
+    const lifted = block(hoverMotion, `${gate} ${cards}:is(:hover, :focus-within)`);
+    expect(lifted).toMatch(/translate: 0 -4px;/);
+    expect(lifted).toMatch(/z-index: 1;/);
+    // Nothing lifts at the top level, so reduced motion and the page's Reduce keep the cards still.
+    expect(css.replace(hoverMotion, '')).not.toMatch(/:hover[^{]*\{[^}]*translate: 0 -4px/);
+  });
+
+  it('REQ-399: the deeper shadow is a layer that fades in, so only translate and opacity move', () => {
+    const layer = block(css, '.feature::after,\n.use-case::after');
+    expect(layer).toMatch(/box-shadow:/);
+    expect(layer).toMatch(/opacity: 0;/);
+    expect(layer).toMatch(/content: '';/);
+    expect(layer).toMatch(/pointer-events: none;/);
+    expect(block(hoverMotion, `${gate} ${cards}::after`)).toMatch(
+      /transition: opacity 200ms ease;/,
+    );
+    expect(block(hoverMotion, `${gate} ${cards}:is(:hover, :focus-within)::after`)).toMatch(
+      /opacity: 1;/,
+    );
+    // The feature card no longer clips, so the layer's shadow shows past its edge.
+    expect(block(css, '\n.feature')).not.toMatch(/overflow: hidden;/);
+  });
+
+  it('REQ-399: an FAQ answer opens with a 250 ms fade and height where the browser can, and snaps open elsewhere', () => {
+    const supports = block(
+      css,
+      '@supports (interpolate-size: allow-keywords) and selector(::details-content)',
+    );
+    const motion = block(supports, '@media (prefers-reduced-motion: no-preference)');
+    expect(block(motion, `${gate} .faq-item details`)).toMatch(/interpolate-size: allow-keywords;/);
+    const closed = block(motion, `${gate} .faq-item details::details-content`);
+    expect(closed).toMatch(/block-size: 0;/);
+    expect(closed).toMatch(/opacity: 0;/);
+    expect(closed).toMatch(/overflow-y: clip;/);
+    expect(closed).toMatch(
+      /transition:\s*block-size 250ms var\(--ease\),\s*opacity 250ms var\(--ease\),\s*content-visibility 250ms allow-discrete;/,
+    );
+    const open = block(motion, `${gate} .faq-item details[open]::details-content`);
+    expect(open).toMatch(/block-size: auto;/);
+    expect(open).toMatch(/opacity: 1;/);
+    // Outside that block nothing touches the answer's box, so other browsers snap open.
+    const head = '@supports (interpolate-size: allow-keywords) and selector(::details-content)';
+    expect(css.replace(`${head} {${supports}}`, '')).not.toMatch(
+      /details-content|interpolate-size/,
+    );
+  });
+});
