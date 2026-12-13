@@ -3,7 +3,7 @@ import '../support/dom.js';
 import { act, screen, waitFor } from '@testing-library/react';
 import type { SessionView, SystemHealth, WorkspaceRole } from '@relay/contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { QUEUE_SAMPLE_MS } from '../../src/components/queue-footer.js';
+import { QUEUE_SAMPLE_MS } from '../../src/hooks/use-sidebar-health.js';
 import { apiError, json, type Recorded, type Responder } from '../support/fake-api.js';
 import { renderSignedIn, TEST_SESSION } from '../support/render.js';
 

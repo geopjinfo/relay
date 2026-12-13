@@ -1,14 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
 import { useState, type JSX } from 'react';
 import type { SystemHealth, SystemHealthCheck } from '@relay/contract';
-import { useApi } from '../api/api-context.js';
-import { getSystemHealth } from '../api/system-health.js';
-import { useLive } from '../app/live.js';
-import { queryKeys } from '../hooks/query-keys.js';
+import { useSidebarHealth } from '../hooks/use-sidebar-health.js';
 import { Badge } from './badge.js';
 
-/** One sample every 30 s, ten kept: the label's five minutes (D-3131). */
-export const QUEUE_SAMPLE_MS = 30_000;
+/** Ten samples, one every 30 s: the label's five minutes (D-3131). */
 const SAMPLES = 10;
 const W = 120;
 const H = 22;
@@ -41,19 +36,7 @@ function stepPath(samples: readonly number[]): string {
  * a failed or refused read hides it, with no banner in the chrome.
  */
 export function QueueFooter(): JSX.Element | null {
-  const { client } = useApi();
-  const live = useLive();
-  const health = useQuery({
-    queryKey: queryKeys.sidebarHealth(),
-    queryFn: ({ signal }) => getSystemHealth(client, signal),
-    // A hidden tab never polls (TanStack's default); a paused one stops too (WCAG 2.2.2), and a
-    // refused or failed read stops for good: single mode's session can't say who is an admin.
-    refetchInterval: (query) =>
-      query.state.status === 'error' || live === null || live.paused ? false : QUEUE_SAMPLE_MS,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    retry: false,
-  });
+  const health = useSidebarHealth();
   const [samples, setSamples] = useState<{ at: number; depths: number[] }>({ at: 0, depths: [] });
   const data = health.data;
   const depth = data === undefined ? null : detail(find(data, 'queue'), 'due');
