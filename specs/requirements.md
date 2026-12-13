@@ -756,11 +756,13 @@ Depends on REQ-208. Decision D-730.
 - `node scripts/docs-check.mjs` runs its checks and exits non-zero on a problem on Windows as on Linux; no script's main guard builds its own `file://` URL from `process.argv[1]` (D-2929).
 
 ### REQ-578 Wiki rebuild script (v2 Should, G0)
-- `pnpm wiki:build --out <dir>` writes every wiki page from main: README sections as pages, RUNBOOK, DEMO and the verification report whole, and an Architecture page that ends with a map of every SAD section. Home and the sidebar are generated.
+- `pnpm wiki:build --out <dir>` writes every wiki page from main: README sections as pages, RUNBOOK and CAPACITY whole, and an Architecture page that ends with a map of every SAD section. Home and the sidebar are generated.
 - Links to a doc that has a wiki page stay wiki links; other repo files become `blob/main` (folders `tree/main`) URLs, and images load from raw. The `<!-- doc: -->` and `<!-- v2: -->` markers are dropped.
 - The build fails when the README gains a section with no page, or the SAD gains or loses a section the map doesn't list.
 - `--diff <wiki-clone>` names the pages that changed, are new, or exist only in the wiki, so the output is read before it is posted at each gate exit.
 - The landing's sections get their own pages: Use-cases (Use cases, Built for both sides), Security (Security you can check) and Questions. Home carries Quickstart, Features, Price and How a run moves. For reviewers, Verification and Published proof are README-only and reach no page; Throughput and capacity and Known limitations move to a Limits page, and `Verification-and-limitations` stays as a one-line page linking Limits. Home's page table and the sidebar follow the landing order (D-3157).
+- The wiki reads as a product (D-3159): RUNBOOK and CAPACITY are the only whole docs copied (the demo script and the verification report stay in the repo). Text between `<!-- readme-only:start -->` and `<!-- readme-only:end -->` in any copied doc is dropped, a fence may close a table row to drop the next rows, and an unclosed fence fails the build. Requirement ids are stripped: "REQ-1: " prefixes, REQ items inside a parenthetical, a table column headed "REQ", and links to `specs/` and `docs/traceability.md` (their text stays).
+- After building, any page line matching `graded`, `capstone`, `assignment`, `reviewer(s)`, `grader`, `pack/`, a REQ id, `gate:graded` or `test:graded` fails the build with page and line. Link targets are not checked, and a code span passes unless it holds `gate:graded`, `test:graded` or a path into `pack/`, so a value such as `RELAY_PROFILE=graded` or an error message can stay, and a span holding only `pack/` passes so the licence line can name the folder.
 
 - Every wiki link in the console (`WIKI` in `copy/copy.ts` and `components/help-menu.tsx`) names a page the build writes, and an anchor that is a heading on that page, so a renamed page or section fails a unit test (D-3160).
 

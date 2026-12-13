@@ -9568,6 +9568,34 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the first thing a reader sees says what the landing says. The generator turns text into glyph paths, so GitHub renders it without web fonts.
 - **Trade-off:** the banner's two lines under the pitch and its diagram still describe the engine (Postgres queue, lease fencing, the kill -9 drill), which is accurate but more technical than the landing's hero.
 
+## D-3159 The wiki drops grading and requirement framing, and the build checks it (REQ-578, REQ-797)
+- **Date:** 2026-12-13
+- **Context:** the wiki should read as a product, but the built pages carried about 380 lines naming the graded gate, the pack, reviewers or REQ ids, most of them in the Runbook, the verification report and the demo script.
+- **Decision:** the demo script and the verification report are no longer wiki pages; links to them go to the repo files. `<!-- readme-only:start/end -->` fences, in the README or any copied doc, keep grading steps, `pack/` paths and gate commands out of the wiki. A fence that closes a table row drops the rows up to the end fence, which GitHub hides as an extra cell. wiki-build strips REQ ids where they are references (prefixes, parenthetical items, a REQ table column, links to `specs/` and the traceability table) and then fails the build on any page line that still frames the product as coursework. Code spans pass unless they hold `gate:graded`, `test:graded` or `pack/`, so `RELAY_PROFILE=graded` and error messages stay. Where prose used "graded" as the profile's name, the README and RUNBOOK now write `graded`. REQ ids in running text move into a parenthetical, so the repo keeps them and the wiki drops them, and "reviewer" and "grader" in the Runbook are reworded ("a review", "the person reviewing", "anyone", "visitor"). The check bans "reviewer" even where it names the draft-review role, so that role is described without the word.
+- **Why:** a check in the build keeps new docs from bringing the framing back, and fences keep the README unchanged for readers.
+- **Trade-off:** the Runbook on the wiki loses the drill commands that use the pack's scripts and the release-gate step. A REQ id mentioned in other running text still fails the build until someone rewrites it, which slows doc changes a little. The `Demo` and `Verification-report` pages stay on the wiki until someone deletes them by hand; `--diff` lists them as wiki-only.
+
+## D-3240 "Who sees my data?" separates self-hosting from the hosted trial (REQ-797)
+- **Date:** 2026-12-13
+- **Context:** the answer said "You do. Relay runs on your own servers" while the README and landing also offer a hosted trial on a server the reader doesn't run.
+- **Decision:** the answer opens "When you self-host, you do." and adds that the hosted trial is a demo org on the project's server, run against stand-in services, so real data stays out of it. The README and the landing say the same words, and a test checks both.
+- **Why:** a reader who signs in to the trial shouldn't take the self-host answer as a promise about the trial.
+- **Trade-off:** the answer grows to four sentences, the most an FAQ answer may have.
+
+## D-3241 The wiki's licence line names `pack/` (REQ-578)
+- **Date:** 2026-12-13
+- **Context:** D-3159 fenced the licence carve-out for `pack/` as README-only, so the wiki's Home said Apache 2.0 with no exception while its API page links into `pack/`.
+- **Decision:** the carve-out leaves the fence and reads "`pack/` is third-party material, copied unchanged, and isn't covered by it". The product-voice check lets a code span holding only `pack/` through; a path into it, such as `pack/docs/`, still fails the build.
+- **Why:** licence copy that leaves out an exception misleads, and naming the folder says nothing about coursework.
+- **Trade-off:** "course" is dropped from the README's sentence too, so the README no longer says where the material came from.
+
+## D-3242 The wiki build strips REQ ids before rewriting links (REQ-578)
+- **Date:** 2026-12-13
+- **Context:** stripping ran after link rewriting, so headings such as "First-run setup (REQ-431)" lost their ids, and their anchors changed, after links to them were already written.
+- **Decision:** each doc is stripped before its links are rewritten, and links into a wiki page or within one follow a heading whose anchor changed to the stripped anchor. The final strip over every page stays, because links into `specs/` are only absolute once rewritten.
+- **Why:** links into the Runbook's REQ-tagged headings would otherwise land on a dead anchor while the build passes.
+- **Trade-off:** links to repo files keep GitHub's anchor with the ids in it, since the repo doc still has them. A heading inside a code fence is treated like a real one when anchors are mapped.
+
 ## D-3160 Console docs links open the wiki, not README.md (REQ-364, REQ-366, REQ-797)
 - **Date:** 2026-12-13
 - **Context:** Help > "How Relay works (README)" and the teaching empty states' "learn more" links opened `blob/main/README.md` and its anchors. The wiki is the reading copy of the same sections, split into pages.
