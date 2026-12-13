@@ -41,6 +41,7 @@ const SECTIONS = [
   ['/limits', 'Runtime limits'],
   ['/system', 'System'],
   ['/features', 'Features'],
+  ['/addons', 'Add-ons'],
 ] as const;
 
 /** The sections the production flags above add; axe covers them as well. */
@@ -96,6 +97,7 @@ const LOADED: Record<SectionTitle, (page: Page) => Locator> = {
   'Runtime limits': (page) => page.getByRole('article', { name: 'Hooks per workflow' }),
   System: (page) => page.getByRole('list', { name: 'Checks' }),
   Features: (page) => page.getByRole('article', { name: 'RELAY_RETENTION' }),
+  'Add-ons': (page) => page.getByRole('region', { name: 'TrustDesk support triage' }),
   'API keys': (page) => page.getByRole('heading', { name: 'API keys list' }),
   Secrets: (page) => page.getByRole('heading', { name: 'Secrets list' }),
   'Inbound webhooks': (page) => page.getByRole('region', { name: 'Inbound', exact: true }),
@@ -394,6 +396,37 @@ describe('admin area in a real browser (REQ-447)', () => {
       }
     } finally {
       await graded.harness.close();
+    }
+  }, 90_000);
+
+  it('REQ-798: Add-ons shows each add-on from the live flags, with env-only names and no inputs', async () => {
+    const page = await open(prod(), adminToken, '/settings/admin/addons');
+    try {
+      await heading(page, 'Add-ons');
+      for (const [name, flag] of [
+        ['Prism AI gateway', 'RELAY_AI_GATEWAY'],
+        ['NL workflow compiler', 'NL_COMPILER_ENABLED'],
+        ['TrustDesk support triage', 'RELAY_SUPPORT_DESK'],
+      ] as const) {
+        const card = page.getByRole('region', { name });
+        await card.waitFor();
+        // The suite's api runs without the add-ons, so each reads off from its profile default.
+        expect(await card.locator('dd').first().textContent()).toBe('Off');
+        expect(await card.locator('dd').nth(1).textContent()).toBe(`Profile default ${flag}`);
+      }
+      const prism = page.getByRole('region', { name: 'Prism AI gateway' });
+      await prism.getByText('AI_GATEWAY_ADMIN_TOKEN', { exact: true }).waitFor();
+      const section = page.getByRole('region', { name: 'Add-ons' });
+      expect(await section.locator('input, select, textarea, button').count()).toBe(0);
+      await page
+        .getByRole('region', { name: 'TrustDesk support triage' })
+        .getByRole('link', { name: 'Open the Support desk' })
+        .click();
+      await expect
+        .poll(() => page.evaluate(() => window.location.hash))
+        .toBe('#/showcases/support');
+    } finally {
+      await page.close();
     }
   }, 90_000);
 

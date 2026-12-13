@@ -12,6 +12,7 @@ import { aiGatewayEnabled, multiTenancyEnabled, orgSsoEnabled } from '../hooks/u
 import { currentSpace, useActiveWorkspace, useMyOrgs } from '../hooks/use-org-settings.js';
 import { PageHeader } from '../components/page-header.js';
 import { Panel } from '../components/panel.js';
+import { AdminAddons } from './admin-addons.js';
 import { AiSettingsPage } from './ai-settings-page.js';
 import { ApiKeysPage } from './api-keys-page.js';
 import { DataRetentionPage } from './data-retention-page.js';
@@ -56,7 +57,7 @@ const GROUPS: ReadonlyArray<{ label: string; pages: readonly AdminPageId[] }> = 
   { label: 'Automation', pages: ['secrets', 'inbound-webhooks', 'outbound-webhooks', 'schedules'] },
   { label: 'Data', pages: ['data'] },
   { label: 'Limits', pages: ['limits', 'usage', 'billing'] },
-  { label: 'System', pages: ['system', 'features'] },
+  { label: 'System', pages: ['system', 'features', 'addons'] },
   { label: 'AI', pages: ['ai'] },
 ];
 
@@ -364,6 +365,7 @@ function AdminSettingsPage({ page }: { page: AdminPageId }): JSX.Element {
       page === 'organization' ||
       page === 'system' ||
       page === 'features' ||
+      page === 'addons' ||
       page === 'data' ||
       page === 'limits' ||
       page === 'security' ||
@@ -548,6 +550,8 @@ function AdminSettingsPage({ page }: { page: AdminPageId }): JSX.Element {
             </p>
           );
         return <AiSettingsPage boot={verified.boot} writable={writable} />;
+      case 'addons':
+        return verified === undefined ? null : <AdminAddons boot={verified.boot} />;
       case 'features':
         if (graded) return <p>Features are available in production.</p>;
         return verified?.registry === undefined ? null : (
