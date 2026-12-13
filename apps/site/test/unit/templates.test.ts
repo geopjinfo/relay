@@ -37,6 +37,14 @@ describe('template showcase (REQ-395)', () => {
     else expect(html).toBe(fresh);
   });
 
+  it('REQ-399: each thumbnail reserves its own size, so a lazy load moves nothing below it', () => {
+    for (const { id, html: card } of cards) {
+      const svg = readFileSync(join(templatesDir(), id, 'thumbnail.svg'), 'utf8');
+      const [, w, h] = /viewBox="0 0 (\d+) (\d+)"/.exec(svg) ?? [];
+      expect(card, id).toContain(`width="${String(w)}" height="${String(h)}"`);
+    }
+  });
+
   it('REQ-395: every template but the two demo flows gets one card, placed in a team', () => {
     const ids = shownTemplateIds();
     expect(cards.map((c) => c.id).toSorted()).toEqual(ids);
