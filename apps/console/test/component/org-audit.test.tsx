@@ -95,10 +95,8 @@ describe('org audit page (REQ-735)', () => {
     expect(second).toHaveTextContent('ws_unknown');
     expect(orgCalls(view.calls)).toEqual(['/org/audit-events']);
     const nav = within(screen.getByRole('navigation', { name: 'Organization' }));
-    expect(nav.getByRole('link', { name: 'Audit', exact: true })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    // A string name matches the whole accessible name, so "Audit log" can't stand in for it.
+    expect(nav.getByRole('link', { name: 'Audit' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('REQ-735: the workspace filter sends workspaceId and offers only active workspaces', async () => {
@@ -224,7 +222,6 @@ describe('org audit page (REQ-735)', () => {
     expect(
       within(screen.getByRole('navigation', { name: 'Organization' })).queryByRole('link', {
         name: 'Audit',
-        exact: true,
       }),
     ).not.toBeInTheDocument();
   });
