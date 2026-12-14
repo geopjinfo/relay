@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-14 -->
+<!-- doc: vetted 2026-12-15 -->
 # Relay runbook
 
 What to check and what to do when Relay misbehaves. One entry per symptom: what you see, what to check, what to do. It doubles as the recovery notes for the demo.
@@ -1742,10 +1742,10 @@ The demo org's model and GitHub steps (REQ-719 part three, D-2710, D-2711): `com
 
 `deploy/hosted-trial/vps/monitor/` runs Prometheus, Loki, Alloy and Grafana beside the trial and the multi stack as project `relay-monitor` (REQ-800, D-3330). It's sized for a shared host: about 930 MB of memory caps (each with a `GOMEMLIMIT` under it), about 400 MB in use, 7 days of metrics capped at 1 GB, 3 days of logs, and no Alertmanager. Nothing gets the Docker socket: Alloy reads the json-file logs under `/var/lib/docker/containers` read-only and forwards only lines whose compose project is `relay-trial` or `relay-multi`, so the host's other sites stay in their files. The VPS overlays write each line's compose project and service into the log (json-file's `labels` option), which takes effect when a container is recreated, so run `deploy.sh up` and `multi.sh` once after updating. Prometheus joins both stacks' networks and scrapes each api and worker by container name, as jobs `relay-api` and `relay-worker` with `stack="trial"` or `stack="multi"`; the observability profile's rules and dashboard read them unchanged.
 
-1. From the checkout's root, run `bash deploy/hosted-trial/vps/monitor/monitor.sh up`. The first run writes `~/.config/relay-trial/monitor.env` (mode 600; `RELAY_MONITOR_ENV` moves it) with a random `GRAFANA_ADMIN_PASSWORD`, then starts the stack. It refuses to start the stack when the host has less than 900 MB available (`RELAY_MONITOR_MIN_AVAILABLE_MB`).
-2. Set `RELAY_MONITOR_URL=https://<trial domain>/grafana/` in that file and run `monitor.sh up` again.
+1. From the checkout's root, run `bash deploy/hosted-trial/vps/monitor/monitor.sh up`. The first run writes `~/.config/relay-trial/monitor.env` (mode 600; `RELAY_MONITOR_ENV` moves it) with a random `GRAFANA_ADMIN_PASSWORD`, and stops at `set RELAY_MONITOR_URL`.
+2. Set `RELAY_MONITOR_URL=https://<trial domain>/grafana/` in that file (Grafana builds its links from it) and run `monitor.sh up` again. It refuses to start the stack when the host has less than 900 MB available (`RELAY_MONITOR_MIN_AVAILABLE_MB`).
 3. In the trial's env file set `RELAY_VPS_MONITOR=on` and run `deploy.sh up`. The edge (demo org mode) imports `vps/edge-monitor/on.caddy`, which sends `/grafana/` and below to Grafana on the trial's network as `relay-monitor-grafana`; the host's proxy needs no change, and there is no new DNS record or certificate. Empty it and `deploy.sh up` to take the route away; `/grafana/` then reaches the api, which answers 404.
-4. Open `https://<trial domain>/grafana/` and sign in as `admin` with the password from `monitor.env`. The Relay folder has the overview dashboard. Logs are under Explore, Loki: `{project="relay-multi", compose_service="worker", level="error"} | json | run_id="run_..."`.
+4. Open `https://<trial domain>/grafana/` and sign in as `admin` with the password from `monitor.env`. Grafana's own `/metrics` is off, so nothing under `/grafana/` answers without the login but the login page and `/grafana/api/health`. The Relay folder has the overview dashboard. Logs are under Explore, Loki: `{project="relay-multi", compose_service="worker", level="error"} | json | run_id="run_..."`.
 
 `monitor.sh status` shows the services, their memory and every scrape target's health; `monitor.sh logs` follows its own logs; `monitor.sh down` stops it and keeps the data volumes.
 

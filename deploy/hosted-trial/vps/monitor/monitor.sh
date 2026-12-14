@@ -43,9 +43,10 @@ make_env() {
 GRAFANA_ADMIN_USER=admin
 # Grafana keeps no database between ups, so a new value here takes effect on the next up.
 GRAFANA_ADMIN_PASSWORD=$password
-# Grafana's public address, path included; the trial's edge sends /grafana/ to it once the
-# trial's env file has RELAY_VPS_MONITOR=on.
-RELAY_MONITOR_URL=https://trial.example.com/grafana/
+# Grafana's public address, path included, such as https://trial.example.com/grafana/; the
+# trial's edge sends /grafana/ to it once the trial's env file has RELAY_VPS_MONITOR=on.
+# up refuses to start until it is set.
+RELAY_MONITOR_URL=
 # A loopback port too, for an SSH tunnel when the edge route is off.
 RELAY_MONITOR_PORT=13000
 # The two Relay stacks' Docker networks, which Prometheus joins to scrape them.
@@ -55,7 +56,7 @@ ENV
   )
   mv "$tmp" "$ENV_FILE"
   trap - EXIT
-  echo "Made $ENV_FILE (mode 600). Set RELAY_MONITOR_URL in it to the trial's /grafana/ address."
+  echo "Made $ENV_FILE (mode 600)."
 }
 
 available_mb() {
@@ -68,6 +69,10 @@ case "${1:-}" in
     if [ -n "$(find "$ENV_FILE" -perm /077 2>/dev/null)" ]; then
       echo "monitor.sh: $ENV_FILE is readable by others; run: chmod 600 $ENV_FILE" >&2
     fi
+    # Grafana builds its links from this, so a missing one would send people to the wrong place.
+    url=$(sed -n 's/^RELAY_MONITOR_URL=//p' "$ENV_FILE" | tail -n 1)
+    [[ "$url" =~ ^https?://[^/]+/grafana/$ ]] ||
+      die "set RELAY_MONITOR_URL in $ENV_FILE to the trial's address with /grafana/, such as https://trial.example.com/grafana/"
     # A running stack already holds its share, so only a first start is checked.
     if [ -z "$(compose ps -q 2>/dev/null)" ] && [ -r /proc/meminfo ]; then
       avail=$(available_mb)
@@ -80,8 +85,12 @@ case "${1:-}" in
     ;;
   status)
     compose ps
-    docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}' \
-      $(compose ps -q) 2>/dev/null || true
+    # Only this project's containers: with none named, docker stats lists the whole host.
+    ids=$(compose ps -q)
+    if [ -n "$ids" ]; then
+      # shellcheck disable=SC2086
+      docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}' $ids
+    fi
     # Each scrape target and whether its last scrape worked.
     compose exec -T prometheus wget -qO- 'http://127.0.0.1:9090/api/v1/targets?state=active' |
       grep -oE '"scrapeUrl":"[^"]*"|"health":"[a-z]*"' | paste - - || true

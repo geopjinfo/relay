@@ -105,6 +105,8 @@ services:
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
       GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      # Its own /metrics needs no login, and the edge would make it public.
+      GF_METRICS_ENABLED: "false"
       GOMEMLIMIT: 220MiB
     volumes:
       - ../../../../ops/observability/grafana/provisioning:/etc/grafana/provisioning:ro

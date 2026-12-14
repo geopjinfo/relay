@@ -107,6 +107,7 @@ describe('REQ-800: the monitoring stack stays small and shut', () => {
     expect(env['GF_USERS_ALLOW_SIGN_UP']).toBe('false');
     expect(env['GF_SECURITY_COOKIE_SECURE']).toBe('true');
     expect(env['GF_SERVER_SERVE_FROM_SUB_PATH']).toBe('true');
+    expect(env['GF_METRICS_ENABLED']).toBe('false');
     expect(list(grafana['entrypoint']).join(' ')).toMatch(/GF_SECURITY_ADMIN_PASSWORD.*exit 1/);
     const empty = services([MONITOR], {});
     expect(record(record(empty['grafana'])['environment'])['GF_SECURITY_ADMIN_PASSWORD']).toBe('');
@@ -289,26 +290,53 @@ describe('REQ-800: monitor.sh', () => {
       },
     });
 
+  const setUrl = (envFile: string, url: string) => {
+    writeFileSync(
+      envFile,
+      readFileSync(envFile, 'utf8').replace(/^RELAY_MONITOR_URL=.*$/m, `RELAY_MONITOR_URL=${url}`),
+    );
+  };
+
   it('REQ-800: makes the Grafana password once, in a mode 600 file outside the checkout', () => {
     const envFile = join(tmp, 'cfg', 'monitor.env');
-    expect(run(envFile, '0').status).toBe(0);
+    // The first run makes the file, then stops: the URL is the operator's to fill in.
+    const first = run(envFile, '0');
+    expect(first.status).toBe(1);
+    expect(first.stderr).toMatch(/set RELAY_MONITOR_URL/);
     expect(statSync(envFile).mode & 0o777).toBe(0o600);
-    const first = readFileSync(envFile, 'utf8');
-    expect(first).toMatch(/^GRAFANA_ADMIN_PASSWORD=[0-9a-f]{48}$/m);
+    const made = readFileSync(envFile, 'utf8');
+    expect(made).toMatch(/^GRAFANA_ADMIN_PASSWORD=[0-9a-f]{48}$/m);
+    expect(made).toMatch(/^RELAY_MONITOR_URL=$/m);
+    setUrl(envFile, 'https://trial.example.com/grafana/');
+    const kept = readFileSync(envFile, 'utf8');
     expect(run(envFile, '0').status).toBe(0);
-    expect(readFileSync(envFile, 'utf8')).toBe(first);
+    expect(readFileSync(envFile, 'utf8')).toBe(kept);
     expect(readFileSync(join(tmp, 'docker.log'), 'utf8')).toContain(
       'compose -p relay-monitor -f deploy/hosted-trial/vps/monitor/compose.yaml',
     );
   });
 
+  it('REQ-800: won’t start until RELAY_MONITOR_URL is the trial’s /grafana/ address', () => {
+    const envFile = join(tmp, 'url', 'monitor.env');
+    run(envFile, '0');
+    for (const url of ['https://trial.example.com/', 'https://trial.example.com/grafana', 'x']) {
+      setUrl(envFile, url);
+      const out = run(envFile, '0');
+      expect(out.status, url).toBe(1);
+      expect(out.stderr, url).toMatch(/set RELAY_MONITOR_URL/);
+    }
+  });
+
   it('REQ-800: won’t start when the host has too little memory free', () => {
-    const out = run(join(tmp, 'low', 'monitor.env'), '99999999');
+    const envFile = join(tmp, 'low', 'monitor.env');
+    run(envFile, '0');
+    setUrl(envFile, 'https://trial.example.com/grafana/');
+    const out = run(envFile, '99999999');
     expect(out.status).toBe(1);
     expect(out.stderr).toMatch(/MB available, under 99999999 MB; not starting/);
   });
 
-  it('REQ-800: refuses an env file path inside the checkout', () => {
+  it('REQ-800: refuses an env file path that isn’t absolute', () => {
     const out = run('relative/monitor.env', '0');
     expect(out.status).toBe(1);
     expect(out.stderr).toMatch(/absolute path/);
