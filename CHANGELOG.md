@@ -62,6 +62,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The multi-tenant api gets a purge login (REQ-218, REQ-782, D-3073, no issue): `compose.multi.yaml` sets `DATABASE_PURGE_URL` to the relay login in the `relay_purge` role, so retention and erasure run instead of logging "run retention is on but DATABASE_PURGE_URL is not set".
 
 ### Changed
+- The top bar shows the app preview's crumbs, such as "Workflows / <name>" and "AI / Usage and cost", with only the page on a phone (REQ-241, D-3323, no issue).
 - The hosted demo turns on failure routing, so failed runs group by error there and orgs can add on-failure handlers and undos (REQ-238, REQ-583, D-3322, no issue).
 - Failed runs by error follow the app preview's failures table (REQ-238, D-3319, no issue): error code over its title, workflows by name, runs, last seen, on-failure handling and a Recover button per row.
 - The approvals page follows the app preview (REQ-247, REQ-367, D-3318, no issue): no tip bar, the ghost help icon, an outlined Reject, and a pending approval's workflow, run and step in the head instead of a list of rows.
