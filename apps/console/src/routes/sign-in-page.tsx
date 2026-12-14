@@ -181,6 +181,16 @@ export function SignInPage(props: {
   }
 
   const providers = extra?.providers ?? [];
+  // Where anyone may sign up, a provider sign-in for a new address makes the account, so the
+  // buttons carry the terms the line under them shows (D-2989, REQ-727).
+  const termsVersion = extra?.signup === true ? extra.terms_version : null;
+  const startHref = (provider: string): string => {
+    const query = new URLSearchParams();
+    if (termsVersion !== null) query.set('terms', termsVersion);
+    if (invite !== null) query.set('invite', invite);
+    const rest = query.toString();
+    return `/auth/${provider}/start${rest === '' ? '' : `?${rest}`}`;
+  };
   const sso = props.methods.oidc || props.methods.saml === true;
   return (
     <AuthFrame shell="sign-in" art="sign-in" step="credentials">
@@ -211,17 +221,26 @@ export function SignInPage(props: {
                   className="h-11"
                   icon={<ProviderMark provider={provider} />}
                   shortLabel={name}
-                  href={
-                    invite === null
-                      ? `/auth/${provider}/start`
-                      : `/auth/${provider}/start?invite=${encodeURIComponent(invite)}`
-                  }
+                  href={startHref(provider)}
                   label={`Continue with ${name}`}
                 />
               </li>
             );
           })}
         </ul>
+      )}
+      {providers.length > 0 && termsVersion !== null && (
+        <p className="m-0 text-xs text-fg-subtle">
+          Continuing with a provider accepts the{' '}
+          <a className="underline underline-offset-2" href="/legal/terms">
+            terms
+          </a>{' '}
+          and the{' '}
+          <a className="underline underline-offset-2" href="/legal/privacy">
+            privacy notice
+          </a>
+          .
+        </p>
       )}
       {sso && (
         <div className="grid gap-1">

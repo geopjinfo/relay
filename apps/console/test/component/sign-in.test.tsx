@@ -530,7 +530,7 @@ describe('console sign-in', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/Sign in with your password/);
     expect(await screen.findByRole('link', { name: 'Continue with Google' })).toHaveAttribute(
       'href',
-      `/auth/google/start?invite=${invite}`,
+      `/auth/google/start?terms=2026-12-01&invite=${invite}`,
     );
     expect(window.location.hash).toBe('#/sign-in?error=link_required');
     takePendingInvite();
