@@ -114,7 +114,7 @@ function OrgDefault(props: {
       <article
         aria-labelledby={`${id}-title`}
         // One row per default (D-3301): what's set and in effect, then the organization's editor.
-        className="grid gap-x-6 gap-y-2 md:grid-cols-[minmax(0,1fr)_auto] md:items-center"
+        className="grid gap-x-6 gap-y-2 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center"
       >
         <div className="grid min-w-0 gap-1">
           <h3 id={`${id}-title`} className="m-0 text-sm font-semibold">
@@ -237,10 +237,14 @@ function OrgDefaults(): JSX.Element {
   const { settings, save } = useOrgSettings();
   const [saved, setSaved] = useState('');
   if (settings.data === undefined)
-    return settings.isError ? (
-      <ErrorBanner error={settings.error} onRetry={() => void settings.refetch()} />
-    ) : (
-      <Loading />
+    return (
+      <div className={PANEL_PAD}>
+        {settings.isError ? (
+          <ErrorBanner error={settings.error} onRetry={() => void settings.refetch()} />
+        ) : (
+          <Loading />
+        )}
+      </div>
     );
   const inherited = settings.data.filter(
     (setting): setting is WorkspaceSetting =>

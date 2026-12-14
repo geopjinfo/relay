@@ -56,7 +56,7 @@ function HistoryToggle({
     // Its parts sit in the setting's row grid: the button in the last column, history below.
     <div className="contents">
       <Button
-        variant="ghost"
+        variant="secondary"
         className="justify-self-start"
         aria-expanded={open}
         aria-controls={id}
@@ -66,7 +66,7 @@ function HistoryToggle({
       >
         {open ? 'Hide history' : 'Show history'}
       </Button>
-      <div id={id} className="md:col-span-3 empty:hidden">
+      <div id={id} className="lg:col-span-3 empty:hidden">
         {open && <SettingHistoryPanel setting={setting} all={all} section={section} busy={busy} />}
       </div>
     </div>
@@ -205,7 +205,7 @@ export function RuntimeSettingsPage({ section }: { section: 'limits' | 'security
                 key={setting.key}
                 aria-labelledby={title}
                 // One row per setting (D-3301): what's in effect, the editor, then its history.
-                className="grid gap-x-6 gap-y-2 px-4 py-3 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-center"
+                className="grid gap-x-6 gap-y-2 px-4 py-3 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:items-center"
               >
                 <div className="grid min-w-0 gap-1">
                   <h3 id={title} className="m-0 text-sm font-semibold">

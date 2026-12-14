@@ -319,10 +319,9 @@ function SystemSettings({ boot }: { boot: FlagsResponse }): JSX.Element {
       <div className={row}>
         <dt className="font-mono font-semibold">RELAY_PROFILE</dt>
         <dd className="m-0">{boot.profile}</dd>
-        <dd className="m-0 text-fg-muted">Deployment profile</dd>
-        <dd className="m-0 text-xs text-fg-muted">
-          Graded runs the core engine only, production adds the team and platform features (graded
-          unless built for production)
+        <dd className="m-0 text-xs text-fg-muted md:col-span-2">
+          Deployment profile: graded runs the core engine only, production adds the team and
+          platform features (graded unless built for production)
         </dd>
       </div>
       {boot.flags.map(({ name, value, source, description }) => (
