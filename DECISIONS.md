@@ -10249,6 +10249,20 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the failures view is a screen in the preview, and failure handlers and undos are shipped, tested features the demo can show.
 - **Trade-off:** trial orgs can now create handler workflows, each of which starts one run per failed run of the workflows that name it, and those runs skip queue admission (REQ-238); a handler can't name a handler of its own, so they never chain. No seeded demo workflow names a handler, so nothing changes until someone adds one. Undo: drop the line and redeploy.
 
+## D-3320 A Help page as in the app preview (REQ-364, REQ-365, parity row X1)
+- **Date:** 2026-12-14
+- **Context:** the preview has a Help page: "Getting started and glossary", a getting-started panel with "4 of 6 done", a glossary, and four shortcut tiles. The console had the same content scattered: the list on the overview, the glossary in a dialog from the Help menu, and the shortcuts in another dialog. There was no page.
+- **Decision:** a signed-in route `#/help` (lazy chunk) with the preview's head and layout: the real getting-started items (the overview list's copy, exported as `GETTING_STARTED_COPY`, and its checks from `useGettingStarted`), a success-tile check or a clock per item, done items struck through and without their hint, the console's glossary (`GLOSSARY`, with developer names in the Developer view), and the four tiles, where ? and Ctrl K are buttons that open the shortcut list and the palette. The Help menu gains "Help page" as its first item; its Glossary dialog, shortcut list and Getting started link stay.
+- **Why:** the preview is the spec, and one page answers "where do I start" better than three menu items.
+- **Trade-off:** extrapolated: the preview's six items (Connect Stripe, Invite a teammate…) are sample data, so the page shows Relay's four real items with the overview's wording; its glossary is ours (more terms, an example kept for the dialog). Nothing in the main nav links it, as in the preview; it is reached from the Help menu and the palette.
+
+## D-3323 The top bar shows the preview's crumbs (REQ-241, REQ-359)
+- **Date:** 2026-12-14
+- **Context:** the preview's top bar is a crumb trail: muted parents, a slash, the page in bold ("Workflows / Refund with no double charge", "AI / Usage and cost", "Settings / Members", "Approvals / Phone card"), with the parents hidden on a phone. Ours showed one name, with a crumb only on a run in the Developer view (D-3203).
+- **Decision:** `barCrumbsFor(route, view, workflowName)` returns the trail and the shell renders it: parents in the muted colour with the slash, hidden below md, the page last in semibold and truncated. A workflow page and its Tests page name the workflow from the page's own cached read (`useCachedWorkflowName` watches the cache without adding an entry, so sign-out still empties it), so the bar costs no extra request and shows only "Workflows" until the name arrives. AI pages sit under AI, settings pages under Settings, the organization's pages (D-3221) under Organization; Account stands alone. `barTitleFor` stays as the joined text.
+- **Why:** the preview is the spec, and a workflow's name says more than its section.
+- **Trade-off:** extrapolated where the preview has no crumb of its own: Templates / Use a template, Integrations / Changes, Workflows / <name> / Tests. Runs in the Simple view still show only "Runs" (REQ-359: no ids there), unlike the preview's mono id.
+
 ## D-3331 Browser tests run in their own CI job, with Chromium cached
 - **Date:** 2026-12-15
 - **Context:** every pull request's `ci` run since 2026-12-14 20:00Z was cancelled at the job's 45-minute limit. The last green runs took 43 to 44 minutes: the suite with coverage alone takes 27 to 30 minutes, then Chromium's install (17 seconds to 7 minutes, depending on the download) and about 10 minutes of browser tests. Nothing was hanging; the one job had grown past its limit.

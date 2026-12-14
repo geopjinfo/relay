@@ -103,7 +103,8 @@ export function AppShell(props: {
   bell?: ReactNode;
   account?: ReactNode;
   /** The page's name for the top bar; absent on a token tab, which keeps v1's bar. */
-  title?: string | undefined;
+  /** The top bar's crumbs, the page last (D-3323). */
+  title?: readonly string[] | undefined;
   /** A full-bleed page (the builder): no nav, no top bar and no width cap (D-1984, D-3207). */
   focus?: boolean;
   /**
@@ -119,6 +120,7 @@ export function AppShell(props: {
   const navId = useId();
   // A session's phone gets the preview's tab bar; a token tab keeps its strip (D-3313).
   const tabbar = usePhone() && !focus && props.onCollapsedChange !== undefined;
+  const crumbs = props.title;
   const main = useRef<HTMLElement>(null);
   const nav = useRef<HTMLElement>(null);
   // The rail moves the rows, so the mark is measured again after a toggle and slides with them.
@@ -296,9 +298,25 @@ export function AppShell(props: {
                 className="ml-0.5 inline-block h-3.5 w-[7px] bg-accent max-sm:hidden"
               />
             </span>
-            {props.title !== undefined && (
-              <span data-page-title="" className="min-w-0 truncate text-sm font-semibold">
-                {props.title}
+            {crumbs !== undefined && (
+              // The preview's crumbs: muted parents and a slash, the page in bold; a phone keeps
+              // only the page (D-3323).
+              <span
+                data-page-title=""
+                className="flex min-w-0 items-center gap-2 text-sm whitespace-nowrap text-fg-muted"
+              >
+                {crumbs.map((part, i) =>
+                  i === crumbs.length - 1 ? (
+                    <span key={i} className="min-w-0 truncate font-semibold text-fg">
+                      {part}
+                    </span>
+                  ) : (
+                    <span key={i} className="contents max-md:hidden">
+                      <span className="shrink-0">{part}</span>
+                      <span className="text-border-strong">{' / '}</span>
+                    </span>
+                  ),
+                )}
               </span>
             )}
             {/* One row always, as in the preview (D-3311): the controls never wrap under the title. */}
