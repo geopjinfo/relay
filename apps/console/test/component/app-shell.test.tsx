@@ -291,7 +291,8 @@ describe('app shell', () => {
     expect(screen.getByRole('main')).toHaveFocus();
   });
 
-  it('REQ-241: nothing in the console source is sticky or fixed but the sidebar column (D-390, D-2990)', () => {
+  // D-2990: the sidebar column is the one exemption; the title stays pinned (REQ-702).
+  it('REQ-241: nothing in the console source is sticky or fixed (D-390)', () => {
     // jsdom's import.meta.url isn't a file URL, so find the source from the working directory.
     const src = join(process.cwd().replace(/\/apps\/console$/, ''), 'apps/console/src');
     const sources = readdirSync(src, { recursive: true, encoding: 'utf8' })
