@@ -24,6 +24,8 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Feature and use-case cards lift 4 px with a deeper shadow on hover and keyboard focus, and FAQ answers open with a short fade and height where the browser supports it (REQ-399, D-3145).
 
 ### Fixed
+- On a phone, the tab bar takes taps again on the Runs page, where the list's animated rows sat over it; dialogs and sheets still cover the bar (REQ-241, D-3321, no issue).
+- The landing page's console shots are re-recorded from the current console (REQ-398, D-3321, no issue).
 - The ghost "?" help icon beside the Runs, Workflows and Approvals titles shows again; the button's padding had squeezed it to zero width (D-3318, no issue).
 - Continue with Google or GitHub on the sign-in page makes the account for a new address where anyone may sign up (REQ-722, REQ-727, D-2989, no issue): the buttons carry the current terms and say under them that continuing accepts the terms and privacy notice, and the account is made as sign-up makes it, terms recorded and a personal org included. Where sign-up is closed nothing changes.
 - A Google or GitHub sign-in for an address with no Relay account now points to sign-up (REQ-722, D-2988, no issue): the sign-in page says no account matched and, if you're new, to create one, in place of "That account has no access to Relay". Where anyone may sign up it also offers "Create your account", which goes to the sign-up page and its terms.
