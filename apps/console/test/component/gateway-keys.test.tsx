@@ -286,6 +286,29 @@ describe('REQ-423: gateway keys in Admin > AI', () => {
     expect(calls.some(({ method }) => method === 'POST')).toBe(false);
   });
 
+  it('REQ-423: the mint dialog stays open while the mint is in flight, so the key is never lost', async () => {
+    const user = userEvent.setup();
+    let answer: (response: Response) => void = () => undefined;
+    open({
+      'POST /ai/gateway-keys': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const form = await openMint(user);
+    await user.type(form.getByLabelText('Label'), 'CRM');
+    await user.type(form.getByLabelText('Routes, one per line'), 'openai/gpt-a');
+    await user.type(form.getByLabelText('Monthly budget (dollars)'), '1');
+    await user.click(form.getByRole('button', { name: 'Mint key' }));
+    expect(form.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await user.click(form.getByLabelText('Label'));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('form', { name: 'Mint a gateway key' })).toBeInTheDocument();
+    answer(mintAnswer());
+    const shown = await screen.findByRole('region', { name: 'Gateway key minted' });
+    expect(within(shown).getByText(KEY)).toBeInTheDocument();
+  });
+
   it('REQ-423: the minted key stays out of storage and the address, asks before leaving, and is gone after leaving', async () => {
     const user = userEvent.setup();
     open({ 'POST /ai/gateway-keys': mintAnswer });

@@ -11,7 +11,12 @@ import {
 import { hrefFor } from '../app/router.js';
 import { Button } from '../components/button.js';
 import { ConfirmDialog } from '../components/confirm-dialog.js';
-import { DIALOG_ACTIONS, DialogCancel, PanelFormDialog } from '../components/form-dialog.js';
+import {
+  DIALOG_ACTIONS,
+  DialogCancel,
+  PanelFormDialog,
+  useDialogBusy,
+} from '../components/form-dialog.js';
 import { ICON, Plus } from '../components/icons.js';
 import { Meter } from '../components/meter.js';
 import { Panel, PANEL_LIST, PANEL_PAD, PANEL_ROW } from '../components/panel.js';
@@ -100,6 +105,7 @@ function SetBudget(props: {
   const [problem, setProblem] = useState<{ field: string; message: string } | null>(null);
   const [status, setStatus] = useState('');
   const { save } = props;
+  useDialogBusy(save.isPending);
 
   function submit(event: SubmitEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -198,7 +204,7 @@ function SetBudget(props: {
         {status}
       </p>
       <div className={DIALOG_ACTIONS}>
-        <DialogCancel />
+        <DialogCancel disabled={save.isPending} />
         <Button type="submit" disabled={save.isPending}>
           Save budget
         </Button>
@@ -290,23 +296,25 @@ export function Budgets({ writable }: { writable: boolean }): JSX.Element {
           </p>
         )}
       </Panel>
-      <PanelFormDialog
-        open={setting}
-        titleId={formTitleId}
-        title="Set a budget"
-        onClose={() => {
-          setSetting(false);
-        }}
-      >
-        <SetBudget
+      {writable && (
+        <PanelFormDialog
+          open={setting}
           titleId={formTitleId}
-          save={save}
-          onSaved={(message) => {
+          title="Set a budget"
+          onClose={() => {
             setSetting(false);
-            setStatus(message);
           }}
-        />
-      </PanelFormDialog>
+        >
+          <SetBudget
+            titleId={formTitleId}
+            save={save}
+            onSaved={(message) => {
+              setSetting(false);
+              setStatus(message);
+            }}
+          />
+        </PanelFormDialog>
+      )}
       <ConfirmDialog
         copy={
           removing === null

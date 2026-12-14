@@ -14,7 +14,12 @@ import { budgetDollars, dollarsToMicros } from '../app/ai-settings.js';
 import { Button } from '../components/button.js';
 import { ConfirmDialog } from '../components/confirm-dialog.js';
 import { CopyButton } from '../components/copy-button.js';
-import { DIALOG_ACTIONS, DialogCancel, PanelFormDialog } from '../components/form-dialog.js';
+import {
+  DIALOG_ACTIONS,
+  DialogCancel,
+  PanelFormDialog,
+  useDialogBusy,
+} from '../components/form-dialog.js';
 import { ICON, Plus } from '../components/icons.js';
 import { Panel, PANEL_LIST, PANEL_PAD, PANEL_ROW } from '../components/panel.js';
 import { Time } from '../components/time.js';
@@ -83,6 +88,7 @@ function MintForm(props: {
   const [status, setStatus] = useState('');
   const [invalid, setInvalid] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  useDialogBusy(sending);
   const { onSending } = props;
   useEffect(() => {
     onSending(sending);
@@ -189,7 +195,7 @@ function MintForm(props: {
         {status}
       </p>
       <div className={DIALOG_ACTIONS}>
-        <DialogCancel />
+        <DialogCancel disabled={sending} />
         <Button type="submit" disabled={sending}>
           Mint key
         </Button>
@@ -274,9 +280,16 @@ function KeyRow(props: {
           <span>{key.rpm_limit} per minute</span>
           <span aria-hidden="true"> · </span>
           <span>
-            {key.revoked_at === null ? 'Created ' : 'Revoked '}
-            <Time value={key.revoked_at ?? key.created_at} />
+            Created <Time value={key.created_at} />
           </span>
+          {key.revoked_at !== null && (
+            <>
+              <span aria-hidden="true"> · </span>
+              <span>
+                Revoked <Time value={key.revoked_at} />
+              </span>
+            </>
+          )}
         </p>
       </article>
     </li>

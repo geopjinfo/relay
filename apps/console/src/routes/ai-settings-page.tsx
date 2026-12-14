@@ -8,7 +8,12 @@ import {
 } from '../app/ai-settings.js';
 import { Badge } from '../components/badge.js';
 import { Button } from '../components/button.js';
-import { DIALOG_ACTIONS, DialogCancel, PanelFormDialog } from '../components/form-dialog.js';
+import {
+  DIALOG_ACTIONS,
+  DialogCancel,
+  PanelFormDialog,
+  useDialogBusy,
+} from '../components/form-dialog.js';
 import { ICON, Plus } from '../components/icons.js';
 import { AiSetup } from './ai-setup.js';
 import { Budgets } from './ai-budgets.js';
@@ -44,6 +49,7 @@ function AddConnection(props: {
   const [problem, setProblem] = useState<{ field: string; message: string } | null>(null);
   const [status, setStatus] = useState('');
   const [sending, setSending] = useState(false);
+  useDialogBusy(sending);
 
   async function submit(event: SubmitEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -169,7 +175,7 @@ function AddConnection(props: {
         {status}
       </p>
       <div className={DIALOG_ACTIONS}>
-        <DialogCancel />
+        <DialogCancel disabled={sending} />
         <Button type="submit" disabled={sending}>
           Add connection
         </Button>

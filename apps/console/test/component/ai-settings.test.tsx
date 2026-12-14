@@ -193,8 +193,12 @@ describe('REQ-438: AI providers and budgets in Admin', () => {
       apiKey: 'sk-test-0123456789',
     });
     expect(post?.headers.get('authorization')).toBeNull();
-    expect(key).toHaveValue('');
     expect(await screen.findByRole('article', { name: 'acme' })).toBeInTheDocument();
+    // The form is gone with its dialog: opened again, every field starts empty.
+    const again = await openForm(user, 'Connect a provider', 'Add a connection');
+    expect(again.getByLabelText('Provider')).toHaveValue('');
+    expect(again.getByLabelText('API key')).toHaveValue('');
+    await user.click(again.getByRole('button', { name: 'Cancel' }));
     expect(JSON.stringify(queryClient.getMutationCache().getAll())).not.toContain('sk-test');
     expect(
       JSON.stringify(
@@ -224,6 +228,36 @@ describe('REQ-438: AI providers and budgets in Admin', () => {
     );
     expect(form.getByLabelText('API key')).toHaveValue('');
     expect(form.getByLabelText('Provider')).toHaveValue('acme');
+  });
+
+  it('REQ-438: the add dialog stays open while its request is in flight, so its answer is read there', async () => {
+    const user = userEvent.setup();
+    let answer: (response: Response) => void = () => undefined;
+    open({
+      'POST /ai/connections': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const form = await openForm(user, 'Connect a provider', 'Add a connection');
+    await user.type(form.getByLabelText('Provider'), 'acme');
+    await user.type(form.getByLabelText('Base URL'), 'https://api.acme.test/v1');
+    await user.type(form.getByLabelText('Models, one per line'), 'model-one');
+    await user.type(form.getByLabelText('API key'), 'sk-test-0123456789');
+    await user.click(form.getByRole('button', { name: 'Add connection' }));
+    expect(form.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await user.click(form.getByLabelText('Provider'));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('form', { name: 'Add a connection' })).toBeInTheDocument();
+    answer(apiError(400, 'invalid_request', 'That base URL is not on the allowlist'));
+    expect(await form.findByRole('status')).toHaveTextContent(/not on the allowlist/);
+    expect(form.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    await user.click(form.getByLabelText('Provider'));
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('form', { name: 'Add a connection' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: 'Connect a provider' })).toHaveFocus();
   });
 
   it('REQ-438: tests a connection and turns it on, with a refusal shown beside that connection', async () => {
