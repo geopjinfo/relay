@@ -3547,6 +3547,7 @@ Depends on REQ-243 and REQ-252. Decision D-681.
 - Production owners and admins manage workspace settings using the existing APIs. Editors, approvers and viewers can read the workspace guidance and permitted workflow and system information. Management-only pages show an access message on direct links. Schedule controls in Admin are reserved for owners and admins. The API remains the authority for every operation.
 - Admin is read-only under graded, and management requires a verified production profile. The demo-token console keeps its existing navigation and requests. System shows the boot profile and each API boot flag with its effective value and source. The profile has no control for switching it.
 - Limits is an informational placeholder while the REQ-430 runtime settings routes are unavailable.
+- System, Limits and Sign-in and security are compact (D-3301): System lists each boot setting as one row (name, value, source, description) in one bordered list, and each runtime setting on Limits and Sign-in and security is one row with its facts on one line and its New value field, Save and history toggle beside them.
 
 ### REQ-434 Workspace settings (v2 Must, G9, size S)
 
@@ -3592,6 +3593,7 @@ Depends on REQ-201 and REQ-430. Decision D-684.
 - The production-only, session-authenticated `GET /admin/features` returns the registry metadata and the API process’s resolved values and sources. If the API does not report a flag, including worker-only flags, the page marks its current value and source as unavailable.
 - Boot flags are read-only and identify the environment variable to change. The page offers no workspace toggle. If the runtime settings registry marks a flag as workspace-settable, show it read-only with that designation.
 - Graded sessions see a production availability message in Features. Demo-token sessions keep their existing navigation and requests.
+- The flag list is compact (D-3301): one row per flag under a header row (Flag, Current value, Source, Default, Profiles) at medium widths and up, the description in small muted text under the flag name. Each flag keeps its own heading and its facts stay a name-and-value list, so narrow screens show them labelled.
 
 ### REQ-600 Security and risk page, api part (v2 Should, G9, size M)
 
@@ -4206,6 +4208,7 @@ Part one, name and inherited defaults (D-1427):
 - Anyone in Admin sees the organization's name and id from `GET /organization`. Workspace owners and admins get a rename form (1 to 120 characters, trimmed) that sends `PATCH /organization`; the api's refusal for someone who isn't an organization owner or admin shows as it came.
 - Workspace owners and admins see every runtime setting an organization can set (its `levels` include `org`): the organization's value or "Not set", whether workspaces can override it, the value in effect here and where it comes from (an environment variable wins over both levels), and who changed the organization value and when. The MFA policy (require TOTP for admins and owners) is one of them.
 - Each has a form that sets the organization value with `PUT /settings/org/{key}` at the read `org_version`, and Clear sends `null`. A 409 rereads and says someone changed it first; any other refusal shows the api's message. Members who aren't admins see no defaults and the console asks for none.
+- The organization defaults list is compact (D-3301): one row per setting, with its facts (organization value, override, effective value) on one line and the Organization value field, Save for the organization and Clear on the same row, the allowed range under the field.
 
 ### REQ-462 Microsoft Teams interactive approvals (v2 Must, G10, size M, GR)
 
