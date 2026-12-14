@@ -563,6 +563,7 @@ describe('admin area in a real browser (REQ-447)', () => {
       const admin = page.getByRole('navigation', { name: 'Admin' });
       await admin.getByRole('link', { name: 'Outbound webhooks', exact: true }).click();
       await heading(page, 'Outbound webhooks');
+      await page.getByRole('button', { name: 'Add webhook' }).click();
       const form = page.getByRole('form', { name: 'Create webhook' });
       await form.getByLabel('Endpoint URL').fill('https://example.com/suite-hook');
       await form.getByLabel('run.failed').check();

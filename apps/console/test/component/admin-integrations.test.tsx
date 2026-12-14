@@ -436,7 +436,7 @@ it.each([
     heading: 'Outbound webhooks',
     path: '/webhooks',
     list: { webhooks: [] },
-    opener: null,
+    opener: 'Add webhook',
     field: 'Endpoint URL',
     input: 'https://example.test/events',
     option: 'run.failed',
@@ -479,20 +479,18 @@ it.each([
       },
     });
 
-    // D-3302: a form behind a panel button opens in a dialog, which may close mid-request.
-    if (opener !== null) await user.click(await screen.findByRole('button', { name: opener }));
+    // D-3302, D-3303: the form opens in a dialog from a panel button and may close mid-request.
+    await user.click(await screen.findByRole('button', { name: opener }));
     await user.type(await screen.findByLabelText(field), input);
     await user.click(screen.getByLabelText(option));
     await user.click(screen.getByRole('button', { name: submit }));
     await waitFor(() => {
       expect(calls).toContainEqual(expect.objectContaining({ method: 'POST', path }));
     });
-    if (opener !== null) {
-      await user.keyboard('{Escape}');
-      await waitFor(() => {
-        expect(screen.queryByLabelText(field)).not.toBeInTheDocument();
-      });
-    }
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByLabelText(field)).not.toBeInTheDocument();
+    });
 
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     try {
@@ -510,9 +508,7 @@ it.each([
         expect(queryClient.isMutating()).toBe(0);
       });
       await user.click(screen.getByRole('link', { name: heading }));
-      await (opener === null
-        ? screen.findByLabelText(field)
-        : screen.findByRole('button', { name: opener }));
+      await screen.findByRole('button', { name: opener });
       expect(screen.queryByRole('button', { name: copy })).not.toBeInTheDocument();
       expect(document.body).not.toHaveTextContent(value);
     } finally {

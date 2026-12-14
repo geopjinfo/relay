@@ -10336,3 +10336,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the numbers a viewer looks for come first, and the injection line is the preview's.
 - **Trade-off:** the headline is parsed with a projection schema that ignores the rest, so a future report field doesn't break the page; a missing rate shows a dash.
 
+## D-3303 Outbound webhooks create and edit in dialogs (REQ-437; extends D-3302)
+- **Date:** 2026-12-14
+- **Context:** D-3302 left Outbound webhooks with an always-open create panel above the list and an edit form that expanded inside the row, because creating and rotating share one signing-secret notice.
+- **Decision:** Add webhook in the Outbound panel's bar opens the create form in a `PanelFormDialog` (Create webhook endpoint); Edit webhook opens the same `WebhookForm` with that endpoint in an Edit webhook dialog. The notice stays on the page, shared with rotate: a new secret closes the create dialog and the notice takes focus, and Done returns focus to Add webhook. The create dialog may close mid-request, like Create key, since the page already guards leaving during issuance and a late refusal shows above the list; Add webhook is aria-disabled while anything is in flight or a secret is shown. An edit holds its dialog open while saving (`DialogBusy`), so a refusal is read beside its fields. The form's own Cancel edit becomes the dialog's Cancel.
+- **Why:** the preview's pattern, and the page opens on the endpoints. The notice and the leave guard stay where they were, so the one-time secret handling doesn't change.
+- **Trade-off:** the Teams conversation list is now read when the create dialog opens rather than with the page, so the bot option can appear a moment after the dialog does.
+

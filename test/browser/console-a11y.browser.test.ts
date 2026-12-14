@@ -186,7 +186,11 @@ const screens: Screen[] = [
     heading: 'Inbound webhooks',
     ready: (page) => page.getByRole('region', { name: 'Inbound table' }),
   },
-  { path: '/settings/admin/outbound-webhooks', heading: 'Outbound webhooks', ready: 'main form' },
+  {
+    path: '/settings/admin/outbound-webhooks',
+    heading: 'Outbound webhooks',
+    ready: (page) => page.getByRole('button', { name: 'Add webhook' }),
+  },
   {
     path: '/settings/admin/schedules',
     heading: 'Schedules',
