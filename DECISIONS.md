@@ -10165,6 +10165,13 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** it is the preview's pattern and halves the page (about 2,100 px). Keeping the form component whole inside the dialog keeps every check, refusal and key-handling rule as it was; only where the form sits changed.
 - **Trade-off:** adding takes one more click, and the form's fields can't be seen next to the list while typing. A second mint waits until the shown key is put away with Done, so only one key is ever on screen.
 
+## D-3301 Settings that list many values show one row each (REQ-432, REQ-443, REQ-449)
+- **Date:** 2026-12-14
+- **Context:** Features and System were about 10,000 px tall at 1440 wide, and Organization defaults, Limits and Sign-in and security drew every setting as a card with each fact on its own line and an always-open "New value" form under it. The app preview draws such lists as tables with one row per item.
+- **Decision:** Features gets a header row and one grid row per flag (name and description, current value, source, default, profiles); System is one bordered name-and-value list, one row per boot setting. Runtime settings and organization defaults become one row each: the facts on one wrapping line, then the value field with Save (and Clear or the history toggle) on the same row, with the range hint under the field; setting rows go side by side from the lg width, so the editor can't squeeze the setting's name on a narrow window. Headings, labels, text, the dt/dd structure and every control stay as they were; a flag's description now comes right after its name, before its facts.
+- **Why:** it is the preview's table pattern and roughly halves these pages (Features 10,480 to about 8,000 px, System 10,021 to about 5,600, Organization 2,297 to about 1,200, Limits and Security to one screen). Keeping the same headings, lists and controls keeps every test, axe check and screen-reader name as it was.
+- **Trade-off:** a grid row with a header that is hidden from assistive tech relies on each fact keeping its own label (shown on narrow screens, visually hidden on wide ones), so the labels can't be dropped later to save space.
+
 ## D-3206 The run page's lower panels follow the preview: story under the timeline, step beside payload, bars on a phone (REQ-245, supersedes D-2352's pairing)
 - **Date:** 2026-12-13
 - **Context:** What happened sat above the timeline. The open step and Trigger input paired at 3 to 2 only while a step was open; with none, Trigger input ran full width. Below 48rem the timeline hid its bars. The preview has no plain-words panel, pairs the step inspector with "Trigger payload" (JSON and Copy) at 1.65 to 1 above 1100 px, and keeps the bars on a phone without the type tile.
