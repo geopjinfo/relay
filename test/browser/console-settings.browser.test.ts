@@ -153,7 +153,7 @@ it('REQ-252, REQ-432: login, the Admin nav, credentials and automation fit 320 p
         for (const [name, ready] of [
           ['Secrets', 'Add secret'],
           ['Inbound webhooks', 'Copy webhook URL'],
-          ['Outbound webhooks', 'Create webhook'],
+          ['Outbound webhooks', 'Add webhook'],
           ['Schedules', 'Pause schedule'],
         ] as const) {
           await admin.getByRole('link', { name, exact: true }).click();
@@ -171,12 +171,13 @@ it('REQ-252, REQ-432: login, the Admin nav, credentials and automation fit 320 p
               .getByRole('button', { name: `Revoke ${secretName} version 1` })
               .press('Enter');
           } else if (name === 'Outbound webhooks') {
+            await page.getByRole('button', { name: ready }).click();
             const form = page.getByRole('form', { name: 'Create webhook' });
             await form
               .getByLabel('Endpoint URL')
               .fill(`https://example.com/${colorScheme}/${'path'.repeat(100)}`);
             await form.getByLabel('run.failed').check();
-            await form.getByRole('button', { name: ready }).click();
+            await form.getByRole('button', { name: 'Create webhook' }).click();
             await page.getByRole('heading', { name: 'Webhook created' }).waitFor();
             expect(await fits()).toBe(true);
             await page.getByRole('button', { name: 'Done' }).click();
