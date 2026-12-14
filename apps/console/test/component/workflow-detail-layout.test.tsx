@@ -31,25 +31,33 @@ afterEach(() => {
 });
 
 describe('workflow detail layout (REQ-302)', () => {
-  it('REQ-302: a signed-in page opens with the id as eyebrow, the title and its actions on one header', async () => {
+  it('REQ-302: a signed-in page opens with the id as eyebrow, the title, Edit in builder and the preview’s “…” menu (D-3315)', async () => {
+    const user = userEvent.setup();
     renderSignedIn({ hash: `#/workflows/${WF}`, routes });
     const title = await screen.findByRole('heading', { level: 1, name: 'Support ticket triage' });
     const header = title.closest('[data-page-header]');
     if (!(header instanceof HTMLElement)) throw new Error('no page header');
     expect(header.querySelector('[data-eyebrow]')).toHaveTextContent(WF);
     const actions = within(header);
-    expect(actions.getByRole('link', { name: 'Runs of this workflow' })).toHaveAttribute(
-      'href',
-      hrefFor({ name: 'runs', workflowId: WF }),
-    );
-    expect(actions.getByRole('link', { name: 'Test cases' })).toBeInTheDocument();
     expect(actions.getByRole('link', { name: 'Edit in builder' })).toHaveAttribute(
       'href',
       `#/workflows/${WF}/builder`,
     );
+    expect(await axeViolations(document.body)).toEqual([]);
+    // The other pages about the workflow sit in the "…" menu, as the preview's header.
+    await user.click(actions.getByRole('button', { name: 'More actions' }));
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'Runs of this workflow' })).toHaveAttribute(
+      'href',
+      hrefFor({ name: 'runs', workflowId: WF }),
+    );
+    expect(within(menu).getByRole('menuitem', { name: 'Test cases' })).toHaveAttribute(
+      'href',
+      hrefFor({ name: 'workflow_tests', workflowId: WF }),
+    );
   });
 
-  it('REQ-302: the facts sit in one strip under the header', async () => {
+  it('REQ-302: the facts sit in one quiet line under the title, as the preview’s chip row (D-3315)', async () => {
     renderSignedIn({ hash: `#/workflows/${WF}`, routes });
     await screen.findByRole('heading', { level: 1, name: 'Support ticket triage' });
     expect(strip()).toEqual([
@@ -96,13 +104,13 @@ describe('workflow detail layout (REQ-302)', () => {
     const title = await screen.findByRole('heading', { level: 1, name: 'Support ticket triage' });
     const header = title.closest('[data-page-header]');
     if (!(header instanceof HTMLElement)) throw new Error('no page header');
-    expect(within(header).getByRole('link', { name: 'Runs of this workflow' })).toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: 'More actions' })).toBeInTheDocument();
     expect(within(header).queryByRole('link', { name: 'Edit in builder' })).toBeNull();
   });
 
   it('REQ-302: the graph comes before the nodes table, and the JSON comes last', async () => {
     renderSignedIn({ hash: `#/workflows/${WF}`, routes });
-    const graph = await screen.findByRole('heading', { level: 2, name: 'Graph' });
+    const graph = await screen.findByRole('heading', { level: 2, name: 'How it runs' });
     const nodes = screen.getByRole('heading', { level: 2, name: 'Nodes' });
     const json = screen.getByRole('heading', { level: 2, name: 'Definition', hidden: true });
     expect(follows(graph, nodes)).toBe(true);
@@ -110,9 +118,9 @@ describe('workflow detail layout (REQ-302)', () => {
     expect(await axeViolations(document.body)).toEqual([]);
   });
 
-  it('REQ-302: the graph and the nodes sit in titled panels, the description under the graph', async () => {
+  it('REQ-302: the graph sits in the preview’s “How it runs” panel with its builder button, the description under it (D-3315)', async () => {
     renderSignedIn({ hash: `#/workflows/${WF}`, routes });
-    const graph = await screen.findByRole('heading', { level: 2, name: 'Graph' });
+    const graph = await screen.findByRole('heading', { level: 2, name: 'How it runs' });
     const graphPanel = graph.closest('[data-panel]');
     if (!(graphPanel instanceof HTMLElement)) throw new Error('no graph panel');
     expect(within(graphPanel).getByRole('link', { name: 'Open in builder' })).toHaveAttribute(
