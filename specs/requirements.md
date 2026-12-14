@@ -2849,6 +2849,7 @@ Part two, the workflow (`examples/support-triage/trustdesk-workflow.json`, `wf_t
 - The bridge parses the masked context and returns only the fields the desk shows; a context that doesn't match is a 503.
 - A run parked on either reply gate is decided from the desk: `approve_reply`, or `approve_review` for an eligible refund (REQ-545), where the desk notes that approving also starts a refund review.
 - The Eval tab reads the latest `pnpm eval:trustdesk` JSON report on opening and explains when no report is available.
+- Since D-3340 the desk follows the app preview: a page head (TrustDesk · AI triage eyebrow, the Tickets/Eval tabs as a segmented tablist), a Tickets panel whose rows show the id and a status chip, the open ticket as a panel titled by its subject, and the triage outcome as a "Draft reply · <ticket>" panel with numbered sources, the draft check and escalation as callouts and a decision bar with an outlined Reject. Off, the page keeps its head over the FeatureOff card naming `RELAY_SUPPORT_DESK`. Since D-3341 Eval shows the report's headline numbers and the injection result (blocked attacks over both splits) above the full report when the report carries them.
 - The support desk has a lazy production chunk absent from the entry's eager imports and HTML preloads. A build test checks the chunk and the existing initial-load budget.
 
 ### REQ-549 `pnpm eval:trustdesk` (v2 Must, G13)
