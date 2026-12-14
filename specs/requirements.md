@@ -3567,6 +3567,7 @@ Depends on REQ-213 and REQ-432. Decision D-688.
 - An invitation binds a role to a case-insensitive email for 24 hours. Reissuing replaces the previous token for that address. The API stores only a token hash and returns the plain token only on creation. Acceptance requires an active OIDC session with a verified email matching the invitation and the provisioned account, even when the user has no membership. Expired and consumed tokens fail. Acceptance creates membership and consumes the token atomically.
 - Each successful change records a before/after diff in member audit history in the same transaction. Audit history excludes tokens, hashes and email addresses.
 - Settings → Admin → Access → Members and roles lets authorized users manage the roster, create an invitation and copy its one-time token. Graded registers no member endpoints and the demo-token console keeps its existing behavior.
+- Inviting starts from the roster (D-3302): Invite member in the Members panel's bar opens the invite form in a dialog. A refusal stays in the dialog with what was typed; an invitation closes it and focus moves to the token. Invite member is off while a change or invitation is in flight and while a token is on screen.
 
 ### REQ-437 API keys, secrets, webhooks and schedules screens in Admin (v2 Must, G9, size M)
 
@@ -3584,6 +3585,7 @@ Depends on REQ-212, REQ-223, REQ-233, REQ-237 and REQ-432. Decisions D-920 and D
 - API keys, secrets, inbound webhooks, outbound webhooks and schedules use the app preview's titled panels (D-2482): lists are flush table panels, create forms sit in their own panels with the submit button after the fields, one-time credentials stay in strong bordered blocks, write-only and inbound notes are callouts, and the picked schedule is a panel named by its workflow with its state in the bar.
 - Settings take the app preview's frame (D-3219, superseding the groups and the Find a setting field above): the nav groups are Workspace, Build and run, and Data and control in the preview's order, with console-only pages in the nearest group. A "Search settings" box at the far end of the page head filters the nav, marks the match and says how many settings match; Esc clears it. The sections are named Sign-in and security, Limits and AI providers, as in the preview.
 - The organization's pages have their own nav, as in the app preview (D-3221): Members and invites, Workspaces, Audit, Usage and limits, Plan and billing and Sign-in and access, then the console's own Single sign-on and Support access, each where its flags allow, with a Workspace group linking back to Workspace settings. The sidebar's Organization opens it on Members and invites, in production; the settings nav and its search no longer list these pages. The eyebrow reads "Organization", or "Organization · name" with many orgs.
+- Creating starts from the list (D-3302): API keys has a Create key button in its panel's bar and Secrets an Add secret button; each opens its form (Create an API key, Create a secret) in a dialog, with the same fields, checks and one-time handling. A created key closes the dialog and shows in its notice above the list, which takes focus; Create key stays off until that key is put away with Done or while a create is in flight. The API key dialog may close while its create is in flight: the page's leave guard still holds, the key still shows once if it arrives during this visit, and a refusal then shows above the list. The secret dialog stays open while its save is in flight; a saved version closes it and says so in the page's status line.
 
 ### REQ-443 Features in Admin (v2 Must, G9, size S)
 
@@ -4713,6 +4715,7 @@ Part four, the console screen for caps (D-1185):
 - In Settings > Admin > Projects, each project has an "Access for {name}" section for admins and owners. It reads the project's caps only when opened, lists each capped member with their cap, and lets an admin change a cap, remove it, or add one for a member below admin who has no cap there yet. Admins and owners are not offered.
 - Saving a cap that didn't change sends nothing and says so. A refused write shows the api's message and reads the caps and the member list again. Members without admin access see no access sections.
 ## v2 G8 AI gateway
+- New project is a button in the All projects panel's bar (D-3302) that opens the name and Inside fields in a dialog. A created project closes it and its status line takes focus; a refusal stays in the dialog; Cancel returns focus to the button.
 
 ### REQ-410 Gateway ADR and productised deployment (v2 Must, G8, size S)
 
