@@ -47,6 +47,8 @@ export function titleFor(route: Route): string {
       return `AI add-ons · ${PRODUCT}`;
     case 'integrations':
       return `Integrations · ${PRODUCT}`;
+    case 'integration_import':
+      return `Import OpenAPI · ${PRODUCT}`;
     case 'integration_changes':
       return `${route.integration} changes · ${PRODUCT}`;
     case 'knowledge_base':
@@ -114,6 +116,7 @@ export function sectionOf(route: Route): NavSection | null {
       return 'ai';
     case 'integrations':
     case 'integration_changes':
+    case 'integration_import':
     case 'knowledge_base':
       return 'integrations';
     case 'templates':
