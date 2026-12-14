@@ -418,8 +418,9 @@ export function RunInspector(props: { runId: string; step: number | null }): JSX
                 <EmptyState
                   compact
                   title={
+                    // The timeline above already says "No steps yet.", so this says what comes next.
                     run.data.steps.length === 0
-                      ? 'No steps yet.'
+                      ? 'A step’s output, input and attempts show here once it runs.'
                       : 'Pick a step in the timeline to see its output, input and attempts.'
                   }
                 />
