@@ -10292,3 +10292,11 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the tab's label becomes Waiting. The URL value (`?tab=pending`), the list's name ("Pending approvals, oldest first") and the status word on a row stay as they were.
 - **Why:** the preview is the spec, and "Waiting" matches the eyebrow ("N waiting") and the sidebar count.
 - **Trade-off:** the label and the URL value now differ; renaming the URL would break saved links for no visible gain.
+
+## D-3326 The trial's deploy drops the old account's Prism-lite
+
+- **Date:** 2026-12-14
+- **Context:** after the cut-over to the demo org, the trial runs without `RELAY_VPS_ACCOUNT`, so the account overlay that ran Prism-lite is no longer loaded. Its container stayed up on the image of the last account deploy: compose.yaml defines prism-lite in the addons profile, so `up --remove-orphans` doesn't count it as an orphan and never touches it again.
+- **Decision:** without the account, `deploy.sh up` runs `compose rm -sf prism-lite prism-migrate` after the stack is up, on both the build and the pull path. With the account, nothing changes.
+- **Why:** nothing reaches that container (it's on the trial's own network only, and the org stack runs its own Prism-lite), so recreating it on a new image would keep an unused service running. Removing it is what an orphan sweep would have done.
+- **Trade-off:** rolling back to the account env needs one more `up`, which starts Prism-lite again from the account overlay as before.

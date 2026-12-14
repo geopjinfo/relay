@@ -24,6 +24,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Feature and use-case cards lift 4 px with a deeper shadow on hover and keyboard focus, and FAQ answers open with a short fade and height where the browser supports it (REQ-399, D-3145).
 
 ### Fixed
+- The hosted trial's `deploy.sh up` removes the demo account's old Prism-lite container once the trial runs without the account, so a stale image no longer lingers after the cut-over (REQ-486, D-3326, no issue).
 - On a phone, the tab bar takes taps again on the Runs page, where the list's animated rows sat over it; dialogs and sheets still cover the bar (REQ-241, D-3321, no issue).
 - The landing page's console shots are re-recorded from the current console (REQ-398, D-3321, no issue).
 - The ghost "?" help icon beside the Runs, Workflows and Approvals titles shows again; the button's padding had squeezed it to zero width (D-3318, no issue).
