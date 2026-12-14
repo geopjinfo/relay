@@ -1128,8 +1128,13 @@ describe('console runs filters on a phone', () => {
       expect(firstRun).not.toBeNull();
       expect(firstRun?.y ?? Infinity).toBeLessThan(844);
       await toggle.click();
-      expect(await toggle.getAttribute('aria-expanded')).toBe('true');
-      expect(await status.isVisible()).toBe(true);
+      // The filters open in a modal sheet (D-3202), which hides the page behind it, button
+      // included, from the accessibility tree; so the button is found with hidden ones.
+      const sheet = page.getByRole('dialog', { name: 'Filters' });
+      await sheet.waitFor();
+      const hiddenToggle = page.getByRole('button', { name: /^Filters/, includeHidden: true });
+      expect(await hiddenToggle.getAttribute('aria-expanded')).toBe('true');
+      expect(await sheet.getByRole('group', { name: 'Status' }).isVisible()).toBe(true);
       expect(await axeViolations(page)).toEqual([]);
     } finally {
       await page.close();

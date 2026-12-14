@@ -252,7 +252,9 @@ export function RunSearch(props: {
   );
 }
 
-const MENU_SELECT = 'font-sans text-sm normal-case tracking-normal text-fg field-sizing-content';
+// Each select sizes to its chosen option; the label's grid would otherwise stretch it to the widest.
+const MENU_SELECT =
+  'justify-self-start font-sans text-sm normal-case tracking-normal text-fg field-sizing-content';
 
 /** Created and Sort behind one small "Sort" menu in the list's head (keep, restyle; D-3201). */
 export function SortMenu(props: {
