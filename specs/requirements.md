@@ -3579,6 +3579,7 @@ Depends on REQ-212, REQ-223, REQ-233, REQ-237 and REQ-432. Decisions D-920 and D
 - Workspace and org settings sections follow the app preview (D-2483): Limits and Sign-in and security list their settings as rows in one flush panel with boot settings in their own panel; Features is one framed list with an on/off chip per feature; System health is a Health panel with Check again in its bar; Data retention, Organization and Projects put each block (run retention, each erasure, name, defaults, the project tree, new project) in a titled panel.
 - API keys, secrets, inbound webhooks, outbound webhooks and schedules use the app preview's titled panels (D-2482): lists are flush table panels, create forms sit in their own panels with the submit button after the fields, one-time credentials stay in strong bordered blocks, write-only and inbound notes are callouts, and the picked schedule is a panel named by its workflow with its state in the bar.
 - Settings take the app preview's frame (D-3219, superseding the groups and the Find a setting field above): the nav groups are Workspace, Build and run, and Data and control in the preview's order, with console-only pages in the nearest group. A "Search settings" box at the far end of the page head filters the nav, marks the match and says how many settings match; Esc clears it. The sections are named Sign-in and security, Limits and AI providers, as in the preview.
+- The organization's pages have their own nav, as in the app preview (D-3221): Members and invites, Workspaces, Audit, Usage and limits, Plan and billing and Sign-in and access, then the console's own Single sign-on and Support access, each where its flags allow, with a Workspace group linking back to Workspace settings. The sidebar's Organization opens it on Members and invites, in production; the settings nav and its search no longer list these pages. The eyebrow reads "Organization", or "Organization · name" with many orgs.
 
 ### REQ-443 Features in Admin (v2 Must, G9, size S)
 
@@ -6086,7 +6087,7 @@ Part two (D-2503), import:
 - A replace first deletes the org's rows except what the install keeps (`ORG_IMPORT_REPLACE_KEEPS`: its audit trail and seals, the suspension, billing and usage already reported, the fair-claim mark, support grants), skips the bundle's audit rows, and leaves every other org untouched.
 
 ### REQ-735 Org audit page (v3 Should, T6)
-The console's read of the org audit routes (REQ-767 part two, D-2220): Admin > Org audit.
+The console's read of the org audit routes (REQ-767 part two, D-2220): Organization > Audit (D-3221; it was Admin > Org audit).
 - An owner or admin reads `GET /org/audit-events` in the table the workspace audit page uses, newest first, with a Workspace column showing the workspace's name from `GET /me/orgs`, or its id when the name isn't known.
 - A Workspace filter (all, or one of the org's active workspaces) sends `workspaceId`; the area, outcome, channel and actor facets, the time range and the target id are sent as on the workspace audit page.
 - "Load more" sends the response's `next_cursor` as `cursor`.

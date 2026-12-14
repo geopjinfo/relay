@@ -209,7 +209,7 @@ const screens: Screen[] = [
   },
   {
     path: '/settings/admin/org-members',
-    heading: 'Organization members',
+    heading: 'Members and invites',
     auth: 'org-admin',
     ready: 'main tbody tr',
   },
@@ -233,7 +233,7 @@ const screens: Screen[] = [
   { path: '/settings/admin/access', heading: 'Sign-in and access', ready: 'main section' },
   { path: '/settings/admin/sso', heading: 'Single sign-on', ready: 'main section' },
   { path: '/settings/admin/support-access', heading: 'Support access', ready: 'main p' },
-  { path: '/settings/admin/org-audit', heading: 'Org audit', ready: 'main p' },
+  { path: '/settings/admin/org-audit', heading: 'Audit', ready: 'main p' },
   // /operator/orgs is multi-tenant only behind RELAY_OPERATOR_USER_IDS.
   // The HTTP step with retries: the run's step panel and the builder's settings form.
   {

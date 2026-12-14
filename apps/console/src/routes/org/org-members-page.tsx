@@ -314,7 +314,7 @@ function Roster(props: {
       flush
       actions={<span className="text-sm text-fg-subtle">{people + invites}</span>}
     >
-      <div className="table-scroll" role="region" aria-label="Members and invites" tabIndex={0}>
+      <div className="table-scroll" role="region" aria-label="Member list" tabIndex={0}>
         <table className="w-full border-collapse text-left">
           <thead>
             <tr>
@@ -466,7 +466,7 @@ const DONE: Record<OrgMemberChange['kind'], string> = {
   transfer: 'Ownership transferred.',
 };
 
-/** Admin > Organization members (REQ-732, REQ-733): org roles, workspace access, invites. */
+/** Organization > Members and invites (REQ-732, REQ-733, D-3221): org roles, workspace access, invites. */
 export function OrgMembersPage(): JSX.Element {
   const orgs = useMyOrgs();
   const active = useActiveWorkspace();

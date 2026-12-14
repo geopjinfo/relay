@@ -341,7 +341,8 @@ describe('app shell', () => {
       'AI add-ons, Off',
       '[Admin]',
       'Settings',
-      'Organization, Off',
+      // The organization's own pages run in production without the projects flag (D-3221).
+      'Organization',
       'Audit log',
     ]);
     // A label is mono caps and only shows where the nav is a column (md and up).
