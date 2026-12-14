@@ -1,7 +1,15 @@
 import type { SetupInviteReceipt, SetupResponse, SetupWrite } from '@relay/contract/setup';
 import type { AuthMethods, SessionView } from '@relay/contract';
 import { useRouter } from '@tanstack/react-router';
-import { useEffect, useRef, useState, type JSX, type ReactNode, type SubmitEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type JSX,
+  type ReactNode,
+  type SubmitEvent,
+} from 'react';
 import { ApiError } from '../api/api-fetch.js';
 import { Badge } from '../components/badge.js';
 import { Button } from '../components/button.js';
@@ -133,6 +141,7 @@ function Wizard({
     title.current?.focus();
   }, []);
   const busy = pending || issuing;
+  const ids = useId();
 
   function next(event: SubmitEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -156,7 +165,7 @@ function Wizard({
         className="step-slide grid gap-3.5 p-4 sm:p-6"
         {...(back ? { 'data-direction': 'back' } : {})}
       >
-        <h1 className="m-0 text-xl font-semibold outline-none" tabIndex={-1} ref={title}>
+        <h1 id={`${ids}-title`} className="m-0 text-xl font-semibold" tabIndex={-1} ref={title}>
           {STEP_TITLES[step]}
         </h1>
         {error !== null && <ErrorBanner error={error} />}
@@ -167,7 +176,7 @@ function Wizard({
           ) : (
             <p className="m-0 text-sm text-fg-muted">Teammate invitations require OIDC sign-in.</p>
           ))}
-        <form aria-label={STEP_TITLES[step]} className="grid gap-3.5" onSubmit={next}>
+        <form aria-labelledby={`${ids}-title`} className="grid gap-3.5" onSubmit={next}>
           {step === 'name' && (
             <>
               <label className={FIELD_LABEL}>
@@ -175,14 +184,15 @@ function Wizard({
                 <input
                   className={FIELD_BOX}
                   name="name"
+                  aria-describedby={`${ids}-name-hint`}
                   defaultValue={name}
                   required
                   maxLength={120}
                   disabled={pending}
                 />
               </label>
-              <p className="m-0 text-xs text-fg-subtle">
-                People see this name in the sidebar and in every email Relay sends.
+              <p id={`${ids}-name-hint`} className="m-0 text-xs text-fg-subtle">
+                People see this name in the sidebar.
               </p>
             </>
           )}
@@ -213,9 +223,7 @@ function Wizard({
             </div>
           )}
           <footer className="flex flex-wrap items-center justify-between gap-2">
-            {step === 'name' ? (
-              <span />
-            ) : (
+            {step !== 'name' && (
               <Button
                 variant="ghost"
                 disabled={busy}

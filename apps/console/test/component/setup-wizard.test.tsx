@@ -67,6 +67,11 @@ it.each(['local', 'oidc'] as const)(
     expect(current).toHaveTextContent(
       method === 'local' ? 'Email and password' : 'Single sign-on (OIDC)',
     );
+    // Local sign-in is always on here; OIDC shows as Available only when the server runs it.
+    const other = within(methods)
+      .getAllByRole('listitem')
+      .find((row) => row !== current);
+    expect(other).toHaveTextContent(method === 'local' ? 'Not set up' : 'Available');
     progress = { ...progress, step: 'invite', version: 2 };
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     await screen.findByRole('heading', { name: 'Invite teammates' });
@@ -263,6 +268,8 @@ it('REQ-431: each step follows the preview: its own title, full-width fields, Ba
   expect(region).not.toHaveClass('shadow-card');
   const field = screen.getByRole('textbox', { name: 'Workspace name' });
   expect(field).toHaveClass('w-full', 'min-h-9');
+  expect(field.closest('label')).toHaveClass('text-label', 'font-medium');
+  expect(field).toHaveAccessibleDescription('People see this name in the sidebar.');
   // The first step has no Back, but the next move still sits on the right.
   const next = screen.getByRole('button', { name: 'Continue' });
   const footer = next.closest('footer');
@@ -281,6 +288,42 @@ it('REQ-431: each step follows the preview: its own title, full-width fields, Ba
   await screen.findByRole('heading', { level: 1, name: 'Invite teammates' });
   progress = { ...progress, step: 'workflow', version: 3 };
   await user.click(screen.getByRole('button', { name: 'Continue' }));
-  await screen.findByRole('heading', { level: 1, name: 'Pick a first workflow' });
+  const last = await screen.findByRole('heading', { level: 1, name: 'Pick a first workflow' });
+  // Every step's title takes focus as it opens, not just the first.
+  await waitFor(() => {
+    expect(last).toHaveFocus();
+  });
   expect(screen.getByRole('radiogroup', { name: 'First workflow' })).toBeVisible();
+});
+
+it('REQ-431, REQ-435: an invitation in flight holds the step, and Enter in its email sends the invite, not the step', async () => {
+  const user = userEvent.setup();
+  let finish!: (response: Response) => void;
+  const response = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  const progress = { step: 'invite', paused: false, version: 2, workflow_id: null };
+  const { calls } = renderSignedIn({
+    hash: '#/settings/admin',
+    routes: {
+      'GET /auth/methods': () => json(200, { local: true, oidc: true }),
+      'GET /auth/session': () => json(200, { ...TEST_SESSION, method: 'oidc' }),
+      'GET /ops/flags': () => json(200, { profile: 'production', flags: [flag(true)] }),
+      [`GET ${path}`]: () => json(200, { name: 'Operations', progress }),
+      'POST /workspace/invites': () => response,
+    },
+  });
+  await user.type(await screen.findByLabelText('Invite email'), 'new@example.com{Enter}');
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  });
+  expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Skip setup for now' })).toBeDisabled();
+  expect(calls.some((call) => call.method === 'POST' && call.path === '/workspace/invites')).toBe(
+    true,
+  );
+  expect(calls.some((call) => call.method === 'PUT' && call.path === path)).toBe(false);
+  finish(json(201, { token, expires_at: '2026-12-05T12:00:00.000Z' }));
+  expect(await screen.findByDisplayValue(token)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
 });
