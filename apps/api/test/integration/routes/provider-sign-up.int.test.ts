@@ -211,10 +211,7 @@ describe('sign-up with Google or GitHub in multi mode (REQ-720, REQ-722, REQ-727
     // An existing verified account with TOTP is never linked by email, terms or not.
     const email = newEmail();
     const id = `usr_${randomUUID()}`;
-    await h.db
-      .insertInto('users')
-      .values({ id, email, email_verified_at: new Date() })
-      .execute();
+    await h.db.insertInto('users').values({ id, email, email_verified_at: new Date() }).execute();
     await h.db
       .insertInto('user_credentials')
       .values({
