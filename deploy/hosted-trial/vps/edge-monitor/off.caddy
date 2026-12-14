@@ -1,0 +1,1 @@
+# No monitoring route: /grafana/ reaches the api like any other path, which answers 404.
