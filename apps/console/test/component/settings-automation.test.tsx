@@ -141,11 +141,13 @@ it('REQ-437: Secrets uses a preview table and write-only callout', async () => {
   expect(within(list).getByText('DEPLOY')).toHaveClass('font-mono');
   expect(within(list).getByText('write-only', { selector: 'td' })).toHaveClass('font-mono');
   expect(screen.getByText(/Values can be replaced but never read back/)).toBeInTheDocument();
-  const save = screen.getByRole('button', { name: 'Save secret version' });
-  const createPanel = save.closest<HTMLElement>('[data-panel]');
-  expect(createPanel).not.toBeNull();
+  // D-3302: adding starts from a button in the list panel's bar, and opens a dialog.
+  const add = screen.getByRole('button', { name: 'Add secret' });
+  expect(add.closest('[data-panel]')).toBe(list.closest('[data-panel]'));
+  expect(screen.queryByRole('form', { name: 'Create a secret' })).not.toBeInTheDocument();
+  await userEvent.setup().click(add);
   expect(
-    within(createPanel ?? document.createElement('div')).getByRole('heading', {
+    within(await screen.findByRole('alertdialog')).getByRole('heading', {
       name: 'Create a secret',
     }),
   ).toBeInTheDocument();
@@ -192,6 +194,7 @@ it.each(['light', 'dark'])(
     });
     // The page first, then its form: two lazy reveals can outlast one findBy under load (#440).
     await pageHeading('Secrets');
+    await user.click(await screen.findByRole('button', { name: 'Add secret' }));
     await user.type(await screen.findByLabelText('Secret name'), 'DEPLOY');
     const value = screen.getByLabelText('Secret value');
     expect(value).toHaveAttribute('type', 'password');
@@ -1098,6 +1101,7 @@ it('REQ-213: a forbidden refetch hides cached secret metadata and version contro
   expect(await screen.findByText('Only admins and owners can manage secrets.')).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'DEPLOY' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Save secret version' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Add secret' })).not.toBeInTheDocument();
 });
 
 it('REQ-213: a forbidden refetch hides cached webhook URLs and management controls', async () => {
@@ -1143,6 +1147,7 @@ it('REQ-223: a secret file preserves line endings and clears after submission', 
     },
   });
 
+  await user.click(await screen.findByRole('button', { name: 'Add secret' }));
   await user.type(await screen.findByLabelText('Secret name'), 'DEPLOY');
   const password = screen.getByLabelText('Secret value');
   await user.click(password);
@@ -1418,6 +1423,7 @@ it('REQ-252: a rejected secret write clears its input and hides the echoed value
       'PUT /secrets/DEPLOY': () => write.promise,
     },
   });
+  await user.click(await screen.findByRole('button', { name: 'Add secret' }));
   const save = await screen.findByRole('button', { name: 'Save secret version' });
   const form = save.closest('form');
   if (form === null) throw new Error('Expected a secret form');
@@ -1433,6 +1439,11 @@ it('REQ-252: a rejected secret write clears its input and hides the echoed value
   await user.click(save);
   expect(save).toBeDisabled();
   expect(value).toHaveValue('');
+  // D-3302: the dialog stays open until the save answers, so its outcome is read there.
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  await user.click(screen.getByLabelText('Secret name'));
+  await user.keyboard('{Escape}');
+  expect(screen.getByRole('form', { name: 'Create a secret' })).toBeInTheDocument();
   fireEvent.submit(form);
   expect(calls.filter(({ method }) => method === 'PUT')).toHaveLength(1);
 
@@ -1716,6 +1727,7 @@ it('REQ-252: secrets rejects an oversized uploaded file without sending a write'
     hash: '#/settings/secrets',
     routes: { 'GET /secrets': () => json(200, { secrets: [] }) },
   });
+  await user.click(await screen.findByRole('button', { name: 'Add secret' }));
   await user.type(await screen.findByLabelText('Secret name'), 'DEPLOY');
   const file = screen.getByLabelText('Secret file');
   await user.upload(file, new File([new Uint8Array(65_537)], 'oversized.txt'));

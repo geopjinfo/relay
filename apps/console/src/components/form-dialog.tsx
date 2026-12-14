@@ -124,7 +124,7 @@ export function PanelFormDialog(props: {
           <div className="grid min-w-0 [&_label]:max-w-none">
             {/* Unmounted as it closes, so a second Enter during the exit can't send again. */}
             {props.open && (
-              <DialogBusy.Provider value={setBusy}>{props.children}</DialogBusy.Provider>
+              <BusyContext.Provider value={setBusy}>{props.children}</BusyContext.Provider>
             )}
           </div>
         </AlertDialog.Popup>
@@ -133,17 +133,23 @@ export function PanelFormDialog(props: {
   );
 }
 
-const DialogBusy = createContext<(busy: boolean) => void>(() => undefined);
+const BusyContext = createContext<(busy: boolean) => void>(() => undefined);
 
 /** Tells the `PanelFormDialog` around a form that a request is in flight, so it stays open. */
 export function useDialogBusy(busy: boolean): void {
-  const setBusy = useContext(DialogBusy);
+  const setBusy = useContext(BusyContext);
   useEffect(() => {
     setBusy(busy);
     return () => {
       setBusy(false);
     };
   }, [setBusy, busy]);
+}
+
+/** `useDialogBusy` for a form written inline in its `PanelFormDialog`: renders nothing. */
+export function DialogBusy({ busy }: { busy: boolean }): null {
+  useDialogBusy(busy);
+  return null;
 }
 
 /** The Cancel beside a `PanelFormDialog` form's submit; off while its request is in flight. */
