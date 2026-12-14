@@ -10235,6 +10235,72 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the preview is the spec.
 - **Trade-off:** placement stays on the runs list's Failed view (the "Failures grouped by error" link) rather than a page of its own: same data, one less route. Can't: the sparkline (`GET /stats/failures` has no per-day series), the alert switch (Relay has no alert per error code), and "Recover all" (recovery is one run at a time behind its own preview, ADR-0009). The preview's callout says retried sends reuse their keys; ours says anything already sent is carried over, because a recovery is a new run with new keys. The hosted demo keeps `RELAY_FAILURE_ROUTING` off: the flag is not just this read. On the shared multi-org api it also lets every trial org publish on_failure handlers, starts the failure router and switches the builder's undo mode (REQ-583), which is a product call for the demo, not a styling one.
 
+## D-3321 The phone tab bar gets its own layer under dialogs, and the browser tests follow the phone shell (REQ-241, REQ-252, REQ-398)
+- **Date:** 2026-12-14
+- **Context:** after the preview top bar and phone tab bar (D-3311..3313), three browser tests failed on main. The 390 px test looked for the old scrolling Main nav, which phones no longer show. The 320 px test's `getByLabel('Theme')` first matched the top bar's "Switch to dark theme" button, then clicked a sidebar Settings link phones no longer have. Under both sat a real bug: on a phone the runs list's animated rows took taps meant for the fixed tab bar, so More could not be tapped on Runs. The landing shots had also drifted 22 px wider (inspector, AI card) and 35 px taller (approval card) from the run page and top bar changes.
+- **Decision:** the tab bar sits on `z-10`; every dialog backdrop and popup in `dialog-frame.ts` sits on `z-20` (menus and popovers were already there), so a sheet or dialog still covers the bar. The templates preview drawer uses the shared `DIALOG_BACKDROP` and `SHEET_POPUP` instead of its own copies. The 390 px test now checks the tab bar on the bottom edge with Home, Runs, Approvals, Workflows and More on screen, Runs marked current, and Settings one tap away in More. The 320 px test picks Theme inside the page's main region and reaches Settings through More. The landing shots are re-recorded.
+- **Why:** the tests described the old shell; the phone shell is the intended design, and its tap bug was real.
+- **Trade-off:** a dialog that skips the shared frame classes would sit under the tab bar on phones; all of them use the frame today.
+
+## D-3322 The hosted demo turns failure routing on (REQ-238, REQ-583)
+- **Date:** 2026-12-14
+- **Context:** D-3319 gave the runs list's failed runs by error the preview's failures table but left `RELAY_FAILURE_ROUTING` off on the hosted demo, because the flag is more than that read: on the shared multi-org api it also lets every org publish `on_failure` handlers, starts the failure router that runs them, and switches the builder's undo mode (REQ-583). George chose to turn it on.
+- **Decision:** both hosted demo composes (`compose.trial-org.yaml`, `vps/compose.vps-account.yaml`) set `RELAY_FAILURE_ROUTING=true` on the api.
+- **Why:** the failures view is a screen in the preview, and failure handlers and undos are shipped, tested features the demo can show.
+- **Trade-off:** trial orgs can now create handler workflows, each of which starts one run per failed run of the workflows that name it, and those runs skip queue admission (REQ-238); a handler can't name a handler of its own, so they never chain. No seeded demo workflow names a handler, so nothing changes until someone adds one. Undo: drop the line and redeploy.
+
+## D-3320 A Help page as in the app preview (REQ-364, REQ-365, parity row X1)
+- **Date:** 2026-12-14
+- **Context:** the preview has a Help page: "Getting started and glossary", a getting-started panel with "4 of 6 done", a glossary, and four shortcut tiles. The console had the same content scattered: the list on the overview, the glossary in a dialog from the Help menu, and the shortcuts in another dialog. There was no page.
+- **Decision:** a signed-in route `#/help` (lazy chunk) with the preview's head and layout: the real getting-started items (the overview list's copy, exported as `GETTING_STARTED_COPY`, and its checks from `useGettingStarted`), a success-tile check or a clock per item, done items struck through and without their hint, the console's glossary (`GLOSSARY`, with developer names in the Developer view), and the four tiles, where ? and Ctrl K are buttons that open the shortcut list and the palette. The Help menu gains "Help page" as its first item; its Glossary dialog, shortcut list and Getting started link stay.
+- **Why:** the preview is the spec, and one page answers "where do I start" better than three menu items.
+- **Trade-off:** extrapolated: the preview's six items (Connect Stripe, Invite a teammate…) are sample data, so the page shows Relay's four real items with the overview's wording; its glossary is ours (more terms, an example kept for the dialog). Nothing in the main nav links it, as in the preview; it is reached from the Help menu and the palette.
+
+## D-3323 The top bar shows the preview's crumbs (REQ-241, REQ-359)
+- **Date:** 2026-12-14
+- **Context:** the preview's top bar is a crumb trail: muted parents, a slash, the page in bold ("Workflows / Refund with no double charge", "AI / Usage and cost", "Settings / Members", "Approvals / Phone card"), with the parents hidden on a phone. Ours showed one name, with a crumb only on a run in the Developer view (D-3203).
+- **Decision:** `barCrumbsFor(route, view, workflowName)` returns the trail and the shell renders it: parents in the muted colour with the slash, hidden below md, the page last in semibold and truncated. A workflow page and its Tests page name the workflow from the page's own cached read (`useCachedWorkflowName` watches the cache without adding an entry, so sign-out still empties it), so the bar costs no extra request and shows only "Workflows" until the name arrives. AI pages sit under AI, settings pages under Settings, the organization's pages (D-3221) under Organization; Account stands alone. `barTitleFor` stays as the joined text.
+- **Why:** the preview is the spec, and a workflow's name says more than its section.
+- **Trade-off:** extrapolated where the preview has no crumb of its own: Templates / Use a template, Integrations / Changes, Workflows / <name> / Tests. Runs in the Simple view still show only "Runs" (REQ-359: no ids there), unlike the preview's mono id.
+
+## D-3324 Run now and the serving version move into the workflow page head
+
+- **Date:** 2026-12-14
+- **Context:** the preview's workflow page puts Run now in the head beside Edit in builder and shows the live version next to the status. The console had a separate "Run" section lower down and no version in the head (D-3315 left both as follow-ups).
+- **Decision:** `TriggerRun` renders as a secondary button with a play icon, first in the PageHeader actions; the old section is gone from workflow operations. The Status fact shows the chip plus `v<n>` from the versions query the page already loads.
+- **Why:** the preview is the spec, and running a workflow is the page's main action.
+- **Trade-off:** the preview's tab counts are a can't: the api counts runs only inside a time window, so a bare number on a tab would read as all runs. Tabs stay without counts.
+
+## D-3360 The first-run setup wizard takes the preview's setup panel (REQ-431)
+- **Date:** 2026-12-14
+- **Context:** the preview's `#setup` is a bare 520 px panel: a four-tab step strip, a 22 px title per step ("Name your workspace", "How will people sign in?"), `.field` labels over full-width inputs, sign-in methods as a radio list, and a footer with Back on the left and Continue (Finish setup on the last step) on the right. Ours had a fixed "Set up your workspace" h1 with a second h2 per step, small inline fields, a different button per step (Save and continue, Confirm sign-in, two start buttons) and Back beside Skip under the body, in a shadowed 576 px card.
+- **Decision:** the wizard keeps its four product steps (name, sign-in check, invite, first workflow) and takes the preview's frame: a hairline `max-w-130` panel with no shadow, named "Set up your workspace" as a region; each step's h1 is its question and takes focus when the step opens; fields use the preview's 13 px label over a 36 px full-width input; the sign-in step lists Email and password and Single sign-on (OIDC), marking the one the owner used and the other Available or Not set up; the workflow step is a radio group of two cards (featured selected) sent with Finish setup; every step's footer has Back (ghost, left, absent on the first step) and Skip setup for now plus the primary Continue or Finish setup (right). The invite form stays its own form above the step's.
+- **Why:** the preview is the spec; one footer pattern means one place to look for the next move.
+- **Trade-off:** extrapolated, not copied: the preview's owner-account and base-URL steps don't exist here (the owner is already signed in, and the base URL is server config, `RELAY_PUBLIC_URL`), and its sign-in step is a choice while ours can only confirm what the server runs, so the rows are read-only. The wizard stays inside the signed-in shell rather than on a bare dotted page, because it runs after sign-in and Skip must leave the console usable. The title is 20 px (`text-xl`), the nearest type token to 22.
+
+## D-3331 Browser tests run in their own CI job, with Chromium cached
+- **Date:** 2026-12-15
+- **Context:** every pull request's `ci` run since 2026-12-14 20:00Z was cancelled at the job's 45-minute limit. The last green runs took 43 to 44 minutes: the suite with coverage alone takes 27 to 30 minutes, then Chromium's install (17 seconds to 7 minutes, depending on the download) and about 10 minutes of browser tests. Nothing was hanging; the one job had grown past its limit.
+- **Decision:** `test:browser` moves to a `browser` job beside `check`, with the same Postgres service and env, its own install and build, and a 30-minute limit. Chromium is cached under `~/.cache/ms-playwright`, keyed by the pinned Playwright version; a cache hit installs only its system packages. `check` keeps its 45 minutes and every other step. `pnpm ci:local` is unchanged, so the merge gate runs the same checks as before.
+- **Why:** run side by side, a pull request's checks finish in about 33 minutes instead of 45 or more, and neither job is near its limit. Raising the limit alone would have kept the wall time growing with the suite.
+- **Trade-off:** the browser job repeats checkout, install and build, about two minutes of runner time, on a public repo where standard runners are free (D-223's reason for one job no longer applies). A green run now means both jobs are green.
+
+## D-3325 The approvals page's first tab reads Waiting
+
+- **Date:** 2026-12-14
+- **Context:** D-3318 left the tab as "Pending" while the preview says Waiting.
+- **Decision:** the tab's label becomes Waiting. The URL value (`?tab=pending`), the list's name ("Pending approvals, oldest first") and the status word on a row stay as they were.
+- **Why:** the preview is the spec, and "Waiting" matches the eyebrow ("N waiting") and the sidebar count.
+- **Trade-off:** the label and the URL value now differ; renaming the URL would break saved links for no visible gain.
+
+## D-3326 The trial's deploy drops the old account's Prism-lite
+
+- **Date:** 2026-12-14
+- **Context:** after the cut-over to the demo org, the trial runs without `RELAY_VPS_ACCOUNT`, so the account overlay that ran Prism-lite is no longer loaded. Its container stayed up on the image of the last account deploy: compose.yaml defines prism-lite in the addons profile, so `up --remove-orphans` doesn't count it as an orphan and never touches it again.
+- **Decision:** without the account, `deploy.sh up` runs `compose rm -sf prism-lite prism-migrate` after the stack is up, on both the build and the pull path. With the account, nothing changes.
+- **Why:** nothing reaches that container (it's on the trial's own network only, and the org stack runs its own Prism-lite), so recreating it on a new image would keep an unused service running. Removing it is what an orphan sweep would have done.
+- **Trade-off:** rolling back to the account env needs one more `up`, which starts Prism-lite again from the account overlay as before.
+
 ## D-3340 The support desk follows the app preview: a page head, ticket panels and a draft card (REQ-548)
 - **Date:** 2026-12-14
 - **Context:** the preview's support desk (Showcases) is a page head with the "TrustDesk · AI triage" eyebrow over two panels: a ticket list whose rows carry the id, subject, intent chip and a status chip, and a "Draft reply" card with the reply, numbered citations under a hairline, a "cited" chip and an injection callout. Ours was bare headings, a link list of ids, plain `<dl>` and `<h4>` blocks, a solid red Reject, and "Support desk is unavailable." when off.

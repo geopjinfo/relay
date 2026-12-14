@@ -9,6 +9,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The site's proof page and its Proof links (REQ-594, REQ-393, REQ-484, D-3162, D-3163, no issue): the landing and demo pages read as the product, with no requirement ids, test commands or grading words. The proof for every claim stays in `docs/proof.md`, linked from the README, which now also lists each result's setup and the documented limits. `/proof.html` answers with a redirect to the home page, and the band's "How it was measured" links open the wiki pages on throughput and recovery.
 
 ### Added
+- A Help page at `#/help`, as in the app preview: getting started with its tally, the glossary and the shortcut tiles, first in the Help menu (REQ-364, REQ-365, D-3320, no issue).
 - The two-step guide comes to people (REQ-799, D-3171, D-3172, D-3173, no issue): right after a sign-in, and on any page refused until two-step is on. Someone who must have it gets the guide on every page until it's on, keeping Sign out; someone it's optional for can skip it for 14 days on that browser. The demo account, the core profile and token tabs are never asked, and someone in several orgs picks one after the guide.
 - Guided two-step set-up (REQ-799, D-3170, no issue): `#/two-step` walks a signed-in person through why, scan, confirm and done, with a stepper, six code boxes and Skip for now when no organization requires it. The Account card offers "Use the guided set-up", and a page refused until two-step is on links to the guide and loads again once it is.
 - Every block's action on the site is a button, and no site link opens the README: setup, architecture and the hosted trial open the wiki (REQ-390, REQ-307, D-3154, D-3155, no issue).
@@ -23,6 +24,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Feature and use-case cards lift 4 px with a deeper shadow on hover and keyboard focus, and FAQ answers open with a short fade and height where the browser supports it (REQ-399, D-3145).
 
 ### Fixed
+- The hosted trial's `deploy.sh up` removes the demo account's old Prism-lite container once the trial runs without the account, so a stale image no longer lingers after the cut-over (REQ-486, D-3326, no issue).
+- On a phone, the tab bar takes taps again on the Runs page, where the list's animated rows sat over it; dialogs and sheets still cover the bar (REQ-241, D-3321, no issue).
+- The landing page's console shots are re-recorded from the current console (REQ-398, D-3321, no issue).
 - The ghost "?" help icon beside the Runs, Workflows and Approvals titles shows again; the button's padding had squeezed it to zero width (D-3318, no issue).
 - Continue with Google or GitHub on the sign-in page makes the account for a new address where anyone may sign up (REQ-722, REQ-727, D-2989, no issue): the buttons carry the current terms and say under them that continuing accepts the terms and privacy notice, and the account is made as sign-up makes it, terms recorded and a personal org included. Where sign-up is closed nothing changes.
 - A Google or GitHub sign-in for an address with no Relay account now points to sign-up (REQ-722, D-2988, no issue): the sign-in page says no account matched and, if you're new, to create one, in place of "That account has no access to Relay". Where anyone may sign up it also offers "Create your account", which goes to the sign-up page and its terms.
@@ -59,6 +63,12 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The multi-tenant api gets a purge login (REQ-218, REQ-782, D-3073, no issue): `compose.multi.yaml` sets `DATABASE_PURGE_URL` to the relay login in the `relay_purge` role, so retention and erasure run instead of logging "run retention is on but DATABASE_PURGE_URL is not set".
 
 ### Changed
+- The approvals page's first tab reads "Waiting", as in the app preview; its address stays `?tab=pending` (REQ-247, D-3325, no issue).
+- The workflow page's head carries Run now and the serving version beside the status, as in the app preview (REQ-251, REQ-302, D-3324, no issue).
+- The top bar shows the app preview's crumbs, such as "Workflows / <name>" and "AI / Usage and cost", with only the page on a phone (REQ-241, D-3323, no issue).
+- The hosted demo turns on failure routing, so failed runs group by error there and orgs can add on-failure handlers and undos (REQ-238, REQ-583, D-3322, no issue).
+- The first-run setup wizard follows the app preview (REQ-431, D-3360, no issue): a 520 px hairline panel under the step strip, each step titled by its question, full-width fields, the sign-in methods listed with the one in use marked, the first workflow picked as a radio card, and Back on the left with Skip and Continue or Finish setup on the right.
+- GitHub CI runs the browser tests in their own job beside the suite, with Chromium cached by Playwright version (D-3331, no issue): every pull request's run had grown past the 45-minute limit. `pnpm ci:local` is unchanged.
 - The support desk follows the app preview (REQ-548, D-3340, D-3341, no issue): a page head with the TrustDesk · AI triage eyebrow and the Tickets/Eval tabs as a segmented control, the ticket list and the open ticket as panels with status chips, the triage outcome as a draft card with numbered sources, tinted check and escalation callouts and an outlined Reject, a FeatureOff card when the desk is off, and Eval's headline numbers and injection result above the full report.
 - Failed runs by error follow the app preview's failures table (REQ-238, D-3319, no issue): error code over its title, workflows by name, runs, last seen, on-failure handling and a Recover button per row.
 - The approvals page follows the app preview (REQ-247, REQ-367, D-3318, no issue): no tip bar, the ghost help icon, an outlined Reject, and a pending approval's workflow, run and step in the head instead of a list of rows.

@@ -57,7 +57,8 @@ import { LiveProvider } from './live.js';
 import { clearFreshSignIn } from './fresh-sign-in.js';
 import { takePendingInvite } from './pending-invite.js';
 import { moveCacheToWorkspace } from './query-client.js';
-import { barTitleFor, sectionOf, titleFor } from './page-title.js';
+import { barCrumbsFor, sectionOf, titleFor } from './page-title.js';
+import { useCachedWorkflowName } from '../hooks/use-workflows.js';
 import {
   confirmLeavingDuringKeyCreation,
   confirmLeavingDuringWebhookIssuance,
@@ -180,6 +181,12 @@ export function Shell(): JSX.Element {
   const session = useSession(sessions);
   const signedIn = token === null && session.status === 'signed_in';
   const route = useCurrentRoute(signedIn);
+  // The workflow page's own read names it in the crumbs (D-3323).
+  const crumbName = useCachedWorkflowName(
+    signedIn && (route.name === 'workflow' || route.name === 'workflow_tests')
+      ? route.workflowId
+      : null,
+  );
   const view = useView();
   // From the cache the shell's badge fills, so a token tab asks for nothing (REQ-257).
   const cachedBoot = useCachedBootFlags();
@@ -433,7 +440,7 @@ export function Shell(): JSX.Element {
       collapsed={signedIn && collapsed}
       onCollapsedChange={signedIn ? setCollapsed : undefined}
       // The top bar names the page for a session; a token tab keeps v1's bar (D-2282).
-      title={signedIn ? barTitleFor(route, view) : undefined}
+      title={signedIn ? barCrumbsFor(route, view, crumbName) : undefined}
       // Only a session gets the builder; a token tab's notice keeps the frame (REQ-315).
       focus={signedIn && route.name === 'builder'}
     >

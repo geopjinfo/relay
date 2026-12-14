@@ -8,8 +8,11 @@ const MoreSheet = lazy(async () => {
   return { default: m.MoreSheet };
 });
 
-/** Pinned to the bottom edge like the preview's phone tabs; the page pads itself clear (D-3313). */
-const TAB_BAR = 'fixed inset-x-0 bottom-0 grid grid-cols-5 border-t border-border bg-surface';
+/**
+ * Pinned to the bottom edge like the preview's phone tabs; the page pads itself clear (D-3313).
+ * On z-10, or the runs list's animated rows take its taps; dialogs sit above it on z-20.
+ */
+const TAB_BAR = 'fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 border-t border-border bg-surface';
 
 /** Below md (48rem), where the preview swaps the sidebar for a tab bar (D-3313). */
 const PHONE_QUERY = '(max-width: 47.99rem)';

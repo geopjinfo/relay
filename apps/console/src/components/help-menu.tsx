@@ -37,6 +37,10 @@ export function HelpMenu(): JSX.Element {
         <Menu.Portal>
           <Menu.Positioner align="end" sideOffset={4} className="z-20">
             <Menu.Popup className={MENU_POPUP}>
+              {/* The preview's Help page gathers the list, the glossary and the shortcuts (D-3320). */}
+              <Menu.LinkItem className={ITEM} href={hrefFor({ name: 'help' })}>
+                Help page
+              </Menu.LinkItem>
               <Menu.Item
                 className={ITEM}
                 onClick={() => {
