@@ -410,11 +410,11 @@ export function RunInspector(props: { runId: string; step: number | null }): JSX
           <RunStory lines={story} stepHref={stepHref} />
           {/*
             The step beside what started the run, as the preview pairs them (D-2352, D-3206):
-            side by side from 80rem in its proportions, stacked on a phone.
+            side by side from 80rem in its proportions, stacked below that.
           */}
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] xl:items-start">
             {props.step === null ? (
-              <Panel titleId="step-title" title="Step">
+              <Panel titleId="step-title" title="Step details">
                 <EmptyState
                   compact
                   title={
@@ -464,10 +464,13 @@ export function RunInspector(props: { runId: string; step: number | null }): JSX
               titleId="trigger-input-title"
               title="Trigger payload"
               actions={
-                <CopyButton
-                  value={JSON.stringify(run.data.input, null, 2)}
-                  label="Copy trigger payload"
-                />
+                // The Simple view shows no JSON (REQ-360), so it has nothing to copy as JSON.
+                simple ? undefined : (
+                  <CopyButton
+                    value={JSON.stringify(run.data.input, null, 2)}
+                    label="Copy trigger payload"
+                  />
+                )
               }
             >
               {simple ? (

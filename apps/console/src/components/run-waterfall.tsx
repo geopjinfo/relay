@@ -386,13 +386,13 @@ export function RunWaterfall(props: {
           <td className="whitespace-nowrap">
             {/* A cell ignores max-width, so the cap sits on the row's content and long names truncate. */}
             <span className="flex max-w-80 min-w-0 items-center gap-2">
-              {/* A phone keeps the bar and drops the tile and the id, as the preview does (D-3206). */}
-              <span className="contents max-md:hidden">
+              {/* A phone keeps the bar and hides the tile and id from sight only, as the preview does (D-3206). */}
+              <span className="inline-flex max-md:sr-only">
                 <NodeTypeIcon type={step.type} tile />
               </span>
               <span className="min-w-0 truncate">{stepLabel(step.node_id)}</span>
               {!simple && (
-                <span className="min-w-0 truncate font-mono text-xs text-fg-subtle max-md:hidden">
+                <span className="min-w-0 truncate font-mono text-xs text-fg-subtle max-md:sr-only">
                   {step.node_id}
                 </span>
               )}
