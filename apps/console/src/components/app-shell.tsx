@@ -5,6 +5,7 @@ import { openPalette } from '../app/shortcut-help.js';
 import { Badge } from './badge.js';
 import { ICON, PanelLeftClose, PanelLeftOpen, Search, type LucideIcon } from './icons.js';
 import { TraceMark } from './trace-mark.js';
+import { PhoneTabBar, usePhone } from './phone-tabbar.js';
 import { ShellChromeContext } from './shell-slot.js';
 
 export interface NavItem {
@@ -116,6 +117,8 @@ export function AppShell(props: {
   const focus = props.focus === true;
   const rail = props.collapsed === true;
   const navId = useId();
+  // A session's phone gets the preview's tab bar; a token tab keeps its strip (D-3313).
+  const tabbar = usePhone() && !focus && props.onCollapsedChange !== undefined;
   const main = useRef<HTMLElement>(null);
   const nav = useRef<HTMLElement>(null);
   // The rail moves the rows, so the mark is measured again after a toggle and slides with them.
@@ -123,11 +126,8 @@ export function AppShell(props: {
   const brand = (
     <>
       <TraceMark plot />
-      <span className="max-sm:sr-only">relay</span>
-      <span
-        aria-hidden="true"
-        className="ml-0.5 inline-block h-3.5 w-[7px] bg-accent max-sm:hidden"
-      />
+      <span>relay</span>
+      <span aria-hidden="true" className="ml-0.5 inline-block h-3.5 w-[7px] bg-accent" />
     </>
   );
   return (
@@ -180,14 +180,14 @@ export function AppShell(props: {
             )}
           </div>
         )}
-        {props.workspace}
+        {!tabbar && props.workspace}
         {/* One scrolling strip on a phone; below 24rem (320 px, 400% zoom) it wraps, as reflow (WCAG 1.4.10) asks. */}
         <nav
           ref={nav}
           id={navId}
           aria-label="Main"
           // md:order-none: the strip's order-2 would otherwise put the nav under the column's foot.
-          className="order-2 flex flex-nowrap gap-1 overflow-x-auto border-b border-border bg-surface px-2 py-2 max-[24rem]:flex-wrap max-[24rem]:overflow-x-visible md:order-none md:flex-col md:items-stretch md:gap-px md:overflow-x-visible md:border-b-0 md:p-2"
+          className={`order-2 flex flex-nowrap gap-1 overflow-x-auto ${tabbar ? 'max-md:hidden' : ''} border-b border-border bg-surface px-2 py-2 max-[24rem]:flex-wrap max-[24rem]:overflow-x-visible md:order-none md:flex-col md:items-stretch md:gap-px md:overflow-x-visible md:border-b-0 md:p-2`}
         >
           {props.nav.map((item, i) => {
             const Icon = item.icon;
@@ -308,7 +308,7 @@ export function AppShell(props: {
           id="main"
           ref={main}
           tabIndex={-1}
-          className={`relative order-3 w-full min-w-0 flex-1 px-4 py-4 wrap-anywhere md:px-7 md:py-6 ${focus ? '' : 'max-w-[90rem]'}`}
+          className={`relative order-3 w-full min-w-0 flex-1 px-4 py-4 wrap-anywhere md:px-7 md:py-6 ${focus ? '' : 'max-w-[90rem]'} ${tabbar ? 'pb-24' : ''}`}
         >
           <ShellChromeContext
             value={
@@ -329,6 +329,7 @@ export function AppShell(props: {
           </ShellChromeContext>
         </main>
       </div>
+      {tabbar && <PhoneTabBar nav={props.nav} workspace={props.workspace} />}
     </div>
   );
 }

@@ -10172,3 +10172,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** one switcher in one place, where the preview puts it; the combobox, its name and its focus hand-offs are unchanged.
 - **Trade-off:** the collapsed rail's square says less than the card; its title and accessible name carry the full org and workspace.
 
+## D-3313 A phone gets the preview's tab bar and a More sheet (REQ-241, supersedes D-1987's scrolling strip for sessions)
+- **Date:** 2026-12-14
+- **Context:** below 48rem the console showed the bar, the switcher card and a sideways-scrolling strip of every page. The preview's phone has one bar row and a tab bar fixed to the foot: Home, Runs, Approvals with a badge, Workflows, More.
+- **Decision:** for a signed-in session below 48rem (read with `matchMedia`), the shell renders a `nav` named Tabs, fixed to the foot, with the four pages found in the main nav by label (Overview shows as Home) and More, a dialog sheet from the bottom with every other page under the sidebar's group labels, Off marks and the workspace switcher. The strip is hidden and the switcher moves into the sheet, so there is still one switcher. The page gets `pb-24`, and `html:has([data-tabbar])` sets `scroll-padding-bottom: 5rem` so focus scrolls clear of the bar. A token tab keeps the strip.
+- **Why:** the preview is the spec, and a thumb-reach bar is the phone pattern it draws. Its More goes to a screen map, which is preview scaffolding; the sheet is extrapolated from the preview's phone approval sheet and the sidebar's list.
+- **Trade-off:** a fixed bar is the one sticky thing in the shell, which D-390 avoided; the room under the page and the scroll padding keep a focused control from sitting under it (WCAG 2.4.11). Without `matchMedia` (jsdom, old embeds) the shell keeps the strip.
+
