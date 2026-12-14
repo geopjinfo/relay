@@ -12,6 +12,7 @@ export {
   Braces,
   ChartColumn,
   Check,
+  ChevronDown,
   ChevronRight,
   CircleCheck,
   CircleDot,

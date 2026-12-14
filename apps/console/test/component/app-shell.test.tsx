@@ -159,7 +159,7 @@ describe('app shell', () => {
   it('REQ-241: a signed-in session shows who and the environment the api runs as', async () => {
     const { calls } = renderSignedIn({ 'GET /ops/flags': () => json(200, FLAGS) });
     const banner = await screen.findByRole('banner');
-    expect(await within(banner).findByText('production')).toBeInTheDocument();
+    expect(await within(banner).findByText('prod')).toBeInTheDocument();
     expect(banner).toHaveTextContent('Environment: production');
     expect(banner).toHaveTextContent('Ops');
     // The user menu is a lazy chunk; its fallback shows the name as text first.
@@ -204,7 +204,7 @@ describe('app shell', () => {
 
   it('REQ-241, REQ-084: the shell has no axe violations when signed in', async () => {
     renderSignedIn({ 'GET /ops/flags': () => json(200, FLAGS) });
-    await screen.findByText('production');
+    await screen.findByText('prod');
     expect(await axeViolations(document.body)).toEqual([]);
   });
 
@@ -227,7 +227,7 @@ describe('app shell', () => {
       },
       'POST /auth/login': () => json(200, SESSION),
     });
-    await screen.findByText('production');
+    await screen.findByText('prod');
     await user.click(screen.getByRole('button', { name: 'Ops' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
     expect(await screen.findByRole('heading', { name: 'Sign in to Relay' })).toBeInTheDocument();
@@ -239,7 +239,7 @@ describe('app shell', () => {
       password: 'correct horse battery staple',
       code: '123456',
     });
-    expect(await screen.findByText('production')).toBeInTheDocument();
+    expect(await screen.findByText('prod')).toBeInTheDocument();
     expect(calls.filter((c) => c.path === '/ops/flags')).toHaveLength(2);
   });
 

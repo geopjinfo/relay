@@ -34,30 +34,32 @@ const RAIL_COUNT = 'md:absolute md:-top-0.5 md:right-0.5 md:min-w-4 md:px-0.5 md
 /** On the rail Off is a small dot in the icon's corner, its word kept for screen readers. */
 const RAIL_OFF = 'md:absolute md:top-1 md:right-1 md:size-1.5 md:min-w-0 md:p-0';
 
+const PROFILE_SHORT: Record<RelayProfile, string> = {
+  production: 'prod',
+  graded: 'graded',
+};
+
 /**
- * The profile the api runs under, as a small mono label (brand C section labels). Production
- * takes the danger colours, so a real deployment never looks like a test one (#662).
+ * The profile the api runs under, as the app preview's dashed mono chip (D-3191, supersedes the
+ * danger badge of #662): the same quiet chip for every profile, its full name for screen readers.
  */
 export function EnvironmentBadge(props: { profile: RelayProfile }): JSX.Element {
-  const production = props.profile === 'production';
   return (
-    <Badge
-      size="none"
-      tone={production ? 'danger' : 'none'}
-      className={
-        production
-          ? 'bg-danger-subtle px-1.5 label-caps'
-          : 'border-border-strong px-1.5 text-fg-muted label-caps'
-      }
+    <span
       data-profile={props.profile}
+      title={`Environment: ${props.profile}`}
+      className="hidden h-5.5 items-center rounded-control border border-dashed border-border-strong px-2 font-mono text-2xs leading-5.5 font-medium whitespace-nowrap text-fg-muted md:inline-flex"
     >
-      <span className="visually-hidden">Environment: </span>
-      {props.profile}
-    </Badge>
+      <span className="visually-hidden">Environment: {props.profile}</span>
+      <span aria-hidden="true">{PROFILE_SHORT[props.profile]}</span>
+    </span>
   );
 }
 
-/** The top bar's search box: opens the command palette, as Ctrl+K does (D-2282). */
+/**
+ * The top bar's search box: opens the command palette, as Ctrl+K does (D-2282). Below lg it is
+ * the preview's search icon alone, the same button (D-3191).
+ */
 function SearchBox(): JSX.Element {
   return (
     <button
@@ -66,11 +68,11 @@ function SearchBox(): JSX.Element {
       onClick={(event) => {
         openPalette(event.currentTarget);
       }}
-      className="hidden h-8 w-52 cursor-pointer items-center gap-2 rounded-control border border-border bg-bg px-2.5 text-left text-sm text-fg-subtle hover:border-border-strong lg:flex xl:w-72"
+      className="flex size-8 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-control border border-transparent bg-transparent text-left text-sm text-fg-subtle hover:bg-hover lg:h-8 lg:w-56 lg:justify-start lg:border-border lg:bg-bg lg:px-2.5 lg:hover:border-border-strong lg:hover:bg-bg xl:w-72"
     >
       <Search {...ICON} size={16} className="shrink-0" />
-      <span className="flex-1">Search or jump to…</span>
-      <kbd className="rounded-control border border-b-2 border-border bg-subtle px-1 font-mono text-[11px] text-fg-muted">
+      <span className="flex-1 max-lg:sr-only">Search or jump to…</span>
+      <kbd className="hidden rounded-control border border-b-2 border-border bg-subtle px-1 font-mono text-[11px] text-fg-muted lg:inline">
         Ctrl K
       </kbd>
     </button>
@@ -96,6 +98,9 @@ export function AppShell(props: {
   /** The queue footer at the sidebar's foot (D-3131); an owner's or admin's only. */
   footer?: ReactNode;
   user: ReactNode;
+  /** The bell, then the account button, at the bar's end (D-3191); a session's only. */
+  bell?: ReactNode;
+  account?: ReactNode;
   /** The page's name for the top bar; absent on a token tab, which keeps v1's bar. */
   title?: string | undefined;
   /** A full-bleed page (the builder): no nav, no top bar and no width cap (D-1984, D-3207). */
@@ -175,7 +180,7 @@ export function AppShell(props: {
             )}
           </div>
         )}
-        {!rail && props.workspace}
+        {props.workspace}
         {/* One scrolling strip on a phone; below 24rem (320 px, 400% zoom) it wraps, as reflow (WCAG 1.4.10) asks. */}
         <nav
           ref={nav}
@@ -279,19 +284,22 @@ export function AppShell(props: {
       <div className="order-1 contents md:order-none md:flex md:min-w-0 md:flex-col">
         {/* A full-bleed page draws its own bar; the shell's would be a second one (D-3207). */}
         {!focus && (
-          <header className="order-1 flex min-h-13 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface px-4 py-2 max-sm:gap-x-2 md:min-h-14 md:px-6">
-            <span className="inline-flex items-center gap-1.5 font-mono text-sm font-medium lowercase md:hidden">
+          <header className="order-1 flex h-14 min-w-0 flex-nowrap items-center gap-2.5 border-b border-border bg-surface px-4 md:px-6">
+            <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-sm font-medium lowercase md:hidden">
               {brand}
             </span>
             {props.title !== undefined && (
-              <span data-page-title="" className="hidden text-sm font-semibold md:inline">
+              <span data-page-title="" className="min-w-0 truncate text-sm font-semibold">
                 {props.title}
               </span>
             )}
-            <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 max-sm:gap-x-2">
+            {/* One row always, as in the preview (D-3191): the controls never wrap under the title. */}
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
               {props.title !== undefined && <SearchBox />}
               {props.environment}
               {props.user}
+              {props.bell}
+              {props.account}
             </div>
           </header>
         )}
@@ -303,7 +311,19 @@ export function AppShell(props: {
           className={`relative order-3 w-full min-w-0 flex-1 px-4 py-4 wrap-anywhere md:px-7 md:py-6 ${focus ? '' : 'max-w-[90rem]'}`}
         >
           <ShellChromeContext
-            value={focus ? { environment: props.environment, user: props.user } : null}
+            value={
+              focus
+                ? {
+                    environment: props.environment,
+                    user: (
+                      <>
+                        {props.user}
+                        {props.account}
+                      </>
+                    ),
+                  }
+                : null
+            }
           >
             {props.children}
           </ShellChromeContext>
