@@ -46,6 +46,21 @@ describe('run page panels as in the app preview (D-3206)', () => {
     expect(await axeViolations(document.body)).toEqual([]);
   });
 
+  it('REQ-245: on a phone the timeline keeps its bars and drops the type tile and the node id', async () => {
+    renderSignedIn({ hash: '#/runs/run_1', routes });
+    const table = await screen.findByRole('table', { name: 'Step timeline' });
+    const row = within(table)
+      .getByRole('rowheader', { name: /^Step ?1$/ })
+      .closest('tr');
+    if (row === null) throw new Error('no row for step 1');
+    const track = row.querySelector('.waterfall-track');
+    expect(track).not.toHaveClass('max-md:hidden');
+    expect(table.querySelector('[data-timeline-ticks]')?.closest('th')).not.toHaveClass(
+      'max-md:hidden',
+    );
+    expect(within(row).getByText('fulfil', { selector: 'span' })).toHaveClass('max-md:hidden');
+  });
+
   it('REQ-245: an open step takes the step panel’s place', async () => {
     renderSignedIn({ hash: '#/runs/run_1?step=1', routes });
     const step = await screen.findByRole('region', { name: /^Step 1: / });
