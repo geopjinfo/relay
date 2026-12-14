@@ -130,6 +130,8 @@ function ErasureForm({
   const [target, setTarget] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [pending, setPending] = useState(false);
+  // Kept for the dialog's life: once anything was deleted there is nothing left to cancel.
+  const [erasedAny, setErasedAny] = useState(false);
   const [error, setError] = useState<unknown>();
   const [result, setResult] = useState<{
     message: string;
@@ -156,6 +158,7 @@ function ErasureForm({
       if (run) {
         const erased = await writes.eraseRun(runId);
         setResult({ message: `Run ${erased.run_id} was erased.` });
+        setErasedAny(true);
         setTarget('');
       } else if (subject.success) {
         const { erased, held, live, more } = await writes.eraseSubject(subject.data);
@@ -163,6 +166,7 @@ function ErasureForm({
           message: `Erased: ${String(erased)}. Held: ${String(held)}. Live: ${String(live)}.`,
           batch: { held, live, more },
         });
+        if (erased > 0) setErasedAny(true);
         if (!more && held === 0 && live === 0) setTarget('');
       }
       writes.forgetErased();
@@ -234,8 +238,7 @@ function ErasureForm({
       </div>
       {error !== undefined && <ErrorBanner error={error} />}
       <div className={DIALOG_ACTIONS}>
-        {/* Once something was erased there is nothing to cancel. */}
-        <DialogCancel disabled={pending} label={result === undefined ? 'Cancel' : 'Close'} />
+        <DialogCancel disabled={pending} label={erasedAny ? 'Close' : 'Cancel'} />
         <Button type="submit" variant="destructive" disabled={pending || !ready}>
           {run ? 'Erase run' : 'Erase matching runs'}
         </Button>

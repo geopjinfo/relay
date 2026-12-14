@@ -383,8 +383,10 @@ it('REQ-441: an erasure dialog stays open while erasing, then offers Close and r
     },
   });
   const opener = await screen.findByRole('button', { name: 'Erase a run' });
+  expect(await axeViolations(screen.getByRole('region', { name: 'Erase data' }))).toEqual([]);
   await user.click(opener);
   const dialog = within(screen.getByRole('alertdialog', { name: 'Erase by run ID' }));
+  expect(await axeViolations(screen.getByRole('alertdialog'))).toEqual([]);
   await user.type(dialog.getByRole('textbox', { name: 'Run ID' }), 'run_1');
   await user.type(dialog.getByRole('textbox', { name: 'Type ERASE to confirm' }), 'ERASE');
   await user.click(dialog.getByRole('button', { name: 'Erase run' }));
@@ -399,4 +401,31 @@ it('REQ-441: an erasure dialog stays open while erasing, then offers Close and r
     expect(opener).toHaveFocus();
   });
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+});
+
+it('REQ-441: a demoted session can’t erase from an open dialog', async () => {
+  const user = userEvent.setup();
+  let admin = true;
+  const { calls } = renderSignedIn({
+    hash: PAGE,
+    routes: {
+      ...routes,
+      [AUDIT]: () =>
+        admin
+          ? json(200, { events: [], next_cursor: null })
+          : apiError(403, 'forbidden', 'Viewer role'),
+      'POST /runs/run_1/erase': () => json(200, { run_id: 'run_1', erased: true }),
+    },
+  });
+  await user.click(await screen.findByRole('button', { name: 'Erase a run' }));
+  const dialog = within(screen.getByRole('alertdialog', { name: 'Erase by run ID' }));
+  await user.type(dialog.getByRole('textbox', { name: 'Run ID' }), 'run_1');
+  await user.type(dialog.getByRole('textbox', { name: 'Type ERASE to confirm' }), 'ERASE');
+  admin = false;
+  await user.click(dialog.getByRole('button', { name: 'Erase run' }));
+  expect(await screen.findByText(/only admins and owners/i)).toBeInTheDocument();
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  expect(calls.some(({ method, path }) => method === 'POST' && path.includes('/erase'))).toBe(
+    false,
+  );
 });
