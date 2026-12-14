@@ -14,6 +14,7 @@ import { createQueryClient } from '../../src/app/query-client.js';
 import { axeViolations } from '../support/axe.js';
 import { apiError, fakeFetch, json, type Responder } from '../support/fake-api.js';
 import { LANDING_ROUTES, renderConsole } from '../support/render.js';
+import { workflowFor } from '../support/fixtures.js';
 import { signInWithCode } from '../support/sign-in.js';
 
 const SESSION: SessionView = {
@@ -396,6 +397,22 @@ describe('app shell', () => {
       reached.push(document.activeElement);
     }
     expect(reached).toEqual(links);
+  });
+
+  it('REQ-241: on a workflow page the top bar crumbs name the workflow once it loads, the section muted before it (D-3323)', async () => {
+    const wf = workflowFor('wf_expense_approval');
+    renderSignedIn({ [`GET /workflows/${wf.id}`]: () => json(200, wf) }, `#/workflows/${wf.id}`);
+    const banner = await screen.findByRole('banner');
+    await waitFor(() => {
+      expect(banner.querySelector('[data-page-title]')).toHaveTextContent(`Workflows / ${wf.name}`);
+    });
+    const crumbs = banner.querySelector('[data-page-title]');
+    if (crumbs === null) throw new Error('no crumbs');
+    const parts = [...crumbs.children];
+    // The parent and its slash hide on a phone; the page itself stays, in bold.
+    expect(parts[0]).toHaveClass('max-md:hidden');
+    expect(parts.at(-1)).toHaveTextContent(wf.name);
+    expect(parts.at(-1)).toHaveClass('font-semibold');
   });
 
   it('REQ-241: a session gets the sidebar layout, the page title in the top bar, and a search box that opens the palette', async () => {

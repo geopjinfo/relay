@@ -39,7 +39,7 @@ describe('contextual hints (REQ-367)', () => {
     expect(tip()).toBeNull();
     window.location.hash = '#/approvals';
     await pageHeading('Approvals');
-    expect(tip()).toHaveTextContent(HINTS.approvals);
+    expect(tip()).toBeNull();
   });
 
   it('REQ-367, REQ-315: the builder has its own tip about moving steps, a callout in the canvas bottom left', async () => {
@@ -81,12 +81,17 @@ describe('contextual hints (REQ-367)', () => {
     expect(window.localStorage.getItem('relay.hints.runs')).toBe('dismissed');
     view.unmount();
     // A later visit still has it hidden; other screens keep theirs.
-    renderSignedIn({ hash: '#/runs', routes: ROUTES });
+    const wf = workflowFor('wf_support_triage');
+    renderSignedIn({
+      hash: '#/runs',
+      routes: { ...ROUTES, [`GET /workflows/${wf.id}`]: () => json(200, wf) },
+    });
     await pageHeading('Runs');
     expect(tip()).toBeNull();
-    window.location.hash = '#/approvals';
-    await pageHeading('Approvals');
-    expect(tip()).toHaveTextContent(HINTS.approvals);
+    // Dismissing one screen's tip leaves the builder's alone.
+    window.location.hash = `#/workflows/${wf.id}/builder`;
+    await pageHeading(`Builder: ${wf.name}`);
+    expect(await screen.findByRole('note', { name: 'Tip' })).toHaveTextContent(HINTS.builder);
   });
 
   it('REQ-367: another tab dismissing a tip hides it here too', async () => {
@@ -119,7 +124,6 @@ describe('contextual hints (REQ-367)', () => {
   // Runs above covers its own heading; each other screen wires its heading differently.
   const builderWf = workflowFor('wf_support_triage');
   const FOCUS_SCREENS = [
-    { name: 'approvals', hash: '#/approvals', title: 'Approvals', routes: ROUTES },
     {
       name: 'builder',
       hash: `#/workflows/${builderWf.id}/builder`,
@@ -236,7 +240,6 @@ describe('contextual hints (REQ-367)', () => {
       'Tips will show again on each page.',
     );
     expect(HINT_SCREENS.map((s) => window.localStorage.getItem(`relay.hints.${s}`))).toEqual([
-      null,
       null,
       null,
     ]);
