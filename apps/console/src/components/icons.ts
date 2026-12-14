@@ -37,6 +37,7 @@ export {
   House,
   Info,
   KeyRound,
+  Keyboard,
   LayoutTemplate,
   List,
   LoaderCircle,

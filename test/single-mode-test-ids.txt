@@ -2533,7 +2533,7 @@ apps/console/test/component/admin.test.tsx > REQ-434: a failed conflict reload h
 apps/console/test/component/admin.test.tsx > REQ-434: a rejected save leaves the current value and draft available for review
 apps/console/test/component/admin.test.tsx > REQ-434: reopening Runtime limits during a save cannot restore a stale version
 apps/console/test/component/admin.test.tsx > REQ-434: saves $key within the registry bounds at version $version
-apps/console/test/component/admin.test.tsx > REQ-434: saves the effective default as a workspace override at version 0
+apps/console/test/component/admin.test.tsx > REQ-434: Save stays off until the value changes, so saving never pins the default (D-3256)
 apps/console/test/component/admin.test.tsx > REQ-436: Security refuses settings access without production workspace management ($profile)
 apps/console/test/component/admin.test.tsx > REQ-436: Security shows effective policy and reloads an edited setting on conflict
 apps/console/test/component/admin.test.tsx > REQ-443: Features renders flags while the management access check is pending or fails

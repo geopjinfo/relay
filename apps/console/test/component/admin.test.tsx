@@ -799,33 +799,24 @@ it.each([
   },
 );
 
-it('REQ-434: saves the effective default as a workspace override at version 0', async () => {
+it('REQ-434: Save stays off until the value changes, so saving never pins the default (D-3256)', async () => {
   const user = userEvent.setup();
-  let current = limits;
   const { calls } = renderSignedIn({
     hash: '#/settings/admin/limits',
-    routes: {
-      [`GET ${runtimePath}`]: () => json(200, current),
-      [`PUT ${runtimePath}/api_key`]: () => {
-        const updated = { ...storedLimit, key: 'api_key', value: 600, version: 1 };
-        current = current.map((setting) => (setting.key === updated.key ? updated : setting));
-        return json(200, updated);
-      },
-    },
+    routes: { [`GET ${runtimePath}`]: () => json(200, limits) },
   });
   const row = within(await screen.findByRole('article', { name: 'Requests per API key' }));
   expect(row.getByText('Default')).toBeInTheDocument();
   const save = row.getByRole('button', { name: 'Save' });
+  expect(save).toBeDisabled();
+  const input = row.getByRole('spinbutton');
+  await user.clear(input);
+  await user.type(input, '500');
   expect(save).toBeEnabled();
-  await user.click(save);
-
-  expect(await screen.findByText('Setting saved.')).toBeInTheDocument();
-  expect(row.getByText('Workspace')).toBeInTheDocument();
-  expect(row.getByRole('spinbutton')).toHaveValue(600);
-  expect(row.getByRole('button', { name: 'Save' })).toBeDisabled();
-  expect(calls.filter(({ method }) => method === 'PUT')).toMatchObject([
-    { path: `${runtimePath}/api_key`, body: JSON.stringify({ version: 0, value: 600 }) },
-  ]);
+  await user.clear(input);
+  await user.type(input, '600');
+  expect(save).toBeDisabled();
+  expect(calls.filter(({ method }) => method === 'PUT')).toEqual([]);
 });
 
 it('REQ-434: reopening Runtime limits during a save cannot restore a stale version', async () => {
@@ -1294,7 +1285,7 @@ it('REQ-434: the setting that saved shows a Saved mark beside its Save button, t
     routes: {
       [`GET ${runtimePath}`]: () => json(200, current),
       [`PUT ${runtimePath}/api_key`]: () => {
-        const updated = { ...storedLimit, key: 'api_key', value: 600, version: 1 };
+        const updated = { ...storedLimit, key: 'api_key', value: 500, version: 1 };
         current = current.map((setting) => (setting.key === updated.key ? updated : setting));
         return json(200, updated);
       },
@@ -1302,6 +1293,8 @@ it('REQ-434: the setting that saved shows a Saved mark beside its Save button, t
   });
   const row = within(await screen.findByRole('article', { name: 'Requests per API key' }));
   expect(row.queryByText('Saved')).toBeNull();
+  await user.clear(row.getByRole('spinbutton'));
+  await user.type(row.getByRole('spinbutton'), '500');
   await user.click(row.getByRole('button', { name: 'Save' }));
   expect(await screen.findByText('Setting saved.')).toBeInTheDocument();
   const mark = await row.findByText('Saved');
