@@ -26,7 +26,7 @@ it.each([
       hash: '#/workflows',
       routes: { 'GET /ops/flags': () => json(200, { profile, flags: [flag(enabled)] }) },
     });
-    await screen.findByText(profile);
+    await screen.findByText(`Environment: ${profile}`);
     expect(screen.queryByRole('heading', { name: 'Set up your workspace' })).toBeNull();
     expect(calls.some((call) => call.path === path)).toBe(false);
   },

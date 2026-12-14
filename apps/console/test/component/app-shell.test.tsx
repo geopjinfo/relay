@@ -159,7 +159,7 @@ describe('app shell', () => {
   it('REQ-241: a signed-in session shows who and the environment the api runs as', async () => {
     const { calls } = renderSignedIn({ 'GET /ops/flags': () => json(200, FLAGS) });
     const banner = await screen.findByRole('banner');
-    expect(await within(banner).findByText('production')).toBeInTheDocument();
+    expect(await within(banner).findByText('prod')).toBeInTheDocument();
     expect(banner).toHaveTextContent('Environment: production');
     expect(banner).toHaveTextContent('Ops');
     // The user menu is a lazy chunk; its fallback shows the name as text first.
@@ -204,7 +204,7 @@ describe('app shell', () => {
 
   it('REQ-241, REQ-084: the shell has no axe violations when signed in', async () => {
     renderSignedIn({ 'GET /ops/flags': () => json(200, FLAGS) });
-    await screen.findByText('production');
+    await screen.findByText('prod');
     expect(await axeViolations(document.body)).toEqual([]);
   });
 
@@ -227,7 +227,7 @@ describe('app shell', () => {
       },
       'POST /auth/login': () => json(200, SESSION),
     });
-    await screen.findByText('production');
+    await screen.findByText('prod');
     await user.click(screen.getByRole('button', { name: 'Ops' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
     expect(await screen.findByRole('heading', { name: 'Sign in to Relay' })).toBeInTheDocument();
@@ -239,7 +239,7 @@ describe('app shell', () => {
       password: 'correct horse battery staple',
       code: '123456',
     });
-    expect(await screen.findByText('production')).toBeInTheDocument();
+    expect(await screen.findByText('prod')).toBeInTheDocument();
     expect(calls.filter((c) => c.path === '/ops/flags')).toHaveLength(2);
   });
 
@@ -291,7 +291,7 @@ describe('app shell', () => {
     expect(screen.getByRole('main')).toHaveFocus();
   });
 
-  // D-2990: the sidebar column is the one exemption; the title stays pinned (REQ-702).
+  // D-2990, D-3313: the sidebar column and the phone tab bar are the exemptions; the title stays pinned (REQ-702).
   it('REQ-241: nothing in the console source is sticky or fixed (D-390)', () => {
     // jsdom's import.meta.url isn't a file URL, so find the source from the working directory.
     const src = join(process.cwd().replace(/\/apps\/console$/, ''), 'apps/console/src');
@@ -311,7 +311,10 @@ describe('app shell', () => {
       // class list is exempt, so the top bar and everything else still scroll with the page.
       const source = file
         .replace(/(<Toast\.Viewport\b[^>]*?)className="[^"]*"/, '$1')
-        .replace(/const SIDEBAR_COLUMN =\s*'[^']*'/, '');
+        .replace(/const SIDEBAR_COLUMN =\s*'[^']*'/, '')
+        // The phone tab bar sits on the bottom edge as the preview's tabs do (D-3313); the page pads
+        // itself clear, and only the bar's own class list is exempt.
+        .replace(/const TAB_BAR =\s*'[^']*'/, '');
       // Every class list, whether written in className or kept in a constant.
       for (const [, classes] of source.matchAll(/["'`]([^"'`\n]*)["'`]/g)) {
         expect(classes?.split(/\s+/) ?? []).not.toEqual(

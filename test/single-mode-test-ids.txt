@@ -3140,7 +3140,7 @@ apps/console/test/component/console-polish.test.tsx > console polish (#662) > RE
 apps/console/test/component/console-polish.test.tsx > console polish (#662) > REQ-240: a session’s Cancel run uses the danger outline, and a token tab keeps v1’s bare button (D-3203)
 apps/console/test/component/console-polish.test.tsx > console polish (#662) > REQ-240: links in table cells are body text with a link-coloured underline
 apps/console/test/component/console-polish.test.tsx > console polish (#662) > REQ-241: the page column sits beside the nav at any width, and a \"?\" centres on its title
-apps/console/test/component/console-polish.test.tsx > console polish (#662) > REQ-241: the production badge takes the danger colours and the graded one stays quiet
+apps/console/test/component/console-polish.test.tsx > console polish (#662) > REQ-241: the environment is the preview's quiet dashed chip for every profile (D-3311)
 apps/console/test/component/console-polish.test.tsx > console polish (#662) > REQ-242: a labelled status chip is set in sans, an api value stays mono
 apps/console/test/component/console-polish.test.tsx > console polish (#662) > REQ-245: the run header’s duration is sans like its neighbours, and the graph gets the width until a step opens
 apps/console/test/component/console-polish.test.tsx > console polish (#662) > REQ-246: the saved view name field sizes to the facet column, not to 20 characters
