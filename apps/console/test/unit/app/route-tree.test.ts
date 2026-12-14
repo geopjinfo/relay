@@ -236,6 +236,7 @@ describe('console router', () => {
     });
     expect(at('/integrations/import', false).name).toBe('not_found');
     expect(titleFor(route)).toBe('Import OpenAPI · Relay');
+    expect(barTitleFor(route)).toBe('Integrations / Import OpenAPI');
     expect(sectionOf(route)).toBe('integrations');
   });
 

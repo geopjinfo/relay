@@ -148,6 +148,7 @@ const BAR_CRUMBS: Partial<Record<Route['name'], readonly string[]>> = {
   ai_addons: ['AI', 'AI add-ons'],
   template_use: ['Templates', 'Use a template'],
   integration_changes: ['Integrations', 'Changes'],
+  integration_import: ['Integrations', 'Import OpenAPI'],
 };
 
 const BAR_SECTION: Partial<Record<Route['name'], string>> = {
