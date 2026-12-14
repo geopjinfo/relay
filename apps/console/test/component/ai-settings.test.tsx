@@ -377,6 +377,32 @@ describe('REQ-438: AI providers and budgets in Admin', () => {
     expect(await axeViolations(document.body)).toEqual([]);
   });
 
+  it('REQ-438: the budget dialog stays open while its save is in flight, so the saved line is shown', async () => {
+    const user = userEvent.setup();
+    let answer: (response: Response) => void = () => undefined;
+    open({
+      'PUT /ai/budgets': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const form = await openForm(user, 'Set a budget', 'Set a budget');
+    await user.selectOptions(form.getByLabelText('Applies to'), 'Each run');
+    await user.type(form.getByLabelText('Amount in dollars'), '0.1');
+    await user.click(form.getByRole('button', { name: 'Save budget' }));
+    await waitFor(() => {
+      expect(form.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    });
+    await user.click(form.getByLabelText('Amount in dollars'));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('form', { name: 'Set a budget' })).toBeInTheDocument();
+    answer(json(200, { before: null, after: '100000' }));
+    expect(await screen.findByText('Saved. Cap on each run is now $0.10.')).toHaveAttribute(
+      'role',
+      'status',
+    );
+  });
+
   it('REQ-438: removes a budget only after confirming', async () => {
     const user = userEvent.setup();
     const workflowBudget = {

@@ -346,6 +346,25 @@ describe('REQ-423: gateway keys in Admin > AI', () => {
     }
   });
 
+  it('REQ-423: after Done, leaving the page asks nothing', async () => {
+    const user = userEvent.setup();
+    open({ 'POST /ai/gateway-keys': mintAnswer });
+    const shown = await mintOne(user);
+    await user.click(within(shown).getByRole('button', { name: 'Done' }));
+    const reload = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    expect(reload()).toBe(true);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      await user.click(screen.getByRole('link', { name: 'Workflows' }));
+      expect(confirm).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(window.location.hash).not.toBe('#/settings/admin/ai');
+      });
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
   it('REQ-423: calls nothing for gateway keys with provider connections off', async () => {
     const { calls } = open({}, ['RELAY_AI_GATEWAY', 'RELAY_GATEWAY_KEYS']);
     expect(await screen.findByText(/Gateway keys are off/)).toBeInTheDocument();

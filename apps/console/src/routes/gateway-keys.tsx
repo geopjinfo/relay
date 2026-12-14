@@ -92,6 +92,10 @@ function MintForm(props: {
   const { onSending } = props;
   useEffect(() => {
     onSending(sending);
+    // A mint that answers closes the dialog and unmounts this form before its finally runs.
+    return () => {
+      onSending(false);
+    };
   }, [onSending, sending]);
 
   async function submit(event: SubmitEvent<HTMLFormElement>): Promise<void> {
