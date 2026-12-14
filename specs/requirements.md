@@ -3853,6 +3853,7 @@ Depends on REQ-267 and REQ-432. Decision D-682.
 - The screen uses Admin's access check on entry and before each write. Other production roles get an access message. Graded shows read-only guidance because its retention routes are disabled. Demo-token navigation and requests are unchanged.
 - Owners and admins can erase a finished run by ID or erase finished runs that match a subject through the existing routes. Each submission requires typing `ERASE`. Subject erasure shows the erased, held and live counts and whether more work may remain, with confirmation required again for another batch.
 - Show the latest purge pass time and total only if the existing API exposes both. Batch audit events cover batches that deleted runs, so the screen currently omits the pass time and total.
+- The two erasures are rows in one Erase data panel (D-3304), each saying what it deletes, with a button (Erase a run, Erase by subject) that opens its form in a dialog named Erase by run ID or Erase by subject. The fields, the typed ERASE confirmation and the batch messages are unchanged. The dialog stays open while an erasure is in flight, so its result or refusal is read there; once something was erased its Cancel reads Close, and closing returns focus to the row's button.
 
 ### REQ-582 Recovery preview (v2 Must, G14, size S)
 

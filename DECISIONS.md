@@ -10357,3 +10357,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the preview's pattern, and the page opens on the endpoints. The notice and the leave guard stay where they were, so the one-time secret handling doesn't change.
 - **Trade-off:** the Teams conversation list is now read when the create dialog opens rather than with the page, so the bot option can appear a moment after the dialog does.
 
+## D-3304 Data and retention erasures open in dialogs from one Erase data panel (REQ-441; extends D-3302)
+- **Date:** 2026-12-14
+- **Context:** Erase by run ID and Erase by subject were two always-open panels with their fields and a destructive button, so the page was mostly erase forms under a one-line retention setting.
+- **Decision:** one Erase data panel says erasure is permanent and holds a row per erasure: its name, what it deletes and a button (Erase a run, Erase by subject) that opens the same form in a `PanelFormDialog` titled as the old panel. The form, the typed ERASE confirmation and the batch messages are unchanged. The dialog stays open while an erasure is in flight (`useDialogBusy`), because a subject erasure runs in batches and asks to be confirmed again, so its result belongs beside the fields. Once anything was deleted in that dialog its Cancel reads Close, and stays so until it closes (`DialogCancel` takes a label). Run retention stays inline: it is one value with its save.
+- **Why:** the preview's pattern, and a destructive form a click away rather than always open lowers the chance of a stray erase.
+- **Trade-off:** one more click to erase, and the result is gone once the dialog closes; the audit log keeps each erasure.
+
