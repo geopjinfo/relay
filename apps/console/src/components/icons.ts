@@ -27,6 +27,7 @@ export {
   Eye,
   EyeOff,
   Flag,
+  Funnel,
   FlaskConical,
   GitBranch,
   Globe,
