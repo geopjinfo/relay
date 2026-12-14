@@ -262,7 +262,7 @@ describe('REQ-423: gateway keys in Admin > AI', () => {
     }
   });
 
-  it('REQ-423: Done moves focus to the mint button', async () => {
+  it('REQ-423: Done moves focus to the mint form', async () => {
     const user = userEvent.setup();
     open({ 'POST /ai/gateway-keys': mintAnswer });
     const shown = await mintOne(user);
