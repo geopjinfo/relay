@@ -10242,6 +10242,13 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the tests described the old shell; the phone shell is the intended design, and its tap bug was real.
 - **Trade-off:** a dialog that skips the shared frame classes would sit under the tab bar on phones; all of them use the frame today.
 
+## D-3322 The hosted demo turns failure routing on (REQ-238, REQ-583)
+- **Date:** 2026-12-14
+- **Context:** D-3319 gave the runs list's failed runs by error the preview's failures table but left `RELAY_FAILURE_ROUTING` off on the hosted demo, because the flag is more than that read: on the shared multi-org api it also lets every org publish `on_failure` handlers, starts the failure router that runs them, and switches the builder's undo mode (REQ-583). George chose to turn it on.
+- **Decision:** both hosted demo composes (`compose.trial-org.yaml`, `vps/compose.vps-account.yaml`) set `RELAY_FAILURE_ROUTING=true` on the api.
+- **Why:** the failures view is a screen in the preview, and failure handlers and undos are shipped, tested features the demo can show.
+- **Trade-off:** trial orgs can now create handler workflows, each of which starts one run per failed run of the workflows that name it, and those runs skip queue admission (REQ-238); a handler can't name a handler of its own, so they never chain. No seeded demo workflow names a handler, so nothing changes until someone adds one. Undo: drop the line and redeploy.
+
 ## D-3331 Browser tests run in their own CI job, with Chromium cached
 - **Date:** 2026-12-15
 - **Context:** every pull request's `ci` run since 2026-12-14 20:00Z was cancelled at the job's 45-minute limit. The last green runs took 43 to 44 minutes: the suite with coverage alone takes 27 to 30 minutes, then Chromium's install (17 seconds to 7 minutes, depending on the download) and about 10 minutes of browser tests. Nothing was hanging; the one job had grown past its limit.
