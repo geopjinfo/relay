@@ -26,7 +26,7 @@ export function SupportDeskGate(): JSX.Element {
       <section aria-labelledby="support-desk-title">
         <PageHeader
           titleId="support-desk-title"
-          eyebrow="Showcase · TrustDesk"
+          eyebrow="TrustDesk · AI triage"
           title="Support desk"
         />
         <FeatureOff

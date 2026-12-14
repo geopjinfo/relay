@@ -2,12 +2,12 @@ import { useId, type JSX } from 'react';
 import { hrefFor } from '../../app/router.js';
 import { Badge } from '../../components/badge.js';
 import { Button, dangerOutlineClass } from '../../components/button.js';
+import { Callout } from '../../components/callout.js';
 import { ErrorBanner } from '../../components/error-banner.js';
-import { Check, ICON, X } from '../../components/icons.js';
+import { Check, CircleCheck, CircleX, ICON, TriangleAlert, X } from '../../components/icons.js';
 import { Loading } from '../../components/loading.js';
 import { Panel } from '../../components/panel.js';
 import { StatusChip } from '../../components/status-chip.js';
-import { DeskCallout } from './callout.js';
 import { resultOf } from './data.js';
 import { useReplyDecision, useTriageRun } from './use-support-desk.js';
 
@@ -98,7 +98,7 @@ export function TriageResult({
               cited
             </Badge>
           )}
-          <span role="status" className="contents">
+          <span role="status" aria-atomic="true" className="inline-flex items-center">
             <span className="sr-only">Run status: </span>
             <StatusChip status={run.status} labelled mark="dot" />
           </span>
@@ -109,16 +109,16 @@ export function TriageResult({
       }
     >
       {escalation !== undefined && (
-        <DeskCallout label="Escalation" tone="warning">
+        <Callout label="Escalation" tone="warning" icon={TriangleAlert}>
           <span>Escalated. {ESCALATIONS[escalation]}</span>
-        </DeskCallout>
+        </Callout>
       )}
       {draft !== undefined && (
         <>
           <p className="m-0 whitespace-pre-wrap break-words">
             {draft.reply}
             {citations.length > 0 && (
-              <sup className="ml-0.5 font-mono whitespace-nowrap text-accent-text">
+              <sup className="ml-0.5 font-mono whitespace-nowrap text-link">
                 {citations.map((_, index) => `[${String(index + 1)}]`).join('')}
               </sup>
             )}
@@ -141,7 +141,11 @@ export function TriageResult({
         </>
       )}
       {check !== undefined && (
-        <DeskCallout label="Draft check" tone={check.pass ? 'ok' : 'danger'}>
+        <Callout
+          label="Draft check"
+          tone={check.pass ? 'ok' : 'danger'}
+          icon={check.pass ? CircleCheck : CircleX}
+        >
           <span>{check.pass ? 'Draft check passed.' : 'Draft check failed.'}</span>
           {check.issues.length > 0 && (
             <ul className="m-0 grid gap-0.5 pl-4">
@@ -152,7 +156,7 @@ export function TriageResult({
               ))}
             </ul>
           )}
-        </DeskCallout>
+        </Callout>
       )}
       {approvalId != null && check?.pass === true && draft !== undefined && (
         <ReplyDecision key={approvalId} id={approvalId} runId={runId} refundReview={refundReview} />

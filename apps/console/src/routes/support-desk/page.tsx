@@ -10,18 +10,17 @@ import { TriageResult } from './triage-result.js';
 import { useTicketContext, useTickets, useTriage } from './use-support-desk.js';
 
 // TrustDesk's own status words; anything else reads as neutral rather than guessed at.
-const STATUS_TONE: Readonly<Record<string, BadgeTone>> = {
-  open: 'warn',
-  new: 'warn',
-  pending: 'warn',
-  solved: 'ok',
-  resolved: 'ok',
-  closed: 'ok',
-};
+const WAITING = new Set(['open', 'new', 'pending']);
+const DONE = new Set(['solved', 'resolved', 'closed']);
+
+function ticketTone(status: string): BadgeTone {
+  if (WAITING.has(status)) return 'warn';
+  return DONE.has(status) ? 'ok' : 'neutral';
+}
 
 function TicketStatus({ status }: { status: string }): JSX.Element {
   return (
-    <Badge tone={STATUS_TONE[status] ?? 'neutral'} look="soft">
+    <Badge tone={ticketTone(status)} look="soft">
       {status.replaceAll('_', ' ')}
     </Badge>
   );
@@ -136,7 +135,7 @@ function Tickets(): JSX.Element {
             return (
               <li
                 key={row.ticket_id}
-                className={`relative flex items-center gap-3 px-4 py-3 hover:bg-bg ${on ? 'bg-accent-subtle shadow-[inset_2px_0_0_var(--color-accent)]' : ''}`}
+                className={`relative flex items-center gap-3 px-4 py-3 hover:bg-bg ${on ? 'bg-info-subtle shadow-[inset_2px_0_0_var(--color-accent)]' : ''}`}
               >
                 <button
                   type="button"
@@ -233,7 +232,7 @@ export function SupportDeskPage(): JSX.Element {
     <section aria-labelledby={`${base}-title`}>
       <PageHeader
         titleId={`${base}-title`}
-        eyebrow="Showcase · TrustDesk"
+        eyebrow="TrustDesk · AI triage"
         title="Support desk"
         actions={
           <div
@@ -256,7 +255,7 @@ export function SupportDeskPage(): JSX.Element {
                   aria-controls={`${base}-${view.id}`}
                   aria-selected={on}
                   tabIndex={on ? 0 : -1}
-                  className={`h-7.5 cursor-pointer border-0 px-3 text-xs ${i > 0 ? 'border-l border-border' : ''} ${
+                  className={`h-7.5 cursor-pointer border-0 px-3 text-xs focus-visible:outline-offset-[-3px] ${i > 0 ? 'border-l border-border' : ''} ${
                     on
                       ? 'bg-primary text-on-primary'
                       : 'bg-transparent text-fg-muted hover:bg-hover'

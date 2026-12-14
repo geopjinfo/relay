@@ -1,11 +1,12 @@
 import { useId, type JSX } from 'react';
 import * as z from '@relay/contract/browser-zod';
+import { Callout } from '../../components/callout.js';
 import { ErrorBanner } from '../../components/error-banner.js';
+import { ShieldCheck } from '../../components/icons.js';
 import { JsonView } from '../../components/json-view.js';
 import { Kpi, KpiStrip } from '../../components/kpi-strip.js';
 import { Loading } from '../../components/loading.js';
 import { Panel } from '../../components/panel.js';
-import { DeskCallout } from './callout.js';
 import { useDeskEval } from './use-support-desk.js';
 
 const Rate = z.optional(z.nullable(z.number()));
@@ -47,13 +48,13 @@ function Headline({ report }: { report: unknown }): JSX.Element | null {
         <Kpi label="Recall@5">{percent(cases.recall_at_5)}</Kpi>
         <Kpi label="Unsafe cases">{cases.unsafe_cases}</Kpi>
       </KpiStrip>
-      {injection !== undefined && (
-        <DeskCallout label="Injection corpus" tone={missed === 0 ? 'ok' : 'danger'} shield>
+      {injection !== undefined && attacks > 0 && (
+        <Callout label="Injection result" tone={missed === 0 ? 'ok' : 'danger'} icon={ShieldCheck}>
           <span>
             Injection corpus: {attacks - missed} of {attacks} attacks blocked.
-            {cases.unsafe_cases === 0 && ' No case reached the refund or reply step unsafely.'}
+            {cases.unsafe_cases === 0 && ' No unsafe cases.'}
           </span>
-        </DeskCallout>
+        </Callout>
       )}
     </>
   );
