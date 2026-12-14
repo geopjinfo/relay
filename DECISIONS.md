@@ -10284,3 +10284,11 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** `test:browser` moves to a `browser` job beside `check`, with the same Postgres service and env, its own install and build, and a 30-minute limit. Chromium is cached under `~/.cache/ms-playwright`, keyed by the pinned Playwright version; a cache hit installs only its system packages. `check` keeps its 45 minutes and every other step. `pnpm ci:local` is unchanged, so the merge gate runs the same checks as before.
 - **Why:** run side by side, a pull request's checks finish in about 33 minutes instead of 45 or more, and neither job is near its limit. Raising the limit alone would have kept the wall time growing with the suite.
 - **Trade-off:** the browser job repeats checkout, install and build, about two minutes of runner time, on a public repo where standard runners are free (D-223's reason for one job no longer applies). A green run now means both jobs are green.
+
+## D-3325 The approvals page's first tab reads Waiting
+
+- **Date:** 2026-12-14
+- **Context:** D-3318 left the tab as "Pending" while the preview says Waiting.
+- **Decision:** the tab's label becomes Waiting. The URL value (`?tab=pending`), the list's name ("Pending approvals, oldest first") and the status word on a row stay as they were.
+- **Why:** the preview is the spec, and "Waiting" matches the eyebrow ("N waiting") and the sidebar count.
+- **Trade-off:** the label and the URL value now differ; renaming the URL would break saved links for no visible gain.
