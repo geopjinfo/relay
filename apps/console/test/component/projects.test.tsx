@@ -110,6 +110,15 @@ describe('REQ-451: Settings > Projects', () => {
       expect(screen.queryByRole('form', { name: 'New project' })).not.toBeInTheDocument();
     });
     expect(screen.getByText('Created Invoices.')).toHaveFocus();
+    // Cancel closes the next one without a call and returns to its button.
+    const posts = calls.filter(({ method }) => method === 'POST').length;
+    await user.click(screen.getByRole('button', { name: 'New project' }));
+    await user.type(await screen.findByLabelText('Project name'), 'Drafts');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'New project' })).toHaveFocus();
+    });
+    expect(calls.filter(({ method }) => method === 'POST')).toHaveLength(posts);
     expect(calls).toContainEqual(
       expect.objectContaining({
         method: 'POST',

@@ -177,8 +177,12 @@ export function ApiKeysPage(): JSX.Element {
         actions={
           // One key at a time: the next waits until this one answers and is put away with Done.
           <Button
-            disabled={issued !== null || create.isPending}
+            disabled={issued !== null}
+            // Marked, not disabled, while a create is in flight: a dialog closed then returns
+            // focus here.
+            aria-disabled={create.isPending}
             onClick={() => {
+              if (create.isPending) return;
               setInvalid(null);
               create.reset();
               setCreating(true);
@@ -278,6 +282,8 @@ export function ApiKeysPage(): JSX.Element {
         // A created key takes focus itself, in its notice above the list.
         returnFocus={issued === null}
         onClose={() => {
+          // A refusal already read in the dialog goes with it; one still to come shows above.
+          if (!create.isPending) create.reset();
           setCreating(false);
         }}
       >

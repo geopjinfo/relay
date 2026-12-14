@@ -4,7 +4,12 @@ import { childrenOf, parentChoices } from '../app/project-tree.js';
 import { Button } from '../components/button.js';
 import { ConfirmDialog } from '../components/confirm-dialog.js';
 import { ErrorBanner } from '../components/error-banner.js';
-import { DIALOG_ACTIONS, DialogCancel, PanelFormDialog } from '../components/form-dialog.js';
+import {
+  DIALOG_ACTIONS,
+  DialogBusy,
+  DialogCancel,
+  PanelFormDialog,
+} from '../components/form-dialog.js';
 import { ICON, Plus } from '../components/icons.js';
 import { Panel, PANEL_LIST, PANEL_ROW } from '../components/panel.js';
 import { Loading } from '../components/loading.js';
@@ -114,8 +119,7 @@ export function ProjectsPage({ writable }: { writable: boolean }): JSX.Element {
 
   function submitCreate(event: SubmitEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const form = event.currentTarget;
-    const fields = new FormData(form);
+    const fields = new FormData(event.currentTarget);
     const name = fieldText(fields, 'name').trim();
     const parent = fieldText(fields, 'parent');
     start();
@@ -124,11 +128,7 @@ export function ProjectsPage({ writable }: { writable: boolean }): JSX.Element {
       return;
     }
     setNameProblem(null);
-    create.mutate(parent === ROOT ? { name } : { name, parent_id: parent }, {
-      onSuccess: () => {
-        form.reset();
-      },
-    });
+    create.mutate(parent === ROOT ? { name } : { name, parent_id: parent });
   }
 
   function submitUpdate(event: SubmitEvent<HTMLFormElement>, project: Project): void {
@@ -150,8 +150,8 @@ export function ProjectsPage({ writable }: { writable: boolean }): JSX.Element {
   const all = projects.data;
   const tree = childrenOf(all);
   const pending = create.isPending || update.isPending || remove.isPending;
-  // A create's refusal shows in its dialog; here only once that dialog is closed.
-  const error = (creating ? null : create.error) ?? update.error ?? remove.error;
+  // A create's refusal shows in its dialog, which stays open until the create answers.
+  const error = update.error ?? remove.error;
 
   function renderProject(project: Project): JSX.Element {
     if (!writable)
@@ -256,9 +256,11 @@ export function ProjectsPage({ writable }: { writable: boolean }): JSX.Element {
           // A created project's status line takes focus; Cancel returns to the button.
           returnFocus={notice === null}
           onClose={() => {
+            create.reset();
             setCreating(false);
           }}
         >
+          <DialogBusy busy={create.isPending} />
           <form aria-labelledby={createTitleId} onSubmit={submitCreate} className="grid gap-3">
             <label className="grid min-w-0 gap-1 text-sm">
               Project name
@@ -271,7 +273,7 @@ export function ProjectsPage({ writable }: { writable: boolean }): JSX.Element {
             {nameProblem !== null && <p role="alert">{nameProblem}</p>}
             {create.error !== null && <ErrorBanner error={create.error} />}
             <div className={DIALOG_ACTIONS}>
-              <DialogCancel />
+              <DialogCancel disabled={create.isPending} />
               <Button type="submit" disabled={pending}>
                 Create project
               </Button>

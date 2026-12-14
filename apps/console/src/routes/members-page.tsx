@@ -5,7 +5,12 @@ import { Button } from '../components/button.js';
 import { ConfirmDialog } from '../components/confirm-dialog.js';
 import { CopyButton } from '../components/copy-button.js';
 import { ErrorBanner } from '../components/error-banner.js';
-import { DIALOG_ACTIONS, DialogCancel, PanelFormDialog } from '../components/form-dialog.js';
+import {
+  DIALOG_ACTIONS,
+  DialogBusy,
+  DialogCancel,
+  PanelFormDialog,
+} from '../components/form-dialog.js';
 import { ICON, Plus } from '../components/icons.js';
 import { Loading } from '../components/loading.js';
 import { Panel } from '../components/panel.js';
@@ -129,8 +134,8 @@ export function MembersPage(): JSX.Element {
   );
   const multipleOwners = members.filter((member) => member.role === 'owner').length > 1;
   const pending = change.isPending || issue.isPending;
-  // An invite's refusal shows in its dialog; here only once that dialog is closed.
-  const error = change.error ?? (inviting ? null : issue.error);
+  // An invite's refusal shows in its dialog, which stays open until the invite answers.
+  const error = change.error;
 
   const people = members.length === 1 ? '1 person' : `${String(members.length)} people`;
 
@@ -152,6 +157,8 @@ export function MembersPage(): JSX.Element {
               disabled={pending || issued !== null}
               onClick={() => {
                 issue.reset();
+                change.reset();
+                setNotice(null);
                 setInviting(true);
               }}
             >
@@ -256,9 +263,11 @@ export function MembersPage(): JSX.Element {
         // The token takes the page's attention once it arrives.
         returnFocus={issued === null}
         onClose={() => {
+          issue.reset();
           setInviting(false);
         }}
       >
+        <DialogBusy busy={issue.isPending} />
         <form aria-labelledby={inviteTitleId} onSubmit={submitInvite} className="grid gap-3">
           <label className="grid min-w-0 gap-1 text-sm">
             Invite email
@@ -270,7 +279,7 @@ export function MembersPage(): JSX.Element {
           </label>
           {issue.error !== null && <ErrorBanner error={issue.error} />}
           <div className={DIALOG_ACTIONS}>
-            <DialogCancel />
+            <DialogCancel disabled={issue.isPending} />
             <Button type="submit" disabled={pending}>
               Create invitation
             </Button>

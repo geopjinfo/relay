@@ -302,7 +302,10 @@ describe('command palette and shortcuts (REQ-254)', () => {
       });
       expect(confirm).toHaveBeenCalledTimes(2);
       expect(window.location.hash).toBe('#/settings/admin/api-keys');
-      expect(screen.getByRole('button', { name: 'Create key' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Create key' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
     } finally {
       confirm.mockRestore();
     }

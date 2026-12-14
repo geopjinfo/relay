@@ -145,6 +145,12 @@ it('REQ-437: Secrets uses a preview table and write-only callout', async () => {
   const add = screen.getByRole('button', { name: 'Add secret' });
   expect(add.closest('[data-panel]')).toBe(list.closest('[data-panel]'));
   expect(screen.queryByRole('form', { name: 'Create a secret' })).not.toBeInTheDocument();
+  await userEvent.setup().click(add);
+  expect(
+    within(await screen.findByRole('alertdialog')).getByRole('heading', {
+      name: 'Create a secret',
+    }),
+  ).toBeInTheDocument();
 });
 
 it.each(['light', 'dark'])(

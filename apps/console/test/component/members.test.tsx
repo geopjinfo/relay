@@ -187,6 +187,11 @@ it('REQ-435: a late invitation response does not reveal its token after a page r
   const issue = screen.getByRole('button', { name: 'Create invitation' });
   await user.click(issue);
   expect(issue).toBeDisabled();
+  // D-3302: the dialog stays open until the invitation answers.
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  await user.click(screen.getByLabelText('Invite email'));
+  await user.keyboard('{Escape}');
+  expect(screen.getByRole('form', { name: 'Invite a member' })).toBeInTheDocument();
   fireEvent(window, new Event('pagehide'));
   fireEvent(window, new Event('pageshow'));
   fireEvent(window, new Event('pageshow'));
