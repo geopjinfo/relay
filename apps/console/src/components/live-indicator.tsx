@@ -138,7 +138,9 @@ export function LiveIndicator(): JSX.Element | null {
       {/* Fresh and live says little, so its line goes to screen readers; a problem stays in view. */}
       <span
         className={
-          connection === 'live' ? 'sr-only' : 'max-w-48 truncate text-xs text-fg max-md:max-w-20'
+          connection === 'live'
+            ? 'sr-only'
+            : 'max-w-48 truncate text-xs text-fg max-md:max-w-20 max-sm:sr-only'
         }
       >
         <span>{line}</span>

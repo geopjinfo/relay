@@ -103,7 +103,9 @@ export function OrgSwitcher(props: {
   const trigger = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (asking || Date.now() >= focusMenuUntil || trigger.current === null) return;
-    trigger.current.focus();
+    // On a phone the trigger lives in a hidden column, so focus goes to the page instead.
+    if (trigger.current.closest('[hidden]') === null) trigger.current.focus();
+    else focusPageHeading();
     if (!switching) focusMenuUntil = 0;
   }, [asking]);
   const closePicker = (): void => {

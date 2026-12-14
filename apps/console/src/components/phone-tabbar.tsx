@@ -56,6 +56,18 @@ export function PhoneTabBar(props: {
   workspace?: ReactNode;
 }): JSX.Element {
   const [open, setOpen] = useState(false);
+  // Back or a link elsewhere moves the page under an open sheet; it would then name a page
+  // that's gone, and its own switcher would ask about a new workspace link a second time.
+  useEffect(() => {
+    if (!open) return;
+    const shut = (): void => {
+      setOpen(false);
+    };
+    window.addEventListener('hashchange', shut);
+    return () => {
+      window.removeEventListener('hashchange', shut);
+    };
+  }, [open]);
   const more = useRef<HTMLButtonElement>(null);
   const tabs = TABS.flatMap((t) => {
     const item = props.nav.find((n) => n.label === t.label);
@@ -65,52 +77,54 @@ export function PhoneTabBar(props: {
   const rest = props.nav.filter((n) => !inTabs.has(n.href));
   const moreCurrent = rest.some((n) => n.current);
   return (
-    <nav aria-label="Tabs" data-tabbar="" className={TAB_BAR}>
-      {tabs.map(({ tab, item }) => {
-        const Icon = item.icon;
-        return (
-          <a
-            key={item.href}
-            href={item.href}
-            aria-current={item.current ? 'page' : undefined}
-            className={TAB}
-          >
-            {item.current && (
-              <span aria-hidden="true" className="absolute inset-x-[30%] top-0 h-0.5 bg-accent" />
-            )}
-            <Icon {...ICON} size={18} aria-hidden="true" />
-            <span>{tab}</span>
-            {item.count !== undefined && item.off !== true && (
-              <span
-                aria-hidden="true"
-                className="absolute top-1.5 left-[calc(50%+0.375rem)] min-w-4 rounded-control bg-warning-subtle px-1 text-center font-mono text-2xs leading-4 text-warning-text"
-              >
-                {item.count}
-              </span>
-            )}
-            {item.count !== undefined && item.off !== true && (
-              <span className="sr-only">, {item.count} waiting</span>
-            )}
-          </a>
-        );
-      })}
-      <button
-        ref={more}
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-current={moreCurrent ? 'page' : undefined}
-        onClick={() => {
-          setOpen(true);
-        }}
-        className={`${TAB} cursor-pointer border-0 bg-transparent`}
-      >
-        {moreCurrent && (
-          <span aria-hidden="true" className="absolute inset-x-[30%] top-0 h-0.5 bg-accent" />
-        )}
-        <Ellipsis {...ICON} size={18} aria-hidden="true" />
-        <span>More</span>
-      </button>
+    <>
+      <nav aria-label="Tabs" data-tabbar="" className={TAB_BAR}>
+        {tabs.map(({ tab, item }) => {
+          const Icon = item.icon;
+          return (
+            <a
+              key={item.href}
+              href={item.href}
+              aria-current={item.current ? 'page' : undefined}
+              className={TAB}
+            >
+              {item.current && (
+                <span aria-hidden="true" className="absolute inset-x-[30%] top-0 h-0.5 bg-accent" />
+              )}
+              <Icon {...ICON} size={18} aria-hidden="true" />
+              <span>{tab}</span>
+              {item.count !== undefined && item.off !== true && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1.5 left-[calc(50%+0.375rem)] min-w-4 rounded-control bg-warning-subtle px-1 text-center font-mono text-2xs leading-4 text-warning-text"
+                >
+                  {item.count}
+                </span>
+              )}
+              {item.count !== undefined && item.off !== true && (
+                <span className="sr-only">, {item.count} waiting</span>
+              )}
+            </a>
+          );
+        })}
+        <button
+          ref={more}
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-current={moreCurrent ? 'page' : undefined}
+          onClick={() => {
+            setOpen(true);
+          }}
+          className={`${TAB} cursor-pointer border-0 bg-transparent`}
+        >
+          {moreCurrent && (
+            <span aria-hidden="true" className="absolute inset-x-[30%] top-0 h-0.5 bg-accent" />
+          )}
+          <Ellipsis {...ICON} size={18} aria-hidden="true" />
+          <span>More</span>
+        </button>
+      </nav>
       {/* The sheet is its own chunk, so the dialog code stays off the first load (D-3313). */}
       {open && (
         // An old tab after a deploy can miss the chunk; that must not take the shell down.
@@ -127,6 +141,6 @@ export function PhoneTabBar(props: {
           </Suspense>
         </SectionBoundary>
       )}
-    </nav>
+    </>
   );
 }
