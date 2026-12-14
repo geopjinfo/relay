@@ -10158,6 +10158,27 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the column sits beside the page, never over it, so it cannot hide a focused control, which is what D-390's nothing-sticky rule protects (WCAG 2.4.11). The shell test exempts only the column's own class list. Keeping the wordmark out of the name avoids a label-in-name mismatch while the button is still named for what it does.
 - **Trade-off:** a sidebar taller than the viewport now scrolls inside itself rather than with the page. Its own scroll clips what overflows its sides, so the full-width foot control's focus ring shows on its top and bottom edges only. Two buttons share one name, so a test or a speech command has to say which; the foot control is the last.
 
+## D-3300 Settings add forms open in a dialog from their panel's bar (REQ-438, REQ-423; supersedes the Set a budget panel of D-2489)
+- **Date:** 2026-12-14
+- **Context:** Admin > AI providers was 4,755 px tall with three connections, two routes and two gateway keys: every item was a card listing each field on its own line, and the add, mint and budget forms were always open below the lists. The app preview draws the page as panels with a "+ Connect a provider" button in the bar and one row per item.
+- **Decision:** a shared `PanelFormDialog` (in `form-dialog.tsx`, on the existing dialog frame) holds a settings form that keeps its own fields, checks and status line; it ends with `DialogCancel` beside the submit. Connections, gateway keys and routes become rows in a flush panel (name, state, then one muted details line, actions at the row's end). A success closes the dialog and says what was saved in the panel's status line; a refusal stays inside the dialog where focus is. Cancel returns focus to the opening button, and a mint closes onto the minted key, which takes focus. While a request is in flight the dialog can't close (Cancel is off and Escape does nothing), because a closed dialog would drop the answer: a refusal, a success line, or a key shown only once.
+- **Why:** it is the preview's pattern and halves the page (about 2,100 px). Keeping the form component whole inside the dialog keeps every check, refusal and key-handling rule as it was; only where the form sits changed.
+- **Trade-off:** adding takes one more click, and the form's fields can't be seen next to the list while typing. A second mint waits until the shown key is put away with Done, so only one key is ever on screen.
+
+## D-3301 Settings that list many values show one row each (REQ-432, REQ-443, REQ-449)
+- **Date:** 2026-12-14
+- **Context:** Features and System were about 10,000 px tall at 1440 wide, and Organization defaults, Limits and Sign-in and security drew every setting as a card with each fact on its own line and an always-open "New value" form under it. The app preview draws such lists as tables with one row per item.
+- **Decision:** Features gets a header row and one grid row per flag (name and description, current value, source, default, profiles); System is one bordered name-and-value list, one row per boot setting. Runtime settings and organization defaults become one row each: the facts on one wrapping line, then the value field with Save (and Clear or the history toggle) on the same row, with the range hint under the field; setting rows go side by side from the lg width, so the editor can't squeeze the setting's name on a narrow window. Headings, labels, text, the dt/dd structure and every control stay as they were; a flag's description now comes right after its name, before its facts.
+- **Why:** it is the preview's table pattern and roughly halves these pages (Features 10,480 to about 8,000 px, System 10,021 to about 5,600, Organization 2,297 to about 1,200, Limits and Security to one screen). Keeping the same headings, lists and controls keeps every test, axe check and screen-reader name as it was.
+- **Trade-off:** a grid row with a header that is hidden from assistive tech relies on each fact keeping its own label (shown on narrow screens, visually hidden on wide ones), so the labels can't be dropped later to save space.
+
+## D-3302 Create forms on Admin list pages open in a dialog from the list's panel (REQ-437, REQ-435, REQ-451; extends D-3300)
+- **Date:** 2026-12-14
+- **Context:** API keys, Secrets, Members and Projects each kept an always-open create form in its own panel next to the list, so the page opened on a form rather than on what exists. The app preview puts "+ Create key" in the list panel's bar.
+- **Decision:** each list panel gets one button in its bar (Create key, Add secret, Invite member, New project) that opens the same form in a `PanelFormDialog`. Fields, checks, submit names and one-time key handling are unchanged. A result that is shown once (an API key, an invitation token) closes the dialog and takes focus where it appears; other results close it and say so in the page's status line. The API key dialog may close while its create is in flight, because the page already guards leaving and shows a late key only on the same visit; its refusal then shows above the list, and Create key is marked unavailable (aria-disabled, so it can still take focus back) until the create answers. A refusal read in an open dialog closes with it. The Secrets, Members and Projects dialogs stay open while their request is in flight (`DialogBusy`), so their answer is read where it was asked: a secret's value was cleared from the form before the call, and an invitation or project refusal belongs beside its fields. Outbound webhooks keep their inline form for now: its create, rotate and copy flow shares one signing-secret notice with the rows and needs its own change.
+- **Why:** the preview's pattern, and the pages open on the list. Keeping each form's component and fields whole keeps the leave guards, one-time handling and every check as they were.
+- **Trade-off:** one more click to create, and the list is behind the dialog while typing.
+
 ## D-3206 The run page's lower panels follow the preview: story under the timeline, step beside payload, bars on a phone (REQ-245, supersedes D-2352's pairing)
 - **Date:** 2026-12-13
 - **Context:** What happened sat above the timeline. The open step and Trigger input paired at 3 to 2 only while a step was open; with none, Trigger input ran full width. Below 48rem the timeline hid its bars. The preview has no plain-words panel, pairs the step inspector with "Trigger payload" (JSON and Copy) at 1.65 to 1 above 1100 px, and keeps the bars on a phone without the type tile.
@@ -10263,6 +10284,14 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the preview is the spec, and a workflow's name says more than its section.
 - **Trade-off:** extrapolated where the preview has no crumb of its own: Templates / Use a template, Integrations / Changes, Workflows / <name> / Tests. Runs in the Simple view still show only "Runs" (REQ-359: no ids there), unlike the preview's mono id.
 
+## D-3324 Run now and the serving version move into the workflow page head
+
+- **Date:** 2026-12-14
+- **Context:** the preview's workflow page puts Run now in the head beside Edit in builder and shows the live version next to the status. The console had a separate "Run" section lower down and no version in the head (D-3315 left both as follow-ups).
+- **Decision:** `TriggerRun` renders as a secondary button with a play icon, first in the PageHeader actions; the old section is gone from workflow operations. The Status fact shows the chip plus `v<n>` from the versions query the page already loads.
+- **Why:** the preview is the spec, and running a workflow is the page's main action.
+- **Trade-off:** the preview's tab counts are a can't: the api counts runs only inside a time window, so a bare number on a tab would read as all runs. Tabs stay without counts.
+
 ## D-3360 The first-run setup wizard takes the preview's setup panel (REQ-431)
 - **Date:** 2026-12-14
 - **Context:** the preview's `#setup` is a bare 520 px panel: a four-tab step strip, a 22 px title per step ("Name your workspace", "How will people sign in?"), `.field` labels over full-width inputs, sign-in methods as a radio list, and a footer with Back on the left and Continue (Finish setup on the last step) on the right. Ours had a fixed "Set up your workspace" h1 with a second h2 per step, small inline fields, a different button per step (Save and continue, Confirm sign-in, two start buttons) and Back beside Skip under the body, in a shadowed 576 px card.
@@ -10276,6 +10305,36 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** `test:browser` moves to a `browser` job beside `check`, with the same Postgres service and env, its own install and build, and a 30-minute limit. Chromium is cached under `~/.cache/ms-playwright`, keyed by the pinned Playwright version; a cache hit installs only its system packages. `check` keeps its 45 minutes and every other step. `pnpm ci:local` is unchanged, so the merge gate runs the same checks as before.
 - **Why:** run side by side, a pull request's checks finish in about 33 minutes instead of 45 or more, and neither job is near its limit. Raising the limit alone would have kept the wall time growing with the suite.
 - **Trade-off:** the browser job repeats checkout, install and build, about two minutes of runner time, on a public repo where standard runners are free (D-223's reason for one job no longer applies). A green run now means both jobs are green.
+
+## D-3325 The approvals page's first tab reads Waiting
+
+- **Date:** 2026-12-14
+- **Context:** D-3318 left the tab as "Pending" while the preview says Waiting.
+- **Decision:** the tab's label becomes Waiting. The URL value (`?tab=pending`), the list's name ("Pending approvals, oldest first") and the status word on a row stay as they were.
+- **Why:** the preview is the spec, and "Waiting" matches the eyebrow ("N waiting") and the sidebar count.
+- **Trade-off:** the label and the URL value now differ; renaming the URL would break saved links for no visible gain.
+
+## D-3326 The trial's deploy drops the old account's Prism-lite
+
+- **Date:** 2026-12-14
+- **Context:** after the cut-over to the demo org, the trial runs without `RELAY_VPS_ACCOUNT`, so the account overlay that ran Prism-lite is no longer loaded. Its container stayed up on the image of the last account deploy: compose.yaml defines prism-lite in the addons profile, so `up --remove-orphans` doesn't count it as an orphan and never touches it again.
+- **Decision:** without the account, `deploy.sh up` runs `compose rm -sf prism-lite prism-migrate` after the stack is up, on both the build and the pull path. With the account, nothing changes.
+- **Why:** nothing reaches that container (it's on the trial's own network only, and the org stack runs its own Prism-lite), so recreating it on a new image would keep an unused service running. Removing it is what an orphan sweep would have done.
+- **Trade-off:** rolling back to the account env needs one more `up`, which starts Prism-lite again from the account overlay as before.
+
+## D-3340 The support desk follows the app preview: a page head, ticket panels and a draft card (REQ-548)
+- **Date:** 2026-12-14
+- **Context:** the preview's support desk (Showcases) is a page head with the "TrustDesk · AI triage" eyebrow over two panels: a ticket list whose rows carry the id, subject, intent chip and a status chip, and a "Draft reply" card with the reply, numbered citations under a hairline, a "cited" chip and an injection callout. Ours was bare headings, a link list of ids, plain `<dl>` and `<h4>` blocks, a solid red Reject, and "Support desk is unavailable." when off.
+- **Decision:** the page head carries the eyebrow, the h1 and the Tickets/Eval tabs as the head's segmented control (still a keyboard tablist). Tickets is a flush panel: one row per ticket, id in mono and a soft status chip (open, new and pending warn; solved, resolved and closed ok; anything else neutral), the selected row tinted with an accent rule, paging in the panel foot. Nothing selected is a "Ticket" panel with the prompt. A selected ticket is a panel titled by its subject, id and status in the bar, the body, a customer and order key-value list, the history disclosures, and Triage in its foot. Triage opens the draft card under it: "Draft reply · <ticket>" (or "Triage · <ticket>" without a draft) with the cited chip, the run's status chip and View run in the bar; the reply with [n] marks and the numbered sources; escalation and the draft check as the run page's tinted callouts; and the decision as the approvals pane's bar: Approve in success green, Reject in the danger outline (D-3318), with the refund-review note or "One decision only" beside them while the approval is pending (the note no longer shows while it loads or after the decision). Off, the page keeps its head and shows the shared FeatureOff card naming RELAY_SUPPORT_DESK (D-2350).
+- **Why:** the preview is the spec; the pieces are the console's existing Panel, Badge, StatusChip and callout looks (the run page's callout moves to components/callout.tsx with an ok tone, so both share it), so the desk reads as part of the console.
+- **Trade-off:** the eyebrow reads "TrustDesk · AI triage", not the preview's "Showcase · TrustDesk": the product voice rule (REQ-797) keeps "showcase" out of console text. Can't: the list's subject and intent chip (the bridge's ticket list returns only id and status, REQ-548 keeps the list to those; opening a ticket shows its subject), and the preview's injection callout on the draft card (that number comes from the eval report, so it sits on Eval, D-3341). Statuses keep TrustDesk's words rather than the preview's outcome labels, which the desk can't know without a run per ticket.
+
+## D-3341 The desk's Eval tab leads with the report's headline numbers (REQ-548)
+- **Date:** 2026-12-14
+- **Context:** Eval showed the whole `pnpm eval:trustdesk` JSON and nothing else; the preview shows the injection result as a callout ("180 of 180 blocked") and the AI evals page frames numbers as a KPI strip.
+- **Decision:** when the report has the expected headline fields, Eval shows a KPI strip (cases with the report date, category accuracy, grounding pass, recall@5, unsafe cases) and an injection callout summing blocked attacks over the dev and held-out splits, green when none got through, red otherwise, and absent when the corpus had no attacks. The full JSON stays below in a "Latest TrustDesk evaluation" panel. A report of another shape shows only the JSON.
+- **Why:** the numbers a viewer looks for come first, and the injection line is the preview's.
+- **Trade-off:** the headline is parsed with a projection schema that ignores the rest, so a future report field doesn't break the page; a missing rate shows a dash.
 
 ## D-3350 The OpenAPI importer gets the preview's console page (REQ-493, parity row X1)
 - **Date:** 2026-12-14

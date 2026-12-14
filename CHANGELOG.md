@@ -25,6 +25,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Feature and use-case cards lift 4 px with a deeper shadow on hover and keyboard focus, and FAQ answers open with a short fade and height where the browser supports it (REQ-399, D-3145).
 
 ### Fixed
+- The hosted trial's `deploy.sh up` removes the demo account's old Prism-lite container once the trial runs without the account, so a stale image no longer lingers after the cut-over (REQ-486, D-3326, no issue).
 - On a phone, the tab bar takes taps again on the Runs page, where the list's animated rows sat over it; dialogs and sheets still cover the bar (REQ-241, D-3321, no issue).
 - The landing page's console shots are re-recorded from the current console (REQ-398, D-3321, no issue).
 - The ghost "?" help icon beside the Runs, Workflows and Approvals titles shows again; the button's padding had squeezed it to zero width (D-3318, no issue).
@@ -63,10 +64,16 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The multi-tenant api gets a purge login (REQ-218, REQ-782, D-3073, no issue): `compose.multi.yaml` sets `DATABASE_PURGE_URL` to the relay login in the `relay_purge` role, so retention and erasure run instead of logging "run retention is on but DATABASE_PURGE_URL is not set".
 
 ### Changed
+- The approvals page's first tab reads "Waiting", as in the app preview; its address stays `?tab=pending` (REQ-247, D-3325, no issue).
+- The workflow page's head carries Run now and the serving version beside the status, as in the app preview (REQ-251, REQ-302, D-3324, no issue).
 - The top bar shows the app preview's crumbs, such as "Workflows / <name>" and "AI / Usage and cost", with only the page on a phone (REQ-241, D-3323, no issue).
 - The hosted demo turns on failure routing, so failed runs group by error there and orgs can add on-failure handlers and undos (REQ-238, REQ-583, D-3322, no issue).
+- Admin > AI providers is compact (REQ-438, REQ-423, D-3300, no issue): connections, gateway keys and routes are one row each in a panel, and Add a connection, Mint a gateway key and Set a budget open as dialogs from a button in their panel's bar. The page is about half as tall.
+- Settings pages that list many values show one row each (REQ-432, REQ-443, REQ-449, D-3301, no issue): Features has a header row and one row per flag, System is one name-and-value list, and each setting on Limits, Sign-in and security and Organization defaults is one row with its value field and Save beside its facts. Features and System are about half as tall, and Limits and Sign-in and security fit one screen.
+- API keys, Secrets, Members and Projects open their create form in a dialog from a button in the list's panel bar (REQ-437, REQ-435, REQ-451, D-3302, no issue): Create key, Add secret, Invite member and New project. The pages open on the list, and a created key or invitation token still shows once where it lands, with focus on it.
 - The first-run setup wizard follows the app preview (REQ-431, D-3360, no issue): a 520 px hairline panel under the step strip, each step titled by its question, full-width fields, the sign-in methods listed with the one in use marked, the first workflow picked as a radio card, and Back on the left with Skip and Continue or Finish setup on the right.
 - GitHub CI runs the browser tests in their own job beside the suite, with Chromium cached by Playwright version (D-3331, no issue): every pull request's run had grown past the 45-minute limit. `pnpm ci:local` is unchanged.
+- The support desk follows the app preview (REQ-548, D-3340, D-3341, no issue): a page head with the TrustDesk · AI triage eyebrow and the Tickets/Eval tabs as a segmented control, the ticket list and the open ticket as panels with status chips, the triage outcome as a draft card with numbered sources, tinted check and escalation callouts and an outlined Reject, a FeatureOff card when the desk is off, and Eval's headline numbers and injection result above the full report.
 - Failed runs by error follow the app preview's failures table (REQ-238, D-3319, no issue): error code over its title, workflows by name, runs, last seen, on-failure handling and a Recover button per row.
 - The approvals page follows the app preview (REQ-247, REQ-367, D-3318, no issue): no tip bar, the ghost help icon, an outlined Reject, and a pending approval's workflow, run and step in the head instead of a list of rows.
 - The integrations page follows the app preview (REQ-476, D-3317, no issue): a Vendors grid (Stripe, Slack, Resend, GitHub, Zendesk, Intercom, Teams, Sheets, Airtable, Notion, any OpenAPI) with each vendor's kind and what a retry does, then the platform features under Built in, ready ones first, "Needs setup" for what is off, and Manage and Docs actions.
