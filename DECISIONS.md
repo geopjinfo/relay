@@ -10256,6 +10256,13 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the preview is the spec, and one page answers "where do I start" better than three menu items.
 - **Trade-off:** extrapolated: the preview's six items (Connect Stripe, Invite a teammate…) are sample data, so the page shows Relay's four real items with the overview's wording; its glossary is ours (more terms, an example kept for the dialog). Nothing in the main nav links it, as in the preview; it is reached from the Help menu and the palette.
 
+## D-3323 The top bar shows the preview's crumbs (REQ-241, REQ-359)
+- **Date:** 2026-12-14
+- **Context:** the preview's top bar is a crumb trail: muted parents, a slash, the page in bold ("Workflows / Refund with no double charge", "AI / Usage and cost", "Settings / Members", "Approvals / Phone card"), with the parents hidden on a phone. Ours showed one name, with a crumb only on a run in the Developer view (D-3203).
+- **Decision:** `barCrumbsFor(route, view, workflowName)` returns the trail and the shell renders it: parents in the muted colour with the slash, hidden below md, the page last in semibold and truncated. A workflow page and its Tests page name the workflow from the page's own cached read (`useCachedWorkflowName` watches the cache without adding an entry, so sign-out still empties it), so the bar costs no extra request and shows only "Workflows" until the name arrives. AI pages sit under AI, settings pages under Settings, the organization's pages (D-3221) under Organization; Account stands alone. `barTitleFor` stays as the joined text.
+- **Why:** the preview is the spec, and a workflow's name says more than its section.
+- **Trade-off:** extrapolated where the preview has no crumb of its own: Templates / Use a template, Integrations / Changes, Workflows / <name> / Tests. Runs in the Simple view still show only "Runs" (REQ-359: no ids there), unlike the preview's mono id.
+
 ## D-3360 The first-run setup wizard takes the preview's setup panel (REQ-431)
 - **Date:** 2026-12-14
 - **Context:** the preview's `#setup` is a bare 520 px panel: a four-tab step strip, a 22 px title per step ("Name your workspace", "How will people sign in?"), `.field` labels over full-width inputs, sign-in methods as a radio list, and a footer with Back on the left and Continue (Finish setup on the last step) on the right. Ours had a fixed "Set up your workspace" h1 with a second h2 per step, small inline fields, a different button per step (Save and continue, Confirm sign-in, two start buttons) and Back beside Skip under the body, in a shadowed 576 px card.
