@@ -10242,6 +10242,41 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the tests described the old shell; the phone shell is the intended design, and its tap bug was real.
 - **Trade-off:** a dialog that skips the shared frame classes would sit under the tab bar on phones; all of them use the frame today.
 
+## D-3322 The hosted demo turns failure routing on (REQ-238, REQ-583)
+- **Date:** 2026-12-14
+- **Context:** D-3319 gave the runs list's failed runs by error the preview's failures table but left `RELAY_FAILURE_ROUTING` off on the hosted demo, because the flag is more than that read: on the shared multi-org api it also lets every org publish `on_failure` handlers, starts the failure router that runs them, and switches the builder's undo mode (REQ-583). George chose to turn it on.
+- **Decision:** both hosted demo composes (`compose.trial-org.yaml`, `vps/compose.vps-account.yaml`) set `RELAY_FAILURE_ROUTING=true` on the api.
+- **Why:** the failures view is a screen in the preview, and failure handlers and undos are shipped, tested features the demo can show.
+- **Trade-off:** trial orgs can now create handler workflows, each of which starts one run per failed run of the workflows that name it, and those runs skip queue admission (REQ-238); a handler can't name a handler of its own, so they never chain. No seeded demo workflow names a handler, so nothing changes until someone adds one. Undo: drop the line and redeploy.
+
+## D-3320 A Help page as in the app preview (REQ-364, REQ-365, parity row X1)
+- **Date:** 2026-12-14
+- **Context:** the preview has a Help page: "Getting started and glossary", a getting-started panel with "4 of 6 done", a glossary, and four shortcut tiles. The console had the same content scattered: the list on the overview, the glossary in a dialog from the Help menu, and the shortcuts in another dialog. There was no page.
+- **Decision:** a signed-in route `#/help` (lazy chunk) with the preview's head and layout: the real getting-started items (the overview list's copy, exported as `GETTING_STARTED_COPY`, and its checks from `useGettingStarted`), a success-tile check or a clock per item, done items struck through and without their hint, the console's glossary (`GLOSSARY`, with developer names in the Developer view), and the four tiles, where ? and Ctrl K are buttons that open the shortcut list and the palette. The Help menu gains "Help page" as its first item; its Glossary dialog, shortcut list and Getting started link stay.
+- **Why:** the preview is the spec, and one page answers "where do I start" better than three menu items.
+- **Trade-off:** extrapolated: the preview's six items (Connect Stripe, Invite a teammate…) are sample data, so the page shows Relay's four real items with the overview's wording; its glossary is ours (more terms, an example kept for the dialog). Nothing in the main nav links it, as in the preview; it is reached from the Help menu and the palette.
+
+## D-3323 The top bar shows the preview's crumbs (REQ-241, REQ-359)
+- **Date:** 2026-12-14
+- **Context:** the preview's top bar is a crumb trail: muted parents, a slash, the page in bold ("Workflows / Refund with no double charge", "AI / Usage and cost", "Settings / Members", "Approvals / Phone card"), with the parents hidden on a phone. Ours showed one name, with a crumb only on a run in the Developer view (D-3203).
+- **Decision:** `barCrumbsFor(route, view, workflowName)` returns the trail and the shell renders it: parents in the muted colour with the slash, hidden below md, the page last in semibold and truncated. A workflow page and its Tests page name the workflow from the page's own cached read (`useCachedWorkflowName` watches the cache without adding an entry, so sign-out still empties it), so the bar costs no extra request and shows only "Workflows" until the name arrives. AI pages sit under AI, settings pages under Settings, the organization's pages (D-3221) under Organization; Account stands alone. `barTitleFor` stays as the joined text.
+- **Why:** the preview is the spec, and a workflow's name says more than its section.
+- **Trade-off:** extrapolated where the preview has no crumb of its own: Templates / Use a template, Integrations / Changes, Workflows / <name> / Tests. Runs in the Simple view still show only "Runs" (REQ-359: no ids there), unlike the preview's mono id.
+
+## D-3360 The first-run setup wizard takes the preview's setup panel (REQ-431)
+- **Date:** 2026-12-14
+- **Context:** the preview's `#setup` is a bare 520 px panel: a four-tab step strip, a 22 px title per step ("Name your workspace", "How will people sign in?"), `.field` labels over full-width inputs, sign-in methods as a radio list, and a footer with Back on the left and Continue (Finish setup on the last step) on the right. Ours had a fixed "Set up your workspace" h1 with a second h2 per step, small inline fields, a different button per step (Save and continue, Confirm sign-in, two start buttons) and Back beside Skip under the body, in a shadowed 576 px card.
+- **Decision:** the wizard keeps its four product steps (name, sign-in check, invite, first workflow) and takes the preview's frame: a hairline `max-w-130` panel with no shadow, named "Set up your workspace" as a region; each step's h1 is its question and takes focus when the step opens; fields use the preview's 13 px label over a 36 px full-width input; the sign-in step lists Email and password and Single sign-on (OIDC), marking the one the owner used and the other Available or Not set up; the workflow step is a radio group of two cards (featured selected) sent with Finish setup; every step's footer has Back (ghost, left, absent on the first step) and Skip setup for now plus the primary Continue or Finish setup (right). The invite form stays its own form above the step's.
+- **Why:** the preview is the spec; one footer pattern means one place to look for the next move.
+- **Trade-off:** extrapolated, not copied: the preview's owner-account and base-URL steps don't exist here (the owner is already signed in, and the base URL is server config, `RELAY_PUBLIC_URL`), and its sign-in step is a choice while ours can only confirm what the server runs, so the rows are read-only. The wizard stays inside the signed-in shell rather than on a bare dotted page, because it runs after sign-in and Skip must leave the console usable. The title is 20 px (`text-xl`), the nearest type token to 22.
+
+## D-3331 Browser tests run in their own CI job, with Chromium cached
+- **Date:** 2026-12-15
+- **Context:** every pull request's `ci` run since 2026-12-14 20:00Z was cancelled at the job's 45-minute limit. The last green runs took 43 to 44 minutes: the suite with coverage alone takes 27 to 30 minutes, then Chromium's install (17 seconds to 7 minutes, depending on the download) and about 10 minutes of browser tests. Nothing was hanging; the one job had grown past its limit.
+- **Decision:** `test:browser` moves to a `browser` job beside `check`, with the same Postgres service and env, its own install and build, and a 30-minute limit. Chromium is cached under `~/.cache/ms-playwright`, keyed by the pinned Playwright version; a cache hit installs only its system packages. `check` keeps its 45 minutes and every other step. `pnpm ci:local` is unchanged, so the merge gate runs the same checks as before.
+- **Why:** run side by side, a pull request's checks finish in about 33 minutes instead of 45 or more, and neither job is near its limit. Raising the limit alone would have kept the wall time growing with the suite.
+- **Trade-off:** the browser job repeats checkout, install and build, about two minutes of runner time, on a public repo where standard runners are free (D-223's reason for one job no longer applies). A green run now means both jobs are green.
+
 ## D-3350 The OpenAPI importer gets the preview's console page (REQ-493, parity row X1)
 - **Date:** 2026-12-14
 - **Context:** the preview's `import-openapi` screen is a four-step importer (Spec, Operations, Auth, Review) with an operations table and a "Runs once on retry" column. The console had no such page: a spec could only be imported with `PUT /integrations/{name}`, and the Imported APIs panel said so.
