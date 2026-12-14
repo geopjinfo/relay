@@ -27,17 +27,16 @@ afterEach(() => {
 const tip = () => screen.queryByRole('note', { name: 'Tip' });
 
 describe('contextual hints (REQ-367)', () => {
-  it('REQ-367: each screen shows its one tip under the heading, with no popup or tour', async () => {
-    renderSignedIn({ hash: '#/workflows', routes: ROUTES });
-    await pageHeading('Workflows');
-    expect(screen.getAllByRole('note', { name: 'Tip' })).toHaveLength(1);
-    expect(tip()).toHaveTextContent(`Tip: ${HINTS.workflows}`);
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(await axeViolations(document.body)).toEqual([]);
-    window.location.hash = '#/runs';
+  it('REQ-367: each screen shows its one tip under the heading, with no popup or tour; Workflows has none, as the preview (D-3314)', async () => {
+    renderSignedIn({ hash: '#/runs', routes: ROUTES });
     await pageHeading('Runs');
     expect(screen.getAllByRole('note', { name: 'Tip' })).toHaveLength(1);
-    expect(tip()).toHaveTextContent(HINTS.runs);
+    expect(tip()).toHaveTextContent(`Tip: ${HINTS.runs}`);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await axeViolations(document.body)).toEqual([]);
+    window.location.hash = '#/workflows';
+    await pageHeading('Workflows');
+    expect(tip()).toBeNull();
     window.location.hash = '#/approvals';
     await pageHeading('Approvals');
     expect(tip()).toHaveTextContent(HINTS.approvals);
@@ -85,9 +84,9 @@ describe('contextual hints (REQ-367)', () => {
     renderSignedIn({ hash: '#/runs', routes: ROUTES });
     await pageHeading('Runs');
     expect(tip()).toBeNull();
-    window.location.hash = '#/workflows';
-    await pageHeading('Workflows');
-    expect(tip()).toHaveTextContent(HINTS.workflows);
+    window.location.hash = '#/approvals';
+    await pageHeading('Approvals');
+    expect(tip()).toHaveTextContent(HINTS.approvals);
   });
 
   it('REQ-367: another tab dismissing a tip hides it here too', async () => {
@@ -120,7 +119,6 @@ describe('contextual hints (REQ-367)', () => {
   // Runs above covers its own heading; each other screen wires its heading differently.
   const builderWf = workflowFor('wf_support_triage');
   const FOCUS_SCREENS = [
-    { name: 'workflows', hash: '#/workflows', title: 'Workflows', routes: ROUTES },
     { name: 'approvals', hash: '#/approvals', title: 'Approvals', routes: ROUTES },
     {
       name: 'builder',
@@ -186,8 +184,8 @@ describe('contextual hints (REQ-367)', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('full', 'QuotaExceededError');
     });
-    renderSignedIn({ hash: '#/workflows', routes: ROUTES });
-    await pageHeading('Workflows');
+    renderSignedIn({ hash: '#/runs', routes: ROUTES });
+    await pageHeading('Runs');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Got it' }));
     expect(tip()).toBeNull();
   });
@@ -213,32 +211,31 @@ describe('contextual hints (REQ-367)', () => {
       guard(key);
       realRemove(key);
     });
-    renderSignedIn({ hash: '#/workflows', routes: ROUTES });
-    await pageHeading('Workflows');
+    renderSignedIn({ hash: '#/runs', routes: ROUTES });
+    await pageHeading('Runs');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Got it' }));
     expect(tip()).toBeNull();
     act(showHintsAgain);
-    expect(tip()).toHaveTextContent(HINTS.workflows);
+    expect(tip()).toHaveTextContent(HINTS.runs);
   });
 
   it('REQ-367: Help > Show tips again brings every tip back and says so', async () => {
     for (const screenName of HINT_SCREENS) {
       window.localStorage.setItem(`relay.hints.${screenName}`, 'dismissed');
     }
-    renderSignedIn({ hash: '#/workflows', routes: ROUTES });
-    await pageHeading('Workflows');
+    renderSignedIn({ hash: '#/runs', routes: ROUTES });
+    await pageHeading('Runs');
     expect(tip()).toBeNull();
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Help' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Show tips again' }));
     await waitFor(() => {
-      expect(tip()).toHaveTextContent(HINTS.workflows);
+      expect(tip()).toHaveTextContent(HINTS.runs);
     });
     expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(
       'Tips will show again on each page.',
     );
     expect(HINT_SCREENS.map((s) => window.localStorage.getItem(`relay.hints.${s}`))).toEqual([
-      null,
       null,
       null,
       null,
