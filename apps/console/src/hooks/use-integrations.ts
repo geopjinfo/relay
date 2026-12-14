@@ -82,7 +82,7 @@ export function useImportIntegration() {
   return useMutation({
     mutationFn: ({ name, body }: { name: string; body: PutIntegrationRequest }) =>
       putIntegration(client, name, body),
-    onSuccess: async (integration) => {
+    onSuccess: async ({ integration }) => {
       cache.setQueryData(queryKeys.integration(integration.name), integration);
       await cache.invalidateQueries({ queryKey: queryKeys.integrations(), exact: true });
     },

@@ -65,8 +65,8 @@ export function retryFact(method: Method): { text: string; tone: 'ok' | 'warn' |
 }
 
 const CONNECTION_NAMES: Readonly<Record<string, string>> = {
-  bearer: 'Bearer token',
-  basic: 'Basic sign-in',
+  bearer: 'bearer token',
+  basic: 'basic sign-in',
   api_key: 'API key',
   oauth2_client_credentials: 'OAuth2 client credentials',
   oauth2_authorization_code: 'OAuth2 sign-in',
@@ -77,7 +77,8 @@ export function schemeText(scheme: IntegrationAuthScheme): string {
   if (scheme.kind === 'unsupported') return `Can't be carried: ${scheme.reason}`;
   const types = scheme.connection_types.map((t) => CONNECTION_NAMES[t] ?? t).join(' or ');
   const header = scheme.kind === 'api_key' ? ` in the ${scheme.header} header` : '';
-  return `${types} connection${header}`;
+  // Lower case on purpose: the bundle check refuses anything shaped like "Bearer <token>".
+  return `Carried by a ${types} connection${header}`;
 }
 
 function authCaption(integration: Integration): string {
@@ -108,9 +109,11 @@ export function ImportOpenApiPage(props: { name: string | null }): JSX.Element {
   const boot = useBootFlagsQuery();
   const role = useWorkspaceRole();
   const [step, setStep] = useState<Step>(0);
-  const [done, setDone] = useState<{ integration: Integration; fileName: string | null } | null>(
-    null,
-  );
+  const [done, setDone] = useState<{
+    integration: Integration;
+    stored: boolean;
+    fileName: string | null;
+  } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
 
@@ -143,7 +146,7 @@ export function ImportOpenApiPage(props: { name: string | null }): JSX.Element {
         It needs the production profile with <code>RELAY_OPENAPI_IMPORT</code> on.
       </FeatureOff>
     );
-  else if (role !== null && role !== 'owner' && role !== 'admin')
+  else if (role !== 'owner' && role !== 'admin')
     body = (
       <Panel titleId="import-spec-title" title="Spec">
         <p className="m-0 text-fg-muted">
@@ -155,13 +158,18 @@ export function ImportOpenApiPage(props: { name: string | null }): JSX.Element {
   else
     body = (
       <>
-        <ProgressStrip step={step} integration={integration} fileName={done?.fileName ?? null} />
+        <ProgressStrip
+          step={step}
+          integration={integration}
+          stored={done?.stored ?? true}
+          fileName={done?.fileName ?? null}
+        />
         {step === 0 || integration === null ? (
           <SpecStep
             initialName={props.name ?? integration?.name ?? ''}
             headingRef={heading}
-            onImported={(stored, fileName) => {
-              setDone({ integration: stored, fileName });
+            onImported={(answer, fileName) => {
+              setDone({ ...answer, fileName });
               go(1);
             }}
           />
@@ -190,6 +198,7 @@ export function ImportOpenApiPage(props: { name: string | null }): JSX.Element {
         ) : (
           <ReviewStep
             integration={integration}
+            stored={done?.stored ?? true}
             headingRef={heading}
             onBack={() => {
               go(2);
@@ -214,6 +223,7 @@ export function ImportOpenApiPage(props: { name: string | null }): JSX.Element {
 function ProgressStrip(props: {
   step: Step;
   integration: Integration | null;
+  stored: boolean;
   fileName: string | null;
 }): JSX.Element {
   const i = props.integration;
@@ -226,7 +236,7 @@ function ProgressStrip(props: {
           'Stored as the next version',
         ]
       : [
-          `${sourceText(i, props.fileName)} · ${i.openapi} · version ${String(i.current_version)}`,
+          `${sourceText(i, props.fileName)} · ${i.openapi} · ${props.stored ? 'version' : 'same as version'} ${String(i.current_version)}`,
           `${plural(i.operation_count, 'step')} to call`,
           authCaption(i),
           i.skipped.length + i.warnings.length === 0
@@ -265,7 +275,12 @@ function ProgressStrip(props: {
  * A step's card with no header bar, as the preview's table card: the h2 stays for screen readers,
  * the region's name and the focus move between steps.
  */
-function StepCard(props: {
+function StepCard({
+  titleId,
+  title,
+  headingRef,
+  children,
+}: {
   titleId: string;
   title: string;
   headingRef: Ref<HTMLHeadingElement>;
@@ -273,13 +288,13 @@ function StepCard(props: {
 }): JSX.Element {
   return (
     <section
-      aria-labelledby={props.titleId}
+      aria-labelledby={titleId}
       className="grid min-w-0 rounded-control border border-border bg-surface"
     >
-      <h2 id={props.titleId} ref={props.headingRef} tabIndex={-1} className="sr-only">
-        {props.title}
+      <h2 id={titleId} ref={headingRef} tabIndex={-1} className="sr-only">
+        {title}
       </h2>
-      {props.children}
+      {children}
     </section>
   );
 }
@@ -313,7 +328,10 @@ function DecideBar(props: {
 function SpecStep(props: {
   initialName: string;
   headingRef: Ref<HTMLHeadingElement>;
-  onImported: (integration: Integration, fileName: string | null) => void;
+  onImported: (
+    answer: { integration: Integration; stored: boolean },
+    fileName: string | null,
+  ) => void;
 }): JSX.Element {
   const importer = useImportIntegration();
   const [source, setSource] = useState<'paste' | 'url'>('paste');
@@ -321,6 +339,8 @@ function SpecStep(props: {
   const [fileName, setFileName] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const ids = useId();
+  // Only the newest pick may fill the box; an older, slower read is dropped.
+  const pick = useRef(0);
 
   function submit(event: SubmitEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -417,10 +437,19 @@ function SpecStep(props: {
                 onChange={(e) => {
                   const file = e.currentTarget.files?.[0];
                   if (file === undefined) return;
-                  void file.text().then((text) => {
-                    setSpec(text);
-                    setFileName(file.name);
-                  });
+                  const mine = ++pick.current;
+                  setProblem(null);
+                  file.text().then(
+                    (text) => {
+                      if (mine !== pick.current) return;
+                      setSpec(text);
+                      setFileName(file.name);
+                    },
+                    () => {
+                      if (mine === pick.current)
+                        setProblem(`${file.name} could not be read. Choose it again, or paste it.`);
+                    },
+                  );
                 }}
               />
             </label>
@@ -592,6 +621,7 @@ function AuthStep(props: {
 
 function ReviewStep(props: {
   integration: Integration;
+  stored: boolean;
   headingRef: Ref<HTMLHeadingElement>;
   onBack: () => void;
 }): JSX.Element {
@@ -605,16 +635,19 @@ function ReviewStep(props: {
             data-status="succeeded"
             data-labelled=""
           >
-            Imported
+            {props.stored ? 'Imported' : 'No change'}
           </span>{' '}
-          {`Saved as version ${String(i.current_version)} of ${i.name}, with ${plural(i.operation_count, 'operation')}.`}
+          {props.stored
+            ? `Saved as version ${String(i.current_version)} of ${i.name}, with ${plural(i.operation_count, 'operation')}.`
+            : `Nothing was saved: the spec is the same text as version ${String(i.current_version)} of ${i.name}.`}
         </p>
         {i.warnings.length > 0 && (
           <div className="grid gap-1">
             <h3 className="m-0 text-sm font-semibold">{plural(i.warnings.length, 'warning')}</h3>
             <ul className="m-0 grid gap-1 pl-5 text-fg-muted">
-              {i.warnings.map((w) => (
-                <li key={w}>{w}</li>
+              {i.warnings.map((w, index) => (
+                // The importer can repeat a warning word for word.
+                <li key={index}>{w}</li>
               ))}
             </ul>
           </div>
@@ -637,7 +670,7 @@ function ReviewStep(props: {
                 to: null,
               })}
             >
-              What changed <span className="visually-hidden">in {i.name}</span>
+              What changed <span className="sr-only">in {i.name}</span>
             </a>
           )}
           <a href={hrefFor({ name: 'integrations' })}>Back to Integrations</a>

@@ -78,6 +78,15 @@ const PAYMENTS: Integration = {
   ],
 };
 
+const asRole =
+  (role: 'admin' | 'viewer'): Responder =>
+  () =>
+    json(
+      200,
+      { ...TEST_SESSION, workspace_role: role },
+      { 'x-relay-event-session': 'a'.repeat(64) },
+    );
+
 const SPEC = 'openapi: 3.1.0\ninfo: {title: Payments API, version: 2024-11}\npaths: {}\n';
 
 afterEach(() => {
@@ -91,6 +100,7 @@ describe('OpenAPI importer page (REQ-493, D-3350)', () => {
       hash: '#/integrations',
       routes: {
         'GET /ops/flags': flags(true),
+        'GET /auth/session': asRole('admin'),
         'GET /integrations': () => json(200, { integrations: [] }),
       },
     });
@@ -124,6 +134,7 @@ describe('OpenAPI importer page (REQ-493, D-3350)', () => {
       hash: '#/integrations/import',
       routes: {
         'GET /ops/flags': flags(true),
+        'GET /auth/session': asRole('admin'),
         'GET /integrations': () => json(200, { integrations: [] }),
         'PUT /integrations/payments': () => json(201, PAYMENTS),
       },
@@ -173,10 +184,16 @@ describe('OpenAPI importer page (REQ-493, D-3350)', () => {
     expect(screen.getByText('1 operation skipped')).toBeVisible();
     expect(await axeViolations(document.body)).toEqual([]);
 
+    expect(rows[0]?.querySelector('td span')).toHaveClass('text-accent');
+    expect(rows[3]?.querySelector('td span')).toHaveClass('text-danger-text');
+    expect(rows[1]?.querySelector('td span')).toHaveClass('text-fg-muted');
+    expect(screen.getByRole('heading', { name: 'Operations' })).toHaveFocus();
+
     await user.click(screen.getByRole('button', { name: 'Continue to auth' }));
     const auth = within(await screen.findByRole('region', { name: 'Auth' }));
+    expect(auth.getByRole('heading', { name: 'Auth' })).toHaveFocus();
     expect(auth.getByText('bearerAuth')).toBeVisible();
-    expect(auth.getByText('Bearer token connection')).toBeVisible();
+    expect(auth.getByText('Carried by a bearer token connection')).toBeVisible();
     expect(auth.getByText(/Can't be carried: an API key in a cookie/)).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: 'Continue to review' }));
@@ -191,7 +208,7 @@ describe('OpenAPI importer page (REQ-493, D-3350)', () => {
     expect(await axeViolations(document.body)).toEqual([]);
 
     await user.click(screen.getByRole('button', { name: 'Back' }));
-    expect(await screen.findByRole('region', { name: 'Auth' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Auth' })).toHaveFocus();
   });
 
   it('REQ-493: a URL source sends only the url, and a refusal stays on Spec with the api’s words', async () => {
@@ -200,6 +217,7 @@ describe('OpenAPI importer page (REQ-493, D-3350)', () => {
       hash: '#/integrations/import?name=payments',
       routes: {
         'GET /ops/flags': flags(true),
+        'GET /auth/session': asRole('admin'),
         'PUT /integrations/payments': () =>
           apiError(422, 'spec_refused', 'The spec was refused: Swagger 2.0 is not supported.'),
       },
@@ -226,14 +244,7 @@ describe('OpenAPI importer page (REQ-493, D-3350)', () => {
       hash: '#/integrations/import',
       routes: {
         'GET /ops/flags': flags(true),
-        'GET /auth/session': () =>
-          json(
-            200,
-            { ...TEST_SESSION, workspace_role: 'viewer' },
-            {
-              'x-relay-event-session': 'a'.repeat(64),
-            },
-          ),
+        'GET /auth/session': asRole('viewer'),
       },
     });
     expect(
@@ -248,7 +259,97 @@ describe('OpenAPI importer page (REQ-493, D-3350)', () => {
       routes: { 'GET /ops/flags': flags(false) },
     });
     expect(await screen.findByText('OpenAPI import: off')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'See every feature' })).toHaveAttribute(
+      'href',
+      '#/settings/admin/features',
+    );
     expect(screen.getByText(/RELAY_OPENAPI_IMPORT/)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Import spec' })).toBeNull();
+  });
+
+  it('REQ-493: an uploaded file fills the spec and names the Spec cell; the same text again saves nothing', async () => {
+    const user = userEvent.setup();
+    const { calls } = renderSignedIn({
+      hash: '#/integrations/import',
+      routes: {
+        'GET /ops/flags': flags(true),
+        'GET /auth/session': asRole('admin'),
+        'PUT /integrations/payments': () => json(200, PAYMENTS),
+      },
+    });
+    await user.type(await screen.findByLabelText('Name'), 'payments');
+    await user.upload(
+      screen.getByLabelText('Or choose a file'),
+      new File([SPEC], 'payments-openapi.yaml', { type: 'application/yaml' }),
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('textbox', { name: /^Spec text/ })).toHaveValue(SPEC);
+    });
+    await user.click(screen.getByRole('button', { name: 'Import spec' }));
+    await waitFor(() => {
+      const strip = screen.getByRole('list', { name: 'Import progress' });
+      expect(within(strip).getAllByRole('listitem')[0]).toHaveTextContent(
+        'payments-openapi.yaml · 3.1.0 · same as version 2',
+      );
+    });
+    expect(JSON.parse(calls.find((c) => c.method === 'PUT')?.body ?? '{}')).toEqual({ spec: SPEC });
+    await user.click(screen.getByRole('button', { name: 'Continue to auth' }));
+    await user.click(await screen.findByRole('button', { name: 'Continue to review' }));
+    const review = within(await screen.findByRole('region', { name: 'Review' }));
+    expect(
+      review.getByText('Nothing was saved: the spec is the same text as version 2 of payments.'),
+    ).toBeVisible();
+    expect(review.getByText('No change')).toBeVisible();
+  });
+
+  it('REQ-493: owners and admins get Import a new version on each imported API; viewers do not', async () => {
+    const list = {
+      integrations: [
+        {
+          name: 'payments',
+          current_version: 2,
+          title: 'Payments API',
+          api_version: '2024-11',
+          operation_count: 5,
+          updated_at: '2026-12-14T10:00:00.000Z',
+        },
+      ],
+    };
+    const admin = renderSignedIn({
+      hash: '#/integrations',
+      routes: {
+        'GET /ops/flags': flags(true),
+        'GET /auth/session': asRole('admin'),
+        'GET /integrations': () => json(200, list),
+      },
+    });
+    const section = within(await screen.findByRole('region', { name: 'Imported APIs' }));
+    expect(
+      await section.findByRole('link', { name: 'Import a new version of payments' }),
+    ).toHaveAttribute('href', '#/integrations/import?name=payments');
+    admin.unmount();
+
+    renderSignedIn({
+      hash: '#/integrations',
+      routes: {
+        'GET /ops/flags': flags(true),
+        'GET /auth/session': asRole('viewer'),
+        'GET /integrations': () => json(200, list),
+      },
+    });
+    const viewer = within(await screen.findByRole('region', { name: 'Imported APIs' }));
+    expect(await viewer.findByText('payments')).toBeVisible();
+    expect(viewer.queryByRole('link', { name: /Import a new version/ })).toBeNull();
+  });
+
+  it('REQ-493: the New workflow page’s import card opens the importer', async () => {
+    renderSignedIn({
+      hash: '#/new',
+      routes: { 'GET /ops/flags': flags(true) },
+    });
+    expect(await screen.findByRole('link', { name: /^Import an OpenAPI spec / })).toHaveAttribute(
+      'href',
+      '#/integrations/import',
+    );
   });
 });

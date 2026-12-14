@@ -184,7 +184,7 @@ function FromOpenApi(props: { on: boolean }): JSX.Element {
           <Plug {...ICON} size={16} />
         </Tile>
       }
-      help="Turn any API into steps you can call once."
+      help="Turn any API into steps you can call."
       href={props.on ? hrefFor({ name: 'integration_import', integration: null }) : null}
       off="OpenAPI import is off here. It needs the production profile with RELAY_OPENAPI_IMPORT on."
     />
