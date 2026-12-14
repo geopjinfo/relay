@@ -319,7 +319,7 @@ describe('REQ-486: deploy.sh', () => {
     // The snippets are edited in a copy, so a run cut short leaves no stray snippet in the checkout.
     const vps = join(repoRoot, 'deploy/hosted-trial/vps');
     const copy = join(dir, 'snippet-copy');
-    for (const folder of ['edge-site', 'edge-try'])
+    for (const folder of ['edge-site', 'edge-try', 'edge-monitor'])
       cpSync(join(vps, folder), join(copy, folder), { recursive: true });
     const tracked = () => ({
       site: readdirSync(join(vps, 'edge-site')),
