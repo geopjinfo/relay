@@ -189,7 +189,7 @@ const screens: Screen[] = [
   { path: '/settings/admin/system', heading: 'System', ready: 'main dl' },
   { path: '/settings/admin/features', heading: 'Features', ready: 'main article h2' },
   // Signed-in pages that were not in the first pass (REQ-256, issue #297).
-  { path: '/templates', heading: 'Templates', ready: 'main article' },
+  { path: '/templates', heading: 'Start from a template', ready: 'main article' },
   { path: '/integrations', heading: 'Integrations', ready: '#integrations-catalog' },
   {
     path: `/integrations/${importedIntegration}/changes`,

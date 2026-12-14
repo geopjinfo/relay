@@ -58,6 +58,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The multi-tenant api gets a purge login (REQ-218, REQ-782, D-3073, no issue): `compose.multi.yaml` sets `DATABASE_PURGE_URL` to the relay login in the `relay_purge` role, so retention and erasure run instead of logging "run retention is on but DATABASE_PURGE_URL is not set".
 
 ### Changed
+- The templates gallery follows the app preview (REQ-342, REQ-507, D-3316, no issue): "Start from a template" with a count eyebrow, trigger chips instead of the Starts select, and cards with a step-chain band, Featured and trigger tags and the step count.
 - The workflow page's head follows the app preview (REQ-250, REQ-302, D-3315, no issue): Edit in builder and a "…" menu with Runs and Test cases, the facts as one quiet line under the title instead of a boxed strip, a "How it runs" graph panel, and quieter recent-run links.
 - The workflows list follows the app preview (REQ-250, REQ-451, REQ-367, D-3314, no issue): a projects rail with every project as a folder, a toolbar with search and a status select, p95 instead of p50, plain bold names, and no tip bar.
 - A phone gets the app preview's bottom tab bar (REQ-241, D-3313, no issue): Home, Runs, Approvals with its count, Workflows and More, which opens a sheet with every other page and the workspace switcher, in place of the scrolling nav strip and the switcher row.

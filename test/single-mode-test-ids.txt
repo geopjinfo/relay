@@ -3836,10 +3836,10 @@ apps/console/test/component/templates.test.tsx > REQ-342: template gallery > REQ
 apps/console/test/component/templates.test.tsx > REQ-342: template gallery > REQ-342: a sample that cannot be tried says so
 apps/console/test/component/templates.test.tsx > REQ-342: template gallery > REQ-342: a template this deployment cannot run is disabled and says why
 apps/console/test/component/templates.test.tsx > REQ-342: template gallery > REQ-342: a token tab gets no Templates link and no page
-apps/console/test/component/templates.test.tsx > REQ-342: template gallery > REQ-342: cards come in categories with their build-time thumbnails, never the canvas
+apps/console/test/component/templates.test.tsx > REQ-342: template gallery > REQ-342: cards come in categories with a step-chain thumbnail, never the canvas
 apps/console/test/component/templates.test.tsx > REQ-342: template gallery > REQ-342: closing the drawer mid-try cancels the simulation
 apps/console/test/component/templates.test.tsx > REQ-342: template gallery > REQ-342: playback moves on by itself and stops at the end
-apps/console/test/component/templates.test.tsx > REQ-342: template gallery > REQ-342: search, trigger and step filters narrow the cards, and Clear filters brings them back
+apps/console/test/component/templates.test.tsx > REQ-342: template gallery > REQ-342: search, trigger chips and step filters narrow the cards, and Clear filters brings them back
 apps/console/test/component/templates.test.tsx > REQ-342: template gallery > REQ-342: the gallery has no axe violations
 apps/console/test/component/templates.test.tsx > REQ-342: template gallery > REQ-342: the preview drawer narrates the template and Try it plays a sample back
 apps/console/test/component/templates.test.tsx > REQ-342: template gallery > REQ-342: when the catalog cannot be read, cards stay usable and the page says so
