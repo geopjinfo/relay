@@ -334,7 +334,7 @@ it('REQ-437: a refused webhook create is read in its dialog, and one that answer
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not issue a signing secret.');
 });
 
-it('REQ-252: a webhook edit holds its dialog open while the save is in flight', async () => {
+it('REQ-437: a webhook edit holds its dialog open while the save is in flight', async () => {
   const user = userEvent.setup();
   const save = pendingResponse();
   renderSignedIn({
@@ -665,6 +665,8 @@ it('REQ-252: Outbound webhooks validates creation and edits, disables and enable
   ]);
   await user.click(screen.getByRole('button', { name: 'Done' }));
   expect(screen.queryByRole('button', { name: 'Copy signing secret' })).not.toBeInTheDocument();
+  // D-3303: Done hands focus back to the button that opened the create.
+  expect(screen.getByRole('button', { name: 'Add webhook' })).toHaveFocus();
   await user.click(await screen.findByRole('button', { name: 'Edit webhook' }));
   const edit = within(screen.getByRole('form', { name: 'Edit webhook' }));
   const description = edit.getByLabelText('Description (optional)');
@@ -1664,6 +1666,7 @@ it('REQ-252: pending signing-secret issuance blocks navigation and sign-out unti
     'Delete webhook',
     'Rotate signing secret',
     'Add webhook',
+    'Edit webhook',
   ]) {
     const button = await screen.findByRole('button', { name });
     expect(button).toHaveAttribute('aria-disabled', 'true');

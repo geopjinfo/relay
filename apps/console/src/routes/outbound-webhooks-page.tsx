@@ -325,7 +325,7 @@ function WebhookManagement({
           Could not issue a signing secret. Check the webhook settings and try again.
         </p>
       )}
-      {change.isError && editing === null && <ErrorBanner error={change.error} />}
+      {change.isError && editingWebhook === undefined && <ErrorBanner error={change.error} />}
       <Panel
         titleId="outbound-webhooks-title"
         title="Outbound"
@@ -395,7 +395,11 @@ function WebhookManagement({
                         <div className="flex flex-wrap justify-end gap-2">
                           <Button
                             variant="ghost"
+                            // Like the other row actions: an edit can't open over a request in
+                            // flight or an unread signing secret.
+                            aria-disabled={busy}
                             onClick={() => {
+                              if (busy) return;
                               change.reset();
                               setEditing(webhook.id);
                             }}
