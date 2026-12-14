@@ -14,6 +14,10 @@ export const LINK_CARD =
 export const MENU_POPUP =
   'max-w-[calc(100vw-2rem)] rounded-control border border-border-strong bg-surface p-1 text-sm shadow-popover';
 
+/** A row of a menu popup: a link or an action, highlighted as the pointer or keys reach it. */
+export const MENU_ITEM =
+  'block cursor-pointer rounded-control px-2 py-1 text-fg no-underline data-highlighted:bg-hover';
+
 export const POPOVER =
   'rounded-control border border-border-strong bg-surface p-3 text-sm shadow-popover';
 
