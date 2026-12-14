@@ -53,6 +53,8 @@ export function titleFor(route: Route): string {
       return `${route.base} knowledge base · ${PRODUCT}`;
     case 'templates':
       return `Templates · ${PRODUCT}`;
+    case 'help':
+      return `Help · ${PRODUCT}`;
     case 'describe':
       return `Start from plain English · ${PRODUCT}`;
     case 'new_workflow':
@@ -126,6 +128,7 @@ export function sectionOf(route: Route): NavSection | null {
     case 'teams_link':
     case 'two_step':
     case 'support_desk':
+    case 'help':
     case 'settings':
     case 'not_found':
       return null;

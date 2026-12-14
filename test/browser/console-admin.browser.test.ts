@@ -713,29 +713,39 @@ describe('admin area in a real browser (REQ-447)', () => {
     }
   }, 60_000);
 
-  it('REQ-241: on a 390 px phone the header is one row and the nav one scrolling row, everyday sections first', async () => {
+  it('REQ-241: on a 390 px phone the header is one row and the preview tab bar holds the everyday sections, the rest under More', async () => {
     const page = await open(prod(), adminToken, '/runs', 'light', { width: 390, height: 844 });
     try {
       await heading(page, 'Runs');
       await page.getByRole('button', { name: 'Live updates' }).waitFor();
       const banner = await page.getByRole('banner').boundingBox();
       expect(banner?.height ?? 0, 'header height').toBeLessThanOrEqual(56);
-      const nav = page.getByRole('navigation', { name: 'Main' });
-      const box = await nav.boundingBox();
-      expect(box?.height ?? 0, 'nav height').toBeLessThanOrEqual(52);
-      // The row scrolls inside itself; the page never scrolls sideways.
+      // Below md the sidebar gives way to the preview's tab bar on the bottom edge (D-3313).
+      expect(await page.getByRole('navigation', { name: 'Main' }).isVisible()).toBe(false);
+      const tabs = page.getByRole('navigation', { name: 'Tabs' });
+      const bar = await tabs.boundingBox();
+      expect(bar?.height ?? 0, 'tab bar height').toBeLessThanOrEqual(64);
+      expect((bar?.y ?? 0) + (bar?.height ?? 0), 'tab bar on the bottom edge').toBe(844);
+      // The page never scrolls sideways.
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         390,
       );
-      // The four everyday sections are on screen without scrolling the row.
-      for (const name of ['Overview', 'Workflows', 'Runs', 'Approvals']) {
-        const link = await nav.getByRole('link', { name, exact: true }).boundingBox();
+      // The four everyday sections and More sit on screen, the current one marked.
+      for (const name of ['Home', 'Runs', 'Approvals', 'Workflows']) {
+        const link = await tabs.getByRole('link', { name, exact: true }).boundingBox();
         expect(link, name).not.toBeNull();
         expect((link?.x ?? 0) + (link?.width ?? 0), name).toBeLessThanOrEqual(390);
       }
-      // A link past the edge scrolls into view when it takes focus.
-      const settings = nav.getByRole('link', { name: 'Settings', exact: true });
-      await settings.focus();
+      await expect
+        .poll(() =>
+          tabs.getByRole('link', { name: 'Runs', exact: true }).getAttribute('aria-current'),
+        )
+        .toBe('page');
+      // Everything else is one tap away under More.
+      await tabs.getByRole('button', { name: 'More' }).click();
+      const sheet = page.getByRole('dialog', { name: 'More' });
+      const settings = sheet.getByRole('link', { name: 'Settings', exact: true });
+      await settings.waitFor();
       const shown = await settings.boundingBox();
       expect((shown?.x ?? 0) + (shown?.width ?? 0)).toBeLessThanOrEqual(390);
     } finally {

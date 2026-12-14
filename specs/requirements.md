@@ -2087,6 +2087,7 @@ Decision D-1484.
 - Every glossary entry in `copy/copy.ts` has an `example`, a full sentence that passes the REQ-307 voice check like the rest of the catalogue.
 - The signed-in top bar has a "Help" menu: Glossary (a dialog listing every term with its sentence and example, closing back to Help), Keyboard shortcuts (the same list `?` opens, REQ-254), API reference (`/docs`) and Docs (the wiki home, `https://github.com/geopjinfo/relay/wiki`, D-3160), both in a new tab. The menu loads after the first paint, like the user menu. A token tab has no Help menu.
 - Hints come from the same glossary as the teaching empty states (REQ-366), so the words never disagree.
+- Since D-3320 `#/help` is the preview's Help page, for a signed-in session: eyebrow Help, h1 "Getting started and glossary", the getting-started items (REQ-365) as a panel with "<n> of <m> done" in its bar, an icon tile per item, done items struck through without their hint, then the glossary with each term's plain sentence (its developer name under the term in the Developer view only), then four shortcut tiles: ? opens the shortcut list, Ctrl K opens the palette, G R and J / K are named. The Help menu's first item is "Help page".
 
 ### REQ-367 Contextual hints (v2 Could, G7f, size M)
 Depends on REQ-364. Decision D-1755.
