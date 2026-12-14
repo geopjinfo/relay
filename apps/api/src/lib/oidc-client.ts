@@ -133,7 +133,7 @@ function providerUnreachable(err: unknown): boolean {
 
 export function createOidcProvider(s: OidcSettings): OidcProvider {
   // Google leaves auth_time out of its ID tokens unless a settings-gated claims request asks for
-  // it (D-2987), so it gets no max_age and its sign-in is timed by the token's iat.
+  // it (D-2987): it still gets max_age, but its sign-in is timed by the token's iat.
   const authTimeSent = s.preset !== 'google';
   // The override bounds the check but never loosens it past the current lifetime (REQ-436).
   const freshnessSeconds = (flow: OidcFlow, absoluteSessionSeconds: number) =>
@@ -184,7 +184,7 @@ export function createOidcProvider(s: OidcSettings): OidcProvider {
         state: flow.state,
         nonce: authorizationNonce(s.clientSecret, flow),
         // The provider must have seen the person within this long, or ask again (ASVS 7.6.1).
-        ...(authTimeSent ? { max_age: String(flow.maxAgeSeconds) } : {}),
+        max_age: String(flow.maxAgeSeconds),
       });
       return { url, flow };
     },
@@ -217,7 +217,9 @@ export function createOidcProvider(s: OidcSettings): OidcProvider {
       if (claims === undefined) throw new OidcRejectedError('no ID token');
       // The maxAge check above requires auth_time; Google's iat stands in for it (D-2987).
       const authTime = authTimeSent ? claims.auth_time : claims.iat;
-      if (typeof authTime !== 'number') throw new OidcRejectedError('no auth_time');
+      if (typeof authTime !== 'number') {
+        throw new OidcRejectedError(authTimeSent ? 'no auth_time' : 'no iat');
+      }
       const email = typeof claims['email'] === 'string' ? claims['email'] : null;
       const name = typeof claims['name'] === 'string' ? claims['name'] : null;
       return {

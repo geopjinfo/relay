@@ -301,16 +301,25 @@ describe('OIDC with Google, whose ID tokens carry no auth_time (REQ-722, D-2987)
     authAgeSeconds: null,
   };
 
-  it('REQ-722: a Google sign-in sends no max_age and is accepted without auth_time, timed by iat', async () => {
+  it('REQ-722: a Google sign-in still sends max_age and is accepted without auth_time, timed by iat', async () => {
     const google = provider('google');
     const { url, flow } = await google.begin(3_600);
-    expect(url.searchParams.has('max_age')).toBe(false);
+    expect(url.searchParams.get('max_age')).toBe('3600');
     const before = Date.now();
     const signedIn = await google.finish(idp.authorize(url.href, account), flow, 3_600);
     expect(signedIn.subject).toBe('google-no-auth-time');
     // iat is whole seconds, so allow the second it was issued in.
     expect(signedIn.authTimeMs).toBeGreaterThanOrEqual(before - 1_000);
     expect(signedIn.authTimeMs).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('REQ-722: a Google callback for a flow whose max_age was changed is refused by the nonce', async () => {
+    const google = provider('google');
+    const { url, flow } = await google.begin(3_600);
+    const query = idp.authorize(url.href, account);
+    await expect(
+      google.finish(query, { ...flow, maxAgeSeconds: flow.maxAgeSeconds + 1 }, 3_600),
+    ).rejects.toThrow('OIDC callback refused');
   });
 
   it('REQ-722: any other provider still sends max_age and refuses an ID token without auth_time', async () => {
