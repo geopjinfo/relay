@@ -237,6 +237,62 @@ describe('v3 organization members (REQ-732, REQ-733)', () => {
     expect(form.getByLabelText('Organization role')).toHaveValue('admin');
   });
 
+  it("REQ-732: a refused invite's error clears once the invite form is edited (D-3258)", async () => {
+    const user = userEvent.setup();
+    open({
+      'POST /orgs/acme/invites': () =>
+        apiError(409, 'plan_limit_reached', 'The plan allows 1 member and 2 are used'),
+    });
+    const form = within(await screen.findByRole('form', { name: 'Invite to the organization' }));
+    await user.type(form.getByLabelText('Email'), 'linus@acme.io');
+    await user.click(form.getByRole('button', { name: 'Send invite' }));
+    expect(await screen.findByText(/2 are used/)).toBeInTheDocument();
+    await user.type(form.getByLabelText('Email'), 'x');
+    expect(screen.queryByText(/2 are used/)).not.toBeInTheDocument();
+    // A change of role is an edit too.
+    await user.click(form.getByRole('button', { name: 'Send invite' }));
+    expect(await screen.findByText(/2 are used/)).toBeInTheDocument();
+    await user.selectOptions(form.getByLabelText('Organization role'), 'admin');
+    expect(screen.queryByText(/2 are used/)).not.toBeInTheDocument();
+  });
+
+  // Guards: a retry already replaced the error, and the reset must stay scoped to invites.
+  it("REQ-732: a refused invite's error clears when a retry is taken (D-3258)", async () => {
+    const user = userEvent.setup();
+    let refuse = true;
+    open({
+      'POST /orgs/acme/invites': () =>
+        refuse
+          ? apiError(409, 'plan_limit_reached', 'The plan allows 1 member and 2 are used')
+          : json(201, MEMBERS.invites[0]),
+    });
+    const form = within(await screen.findByRole('form', { name: 'Invite to the organization' }));
+    await user.type(form.getByLabelText('Email'), 'linus@acme.io');
+    await user.click(form.getByRole('button', { name: 'Send invite' }));
+    expect(await screen.findByText(/2 are used/)).toBeInTheDocument();
+    refuse = false;
+    await user.click(form.getByRole('button', { name: 'Send invite' }));
+    await waitFor(() => {
+      expect(screen.queryByText(/2 are used/)).not.toBeInTheDocument();
+    });
+  });
+
+  it("REQ-733: editing the invite form leaves another action's error in place (D-3258)", async () => {
+    const user = userEvent.setup();
+    open({
+      'PATCH /orgs/acme/members/usr_2': () =>
+        apiError(409, 'conflict', 'The last owner cannot change role'),
+    });
+    await user.selectOptions(
+      await screen.findByRole('combobox', { name: 'Organization role for grace@acme.io' }),
+      'admin',
+    );
+    expect(await screen.findByText(/last owner/)).toBeInTheDocument();
+    const form = within(screen.getByRole('form', { name: 'Invite to the organization' }));
+    await user.type(form.getByLabelText('Email'), 'x');
+    expect(screen.getByText(/last owner/)).toBeInTheDocument();
+  });
+
   it('REQ-732: each pending invite shows how much of its life is left', async () => {
     open();
     const meter = await screen.findByRole('meter', {

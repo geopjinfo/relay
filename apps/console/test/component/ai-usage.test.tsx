@@ -2,7 +2,7 @@
 import '../support/dom.js';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { AiSpend, AiSpendBreakdown } from '@relay/contract';
+import type { AiSpend, AiSpendBreakdown, AiSpendForecast } from '@relay/contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axeViolations } from '../support/axe.js';
 import { apiError, json, type Responder } from '../support/fake-api.js';
@@ -169,6 +169,31 @@ const spendCalls = (calls: { path: string }[]) =>
   calls.map((c) => c.path).filter((p) => p.startsWith('/stats/ai-spend?'));
 const mainNav = () => screen.getByRole('navigation', { name: 'Main' });
 
+const FORECAST_DEC: AiSpendForecast = {
+  as_of: NOW.toISOString(),
+  month_start: '2026-12-01',
+  month_end: '2026-12-31',
+  history_days: 28,
+  total: {
+    month_to_date_micros: '3000000',
+    projected_micros: '9000000',
+    low_micros: '8000000',
+    high_micros: '10000000',
+  },
+  workflows: [],
+  models: [],
+  budgets: [
+    {
+      scope: 'workspace',
+      workflow_id: '',
+      limit_micros: '20000000',
+      spent_micros: '3000000',
+      status: 'within',
+      hit_on: null,
+    },
+  ],
+};
+
 describe('REQ-418: AI usage page', () => {
   it('REQ-418: a token tab gets no nav link and the page asks for a session, calling nothing', async () => {
     const { calls } = renderConsole({ hash: '#/ai/usage' });
@@ -288,36 +313,12 @@ describe('REQ-418: AI usage page', () => {
   });
 
   it('REQ-418: the six tiles say which numbers have no source yet, and the month shows its forecast against the budget', async () => {
-    const forecast = {
-      as_of: NOW.toISOString(),
-      month_start: '2026-12-01',
-      month_end: '2026-12-31',
-      history_days: 28,
-      total: {
-        month_to_date_micros: '3000000',
-        projected_micros: '9000000',
-        low_micros: '8000000',
-        high_micros: '10000000',
-      },
-      workflows: [],
-      models: [],
-      budgets: [
-        {
-          scope: 'workspace',
-          workflow_id: '',
-          limit_micros: '20000000',
-          spent_micros: '3000000',
-          status: 'within',
-          hit_on: null,
-        },
-      ],
-    };
     renderSignedIn({
       hash: '#/ai/usage',
       routes: {
         ...ON,
         [MONTH]: () => json(200, spend),
-        'GET /stats/ai-spend/forecast': () => json(200, forecast),
+        'GET /stats/ai-spend/forecast': () => json(200, FORECAST_DEC),
       },
     });
     const tile = (label: string) => screen.getByText(label, { selector: 'dt' }).parentElement;
@@ -391,6 +392,71 @@ describe('REQ-418: AI usage page', () => {
     await waitFor(() => {
       expect(tile()).toHaveTextContent('Forecast, Dec 31$3.00range $3.00 to $3.20');
     });
+  });
+
+  it('REQ-418: the chart adds the month up and draws its forecast and budget, and a week draws neither', async () => {
+    const user = userEvent.setup();
+    renderSignedIn({
+      hash: '#/ai/usage',
+      routes: {
+        ...ON,
+        [MONTH]: () => json(200, spend),
+        [WEEK]: () => json(200, spend),
+        'GET /stats/ai-spend/forecast': () => json(200, FORECAST_DEC),
+      },
+    });
+    const chart = await screen.findByRole('region', {
+      name: 'Cumulative spend against the budget',
+    });
+    await waitFor(() => {
+      expect(chart.querySelector('[data-forecast]')).not.toBeNull();
+    });
+    expect(chart.querySelector('[data-budget]')).not.toBeNull();
+    expect(chart).toHaveTextContent('ActualForecastForecast rangeBudget');
+    // The line ends at the window's total, and the rule is labelled with the budget.
+    expect(chart).toHaveTextContent('$3.00 so far');
+    expect(chart).toHaveTextContent('budget $20');
+    // The day table still speaks every day for assistive tech.
+    expect(within(chart).getByRole('table', { name: 'Spend by day, UTC' })).toBeInTheDocument();
+    const picker = screen.getByRole('group', { name: 'Window' });
+    await user.click(within(picker).getByRole('button', { name: '7d' }));
+    const week = await screen.findByRole('region', {
+      name: 'Cumulative spend against the budget',
+    });
+    await waitFor(() => {
+      expect(week.querySelector('[data-spend-days]')).not.toBeNull();
+    });
+    expect(week.querySelector('[data-forecast]')).toBeNull();
+    expect(week.querySelector('[data-budget]')).toBeNull();
+    expect(week).not.toHaveTextContent('Forecast');
+    expect(week).toHaveTextContent('Actual');
+  });
+
+  it('REQ-418: a month with a projection but no range and no budget keys only what it draws', async () => {
+    const bare: AiSpendForecast = {
+      ...FORECAST_DEC,
+      total: { ...FORECAST_DEC.total, low_micros: null, high_micros: null },
+      budgets: [],
+    };
+    renderSignedIn({
+      hash: '#/ai/usage',
+      routes: {
+        ...ON,
+        [MONTH]: () => json(200, spend),
+        'GET /stats/ai-spend/forecast': () => json(200, bare),
+      },
+    });
+    const chart = await screen.findByRole('region', {
+      name: 'Cumulative spend against the budget',
+    });
+    await waitFor(() => {
+      expect(chart.querySelector('[data-forecast]')).not.toBeNull();
+    });
+    expect(chart.querySelector('[data-budget]')).toBeNull();
+    expect(chart.querySelector('[data-forecast] path.fill-accent\\/15')).toBeNull();
+    expect(chart).toHaveTextContent('ActualForecast');
+    expect(chart).not.toHaveTextContent('Forecast range');
+    expect(chart).not.toHaveTextContent('Budget');
   });
 
   it('REQ-418: the window lives in the URL and a new window reads once more', async () => {
@@ -608,7 +674,9 @@ describe('REQ-418: AI usage page', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Split failed');
     // Shown once, in the day panel; the model and step panels wait for the retry.
-    expect(screen.getByRole('region', { name: 'Spend by day, UTC' })).toContainElement(alert);
+    expect(
+      screen.getByRole('region', { name: 'Cumulative spend against the budget' }),
+    ).toContainElement(alert);
     expect(screen.queryByRole('table', { name: 'Spend by step, dearest first' })).toBeNull();
     expect(screen.getByText('Spend, month to date').closest('div')).toHaveTextContent('$3.00');
     expect(screen.getByRole('table', { name: 'Dearest runs' })).toBeInTheDocument();
