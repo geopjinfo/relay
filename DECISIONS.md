@@ -10165,3 +10165,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the preview is the source of truth for the layout; keeping the URL as the only thing that opens a step keeps links, focus and the Close link as they are.
 - **Trade-off:** a run page with no step open now shows a near-empty panel; at 80rem it holds the payload's place, as in the preview. A phone's timeline can scroll sideways when a step name is long.
 
+## D-3310 Links use the preview's accent in the dark theme; sign-in's standalone links carry no underline (REQ-722, REQ-303)
+- **Date:** 2026-12-14
+- **Context:** next to the app preview, the live sign-in read differently: in the dark theme its links were the pale `#d7ccfe`, close to the body text, where the preview's are the accent `#b9a1fe`; every link carried a solid underline, "Forgot it?" was body-coloured, and the preview shows neither.
+- **Decision:** the standard dark `--link` is `#b9a1fe`, the preview's accent (8.99:1 on the page, 8.19:1 on a surface, 6.85:1 on a subtle fill). The more-contrast themes keep their own values. On sign-in, "Forgot it?" and "Paste a token instead" stand alone, so they carry no underline until hover, as in the preview. Links inside a sentence on sign-in, sign-up and verify drop their solid `underline underline-offset-2` and take the shared thin underline in a 40% tint of the link colour.
+- **Why:** the preview is the spec for the signed-out pages. A link inside a sentence still needs a cue beyond hue, because the accent is only about 1.5:1 against the muted text around it (WCAG 1.4.1); the shared tint is the lightest cue that passes, and standalone links don't need one.
+- **Trade-off:** the dark theme's links and the focus ring are now different purples (focus stays `#d7ccfe`). The sign-in page still has no version and build in its footer: the image carries no build version to show, so that part of the preview stays out.
+
