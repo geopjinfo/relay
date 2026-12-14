@@ -76,6 +76,12 @@ function open(routes: Record<string, Responder>) {
   });
 }
 
+// D-3300: add forms open in a dialog from a button in their panel's header.
+async function openForm(user: ReturnType<typeof userEvent.setup>, button: string, form: string) {
+  await user.click(await screen.findByRole('button', { name: button }));
+  return within(await screen.findByRole('form', { name: form }));
+}
+
 const aiCalls = (calls: Recorded[]) => calls.filter(({ path }) => path.startsWith('/ai/'));
 
 describe('REQ-438: AI providers and budgets in Admin', () => {
@@ -152,7 +158,7 @@ describe('REQ-438: AI providers and budgets in Admin', () => {
     expect(card.getByText('Ends in wxyz')).toBeInTheDocument();
     expect(card.getByText('Off')).toBeInTheDocument();
 
-    const form = within(screen.getByRole('form', { name: 'Add a connection' }));
+    const form = await openForm(user, 'Connect a provider', 'Add a connection');
     await user.type(form.getByLabelText('Provider'), 'acme');
     await user.type(form.getByLabelText('Base URL'), 'http://api.acme.test/v1');
     await user.type(form.getByLabelText('Models, one per line'), 'model-one{Enter}model-two');
@@ -173,9 +179,12 @@ describe('REQ-438: AI providers and budgets in Admin', () => {
     await user.type(form.getByLabelText('Base URL'), 'https://api.acme.test/v1');
     await user.type(key, 'sk-test-0123456789');
     await user.click(form.getByRole('button', { name: 'Add connection' }));
-    expect(await form.findByRole('status')).toHaveTextContent(
-      'Added acme. It starts off: test it, then turn it on.',
-    );
+    expect(
+      await screen.findByText('Added acme. It starts off: test it, then turn it on.'),
+    ).toHaveAttribute('role', 'status');
+    await waitFor(() => {
+      expect(screen.queryByRole('form', { name: 'Add a connection' })).not.toBeInTheDocument();
+    });
     const post = calls.find(({ method }) => method === 'POST');
     expect(JSON.parse(post?.body ?? '{}')).toEqual({
       provider: 'acme',
@@ -185,7 +194,6 @@ describe('REQ-438: AI providers and budgets in Admin', () => {
     });
     expect(post?.headers.get('authorization')).toBeNull();
     expect(key).toHaveValue('');
-    expect(form.getByLabelText('Provider')).toHaveValue('');
     expect(await screen.findByRole('article', { name: 'acme' })).toBeInTheDocument();
     expect(JSON.stringify(queryClient.getMutationCache().getAll())).not.toContain('sk-test');
     expect(
@@ -205,7 +213,7 @@ describe('REQ-438: AI providers and budgets in Admin', () => {
       'POST /ai/connections': () =>
         apiError(400, 'invalid_request', 'That base URL is not on the allowlist'),
     });
-    const form = within(await screen.findByRole('form', { name: 'Add a connection' }));
+    const form = await openForm(user, 'Connect a provider', 'Add a connection');
     await user.type(form.getByLabelText('Provider'), 'acme');
     await user.type(form.getByLabelText('Base URL'), 'https://api.acme.test/v1');
     await user.type(form.getByLabelText('Models, one per line'), 'model-one');
@@ -302,7 +310,7 @@ describe('REQ-438: AI providers and budgets in Admin', () => {
     );
     expect(cap.queryByRole('meter')).toBeNull();
 
-    const form = within(screen.getByRole('form', { name: 'Set a budget' }));
+    const form = await openForm(user, 'Set a budget', 'Set a budget');
     await user.selectOptions(form.getByLabelText('Applies to'), 'One workflow, per month');
     await user.type(form.getByLabelText('Amount in dollars'), '200');
     await user.click(form.getByRole('button', { name: 'Save budget' }));
@@ -320,9 +328,13 @@ describe('REQ-438: AI providers and budgets in Admin', () => {
     await user.clear(form.getByLabelText('Amount in dollars'));
     await user.type(form.getByLabelText('Amount in dollars'), '0.1');
     await user.click(form.getByRole('button', { name: 'Save budget' }));
-    expect(await form.findByRole('status')).toHaveTextContent(
-      'Saved. Cap on each run is now $0.10.',
+    expect(await screen.findByText('Saved. Cap on each run is now $0.10.')).toHaveAttribute(
+      'role',
+      'status',
     );
+    await waitFor(() => {
+      expect(screen.queryByRole('form', { name: 'Set a budget' })).not.toBeInTheDocument();
+    });
     const bodies = calls.filter(({ method }) => method === 'PUT').map(({ body }) => body);
     expect(bodies).toEqual([
       '{"scope":"workflow","workflow_id":"wf_a","limit_micros":"200000000"}',
@@ -388,7 +400,7 @@ describe('REQ-438: AI providers and budgets in Admin', () => {
     ).toBeInTheDocument();
     expect(await screen.findByRole('article', { name: 'Workspace monthly budget' })).toBeVisible();
     expect(screen.getByText('Only admins and owners change budgets.')).toBeInTheDocument();
-    expect(screen.queryByRole('form', { name: 'Set a budget' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Set a budget' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remove budget' })).not.toBeInTheDocument();
     expect(calls.some(({ path }) => path === '/ai/connections')).toBe(false);
   });

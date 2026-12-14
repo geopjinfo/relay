@@ -61,8 +61,14 @@ const keyCalls = (calls: Recorded[]) =>
 
 const REVOKE = '/ai/gateway-keys/ext_6f1c2a40-0d5e-4c55-9b0e-1f2a3b4c5d6e/revoke';
 
+// D-3300: the mint form opens in a dialog from the panel's Mint a key button.
+async function openMint(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'Mint a key' }));
+  return within(await screen.findByRole('form', { name: 'Mint a gateway key' }));
+}
+
 async function mintOne(user: ReturnType<typeof userEvent.setup>) {
-  const form = within(await screen.findByRole('form', { name: 'Mint a gateway key' }));
+  const form = await openMint(user);
   await user.type(form.getByLabelText('Label'), 'CRM');
   await user.type(form.getByLabelText('Routes, one per line'), 'openai/gpt-a');
   await user.type(form.getByLabelText('Monthly budget (dollars)'), '1');
@@ -114,7 +120,7 @@ describe('REQ-423: gateway keys in Admin > AI', () => {
         return json(201, { ...minted, key: KEY });
       },
     });
-    const form = within(await screen.findByRole('form', { name: 'Mint a gateway key' }));
+    const form = await openMint(user);
     await user.click(form.getByRole('button', { name: 'Mint key' }));
     expect(form.getByRole('status')).toHaveTextContent(/Enter a label/);
     expect(calls.some(({ method }) => method === 'POST')).toBe(false);
@@ -150,9 +156,10 @@ describe('REQ-423: gateway keys in Admin > AI', () => {
     expect(cached).not.toContain('prism_');
     expect(await axeViolations(document.body)).toEqual([]);
 
+    expect(screen.queryByRole('form', { name: 'Mint a gateway key' })).not.toBeInTheDocument();
     await user.click(within(shown).getByRole('button', { name: 'Done' }));
     expect(screen.queryByText(KEY)).not.toBeInTheDocument();
-    expect(screen.getByRole('form', { name: 'Mint a gateway key' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mint a key' })).toBeEnabled();
   });
 
   it('REQ-423: shows the api refusal of a mint beside the form', async () => {
@@ -161,7 +168,7 @@ describe('REQ-423: gateway keys in Admin > AI', () => {
       'POST /ai/gateway-keys': () =>
         apiError(409, 'key_limit_reached', 'This workspace has 20 active gateway keys'),
     });
-    const form = within(await screen.findByRole('form', { name: 'Mint a gateway key' }));
+    const form = await openMint(user);
     await user.type(form.getByLabelText('Label'), 'CRM');
     await user.type(form.getByLabelText('Routes, one per line'), 'openai/gpt-a');
     await user.type(form.getByLabelText('Monthly budget (dollars)'), '1');
@@ -255,12 +262,28 @@ describe('REQ-423: gateway keys in Admin > AI', () => {
     }
   });
 
-  it('REQ-423: Done moves focus to the mint form', async () => {
+  it('REQ-423: Done moves focus to the mint button', async () => {
     const user = userEvent.setup();
     open({ 'POST /ai/gateway-keys': mintAnswer });
     const shown = await mintOne(user);
+    expect(screen.getByRole('button', { name: 'Mint a key' })).toBeDisabled();
     await user.click(within(shown).getByRole('button', { name: 'Done' }));
-    expect(screen.getByRole('heading', { name: 'Mint a gateway key' })).toHaveFocus();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Mint a key' })).toHaveFocus();
+    });
+  });
+
+  it('REQ-423: Cancel closes the mint dialog without a call and returns to its button', async () => {
+    const user = userEvent.setup();
+    const { calls } = open({});
+    const form = await openMint(user);
+    await user.type(form.getByLabelText('Label'), 'CRM');
+    await user.click(form.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('form', { name: 'Mint a gateway key' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: 'Mint a key' })).toHaveFocus();
+    expect(calls.some(({ method }) => method === 'POST')).toBe(false);
   });
 
   it('REQ-423: the minted key stays out of storage and the address, asks before leaving, and is gone after leaving', async () => {
@@ -293,7 +316,7 @@ describe('REQ-423: gateway keys in Admin > AI', () => {
       });
       expect(reload()).toBe(true);
       window.location.hash = '#/settings/admin/ai';
-      expect(await screen.findByRole('form', { name: 'Mint a gateway key' })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Mint a key' })).toBeEnabled();
       expect(screen.queryByText(KEY)).not.toBeInTheDocument();
     } finally {
       confirm.mockRestore();
