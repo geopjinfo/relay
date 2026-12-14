@@ -59,6 +59,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The multi-tenant api gets a purge login (REQ-218, REQ-782, D-3073, no issue): `compose.multi.yaml` sets `DATABASE_PURGE_URL` to the relay login in the `relay_purge` role, so retention and erasure run instead of logging "run retention is on but DATABASE_PURGE_URL is not set".
 
 ### Changed
+- The first-run setup wizard follows the app preview (REQ-431, D-3360, no issue): a 520 px hairline panel under the step strip, each step titled by its question, full-width fields, the sign-in methods listed with the one in use marked, the first workflow picked as a radio card, and Back on the left with Skip and Continue or Finish setup on the right.
 - Failed runs by error follow the app preview's failures table (REQ-238, D-3319, no issue): error code over its title, workflows by name, runs, last seen, on-failure handling and a Recover button per row.
 - The approvals page follows the app preview (REQ-247, REQ-367, D-3318, no issue): no tip bar, the ghost help icon, an outlined Reject, and a pending approval's workflow, run and step in the head instead of a list of rows.
 - The integrations page follows the app preview (REQ-476, D-3317, no issue): a Vendors grid (Stripe, Slack, Resend, GitHub, Zendesk, Intercom, Teams, Sheets, Airtable, Notion, any OpenAPI) with each vendor's kind and what a retry does, then the platform features under Built in, ready ones first, "Needs setup" for what is off, and Manage and Docs actions.

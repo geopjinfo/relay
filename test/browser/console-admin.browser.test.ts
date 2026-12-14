@@ -222,13 +222,15 @@ describe('admin area in a real browser (REQ-447)', () => {
       try {
         const name = page.getByRole('textbox', { name: 'Workspace name' });
         await name.fill('Operations');
-        await page.getByRole('button', { name: 'Save and continue' }).click();
-        await page.getByRole('button', { name: 'Confirm sign-in' }).click();
+        await page.getByRole('button', { name: 'Continue' }).click();
+        await page.getByRole('heading', { name: 'How will people sign in?' }).waitFor();
+        await page.getByRole('button', { name: 'Continue' }).click();
         await page.getByRole('heading', { name: 'Invite teammates' }).waitFor();
         // Invitations need OIDC sign-in, which this deployment doesn't run (REQ-435).
         await page.getByText('Teammate invitations require OIDC sign-in.').waitFor();
         await page.getByRole('button', { name: 'Continue' }).click();
-        await page.getByRole('button', { name: 'Start with a blank workflow' }).click();
+        await page.getByRole('radio', { name: /Start with a blank workflow/ }).check();
+        await page.getByRole('button', { name: 'Finish setup' }).click();
         await page.waitForURL(/#\/workflows\/[^/]+\/builder$/);
         const setup = await wizard.harness.app.inject({
           method: 'GET',
@@ -251,7 +253,7 @@ describe('admin area in a real browser (REQ-447)', () => {
         await heading(page, 'System health');
         // The name comes from the setup read, so the wizard has had its chance to take over.
         await page.getByText('Operations').waitFor();
-        expect(await page.getByRole('heading', { name: 'Set up your workspace' }).count()).toBe(0);
+        expect(await page.getByRole('region', { name: 'Set up your workspace' }).count()).toBe(0);
       } finally {
         await page.close();
       }
