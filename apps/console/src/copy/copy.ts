@@ -229,7 +229,6 @@ export const EMPTY_STATES = {
  */
 export const HINTS = {
   runs: 'Filter the list, then save the filters as a view to come back to them in one click.',
-  approvals: 'A run waits here until someone decides: Approve lets it go on, Reject stops it.',
   builder: 'Select a step and press an arrow key to move it; Tidy puts every step back in place.',
 } as const satisfies Readonly<Record<string, string>>;
 
