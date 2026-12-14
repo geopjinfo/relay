@@ -1,6 +1,6 @@
 import { useState, type JSX } from 'react';
 import type { Project, WorkflowStatsRow } from '@relay/contract';
-import { projectRows } from '../app/project-tree.js';
+import { projectPath, projectRows } from '../app/project-tree.js';
 import { hrefFor } from '../app/router.js';
 import { stringifySearch } from '../app/search.js';
 import { formatRate, runsHref } from '../app/workflow-stats.js';
@@ -41,7 +41,7 @@ const CELL =
 
 const WORKFLOW_COLUMNS = ['Workflow', 'Status', 'Runs, 24 h', 'Success', 'p95', 'Last run'];
 
-const STATUS_FILTERS = { any: 'Status: any', published: 'Published', draft: 'Draft' } as const;
+const STATUS_FILTERS = { any: 'Any status', published: 'Published', draft: 'Draft' } as const;
 type StatusFilter = keyof typeof STATUS_FILTERS;
 const isStatusFilter = (v: string): v is StatusFilter => v in STATUS_FILTERS;
 
@@ -136,11 +136,16 @@ function ProjectTree(props: {
     'flex min-h-8 items-center gap-2 rounded-control px-2 text-sm text-fg-muted no-underline hover:bg-subtle hover:text-fg aria-[current=page]:bg-subtle aria-[current=page]:font-medium aria-[current=page]:text-fg';
   const tally = (here: boolean) =>
     here && count !== null ? (
-      <span className="ml-auto font-mono text-2xs text-fg-subtle tabular-nums">{count}</span>
+      <>
+        <span aria-hidden="true" className="ml-auto font-mono text-2xs text-fg-subtle tabular-nums">
+          {count}
+        </span>
+        <span className="sr-only">{`, ${count} workflows`}</span>
+      </>
     ) : null;
   return (
     <div className="grid gap-2">
-      <nav aria-label="Projects">
+      <nav aria-label="Project folders">
         {/* A wrapping row of chips until the rail has room, as the preview's phone list. */}
         <ul className="m-0 flex list-none flex-wrap gap-1 p-0 @5xl:grid @5xl:gap-px">
           <li>
@@ -154,19 +159,30 @@ function ProjectTree(props: {
               {tally(current === undefined)}
             </a>
           </li>
-          {projectRows(projects).map(({ project, level }) => (
-            <li key={project.id} className={INDENT[level - 1] ?? INDENT[INDENT.length - 1]}>
-              <a
-                href={folderHref(project.id, nested)}
-                aria-current={project.id === current?.id ? 'page' : undefined}
-                className={row}
-              >
-                <Folder {...ICON} />
-                <span className="min-w-0 truncate">{project.name}</span>
-                {tally(project.id === current?.id)}
-              </a>
-            </li>
-          ))}
+          {projectRows(projects).map(({ project, level }) => {
+            // A nested folder says where it sits, since the indent alone is only visual.
+            const parents = projectPath(projects, project.id).slice(0, -1);
+            return (
+              <li key={project.id} className={INDENT[level - 1] ?? INDENT[INDENT.length - 1]}>
+                <a
+                  href={folderHref(project.id, nested)}
+                  aria-current={project.id === current?.id ? 'page' : undefined}
+                  className={row}
+                >
+                  <Folder {...ICON} />
+                  <span className="min-w-0 truncate">
+                    {project.name}
+                    {parents.length > 0 && (
+                      <span className="sr-only">
+                        {`, in ${parents.map((p) => p.name).join(' / ')}`}
+                      </span>
+                    )}
+                  </span>
+                  {tally(project.id === current?.id)}
+                </a>
+              </li>
+            );
+          })}
         </ul>
       </nav>
       {current !== undefined && (
@@ -227,7 +243,8 @@ export function WorkflowsExplorer(props: {
         w.id.toLowerCase().includes(needle)),
   );
   // A summary carries no project, so the sub-line names it only inside an open project.
-  const projectOf = (): string | null => current?.name ?? null;
+  // With nested projects on, a row may sit in a child, so no project name is claimed.
+  const projectOf = (): string | null => (props.nested ? null : (current?.name ?? null));
   const entering = useRowEntrance(missing ? [] : shown.map((w) => w.id));
   const byId = new Map((stats.data?.workflows ?? []).map((w) => [w.workflow_id, w]));
   // After a failed poll the old numbers stay cached, but the page no longer vouches for them.
@@ -265,10 +282,8 @@ export function WorkflowsExplorer(props: {
           </>
         }
       />
-      {/* Without the projects rail the sample workflows keep their row under the head. */}
-      {managesExamples && !(placed && !missing && projects.data !== undefined) && (
-        <ExamplesActions examples={examples.data?.examples ?? []} />
-      )}
+      {/* Console-only: the sample workflows keep a quiet row under the head (D-3314). */}
+      {managesExamples && <ExamplesActions examples={examples.data?.examples ?? []} />}
       {projects.isError && (
         <ErrorBanner error={projects.error} onRetry={() => void projects.refetch()} />
       )}
@@ -287,8 +302,13 @@ export function WorkflowsExplorer(props: {
         }`}
       >
         {placed && !missing && projects.data !== undefined && (
-          <aside aria-label="Projects" className="grid content-start gap-2">
-            <p className="m-0 px-2 label-caps text-fg-muted max-@5xl:sr-only">Projects</p>
+          <aside aria-labelledby="projects-rail-title" className="grid content-start gap-2">
+            <p
+              id="projects-rail-title"
+              className="m-0 px-2 label-caps text-fg-muted max-@5xl:sr-only"
+            >
+              Projects
+            </p>
             <ProjectTree
               projects={projects.data}
               current={current}
@@ -297,8 +317,6 @@ export function WorkflowsExplorer(props: {
                 list.isSuccess ? `${String(list.workflows.length)}${list.hasMore ? '+' : ''}` : null
               }
             />
-            {/* Console-only: the sample workflows, kept at the rail's foot (D-3314). */}
-            {managesExamples && <ExamplesActions examples={examples.data?.examples ?? []} />}
           </aside>
         )}
         {/* A new column once placed: the skeleton's column leaves rather than moving aside. */}
@@ -343,7 +361,7 @@ export function WorkflowsExplorer(props: {
                     <input
                       type="search"
                       value={q}
-                      placeholder="Search by name or id"
+                      placeholder="Filter by name or id"
                       className={`${TOOL} w-64 max-w-full pl-7`}
                       onChange={(e) => {
                         setQ(e.currentTarget.value);
@@ -392,7 +410,8 @@ export function WorkflowsExplorer(props: {
               {shown.length === 0 && (
                 <p className={`m-0 flex flex-wrap items-center gap-2 ${PANEL_PAD}`}>
                   No workflow{list.hasMore ? ' loaded so far' : ''} matches
-                  {needle === '' ? ' that status' : ` “${q.trim()}”`}.
+                  {needle === '' ? '' : ` “${q.trim()}”`}
+                  {status === 'any' ? '' : ` with status ${STATUS_FILTERS[status].toLowerCase()}`}.
                   <Button
                     variant="secondary"
                     onClick={() => {

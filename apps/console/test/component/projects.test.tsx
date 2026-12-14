@@ -271,18 +271,28 @@ describe('REQ-451: the workflows list by project', () => {
   it('REQ-451: the projects rail is the whole tree as folders; opening one marks it and narrows the list (D-3314)', async () => {
     const user = userEvent.setup();
     const { calls, container } = renderSignedIn({ hash: '#/workflows', routes });
-    const rail = await screen.findByRole('navigation', { name: 'Projects' });
-    // All workflows first with the list's count, then every project in tree order.
+    const rail = await screen.findByRole('navigation', { name: 'Project folders' });
+    // All workflows first with the list's count, then every project in tree order; a nested
+    // folder names its parent, since the indent is only visual.
     const links = within(rail).getAllByRole('link');
-    expect(links.map((l) => l.textContent)).toEqual(['All workflows2', 'default', 'a', 'b']);
+    await waitFor(() => {
+      expect(links[0]).toHaveAccessibleName('All workflows, 2 workflows');
+    });
+    expect(links.map((l) => l.textContent.replace(/\d*,.*$/, ''))).toEqual([
+      'All workflows',
+      'default',
+      'a',
+      'b',
+    ]);
+    expect(links[3]).toHaveAccessibleName('b, in a');
     expect(links[0]).toHaveAttribute('aria-current', 'page');
-    expect(within(rail).getByRole('link', { name: 'b' })).toHaveAttribute(
+    expect(within(rail).getByRole('link', { name: 'b, in a' })).toHaveAttribute(
       'href',
       '#/workflows?project=prj_b',
     );
     await user.click(within(rail).getByRole('link', { name: 'a' }));
     await waitFor(() => {
-      expect(within(rail).getByRole('link', { name: /^a/ })).toHaveAttribute(
+      expect(within(rail).getByRole('link', { name: 'a, 1 workflows' })).toHaveAttribute(
         'aria-current',
         'page',
       );
@@ -295,8 +305,12 @@ describe('REQ-451: the workflows list by project', () => {
     expect(document.querySelector('[data-eyebrow]')).toHaveTextContent(
       /^Project · a · 1 workflow · \d+ published$/,
     );
+    // Inside one project the row's mono line names it.
+    expect(screen.getByText('wf_expense_approval').parentElement).toHaveTextContent(/ · a$/);
     await user.click(screen.getByRole('link', { name: 'Include nested projects' }));
     expect(await screen.findByText('wf_support_triage')).toBeInTheDocument();
+    // With nested projects a row may sit in a child, so the line claims no project.
+    expect(screen.getByText('wf_support_triage').parentElement).not.toHaveTextContent(/ · a$/);
     expect(calls.map((c) => c.path)).toContain(
       '/workflows?limit=50&project_id=prj_a&include_subprojects=true',
     );
@@ -344,7 +358,7 @@ describe('REQ-451: the workflows list by project', () => {
       routes: { ...routes, 'GET /ops/flags': () => flags('production', false) },
     });
     expect(await screen.findByText('wf_support_triage')).toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: 'Projects' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Project folders' })).toBeNull();
     expect(calls.some((c) => c.path === '/projects' || c.path.includes('project_id'))).toBe(false);
   });
 
@@ -370,7 +384,7 @@ describe('REQ-451: the workflows list by project', () => {
       routes: { ...routes, 'GET /ops/flags': () => flags('graded', true) },
     });
     expect(await screen.findByText('wf_support_triage')).toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: 'Projects' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Project folders' })).toBeNull();
     expect(calls.some((c) => c.path === '/projects')).toBe(false);
   });
 });

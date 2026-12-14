@@ -93,6 +93,11 @@ describe('v2 workflows list (signed in)', () => {
       `#/runs?workflowId=${WF}&range=24h&status=failed`,
     );
     expect(row).toHaveTextContent('77.8%');
+    // Below 90% the rate takes the danger ink, and the mono line names the trigger (D-3314).
+    expect(within(row).getByText('77.8%')).toHaveClass('text-danger-text');
+    expect(within(row).getByText(WF).parentElement).toHaveTextContent(
+      `${WF} · ${summaryFor(WF).trigger_type}`,
+    );
     expect(row).toHaveTextContent('4.2 s');
     expect(within(row).getByRole('time')).toHaveAttribute('dateTime', '2026-12-01T11:55:00.000Z');
 

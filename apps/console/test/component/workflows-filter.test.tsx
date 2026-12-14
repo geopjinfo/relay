@@ -90,7 +90,9 @@ describe('workflows list filter', () => {
     expect(count()).toHaveTextContent('1 of 3 workflows match.');
     await user.type(screen.getByRole('searchbox', { name: 'Filter by name or id' }), 'expense');
     expect(screen.queryByRole('table')).toBeNull();
-    expect(screen.getByText(/No workflow matches “expense”\./)).toBeInTheDocument();
+    expect(
+      screen.getByText(/No workflow matches “expense” with status draft\./),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Clear the filter' }));
     expect(status).toHaveValue('any');
     expect(ids()).toHaveLength(3);
@@ -111,7 +113,10 @@ describe('workflows list filter', () => {
     expect(within(card).getByRole('heading', { level: 2 })).toHaveClass('sr-only');
     expect(within(card).getByText('3 shown')).toBeVisible();
     expect(screen.queryByRole('note', { name: 'Tip' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'What is “Workflow”?' })).not.toHaveClass('bg-surface');
+    expect(screen.getByRole('button', { name: 'What is “Workflow”?' })).toHaveClass(
+      'border-transparent',
+      'bg-transparent',
+    );
     expect(
       within(table)
         .getAllByRole('columnheader')

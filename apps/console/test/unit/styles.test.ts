@@ -792,7 +792,8 @@ describe('brand C shape, borders, elevation and focus (REQ-303)', () => {
       for (const m of text.matchAll(
         /<\w*Dialog\.Popup\b[\s\S]*?className=(?:\{?"([^"]*)"|\{(\w+))/g,
       )) {
-        if (m[2] === 'dialogPopup' || m[2] === 'SHEET_POPUP' || m[2] === 'BOTTOM_SHEET_POPUP') continue;
+        if (m[2] === 'dialogPopup' || m[2] === 'SHEET_POPUP' || m[2] === 'BOTTOM_SHEET_POPUP')
+          continue;
         expect(m[1] ?? '', file).toMatch(/\brounded-dialog\b/);
       }
       // The shared dialog frame (REQ-795) is the one place a dialog's classes live outside one.
