@@ -171,8 +171,16 @@ const screens: Screen[] = [
         .or(page.getByText(/^System health shows in production only/)),
   },
   { path: '/settings/admin/members', heading: 'Members and roles', ready: 'tbody tr' },
-  { path: '/settings/admin/api-keys', heading: 'API keys', ready: 'main form' },
-  { path: '/settings/admin/secrets', heading: 'Secrets', ready: 'main form' },
+  {
+    path: '/settings/admin/api-keys',
+    heading: 'API keys',
+    ready: (page) => page.getByRole('button', { name: 'Create key' }),
+  },
+  {
+    path: '/settings/admin/secrets',
+    heading: 'Secrets',
+    ready: (page) => page.getByRole('button', { name: 'Add secret' }),
+  },
   {
     path: '/settings/admin/inbound-webhooks',
     heading: 'Inbound webhooks',
