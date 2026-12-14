@@ -10284,6 +10284,14 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the preview is the spec, and a workflow's name says more than its section.
 - **Trade-off:** extrapolated where the preview has no crumb of its own: Templates / Use a template, Integrations / Changes, Workflows / <name> / Tests. Runs in the Simple view still show only "Runs" (REQ-359: no ids there), unlike the preview's mono id.
 
+## D-3324 Run now and the serving version move into the workflow page head
+
+- **Date:** 2026-12-14
+- **Context:** the preview's workflow page puts Run now in the head beside Edit in builder and shows the live version next to the status. The console had a separate "Run" section lower down and no version in the head (D-3315 left both as follow-ups).
+- **Decision:** `TriggerRun` renders as a secondary button with a play icon, first in the PageHeader actions; the old section is gone from workflow operations. The Status fact shows the chip plus `v<n>` from the versions query the page already loads.
+- **Why:** the preview is the spec, and running a workflow is the page's main action.
+- **Trade-off:** the preview's tab counts are a can't: the api counts runs only inside a time window, so a bare number on a tab would read as all runs. Tabs stay without counts.
+
 ## D-3360 The first-run setup wizard takes the preview's setup panel (REQ-431)
 - **Date:** 2026-12-14
 - **Context:** the preview's `#setup` is a bare 520 px panel: a four-tab step strip, a 22 px title per step ("Name your workspace", "How will people sign in?"), `.field` labels over full-width inputs, sign-in methods as a radio list, and a footer with Back on the left and Continue (Finish setup on the last step) on the right. Ours had a fixed "Set up your workspace" h1 with a second h2 per step, small inline fields, a different button per step (Save and continue, Confirm sign-in, two start buttons) and Back beside Skip under the body, in a shadowed 576 px card.
@@ -10297,3 +10305,11 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** `test:browser` moves to a `browser` job beside `check`, with the same Postgres service and env, its own install and build, and a 30-minute limit. Chromium is cached under `~/.cache/ms-playwright`, keyed by the pinned Playwright version; a cache hit installs only its system packages. `check` keeps its 45 minutes and every other step. `pnpm ci:local` is unchanged, so the merge gate runs the same checks as before.
 - **Why:** run side by side, a pull request's checks finish in about 33 minutes instead of 45 or more, and neither job is near its limit. Raising the limit alone would have kept the wall time growing with the suite.
 - **Trade-off:** the browser job repeats checkout, install and build, about two minutes of runner time, on a public repo where standard runners are free (D-223's reason for one job no longer applies). A green run now means both jobs are green.
+
+## D-3325 The approvals page's first tab reads Waiting
+
+- **Date:** 2026-12-14
+- **Context:** D-3318 left the tab as "Pending" while the preview says Waiting.
+- **Decision:** the tab's label becomes Waiting. The URL value (`?tab=pending`), the list's name ("Pending approvals, oldest first") and the status word on a row stay as they were.
+- **Why:** the preview is the spec, and "Waiting" matches the eyebrow ("N waiting") and the sidebar count.
+- **Trade-off:** the label and the URL value now differ; renaming the URL would break saved links for no visible gain.

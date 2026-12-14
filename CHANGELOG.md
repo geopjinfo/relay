@@ -62,6 +62,8 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The multi-tenant api gets a purge login (REQ-218, REQ-782, D-3073, no issue): `compose.multi.yaml` sets `DATABASE_PURGE_URL` to the relay login in the `relay_purge` role, so retention and erasure run instead of logging "run retention is on but DATABASE_PURGE_URL is not set".
 
 ### Changed
+- The approvals page's first tab reads "Waiting", as in the app preview; its address stays `?tab=pending` (REQ-247, D-3325, no issue).
+- The workflow page's head carries Run now and the serving version beside the status, as in the app preview (REQ-251, REQ-302, D-3324, no issue).
 - The top bar shows the app preview's crumbs, such as "Workflows / <name>" and "AI / Usage and cost", with only the page on a phone (REQ-241, D-3323, no issue).
 - The hosted demo turns on failure routing, so failed runs group by error there and orgs can add on-failure handlers and undos (REQ-238, REQ-583, D-3322, no issue).
 - Admin > AI providers is compact (REQ-438, REQ-423, D-3300, no issue): connections, gateway keys and routes are one row each in a panel, and Add a connection, Mint a gateway key and Set a budget open as dialogs from a button in their panel's bar. The page is about half as tall.

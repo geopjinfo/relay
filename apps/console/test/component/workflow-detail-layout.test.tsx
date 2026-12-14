@@ -57,6 +57,52 @@ describe('workflow detail layout (REQ-302)', () => {
     );
   });
 
+  it('REQ-251, REQ-302: Run now sits in the head before Edit in builder, and the status carries the serving version (D-3324)', async () => {
+    const user = userEvent.setup();
+    renderSignedIn({
+      hash: `#/workflows/${WF}`,
+      routes: {
+        ...routes,
+        [`GET /workflows/${WF}/versions`]: () =>
+          json(200, {
+            workflow_id: WF,
+            published_version: 4,
+            draft_changed: false,
+            versions: [
+              { version: 4, created_at: '2026-11-28T10:00:00.000Z', serving: true, git: null },
+            ],
+            next_before: null,
+          }),
+      },
+    });
+    const title = await screen.findByRole('heading', { level: 1, name: 'Support ticket triage' });
+    const header = title.closest('[data-page-header]');
+    if (!(header instanceof HTMLElement)) throw new Error('no page header');
+    const run = within(header).getByRole('button', { name: 'Run now' });
+    expect(follows(run, within(header).getByRole('link', { name: 'Edit in builder' }))).toBe(true);
+    // The old Run section below is gone: one Run now on the page.
+    expect(screen.getAllByRole('button', { name: 'Run now' })).toHaveLength(1);
+    expect(screen.queryByRole('heading', { level: 2, name: 'Run' })).toBeNull();
+    expect(await screen.findByText('v4')).toHaveAttribute('data-serving-version');
+    await user.click(run);
+    expect(
+      await screen.findByRole('alertdialog', { name: 'Run Support ticket triage now?' }),
+    ).toBeVisible();
+  });
+
+  it('REQ-251: a draft’s Run now is off in the head and says why', async () => {
+    const draft: Workflow = { ...workflowFor(WF), status: 'draft' };
+    renderSignedIn({
+      hash: `#/workflows/${WF}`,
+      routes: { [`GET /workflows/${WF}`]: () => json(200, draft) },
+    });
+    const run = await screen.findByRole('button', { name: 'Run now' });
+    expect(run).toBeDisabled();
+    expect(run).toHaveAccessibleDescription("A draft can't run. Publish it first.");
+    // No version serves a draft, so the status stands alone.
+    expect(document.querySelector('[data-serving-version]')).toBeNull();
+  });
+
   it('REQ-302: the facts sit in one quiet line under the title, as the preview’s chip row (D-3315)', async () => {
     renderSignedIn({ hash: `#/workflows/${WF}`, routes });
     await screen.findByRole('heading', { level: 1, name: 'Support ticket triage' });
