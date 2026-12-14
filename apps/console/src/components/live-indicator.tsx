@@ -112,7 +112,7 @@ export function LiveIndicator(): JSX.Element | null {
   return (
     <div className="flex items-center gap-1.5 text-sm">
       {/* The preview draws no pause control, so it takes the bar's icon button with the running
-          chip's dot (D-3191); pausing every poll stays one press away (WCAG 2.2.2). */}
+          chip's dot (D-3311); pausing every poll stays one press away (WCAG 2.2.2). */}
       <button
         type="button"
         aria-pressed={!live.paused}
@@ -138,7 +138,7 @@ export function LiveIndicator(): JSX.Element | null {
       {/* Fresh and live says little, so its line goes to screen readers; a problem stays in view. */}
       <span
         className={
-          connection === 'live' ? 'sr-only' : 'max-w-48 truncate text-xs text-fg max-md:sr-only'
+          connection === 'live' ? 'sr-only' : 'max-w-48 truncate text-xs text-fg max-md:max-w-20'
         }
       >
         <span>{line}</span>

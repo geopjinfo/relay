@@ -65,7 +65,7 @@ function focusPageHeading(): void {
  */
 export function OrgSwitcher(props: {
   /**
-   * Where the trigger sits: the sidebar's workspace card (D-3192), its rail square, or the
+   * Where the trigger sits: the sidebar's workspace card (D-3312), its rail square, or the
    * header's button that came before it.
    */
   variant?: 'bar' | 'card' | 'rail';
@@ -228,7 +228,12 @@ export function OrgSwitcher(props: {
         <Combobox.Trigger
           ref={placeTrigger}
           // A combobox takes no name from its text, so the label is spelled out.
-          aria-label={`Organization and workspace: ${label}`}
+          aria-label={
+            variant === 'card'
+              ? // Starts with the card's own text, so speech input can say what it sees (WCAG 2.5.3).
+                `${here.org.name}, ${here.workspace === null ? 'No workspace' : workspaceCaption(here.workspace.name)}, switch organization or workspace`
+              : `Organization and workspace: ${label}`
+          }
           title={variant === 'rail' ? label : undefined}
           data-workspace-card={variant === 'bar' ? undefined : ''}
           className={

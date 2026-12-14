@@ -1,8 +1,8 @@
 import { Dialog } from '@base-ui/react/dialog';
 import type { JSX, ReactNode, RefObject } from 'react';
 import type { NavItem } from './app-shell.js';
-import { DIALOG_BACKDROP } from './dialog-frame.js';
-import { ChevronRight, ICON } from './icons.js';
+import { BOTTOM_SHEET_POPUP, DIALOG_BACKDROP } from './dialog-frame.js';
+import { ChevronRight, ICON, X } from './icons.js';
 
 /**
  * The phone's More sheet (D-3313): every page the tab bar leaves out, under the sidebar's group
@@ -22,12 +22,16 @@ export function MoreSheet(props: {
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className={`${DIALOG_BACKDROP} z-20`} />
-        <Dialog.Popup
-          finalFocus={props.trigger}
-          className="sheet-up fixed inset-x-0 bottom-0 z-20 grid max-h-[85dvh] content-start gap-2 overflow-y-auto rounded-dialog border-t border-border-strong bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0))] text-fg"
-        >
-          <Dialog.Title className="m-0 text-base">More</Dialog.Title>
+        <Dialog.Backdrop className={DIALOG_BACKDROP} />
+        <Dialog.Popup finalFocus={props.trigger} className={BOTTOM_SHEET_POPUP}>
+          <div className="flex items-center justify-between">
+            <Dialog.Title className="m-0 text-base">More</Dialog.Title>
+            {/* Escape and the backdrop aren't easy to reach with a touch screen reader. */}
+            <Dialog.Close className="grid size-8 cursor-pointer place-items-center rounded-control border-0 bg-transparent p-0 text-fg-muted hover:bg-hover hover:text-fg">
+              <X {...ICON} size={16} aria-hidden="true" />
+              <span className="sr-only">Close</span>
+            </Dialog.Close>
+          </div>
           <div className="grid [&_[data-workspace-card]]:m-0">{props.workspace}</div>
           <ul className="m-0 grid list-none gap-px p-0">
             {props.items.map((item, i) => {
@@ -48,7 +52,9 @@ export function MoreSheet(props: {
                     <Icon {...ICON} size={16} aria-hidden="true" className="text-fg-muted" />
                     <span className="flex-1">{item.label}</span>
                     {item.off === true && (
-                      <span className="font-mono text-2xs text-fg-subtle">Off</span>
+                      <span className="font-mono text-2xs text-fg-subtle">
+                        <span className="sr-only">, </span>Off
+                      </span>
                     )}
                     <ChevronRight
                       {...ICON}

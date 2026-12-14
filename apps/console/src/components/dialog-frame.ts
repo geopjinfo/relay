@@ -26,6 +26,10 @@ export function dialogPopup(opts: { width?: DialogWidth; at?: keyof typeof PLACE
   return `overlay-spring fixed left-1/2 -translate-x-1/2 ${WIDTH[width]} max-w-[calc(100vw-2rem)] ${PLACE[at]} ${FRAME}`;
 }
 
+/** A sheet up from the bottom edge, as the preview's phone sheets (D-3313). */
+export const BOTTOM_SHEET_POPUP =
+  'sheet-up fixed inset-x-0 bottom-0 grid max-h-[85dvh] content-start gap-2 overflow-y-auto rounded-dialog border-t border-border-strong bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0))] text-fg';
+
 /** A side sheet from the right edge, full height. */
 export const SHEET_POPUP =
   'sheet-slide fixed top-0 right-0 grid h-full w-[36rem] max-w-full content-start gap-3 overflow-y-auto rounded-dialog border-l border-border-strong bg-surface p-4 text-fg';

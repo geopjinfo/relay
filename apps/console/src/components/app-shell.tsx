@@ -41,7 +41,7 @@ const PROFILE_SHORT: Record<RelayProfile, string> = {
 };
 
 /**
- * The profile the api runs under, as the app preview's dashed mono chip (D-3191, supersedes the
+ * The profile the api runs under, as the app preview's dashed mono chip (D-3311, supersedes the
  * danger badge of #662): the same quiet chip for every profile, its full name for screen readers.
  */
 export function EnvironmentBadge(props: { profile: RelayProfile }): JSX.Element {
@@ -49,7 +49,7 @@ export function EnvironmentBadge(props: { profile: RelayProfile }): JSX.Element 
     <span
       data-profile={props.profile}
       title={`Environment: ${props.profile}`}
-      className="hidden h-5.5 items-center rounded-control border border-dashed border-border-strong px-2 font-mono text-2xs leading-5.5 font-medium whitespace-nowrap text-fg-muted md:inline-flex"
+      className="inline-flex h-5.5 items-center rounded-control border border-dashed border-border-strong px-2 font-mono text-2xs leading-5.5 font-medium whitespace-nowrap text-fg-muted max-sm:sr-only"
     >
       <span className="visually-hidden">Environment: {props.profile}</span>
       <span aria-hidden="true">{PROFILE_SHORT[props.profile]}</span>
@@ -59,7 +59,7 @@ export function EnvironmentBadge(props: { profile: RelayProfile }): JSX.Element 
 
 /**
  * The top bar's search box: opens the command palette, as Ctrl+K does (D-2282). Below lg it is
- * the preview's search icon alone, the same button (D-3191).
+ * the preview's search icon alone, the same button (D-3311).
  */
 function SearchBox(): JSX.Element {
   return (
@@ -99,7 +99,7 @@ export function AppShell(props: {
   /** The queue footer at the sidebar's foot (D-3131); an owner's or admin's only. */
   footer?: ReactNode;
   user: ReactNode;
-  /** The bell, then the account button, at the bar's end (D-3191); a session's only. */
+  /** The bell, then the account button, at the bar's end (D-3311); a session's only. */
   bell?: ReactNode;
   account?: ReactNode;
   /** The page's name for the top bar; absent on a token tab, which keeps v1's bar. */
@@ -180,7 +180,9 @@ export function AppShell(props: {
             )}
           </div>
         )}
-        {!tabbar && props.workspace}
+        {/* On a phone the sheet shows the workspace, but the switcher's sign-in, tab-pinning and
+            linked-workspace effects must run all the time, so it stays mounted here, hidden (D-3313). */}
+        {tabbar ? <div hidden>{props.workspace}</div> : props.workspace}
         {/* One scrolling strip on a phone; below 24rem (320 px, 400% zoom) it wraps, as reflow (WCAG 1.4.10) asks. */}
         <nav
           ref={nav}
@@ -285,20 +287,27 @@ export function AppShell(props: {
         {/* A full-bleed page draws its own bar; the shell's would be a second one (D-3207). */}
         {!focus && (
           <header className="order-1 flex h-14 min-w-0 flex-nowrap items-center gap-2.5 border-b border-border bg-surface px-4 md:px-6">
+            {/* Below sm the mark goes alone, so the bar fits 320 px without sideways scroll. */}
             <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-sm font-medium lowercase md:hidden">
-              {brand}
+              <TraceMark plot />
+              <span className="max-sm:sr-only">relay</span>
+              <span
+                aria-hidden="true"
+                className="ml-0.5 inline-block h-3.5 w-[7px] bg-accent max-sm:hidden"
+              />
             </span>
             {props.title !== undefined && (
               <span data-page-title="" className="min-w-0 truncate text-sm font-semibold">
                 {props.title}
               </span>
             )}
-            {/* One row always, as in the preview (D-3191): the controls never wrap under the title. */}
+            {/* One row always, as in the preview (D-3311): the controls never wrap under the title. */}
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
               {props.title !== undefined && <SearchBox />}
               {props.environment}
               {props.user}
-              {props.bell}
+              {/* With the tab bar, the Approvals tab carries the count, so the bell would repeat it. */}
+              {tabbar ? <span className="contents max-md:hidden">{props.bell}</span> : props.bell}
               {props.account}
             </div>
           </header>
@@ -308,7 +317,7 @@ export function AppShell(props: {
           id="main"
           ref={main}
           tabIndex={-1}
-          className={`relative order-3 w-full min-w-0 flex-1 px-4 py-4 wrap-anywhere md:px-7 md:py-6 ${focus ? '' : 'max-w-[90rem]'} ${tabbar ? 'pb-24' : ''}`}
+          className={`relative isolate order-3 w-full min-w-0 flex-1 px-4 py-4 wrap-anywhere md:px-7 md:py-6 ${focus ? '' : 'max-w-[90rem]'} ${tabbar ? 'pb-24' : ''}`}
         >
           <ShellChromeContext
             value={

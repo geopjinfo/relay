@@ -31,7 +31,7 @@ export function HelpMenu(): JSX.Element {
       <Menu.Root modal={false}>
         <Menu.Trigger ref={trigger} className={TOP_ICON_BUTTON} title="Help">
           <CircleQuestionMark {...ICON} size={16} />
-          {/* The preview's bar keeps to icons; the word stays the button's name (D-3191). */}
+          {/* The preview's bar keeps to icons; the word stays the button's name (D-3311). */}
           <span className="sr-only">Help</span>
         </Menu.Trigger>
         <Menu.Portal>

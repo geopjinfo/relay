@@ -291,7 +291,7 @@ describe('app shell', () => {
     expect(screen.getByRole('main')).toHaveFocus();
   });
 
-  // D-2990: the sidebar column is the one exemption; the title stays pinned (REQ-702).
+  // D-2990, D-3313: the sidebar column and the phone tab bar are the exemptions; the title stays pinned (REQ-702).
   it('REQ-241: nothing in the console source is sticky or fixed (D-390)', () => {
     // jsdom's import.meta.url isn't a file URL, so find the source from the working directory.
     const src = join(process.cwd().replace(/\/apps\/console$/, ''), 'apps/console/src');
@@ -311,7 +311,10 @@ describe('app shell', () => {
       // class list is exempt, so the top bar and everything else still scroll with the page.
       const source = file
         .replace(/(<Toast\.Viewport\b[^>]*?)className="[^"]*"/, '$1')
-        .replace(/const SIDEBAR_COLUMN =\s*'[^']*'/, '');
+        .replace(/const SIDEBAR_COLUMN =\s*'[^']*'/, '')
+        // The phone tab bar sits on the bottom edge as the preview's tabs do (D-3313); the page pads
+        // itself clear, and only the bar's own class list is exempt.
+        .replace(/const TAB_BAR =\s*'[^']*'/, '');
       // Every class list, whether written in className or kept in a constant.
       for (const [, classes] of source.matchAll(/["'`]([^"'`\n]*)["'`]/g)) {
         expect(classes?.split(/\s+/) ?? []).not.toEqual(

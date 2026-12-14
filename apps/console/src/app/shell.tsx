@@ -20,6 +20,7 @@ import type { SessionStore } from '../api/session-store.js';
 import { AppShell, EnvironmentBadge } from '../components/app-shell.js';
 import { WorkspaceCard } from '../components/workspace-card.js';
 import { QueueFooter } from '../components/queue-footer.js';
+import { usePhone } from '../components/phone-tabbar.js';
 import { usePendingApprovalCount } from '../hooks/use-pending-approvals.js';
 import { CircleQuestionMark, ICON } from '../components/icons.js';
 import { Button } from '../components/button.js';
@@ -88,7 +89,7 @@ const HelpMenu = lazy(async () => {
 
 /**
  * The org and workspace menu, on multi-tenant installs only (REQ-731). It is the sidebar's
- * workspace card, or its square on the rail, as in the app preview (D-3192).
+ * workspace card, or its square on the rail, as in the app preview (D-3312).
  */
 function SwitcherSlot(props: { variant: 'card' | 'rail' }): JSX.Element | null {
   const boot = useBootFlags();
@@ -120,7 +121,7 @@ function SwitcherSlot(props: { variant: 'card' | 'rail' }): JSX.Element | null {
 
 /**
  * What sits under the brand row: the switcher as the workspace card on multi installs, else the
- * card that names the one workspace (D-3135, D-3192). The rail keeps the switcher's square only.
+ * card that names the one workspace (D-3135, D-3312). The rail keeps the switcher's square only.
  */
 function SidebarWorkspace(props: { rail: boolean }): JSX.Element {
   const multi = multiTenancyEnabled(useBootFlags());
@@ -186,6 +187,8 @@ export function Shell(): JSX.Element {
   const role =
     token === null && session.status === 'signed_in' ? session.session.workspace_role : undefined;
   // Read while rendering, before the first paint, so the rail never flashes (D-3133).
+  // A laptop's collapsed choice must not turn the phone sheet's switcher into the rail square.
+  const phone = usePhone();
   const [collapsed, setCollapsed] = useSidebarCollapsed(signedIn ? session.session.user.id : null);
   // Before paint, so a viewer's first page never flashes in the Developer view. A token tab has
   // no role and stays on the brand default (REQ-359).
@@ -424,7 +427,7 @@ export function Shell(): JSX.Element {
       }
       user={user}
       account={account}
-      workspace={signedIn ? <SidebarWorkspace rail={collapsed} /> : null}
+      workspace={signedIn ? <SidebarWorkspace rail={collapsed && !phone} /> : null}
       footer={showQueue ? <QueueFooter /> : null}
       // A session's choice, saved per user; a token tab keeps the full sidebar (D-3133).
       collapsed={signedIn && collapsed}

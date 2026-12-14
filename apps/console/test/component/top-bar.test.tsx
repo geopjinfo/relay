@@ -107,7 +107,7 @@ describe('top bar (app preview)', () => {
       },
     });
     const trigger = await screen.findByRole('combobox', {
-      name: /^Organization and workspace: Northwind Trading/,
+      name: /^Northwind Trading, Production workspace, switch organization or workspace$/,
     });
     expect(trigger).toHaveAttribute('data-workspace-card');
     expect(trigger).toHaveTextContent('Production workspace');
@@ -115,7 +115,7 @@ describe('top bar (app preview)', () => {
     expect(trigger.closest('section')).toHaveAccessibleName('Workspace');
     await waitFor(() => {
       expect(
-        screen.queryAllByRole('combobox', { name: /^Organization and workspace/ }),
+        screen.queryAllByRole('combobox', { name: /switch organization or workspace$/ }),
       ).toHaveLength(1);
     });
   });

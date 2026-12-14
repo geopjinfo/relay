@@ -32,7 +32,7 @@ export function workspaceCaption(name: string): string {
 /**
  * The app preview's workspace card under the brand row (D-3135), md and up, for single mode:
  * one workspace and no org, so it reads nothing and names the profile. Multi mode's card is the
- * org switcher itself (D-3192). Screen readers skip it, as they skip the brand row.
+ * org switcher itself (D-3312). Screen readers skip it, as they skip the brand row.
  */
 export function WorkspaceCard(): JSX.Element | null {
   const boot = useBootFlags();

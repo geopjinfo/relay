@@ -73,11 +73,12 @@ export function ThemeButton(): JSX.Element {
  * (D-3130), so it asks nothing new. No count shows at 0 (D-3191).
  */
 export function ApprovalsBell(props: { href: string; count: string | null }): JSX.Element {
-  const waiting = props.count === null ? 'none waiting' : `${props.count} waiting`;
+  // A null count is also "not read yet" or "read failed", so it claims nothing.
+  const waiting = props.count === null ? '' : `, ${props.count} waiting`;
   return (
     <a href={props.href} data-approvals-bell="" className={TOP_ICON_BUTTON}>
       <Bell {...ICON} size={16} aria-hidden="true" />
-      <span className="sr-only">{`Approvals, ${waiting}`}</span>
+      <span className="sr-only">{`Approvals${waiting}`}</span>
       {props.count !== null && (
         <span
           aria-hidden="true"

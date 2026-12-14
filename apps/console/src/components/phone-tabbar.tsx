@@ -1,11 +1,15 @@
 import { lazy, Suspense, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { NavItem } from './app-shell.js';
 import { Ellipsis, ICON } from './icons.js';
+import { SectionBoundary } from './section-boundary.js';
 
 const MoreSheet = lazy(async () => {
   const m = await import('./more-sheet.js');
   return { default: m.MoreSheet };
 });
+
+/** Pinned to the bottom edge like the preview's phone tabs; the page pads itself clear (D-3313). */
+const TAB_BAR = 'fixed inset-x-0 bottom-0 grid grid-cols-5 border-t border-border bg-surface';
 
 /** Below md (48rem), where the preview swaps the sidebar for a tab bar (D-3313). */
 const PHONE_QUERY = '(max-width: 47.99rem)';
@@ -61,11 +65,7 @@ export function PhoneTabBar(props: {
   const rest = props.nav.filter((n) => !inTabs.has(n.href));
   const moreCurrent = rest.some((n) => n.current);
   return (
-    <nav
-      aria-label="Tabs"
-      data-tabbar=""
-      className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom,0)]"
-    >
+    <nav aria-label="Tabs" data-tabbar="" className={TAB_BAR}>
       {tabs.map(({ tab, item }) => {
         const Icon = item.icon;
         return (
@@ -99,6 +99,7 @@ export function PhoneTabBar(props: {
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-current={moreCurrent ? 'page' : undefined}
         onClick={() => {
           setOpen(true);
         }}
@@ -112,16 +113,19 @@ export function PhoneTabBar(props: {
       </button>
       {/* The sheet is its own chunk, so the dialog code stays off the first load (D-3313). */}
       {open && (
-        <Suspense fallback={null}>
-          <MoreSheet
-            items={rest}
-            workspace={props.workspace}
-            trigger={more}
-            onClose={() => {
-              setOpen(false);
-            }}
-          />
-        </Suspense>
+        // An old tab after a deploy can miss the chunk; that must not take the shell down.
+        <SectionBoundary fallback="The menu couldn’t load. Reload the page to use it.">
+          <Suspense fallback={null}>
+            <MoreSheet
+              items={rest}
+              workspace={props.workspace}
+              trigger={more}
+              onClose={() => {
+                setOpen(false);
+              }}
+            />
+          </Suspense>
+        </SectionBoundary>
       )}
     </nav>
   );
