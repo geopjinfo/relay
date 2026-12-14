@@ -10262,3 +10262,11 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** `barCrumbsFor(route, view, workflowName)` returns the trail and the shell renders it: parents in the muted colour with the slash, hidden below md, the page last in semibold and truncated. A workflow page and its Tests page name the workflow from the page's own cached read (`useCachedWorkflowName` watches the cache without adding an entry, so sign-out still empties it), so the bar costs no extra request and shows only "Workflows" until the name arrives. AI pages sit under AI, settings pages under Settings, the organization's pages (D-3221) under Organization; Account stands alone. `barTitleFor` stays as the joined text.
 - **Why:** the preview is the spec, and a workflow's name says more than its section.
 - **Trade-off:** extrapolated where the preview has no crumb of its own: Templates / Use a template, Integrations / Changes, Workflows / <name> / Tests. Runs in the Simple view still show only "Runs" (REQ-359: no ids there), unlike the preview's mono id.
+
+## D-3324 Run now and the serving version move into the workflow page head
+
+- **Date:** 2026-12-14
+- **Context:** the preview's workflow page puts Run now in the head beside Edit in builder and shows the live version next to the status. The console had a separate "Run" section lower down and no version in the head (D-3315 left both as follow-ups).
+- **Decision:** `TriggerRun` renders as a secondary button with a play icon, first in the PageHeader actions; the old section is gone from workflow operations. The Status fact shows the chip plus `v<n>` from the versions query the page already loads.
+- **Why:** the preview is the spec, and running a workflow is the page's main action.
+- **Trade-off:** the preview's tab counts are a can't: the api counts runs only inside a time window, so a bare number on a tab would read as all runs. Tabs stay without counts.

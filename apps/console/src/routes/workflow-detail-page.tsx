@@ -15,6 +15,8 @@ import { SectionBoundary } from '../components/section-boundary.js';
 import { StatusChip } from '../components/status-chip.js';
 import { TAB, TAB_LIST } from '../components/tab-parts.js';
 import { TechnicalDetails } from '../components/technical-details.js';
+import { TriggerRun } from '../components/trigger-run.js';
+import { useVersions } from '../hooks/use-workflow-console.js';
 import { WorkflowMoreMenu } from '../components/workflow-more-menu.js';
 import { secretBindingsEnabled, useBootFlags } from '../hooks/use-profile.js';
 import { useWorkflow } from '../hooks/use-workflows.js';
@@ -212,8 +214,23 @@ function SignedInDetail(props: { workflow: Workflow; canEdit: boolean }): JSX.El
   const { workflow } = props;
   const { definition } = workflow;
   const { limits } = definition;
+  // The serving version beside the status, as the preview's "Published v4" (D-3324); the
+  // Versions section below reads the same list, so this costs no second request.
+  const live = useVersions(workflow.id).data?.pages[0]?.published_version ?? null;
   const facts: Fact[] = [
-    { term: 'Status', value: <StatusChip status={workflow.status} /> },
+    {
+      term: 'Status',
+      value: (
+        <span className="flex items-center gap-1.5">
+          <StatusChip status={workflow.status} />
+          {live !== null && (
+            <span data-serving-version="" className="font-mono text-fg-muted">
+              v{live}
+            </span>
+          )}
+        </span>
+      ),
+    },
     { term: 'Trigger', value: definition.trigger.type, mono: true },
     { term: 'Entry', value: definition.entry, mono: true },
     { term: 'Step cap', value: limits.max_steps, mono: true },
@@ -232,6 +249,7 @@ function SignedInDetail(props: { workflow: Workflow; canEdit: boolean }): JSX.El
         eyebrow={<span className="font-mono normal-case">{workflow.id}</span>}
         actions={
           <>
+            <TriggerRun workflow={workflow} />
             {props.canEdit && (
               <a
                 href={hrefFor({ name: 'builder', workflowId: workflow.id })}
