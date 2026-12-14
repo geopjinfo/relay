@@ -153,10 +153,10 @@ export function DialogBusy({ busy }: { busy: boolean }): null {
 }
 
 /** The Cancel beside a `PanelFormDialog` form's submit; off while its request is in flight. */
-export function DialogCancel(props: { disabled?: boolean }): JSX.Element {
+export function DialogCancel(props: { disabled?: boolean; label?: string }): JSX.Element {
   return (
     <AlertDialog.Close disabled={props.disabled ?? false} className={buttonClass('secondary')}>
-      Cancel
+      {props.label ?? 'Cancel'}
     </AlertDialog.Close>
   );
 }
