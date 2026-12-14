@@ -20,7 +20,7 @@ export const SAML_START_PATH = '/auth/saml/start';
 const PROVIDER_ERRORS: Record<SignInError, string> = {
   sso_unavailable: "The sign-in provider didn't answer. Try again in a minute.",
   sso_failed: "Signing in through your provider didn't finish. Start again.",
-  no_account: 'That account has no access to Relay. Ask an administrator to add you.',
+  no_account: 'No Relay account uses that address. Ask an administrator to invite you.',
   mfa_required:
     'Your provider signed you in with one factor. Turn on two-step sign-in there, then start again.',
   totp_enrolment_required:
@@ -103,7 +103,14 @@ export function SignInPage(props: {
   useEffect(() => {
     if (step === 'credentials' && cameBack.current) passwordField.current?.focus();
   }, [step]);
-  const notice = props.ended ? 'Your session ended. Sign in again.' : providerError(props.error);
+  // A provider sign-in for an address with no account yet: where anyone may sign up, say so and
+  // send them to sign-up, which takes the terms before it makes the account (D-2202).
+  const noAccountYet = !props.ended && props.error === 'no_account' && extra?.signup === true;
+  const notice = props.ended
+    ? 'Your session ended. Sign in again.'
+    : noAccountYet
+      ? 'No Relay account uses that address yet. Create one with Google, GitHub or your email.'
+      : providerError(props.error);
   // The hosted trial's shared account signs in without a code (REQ-652).
   const demoEmail = props.methods.demo_account?.email;
   const demo = demoEmail !== undefined && form.email.trim().toLowerCase() === demoEmail;
@@ -187,6 +194,11 @@ export function SignInPage(props: {
         </p>
       </div>
       {notice !== null && <AuthCallout>{notice}</AuthCallout>}
+      {noAccountYet && (
+        <a className={buttonClass('primary', 'h-11 w-full')} href="#/signup">
+          Create your account
+        </a>
+      )}
       {invite !== null && <p className="m-0">Your invite opens once you&apos;re signed in.</p>}
       {providers.length > 0 && (
         <ul

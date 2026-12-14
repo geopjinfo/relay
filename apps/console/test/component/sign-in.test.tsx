@@ -383,8 +383,34 @@ describe('console sign-in', () => {
   it("REQ-211: a provider's error on the sign-in route is shown in words", async () => {
     renderSignIn(SIGNED_OUT, '#/sign-in?error=no_account');
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'That account has no access to Relay. Ask an administrator to add you.',
+      'No Relay account uses that address. Ask an administrator to invite you.',
     );
+  });
+
+  it('REQ-722: a provider sign-in with no account, where sign-up is open, points to creating one', async () => {
+    renderSignIn(
+      { ...SIGNED_OUT, 'GET /auth/options': () => json(200, V3_OPTIONS) },
+      '#/sign-in?error=no_account',
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No Relay account uses that address yet. Create one with Google, GitHub or your email.',
+    );
+    expect(screen.getByRole('link', { name: 'Create your account' })).toHaveAttribute(
+      'href',
+      '#/signup',
+    );
+    expect(await axeViolations(document.body)).toEqual([]);
+  });
+
+  it('REQ-722: where sign-up is closed, a provider sign-in with no account says to ask for an invite', async () => {
+    renderSignIn(
+      { ...SIGNED_OUT, 'GET /auth/options': () => json(200, { ...V3_OPTIONS, signup: false }) },
+      '#/sign-in?error=no_account',
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No Relay account uses that address. Ask an administrator to invite you.',
+    );
+    expect(screen.queryByRole('link', { name: 'Create your account' })).not.toBeInTheDocument();
   });
 
   it('REQ-276: an SSO sign-in refused for a missing second factor says how to fix it', async () => {
