@@ -26,6 +26,7 @@ let network: StartedNetwork;
 let mailpit: StartedTestContainer;
 let mailing: StartedTestContainer;
 let quiet: StartedTestContainer;
+let sink: StartedTestContainer;
 
 const alertmanager = (env: Record<string, string>) =>
   new GenericContainer(ALERTMANAGER)
@@ -67,10 +68,17 @@ beforeAll(async () => {
     }),
     alertmanager({}),
   ]);
+  // A sender with no login, as a mail sink is, and two recipients.
+  sink = await alertmanager({
+    ALERT_EMAIL_TO: 'first@example.com,second@example.com',
+    ALERT_EMAIL_FROM: 'sink@example.com',
+    ALERT_SMTP_SMARTHOST: 'mailpit:1025',
+    ALERT_SMTP_REQUIRE_TLS: 'false',
+  });
 }, 180_000);
 
 afterAll(async () => {
-  await Promise.all([mailing, quiet, mailpit].map((c) => c.stop()));
+  await Promise.all([mailing, quiet, sink, mailpit].map((c) => c.stop()));
   await network.stop();
 });
 
@@ -143,6 +151,36 @@ describe('REQ-800: Alertmanager on the VPS', () => {
     expect(text).toContain('smtp_auth_password_file');
     expect(text).not.toContain('re_not_a_real_key');
   });
+
+  it('REQ-800: the api being down holds back that stack’s SLO pages, not the other stack’s tickets', async () => {
+    await fire(mailing, { alertname: 'RelayApiDown', severity: 'page', stack: 'multi' });
+    await fire(mailing, {
+      alertname: 'RelayRequestErrorBudgetBurn',
+      severity: 'page',
+      slo: 'requests',
+      stack: 'multi',
+    });
+    await fire(mailing, {
+      alertname: 'RelayRequestErrorBudgetBurn',
+      severity: 'ticket',
+      slo: 'requests',
+      stack: 'trial',
+    });
+    expect(await waitForMail(/RelayApiDown multi/)).toBeDefined();
+    expect(await waitForMail(/RelayRequestErrorBudgetBurn trial/)).toBeDefined();
+    expect((await mails()).some((m) => /RelayRequestErrorBudgetBurn multi/.test(m.Subject))).toBe(
+      false,
+    );
+  }, 120_000);
+
+  it('REQ-800: a sender with no password sends without logging in, to every address in ALERT_EMAIL_TO', async () => {
+    const status = await (await fetch(url(sink, 9093, '/api/v2/status'))).text();
+    expect(status).not.toContain('smtp_auth');
+    await fire(sink, { alertname: 'SinkCheck', severity: 'ticket' });
+    const mail = await waitForMail(/SinkCheck/);
+    expect(mail?.From).toBe('sink@example.com');
+    expect([...(mail?.To ?? [])].sort()).toEqual(['first@example.com', 'second@example.com']);
+  }, 90_000);
 
   it('REQ-800: with no recipient it starts with no mail settings and keeps alerts in its UI', async () => {
     const status = await (await fetch(url(quiet, 9093, '/api/v2/status'))).text();

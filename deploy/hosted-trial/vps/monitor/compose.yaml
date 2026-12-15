@@ -2,7 +2,7 @@
 # their own project beside the trial and the multi stack. Start it with monitor.sh in this folder:
 #   bash deploy/hosted-trial/vps/monitor/monitor.sh up
 # The host runs other sites on little memory, so every service has a hard memory cap and short
-# retention, there's no Alertmanager, and nothing gets the Docker socket: Alloy reads the
+# retention, and nothing gets the Docker socket: Alloy reads the
 # containers' json-file logs from disk, read-only. Visitors reach Grafana only through the
 # trial's edge at /grafana/ (edge-monitor/on.caddy), where it asks for its own login; its
 # loopback port is for an SSH tunnel. Authelia (D-3332) stands in front of every ops path on the
@@ -123,7 +123,7 @@ services:
       # Jaeger v2 answers only its v3 API, which Grafana's Jaeger datasource uses behind this flag.
       GF_FEATURE_TOGGLES_ENABLE: jaegerEnableGrpcEndpoint
       # About 320 MB with both dashboards loaded.
-      GOMEMLIMIT: 300MiB
+      GOMEMLIMIT: 340MiB
     volumes:
       # The dashboards are the observability profile's; the datasources are this stack's own,
       # with Jaeger and Loki's trace_id links to it.

@@ -40,31 +40,75 @@ mail_setting() {
   [ -f "$MAIL_ENV" ] && sed -n "s/^$1=//p" "$MAIL_ENV" | tail -n 1
 }
 
+unquote() {
+  local v=$1
+  case "$v" in \"*\") v=${v#\"} v=${v%\"} ;; \'*\') v=${v#\'} v=${v%\'} ;; esac
+  printf '%s' "$v"
+}
+
+# Alertmanager's sender, into SMTP_HOST, SMTP_USER, SMTP_FROM, SMTP_PASSWORD and SMTP_TLS. When
+# monitor.env names ALERT_SMTP_SMARTHOST, all of it comes from monitor.env; otherwise all of it
+# comes from the multi stack's RELAY_SMTP_URL (smtp[s]://[user@]host[:port], read the way the
+# worker reads it), RELAY_EMAIL_CHANNEL_CREDENTIAL, RELAY_EMAIL_FROM and RELAY_SMTP_REQUIRE_TLS.
+# Never a mix, so one host's key can't go to another. Multi's values are handed over at start,
+# not copied, so a rotated key needs no second edit.
+mail_sender() {
+  SMTP_HOST=$(unquote "$(setting ALERT_SMTP_SMARTHOST || true)")
+  if [ -n "$SMTP_HOST" ]; then
+    SMTP_USER=$(unquote "$(setting ALERT_SMTP_USERNAME || true)")
+    SMTP_FROM=$(unquote "$(setting ALERT_EMAIL_FROM || true)")
+    SMTP_PASSWORD=$(unquote "$(setting ALERT_SMTP_PASSWORD || true)")
+    SMTP_TLS=$(unquote "$(setting ALERT_SMTP_REQUIRE_TLS || true)")
+  else
+    local url scheme
+    url=$(unquote "$(mail_setting RELAY_SMTP_URL || true)")
+    scheme=${url%%://*}
+    url=${url#*://}
+    SMTP_USER=""
+    case "$url" in *@*) SMTP_USER=${url%%@*} url=${url#*@} ;; esac
+    # postmaster%40mg.example.com -> postmaster@mg.example.com
+    SMTP_USER=$(printf '%b' "${SMTP_USER//%/\\x}")
+    SMTP_HOST=${url%%[/?]*}
+    case "$SMTP_HOST" in
+      '' | *:*) ;;
+      *) [ "$scheme" = smtps ] && SMTP_HOST=$SMTP_HOST:465 || SMTP_HOST=$SMTP_HOST:587 ;;
+    esac
+    SMTP_FROM=$(unquote "$(mail_setting RELAY_EMAIL_FROM || true)")
+    SMTP_PASSWORD=$(unquote "$(mail_setting RELAY_EMAIL_CHANNEL_CREDENTIAL || true)")
+    SMTP_TLS=$(unquote "$(mail_setting RELAY_SMTP_REQUIRE_TLS || true)")
+  fi
+  # "Relay <apps@example.com>" -> apps@example.com
+  case "$SMTP_FROM" in *'<'*'>'*) SMTP_FROM=${SMTP_FROM##*<} SMTP_FROM=${SMTP_FROM%%>*} ;; esac
+  SMTP_TLS=${SMTP_TLS:-true}
+}
+
+# The same checks alertmanager-start.sh makes, here so a bad value stops `up` with the reason
+# instead of a container that restarts with it in its log.
+check_mail() {
+  local to
+  to=$(unquote "$(setting ALERT_EMAIL_TO || true)")
+  [ -n "$to" ] || return 0
+  mail_sender
+  [ -n "$SMTP_HOST" ] && [ -n "$SMTP_FROM" ] ||
+    die "ALERT_EMAIL_TO is set, but there's no sender: set ALERT_SMTP_SMARTHOST and ALERT_EMAIL_FROM in $ENV_FILE, or RELAY_SMTP_URL and RELAY_EMAIL_FROM in $MAIL_ENV"
+  [[ "$to" =~ ^[A-Za-z0-9@.:_+,-]+$ ]] || die "ALERT_EMAIL_TO takes addresses separated by commas, with no spaces"
+  [[ "$SMTP_FROM" =~ ^[A-Za-z0-9@.:_+-]+$ ]] || die "the sender address ($SMTP_FROM) has a character Alertmanager's config can't take"
+  [[ "$SMTP_HOST" =~ ^[A-Za-z0-9.-]+:[0-9]+$ ]] || die "the mail host should be host:port, not $SMTP_HOST"
+  [[ "$SMTP_USER" =~ ^[A-Za-z0-9@.:_+-]*$ ]] || die "the mail user name has a character Alertmanager's config can't take"
+  [[ "$SMTP_TLS" =~ ^(true|false)$ ]] || die "the mail sender's REQUIRE_TLS should be true or false"
+}
+
 compose() {
   # The public origin and host come from RELAY_MONITOR_URL: Prometheus and Alertmanager build
   # their links from the first, and Authelia's cookie and portal address from the second.
   local url origin
   url=$(setting RELAY_MONITOR_URL || true)
   origin=${url%/grafana/}
-  # Without its own ALERT_SMTP_PASSWORD, Alertmanager sends through the multi stack's mail sender:
-  # RELAY_SMTP_URL (smtps://user@host:port), its credential and the address it sends from. They're
-  # handed over here, not copied into monitor.env, so a rotated key needs no second edit.
-  local smtp_url="" smtp_host="" smtp_user="" mail_from="" mail_password=""
-  if [ -z "$(setting ALERT_SMTP_PASSWORD || true)" ]; then
-    smtp_url=$(mail_setting RELAY_SMTP_URL || true)
-    smtp_url=${smtp_url#smtp*://}
-    case "$smtp_url" in *@*) smtp_user=${smtp_url%%@*} smtp_url=${smtp_url#*@} ;; esac
-    smtp_host=${smtp_url%%/*}
-    mail_from=$(mail_setting RELAY_EMAIL_FROM || true)
-    # "Relay <apps@example.com>" -> apps@example.com
-    case "$mail_from" in *'<'*'>'*) mail_from=${mail_from##*<} mail_from=${mail_from%%>*} ;; esac
-    mail_password=$(mail_setting RELAY_EMAIL_CHANNEL_CREDENTIAL || true)
-  fi
+  mail_sender
   RELAY_MONITOR_ORIGIN=$origin RELAY_MONITOR_DOMAIN=${origin#*://} RELAY_MONITOR_AUTH_USERS=$AUTH_USERS \
-    ALERT_SMTP_SMARTHOST=${smtp_host:-$(setting ALERT_SMTP_SMARTHOST || true)} \
-    ALERT_SMTP_USERNAME=${smtp_user:-$(setting ALERT_SMTP_USERNAME || true)} \
-    ALERT_EMAIL_FROM=${mail_from:-$(setting ALERT_EMAIL_FROM || true)} \
-    ALERT_SMTP_PASSWORD=${mail_password:-$(setting ALERT_SMTP_PASSWORD || true)} \
+    ALERT_EMAIL_TO=$(unquote "$(setting ALERT_EMAIL_TO || true)") \
+    ALERT_SMTP_SMARTHOST=$SMTP_HOST ALERT_SMTP_USERNAME=$SMTP_USER ALERT_EMAIL_FROM=$SMTP_FROM \
+    ALERT_SMTP_PASSWORD=$SMTP_PASSWORD ALERT_SMTP_REQUIRE_TLS=$SMTP_TLS \
     docker compose -p "$PROJECT" -f "$COMPOSE_FILE_PATH" --env-file "$ENV_FILE" "$@"
 }
 
@@ -77,7 +121,7 @@ db_roles() {
   [[ "$password" =~ ^[0-9a-f]{48}$ ]] || die "RELAY_MONITOR_DB_PASSWORD in $ENV_FILE should be 48 hex characters"
   for container in "${RELAY_MONITOR_TRIAL_DB_CONTAINER:-relay-trial-postgres-1}" "${RELAY_MONITOR_MULTI_DB_CONTAINER:-relay-multi-postgres-1}"; do
     if [ -z "$(docker ps -q --filter "name=^${container}$")" ]; then
-      echo "monitor.sh: $container isn't running; its database exporter will show as down" >&2
+      echo "monitor.sh: $container isn't running; its database exporter will show as down until you run monitor.sh up after starting it" >&2
       continue
     fi
     { printf '\\set pw %s\n' "$password"; cat "$ROLE_SQL"; } |
@@ -202,6 +246,7 @@ case "${1:-}" in
     [[ "$url" =~ ^https://[^/:]+/grafana/$ ]] ||
       die "set RELAY_MONITOR_URL in $ENV_FILE to the trial's https address with /grafana/ and no port, such as https://trial.example.com/grafana/"
     add_missing
+    check_mail
     make_users
     db_roles
     # A running stack already holds its share, so only a first start is checked.

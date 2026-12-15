@@ -557,7 +557,7 @@ describe('REQ-800: monitor.sh', () => {
     [
       '#!/bin/sh',
       'echo "docker $*" >>"$DOCKER_LOG"',
-      'case "$1 $2" in "compose -p") echo "env ALERT_SMTP_SMARTHOST=$ALERT_SMTP_SMARTHOST ALERT_SMTP_USERNAME=$ALERT_SMTP_USERNAME ALERT_EMAIL_FROM=$ALERT_EMAIL_FROM ALERT_SMTP_PASSWORD=$ALERT_SMTP_PASSWORD" >>"$DOCKER_LOG" ;; esac',
+      'case "$1 $2" in "compose -p") echo "env ALERT_SMTP_SMARTHOST=$ALERT_SMTP_SMARTHOST ALERT_SMTP_USERNAME=$ALERT_SMTP_USERNAME ALERT_EMAIL_FROM=$ALERT_EMAIL_FROM ALERT_SMTP_PASSWORD=$ALERT_SMTP_PASSWORD ALERT_SMTP_REQUIRE_TLS=$ALERT_SMTP_REQUIRE_TLS ALERT_EMAIL_TO=$ALERT_EMAIL_TO" >>"$DOCKER_LOG" ;; esac',
       'case "$*" in "ps -q --filter name=^relay-"*) echo 0123abcd ;; esac',
       'case "$*" in "exec -i "*) sed "s/^/stdin: /" >>"$DOCKER_LOG" ;; esac',
       'case "$*" in *"crypto hash generate argon2"*)',
@@ -740,6 +740,74 @@ describe('REQ-800: monitor.sh', () => {
     expect(readFileSync(join(tmp, 'docker.log'), 'utf8')).toContain(
       'env ALERT_SMTP_SMARTHOST=mail.example.com:587 ALERT_SMTP_USERNAME=ops ALERT_EMAIL_FROM=ops@example.com ALERT_SMTP_PASSWORD=own',
     );
+  });
+
+  it('REQ-800: reads RELAY_SMTP_URL the way the worker does, and never mixes two senders', () => {
+    const dir = join(tmp, 'mail-shapes');
+    const envFile = join(dir, 'monitor.env');
+    run(envFile, '0');
+    setUrl(envFile, 'https://trial.example.com/grafana/');
+    writeFileSync(
+      join(dir, 'multi.env'),
+      [
+        'RELAY_SMTP_URL="smtps://postmaster%40mg.example.com@smtp.example.com"',
+        "RELAY_EMAIL_CHANNEL_CREDENTIAL='key-1'",
+        'RELAY_EMAIL_FROM="Relay <apps@example.com>"',
+        'RELAY_SMTP_REQUIRE_TLS=false',
+        '',
+      ].join('\n'),
+    );
+    writeFileSync(
+      envFile,
+      `${readFileSync(envFile, 'utf8')}ALERT_EMAIL_TO=a@example.com,b@example.com\n`,
+    );
+    writeFileSync(join(tmp, 'docker.log'), '');
+    expect(run(envFile, '0').status).toBe(0);
+    // No port: smtps means 465, as in the worker. The %40 is the user name's @.
+    expect(readFileSync(join(tmp, 'docker.log'), 'utf8')).toContain(
+      'env ALERT_SMTP_SMARTHOST=smtp.example.com:465 ALERT_SMTP_USERNAME=postmaster@mg.example.com ALERT_EMAIL_FROM=apps@example.com ALERT_SMTP_PASSWORD=key-1 ALERT_SMTP_REQUIRE_TLS=false ALERT_EMAIL_TO=a@example.com,b@example.com',
+    );
+
+    // monitor.env naming a host takes nothing from multi.env, the key least of all.
+    writeFileSync(
+      envFile,
+      `${readFileSync(envFile, 'utf8')}ALERT_SMTP_SMARTHOST=sink.example.com:1025\nALERT_EMAIL_FROM=ops@example.com\n`,
+    );
+    writeFileSync(join(tmp, 'docker.log'), '');
+    expect(run(envFile, '0').status).toBe(0);
+    expect(readFileSync(join(tmp, 'docker.log'), 'utf8')).toContain(
+      'env ALERT_SMTP_SMARTHOST=sink.example.com:1025 ALERT_SMTP_USERNAME= ALERT_EMAIL_FROM=ops@example.com ALERT_SMTP_PASSWORD= ALERT_SMTP_REQUIRE_TLS=true',
+    );
+  });
+
+  it('REQ-800: stops `up` with the reason when the alert mail settings can’t work', () => {
+    const dir = join(tmp, 'mail-bad');
+    const envFile = join(dir, 'monitor.env');
+    run(envFile, '0');
+    setUrl(envFile, 'https://trial.example.com/grafana/');
+    const base = readFileSync(envFile, 'utf8');
+    for (const [extra, reason] of [
+      ['ALERT_EMAIL_TO=ops@example.com\n', /no sender/],
+      [
+        'ALERT_EMAIL_TO=ops @example.com\nALERT_SMTP_SMARTHOST=m.example.com:587\nALERT_EMAIL_FROM=a@example.com\n',
+        /separated by commas/,
+      ],
+      [
+        'ALERT_EMAIL_TO=ops@example.com\nALERT_SMTP_SMARTHOST=m.example.com\nALERT_EMAIL_FROM=a@example.com\n',
+        /host:port/,
+      ],
+      [
+        'ALERT_EMAIL_TO=ops@example.com\nALERT_SMTP_SMARTHOST=m.example.com:587\nALERT_EMAIL_FROM=a|b@example.com\n',
+        /sender address/,
+      ],
+    ] as const) {
+      writeFileSync(envFile, base + extra);
+      writeFileSync(join(tmp, 'docker.log'), '');
+      const out = run(envFile, '0');
+      expect(out.status).toBe(1);
+      expect(out.stderr).toMatch(reason);
+      expect(readFileSync(join(tmp, 'docker.log'), 'utf8')).not.toContain('up -d');
+    }
   });
 
   it('REQ-800: refuses an env file path that isn’t absolute', () => {

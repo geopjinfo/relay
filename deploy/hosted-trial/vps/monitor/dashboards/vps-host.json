@@ -517,7 +517,7 @@
             "type": "prometheus",
             "uid": "relay-prometheus"
           },
-          "expr": "sum by (stack) (rate(pg_stat_database_blks_hit{datname=\"relay\"}[5m])) / clamp_min(sum by (stack) (rate(pg_stat_database_blks_hit{datname=\"relay\"}[5m]) + rate(pg_stat_database_blks_read{datname=\"relay\"}[5m])), 1)",
+          "expr": "sum by (stack) (rate(pg_stat_database_blks_hit{datname=\"relay\"}[5m])) / (sum by (stack) (rate(pg_stat_database_blks_hit{datname=\"relay\"}[5m]) + rate(pg_stat_database_blks_read{datname=\"relay\"}[5m])) > 0)",
           "legendFormat": "{{stack}}"
         }
       ],

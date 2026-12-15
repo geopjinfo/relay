@@ -16,17 +16,23 @@ check() {
 }
 
 if [ -n "${ALERT_EMAIL_TO:-}" ]; then
-  [ -n "${ALERT_SMTP_SMARTHOST:-}" ] && [ -n "${ALERT_EMAIL_FROM:-}" ] && [ -n "${ALERT_SMTP_PASSWORD:-}" ] || {
-    echo "alertmanager-start: ALERT_EMAIL_TO is set, so ALERT_SMTP_SMARTHOST, ALERT_EMAIL_FROM and ALERT_SMTP_PASSWORD must be too" >&2
+  [ -n "${ALERT_SMTP_SMARTHOST:-}" ] && [ -n "${ALERT_EMAIL_FROM:-}" ] || {
+    echo "alertmanager-start: ALERT_EMAIL_TO is set, so ALERT_SMTP_SMARTHOST and ALERT_EMAIL_FROM must be too" >&2
     exit 1
   }
-  check ALERT_EMAIL_TO "$ALERT_EMAIL_TO"
+  # Several recipients are separated by commas.
+  check ALERT_EMAIL_TO "$(printf '%s' "$ALERT_EMAIL_TO" | tr , .)"
   check ALERT_EMAIL_FROM "$ALERT_EMAIL_FROM"
   check ALERT_SMTP_SMARTHOST "$ALERT_SMTP_SMARTHOST"
   check ALERT_SMTP_USERNAME "${ALERT_SMTP_USERNAME:-}"
   case "${ALERT_SMTP_REQUIRE_TLS:-true}" in true | false) ;; *) echo "alertmanager-start: ALERT_SMTP_REQUIRE_TLS is true or false" >&2; exit 1 ;; esac
-  printf '%s' "$ALERT_SMTP_PASSWORD" >"$out/smtp-password"
-  sed -e "s|@@ALERT_EMAIL_TO@@|$ALERT_EMAIL_TO|g" \
+  # No password means a sender that takes mail without logging in, such as a local mail sink.
+  auth='/^ *smtp_auth_/d'
+  if [ -n "${ALERT_SMTP_PASSWORD:-}" ]; then
+    printf '%s' "$ALERT_SMTP_PASSWORD" >"$out/smtp-password"
+    auth='s/^\( *smtp_auth_\)/\1/'
+  fi
+  sed -e "$auth" -e "s|@@ALERT_EMAIL_TO@@|$ALERT_EMAIL_TO|g" \
     -e "s|@@ALERT_EMAIL_FROM@@|$ALERT_EMAIL_FROM|g" \
     -e "s|@@ALERT_SMTP_SMARTHOST@@|$ALERT_SMTP_SMARTHOST|g" \
     -e "s|@@ALERT_SMTP_USERNAME@@|${ALERT_SMTP_USERNAME:-}|g" \
