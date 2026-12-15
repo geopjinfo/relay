@@ -278,8 +278,9 @@ describe('the hosted trial demo org (REQ-719)', () => {
       templatesDir: TEMPLATES,
       log: () => undefined,
     });
-    // The bystander's same-slug workflow already names routes, so a lookup that wasn't scoped to
-    // the workspace could land on it and skip the trial's own copy.
+    // The bystander's same-slug workflow already names routes, so an unscoped lookup that lands on
+    // it skips the trial's own copy and fails below. Which row an unscoped tie returns isn't fixed,
+    // so the scoping itself is pinned by workflow-slugs.int.test.ts (same slug, other workspace).
     const sample = (await serving(TRIAL_WORKSPACE_ID)).find(
       (r) => r.slug !== draftSlug && aiNodes(r).length > 0,
     );
