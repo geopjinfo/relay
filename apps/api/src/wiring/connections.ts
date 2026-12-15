@@ -10,6 +10,7 @@ import {
   createAuditRepository,
   createConnectionGrantRepository,
   createConnectionRepository,
+  createOrgConnectionRepository,
   createSecretRepository,
   createUnitOfWork,
   type ConnectionRepository,
@@ -35,6 +36,9 @@ import {
 import { createConnectionController } from '../controllers/connection-controller.js';
 import { createConnectionConsentController } from '../controllers/connection-consent-controller.js';
 import { connectionRoutes } from '../routes/connection-routes.js';
+import { createOrgConnectionService } from '../services/org-connection-service.js';
+import { createOrgConnectionController } from '../controllers/org-connection-controller.js';
+import { orgConnectionRoutes } from '../routes/org-connection-routes.js';
 
 /** A connection check's whole budget: connect, send and read the status (REQ-460). */
 const CONNECTION_CHECK_TIMEOUT_MS = 5_000;
@@ -180,6 +184,25 @@ export function connectionRoutesFor(
   return connectionRoutes(
     createConnectionController(service),
     createConnectionConsentController(consent, service, w.publicUrl ?? null),
+  );
+}
+
+/** The org connection routes (REQ-460 part four), on the request's workspace like the rest. */
+export function orgConnectionRoutesFor(
+  w: Wiring,
+  cipher: SecretCipher,
+  hooks: UnitOfWorkOptions,
+): RouteRegistrar {
+  const uow = createUnitOfWork(
+    w.db,
+    (ex) => ({
+      orgConnections: createOrgConnectionRepository(ex, currentScope()),
+      audit: createAuditRepository(ex, currentScope()),
+    }),
+    hooks,
+  );
+  return orgConnectionRoutes(
+    createOrgConnectionController(createOrgConnectionService({ uow, cipher })),
   );
 }
 

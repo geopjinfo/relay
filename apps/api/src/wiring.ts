@@ -32,6 +32,7 @@ import {
   createSecretReader,
   createSecretRepository,
   createConnectionRepository,
+  createOrgConnectionRepository,
   createDemoRepository,
   createTeamsConversationRepository,
   createIntegrationRepository,
@@ -527,7 +528,11 @@ import {
   slackRoutesFor,
   teamsRoutesFor,
 } from './wiring/approval-channels.js';
-import { connectionRoutesFor, mcpConnectionViews } from './wiring/connections.js';
+import {
+  connectionRoutesFor,
+  mcpConnectionViews,
+  orgConnectionRoutesFor,
+} from './wiring/connections.js';
 import { gatewayKeyRoutesFor } from './wiring/gateway-keys.js';
 
 // Re-exported so callers keep importing the api's composition helpers from one place.
@@ -881,7 +886,10 @@ export function changeFeedRepositories(opts: {
         ...createRepositories(ex, scope),
         ...(opts.secrets ? { secrets: createSecretRepository(ex, scope) } : {}),
         ...(opts.connections === true
-          ? { connections: createConnectionRepository(ex, scope) }
+          ? {
+              connections: createConnectionRepository(ex, scope),
+              orgConnections: createOrgConnectionRepository(ex, scope),
+            }
           : {}),
         ...(opts.secretBindings === true
           ? {
@@ -1301,7 +1309,10 @@ export function wireApi(w: Wiring): WiredApi {
             ...createRepositories(ex, currentScope()),
             ...(secretsOn ? { secrets: createSecretRepository(ex, currentScope()) } : {}),
             ...(connectionsOn
-              ? { connections: createConnectionRepository(ex, currentScope()) }
+              ? {
+                  connections: createConnectionRepository(ex, currentScope()),
+                  orgConnections: createOrgConnectionRepository(ex, currentScope()),
+                }
               : {}),
             ...(secretBindingsOn
               ? {
@@ -1607,7 +1618,11 @@ export function wireApi(w: Wiring): WiredApi {
   }
   const connectionsRoutes =
     flagOn(flags.flags, 'RELAY_CONNECTIONS') && w.secretCipher !== undefined
-      ? [connectionRoutesFor(w, w.secretCipher, hooks, flagOn(flags.flags, 'RELAY_MCP_CLIENT'))]
+      ? [
+          connectionRoutesFor(w, w.secretCipher, hooks, flagOn(flags.flags, 'RELAY_MCP_CLIENT')),
+          // The org's own connections (REQ-460 part four), sealed under the org key.
+          orgConnectionRoutesFor(w, w.secretCipher, hooks),
+        ]
       : [];
   // Integrations imported from OpenAPI specs (REQ-493 part two).
   const integrationsRoutes = flagOn(flags.flags, 'RELAY_OPENAPI_IMPORT')

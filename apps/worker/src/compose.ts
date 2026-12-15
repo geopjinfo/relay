@@ -32,6 +32,7 @@ import {
   createPool,
   createRepositories,
   createConnectionReader,
+  createOrgConnectionReader,
   createOperationReader,
   createKnowledgeReader,
   createConnectionGrantRepository,
@@ -389,9 +390,15 @@ export function declaredFeatures(on: {
   return [
     // Every worker with the store from REQ-384 on sends a tenant's bound secret.
     ...(on.secrets ? (['secret_refs', 'secret_bindings'] as const) : []),
-    // The connection resolver gets oauth2 tokens from REQ-466 on, and consent grants from part two.
+    // The connection resolver gets oauth2 tokens from REQ-466 on, consent grants from part two,
+    // and opens org pins from REQ-460 part four.
     ...(on.connections === true
-      ? (['connection_refs', 'oauth2_connections', 'oauth2_consent'] as const)
+      ? ([
+          'connection_refs',
+          'oauth2_connections',
+          'oauth2_consent',
+          'org_connection_refs',
+        ] as const)
       : []),
     ...(on.connections === true && on.mcp === true ? (['mcp_tools'] as const) : []),
     ...(on.enforceLimits ? (['enforced_limits'] as const) : []),
@@ -779,6 +786,7 @@ export function composeWorker(config: WorkerConfig, opts: ComposeOptions = {}): 
             (ex) => ({
               secretReads: createSecretReader(ex),
               connectionReads: createConnectionReader(ex),
+              orgConnectionReads: createOrgConnectionReader(ex),
             }),
             scoped,
           ),

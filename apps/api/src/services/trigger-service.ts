@@ -17,6 +17,8 @@ import type {
   RunRepository,
   ConnectionRepository,
   FailureStep,
+  OrgConnectionRepository,
+  ScopedVersion,
   SecretBinding,
   SecretRepository,
   TriggerKeyRepository,
@@ -293,6 +295,11 @@ export interface TriggerRepositories extends PlanRepositories {
   readonly secrets?: Pick<SecretRepository, 'currentVersions' | 'readKey' | 'activeVersions'>;
   /** Needed only with connections on (REQ-460), to pin the versions a run uses. */
   readonly connections?: Pick<ConnectionRepository, 'currentVersions'>;
+  /**
+   * With connections on, the workspace's and its org's (REQ-460 part four): a name the workspace
+   * has is its own, else the org's. Without it, workspace connections alone are pinned.
+   */
+  readonly orgConnections?: Pick<OrgConnectionRepository, 'resolve'>;
   /** Needed only with RELAY_SECRET_BINDINGS on (REQ-384): the calling key's tenant. */
   readonly apiKeys?: Pick<ApiKeyRepository, 'tenantOf'>;
   /** Needed only with RELAY_SECRET_BINDINGS on (REQ-384): each tenant's bindings. */
@@ -647,12 +654,26 @@ export function createTriggerService(deps: {
   async function pinConnections(
     repos: TriggerRepositories,
     definition: TriggerTarget['definition'],
-  ): Promise<Result<Readonly<Record<string, number>> | null>> {
+  ): Promise<
+    Result<{
+      readonly workspace: Readonly<Record<string, number>>;
+      readonly org: Readonly<Record<string, number>>;
+    } | null>
+  > {
     if (deps.connections !== true) return ok(null);
     const names = definitionConnectionNames(definition);
     if (names.length === 0) return ok(null);
     if (repos.connections === undefined) throw new Error('the connection repository is not wired');
-    const current = await repos.connections.currentVersions(names);
+    // A workspace connection of a name replaces the org's, in any status (REQ-450's rule).
+    const current: ReadonlyMap<string, ScopedVersion> =
+      repos.orgConnections === undefined
+        ? new Map(
+            [...(await repos.connections.currentVersions(names))].map(([n, version]) => [
+              n,
+              { scope: 'workspace' as const, version },
+            ]),
+          )
+        : await repos.orgConnections.resolve(names);
     const missing = names.filter((n) => !current.has(n));
     if (missing.length > 0) {
       return fail(
@@ -660,7 +681,11 @@ export function createTriggerService(deps: {
         `the workflow uses ${missing.join(', ')}, which ${missing.length === 1 ? 'is' : 'are'} missing or disabled`,
       );
     }
-    return ok(Object.fromEntries(names.map((n) => [n, current.get(n) ?? 0])));
+    const pinned = (scope: ScopedVersion['scope']) =>
+      Object.fromEntries(
+        [...current].flatMap(([n, v]) => (v.scope === scope ? [[n, v.version] as const] : [])),
+      );
+    return ok({ workspace: pinned('workspace'), org: pinned('org') });
   }
 
   /**
@@ -870,7 +895,14 @@ export function createTriggerService(deps: {
       traceParent: trace.traceParent,
       ...(pins.value.pins === null ? {} : { secretPins: pins.value.pins }),
       ...(pins.value.binding === null ? {} : { secretBinding: pins.value.binding }),
-      ...(connectionPins.value === null ? {} : { connectionPins: connectionPins.value }),
+      ...(connectionPins.value === null
+        ? {}
+        : {
+            connectionPins: connectionPins.value.workspace,
+            ...(Object.keys(connectionPins.value.org).length === 0
+              ? {}
+              : { orgConnectionPins: connectionPins.value.org }),
+          }),
       ...(high ? { priorityCredit: true } : {}),
       ...(rules.concurrency === undefined ? {} : { concurrencyKey: true }),
       ...(rules.throttle === undefined ? {} : { throttleKey: true }),

@@ -173,6 +173,21 @@ async function seedTenant(
      VALUES ($1, $2, 1, 'bearer', '{}', ARRAY['https://tenant-${label}.example:443'], 1, '\\x00')`,
     [workspaceId, connectionName],
   );
+  // An org connection on the org's data key (REQ-460 part four), keyed by the org id.
+  await c.query(
+    `INSERT INTO org_keys (org_id, kek_id, wrapped_key)
+     VALUES ($1, '0123456789abcdef', '\\x00') ON CONFLICT DO NOTHING`,
+    [orgId],
+  );
+  await c.query(
+    `WITH conn AS (
+       INSERT INTO org_connections (org_id, name, type, current_version) VALUES ($1, $2, 'bearer', 1)
+     )
+     INSERT INTO org_connection_versions
+       (org_id, name, version, type, config, allowed_origins, secrets_from, ciphertext)
+     VALUES ($1, $2, 1, 'bearer', '{}', ARRAY['https://tenant-${label}.example:443'], 1, '\\x00')`,
+    [orgId, `Org${connectionName}`],
+  );
   // A workspace-scope AI budget, keyed by the workspace id.
   await c.query(
     `INSERT INTO ai_budgets (workspace_id, scope, workflow_id, limit_micros)
