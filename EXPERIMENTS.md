@@ -658,7 +658,7 @@ For the load-test plan and the quality targets in [SAD.md section 2](docs/archit
 
   Every plan was Limit, LockRows, Sort, Index Scan on `jobs_leased_run_at_idx`, with the run lookup never executed: the expiry filter drops each row before it. The probe costs about 0.32 ms per 1,000 leased jobs and one buffer each, since leased rows are scattered over the heap. The client times carry a round trip of about 2 ms on this loaded host, which hides the growth until 2,000. A first run without the vacuum had the planner pick a bitmap scan, which never marks dead index entries, and the rolled-back claims' dead entries took the probe to 17 ms at 10,000; committed claims and autovacuum don't build that backlog, so that run is not counted.
 - **Against the bound:** not met. The brief's bound was a p95 under about twice the empty fleet's and under a few ms at 10,000. claimNext's server p95 grows 12 to 14 times (0.34 to 4.0 to 4.8 ms), claimBatch's 5 times, linearly in jobs in flight. It stays inside the 10 ms claim budget (SAD section 2) at 10,000, and every worker pays it on every claim, empty polls included.
-- **Decision:** none yet. The claim SQL is unchanged; the trade against D-639's HOT heartbeats is for the lead (#250 item 2).
+- **Decision:** D-3402. The probe stays as it is: the cost is linear and stays inside the claim budget at 10,000 in flight, and an expiry index would give back D-639's HOT heartbeats on every lease renewal.
 
 ## Planned
 

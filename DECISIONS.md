@@ -10365,6 +10365,13 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Trade-off:** one more click to erase, and the result is gone once the dialog closes; the audit log keeps each erasure.
 
 
+## D-3402 The reclaim probe keeps its linear scan of leased jobs (REQ-644)
+- **Date:** 2026-12-15
+- **Context:** #250 item 2. Since 0037 the expired-lease probe in `claimNext` and `claimBatch` reads every leased job's heap row on each claim. E-040 measured it at 0, 500, 2,000 and 10,000 jobs in flight: claimNext's server p95 goes from 0.34 ms to 1.26 ms and then 4.0 to 4.8 ms, about 0.32 ms and one buffer per 1,000 leased jobs.
+- **Decision:** keep the probe and the D-639 index layout. At 10,000 jobs in flight a claim still fits the 10 ms claim budget, and a deployment of this size runs far fewer at once (the worker's concurrency times its replicas). Bringing back an index on lease expiry would make every heartbeat a non-HOT update again, which costs every leased job every few seconds rather than once per claim.
+- **Revisit when:** jobs in flight regularly pass about 10,000, or `pnpm bench:claim` shows a claim p95 above 5 ms at the fleet's in-flight count. The fix then is a partial index on `lease_expires_at` for leased jobs, measured against heartbeat HOT ratio with `pnpm bench:claim` and E-015's churn run before turning it on.
+- **Trade-off:** empty polls pay the probe too, so an idle fleet with many long waits on external calls does a little more work per poll than before 0037.
+
 ## D-3403 #250 items 1, 3 and 4: split scans from ADD COLUMN; 0037's role defaults and session lock_timeout stay (REQ-644)
 - **Date:** 2026-12-15
 - **Context:** the D-641 sign-off left three items of #250 besides the probe cost (E-040). Item 1: 0036 validates two checks and builds a unique index while ADD COLUMN holds ACCESS EXCLUSIVE on `runs`. Item 3: 0037 sets `idle_in_transaction_session_timeout` on the NOLOGIN group roles. Item 4: 0036 and 0037 use `SET lock_timeout`, not `SET LOCAL`.
