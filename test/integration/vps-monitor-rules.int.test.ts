@@ -17,6 +17,7 @@ const imageOf = (name: string): string =>
   )?.[1] ?? 'missing';
 const PROMETHEUS = imageOf('prom/prometheus');
 const ALERTMANAGER = imageOf('prom/alertmanager');
+const BLACKBOX = imageOf('prom/blackbox-exporter');
 
 const work = mkdtempSync(join(tmpdir(), 'vps-rules-'));
 // The tools run as nobody in their images.
@@ -53,6 +54,10 @@ tests:
         values: '0+5x40'
       - series: 'up{job="node",instance="node-exporter:9100"}'
         values: '0x40'
+      - series: 'probe_success{job="probe",instance="https://trial.example.com/ready"}'
+        values: '1 1 0 0 0 0 0 0'
+      - series: 'probe_success{job="probe",instance="https://trial.example.com/"}'
+        values: '1 0 1 0 1 0 1 0'
     alert_rule_test:
       - eval_time: 12m
         alertname: RelayReclaimStorm
@@ -76,6 +81,14 @@ tests:
           - exp_labels: { severity: ticket, job: node, instance: 'node-exporter:9100' }
             exp_annotations:
               summary: node hasn't been scraped for 5 minutes.
+      # Down for good pages after three minutes; flapping between answers doesn't.
+      - eval_time: 6m
+        alertname: VpsSiteDown
+        exp_alerts:
+          - exp_labels: { severity: page, job: probe, instance: 'https://trial.example.com/ready' }
+            exp_annotations:
+              summary: https://trial.example.com/ready hasn't answered 2xx over https for 3 minutes.
+              description: 'Checked from the VPS itself, through the host''s proxy. RUNBOOK: Monitoring on the VPS.'
 `;
 
 describe('REQ-800: the VPS monitoring config, checked by Prometheus’s and Alertmanager’s tools', () => {
@@ -153,6 +166,20 @@ describe('REQ-800: the VPS monitoring config, checked by Prometheus’s and Aler
     expect(route('alertname=RelayReclaimStorm', 'severity=page', 'stack=multi')).toBe('page');
     expect(route('alertname=RelayApiDown', 'severity=page', 'stack=trial')).toBe('page');
     expect(route('alertname=VpsDiskFilling', 'severity=ticket')).toBe('ticket');
+  }, 120_000);
+
+  it('REQ-800: blackbox_exporter accepts its config', () => {
+    const out = docker([
+      'run',
+      '--rm',
+      '-v',
+      `${join(repoRoot, MONITOR, 'blackbox.yml')}:/b.yml:ro`,
+      BLACKBOX,
+      '--config.file=/b.yml',
+      '--config.check',
+    ]);
+    expect(out.stdout + out.stderr).not.toMatch(/error/i);
+    expect(out.status).toBe(0);
   }, 120_000);
 
   it('REQ-800: the start script refuses settings that can’t work instead of writing a broken config', () => {

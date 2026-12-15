@@ -30,6 +30,7 @@ AUTH_USERS=${RELAY_MONITOR_AUTH_USERS:-$(dirname "$ENV_FILE")/authelia-users.yml
 # The multi stack's env file, whose mail sender Alertmanager borrows unless monitor.env names one.
 MAIL_ENV=${RELAY_MONITOR_MAIL_ENV:-$(dirname "$ENV_FILE")/multi.env}
 ROLE_SQL=deploy/hosted-trial/vps/monitor/monitor-role.sql
+PROBES=${RELAY_MONITOR_PROBES:-$(dirname "$ENV_FILE")/probe-targets.json}
 AUTHELIA_IMAGE=$(sed -n 's/^ *image: \(authelia\/authelia:[^ ]*\)$/\1/p' "$COMPOSE_FILE_PATH")
 
 setting() {
@@ -82,6 +83,16 @@ mail_sender() {
   SMTP_TLS=${SMTP_TLS:-true}
 }
 
+# The public addresses blackbox_exporter checks (D-3334): the landing page, the console, the api's
+# readiness and Authelia's portal, all on RELAY_MONITOR_URL's origin. Written over the old file
+# rather than replaced, so Prometheus's bind mount keeps seeing it.
+write_probes() {
+  local origin=$1
+  printf '[{"targets":["%s/","%s/console/","%s/ready","%s/authelia/api/health"]}]\n' \
+    "$origin" "$origin" "$origin" "$origin" >"$PROBES"
+  chmod 644 "$PROBES"
+}
+
 # The same checks alertmanager-start.sh makes, here so a bad value stops `up` with the reason
 # instead of a container that restarts with it in its log.
 check_mail() {
@@ -106,6 +117,7 @@ compose() {
   origin=${url%/grafana/}
   mail_sender
   RELAY_MONITOR_ORIGIN=$origin RELAY_MONITOR_DOMAIN=${origin#*://} RELAY_MONITOR_AUTH_USERS=$AUTH_USERS \
+    RELAY_MONITOR_PROBES=$PROBES \
     ALERT_EMAIL_TO=$(unquote "$(setting ALERT_EMAIL_TO || true)") \
     ALERT_SMTP_SMARTHOST=$SMTP_HOST ALERT_SMTP_USERNAME=$SMTP_USER ALERT_EMAIL_FROM=$SMTP_FROM \
     ALERT_SMTP_PASSWORD=$SMTP_PASSWORD ALERT_SMTP_REQUIRE_TLS=$SMTP_TLS \
@@ -116,17 +128,19 @@ compose() {
 # set from monitor.env on every up (monitor-role.sql). The password goes over psql's stdin, never
 # on a command line. A stack that isn't running is skipped; its exporter shows as down.
 db_roles() {
-  local password container
+  local password browse container
   password=$(setting RELAY_MONITOR_DB_PASSWORD)
+  browse=$(setting RELAY_MONITOR_BROWSE_PASSWORD)
   [[ "$password" =~ ^[0-9a-f]{48}$ ]] || die "RELAY_MONITOR_DB_PASSWORD in $ENV_FILE should be 48 hex characters"
+  [[ "$browse" =~ ^[0-9a-f]{48}$ ]] || die "RELAY_MONITOR_BROWSE_PASSWORD in $ENV_FILE should be 48 hex characters"
   for container in "${RELAY_MONITOR_TRIAL_DB_CONTAINER:-relay-trial-postgres-1}" "${RELAY_MONITOR_MULTI_DB_CONTAINER:-relay-multi-postgres-1}"; do
     if [ -z "$(docker ps -q --filter "name=^${container}$")" ]; then
       echo "monitor.sh: $container isn't running; its database exporter will show as down until you run monitor.sh up after starting it" >&2
       continue
     fi
-    { printf '\\set pw %s\n' "$password"; cat "$ROLE_SQL"; } |
+    { printf '\\set pw %s\n\\set browse_pw %s\n' "$password" "$browse"; cat "$ROLE_SQL"; } |
       docker exec -i "$container" psql -X -q -v ON_ERROR_STOP=1 -U relay -d relay >/dev/null ||
-      die "couldn't set up relay_monitor on $container"
+      die "couldn't set up relay_monitor and relay_browse on $container"
   done
 }
 
@@ -178,11 +192,12 @@ add_missing() {
     [ ${#value} -eq 64 ] || die "openssl made a short $key"
     append_setting "$key" "$value"
   done
-  if [ -z "$(setting RELAY_MONITOR_DB_PASSWORD)" ]; then
-    value=$(openssl rand -hex 24) || die "openssl couldn't make RELAY_MONITOR_DB_PASSWORD"
-    [ ${#value} -eq 48 ] || die "openssl made a short RELAY_MONITOR_DB_PASSWORD"
-    append_setting RELAY_MONITOR_DB_PASSWORD "$value"
-  fi
+  for key in RELAY_MONITOR_DB_PASSWORD RELAY_MONITOR_BROWSE_PASSWORD; do
+    [ -n "$(setting "$key")" ] && continue
+    value=$(openssl rand -hex 24) || die "openssl couldn't make $key"
+    [ ${#value} -eq 48 ] || die "openssl made a short $key"
+    append_setting "$key" "$value"
+  done
   # Where alerts are mailed; empty keeps them in Alertmanager's UI.
   grep -q '^ALERT_EMAIL_TO=' "$ENV_FILE" || append_setting ALERT_EMAIL_TO ''
   # Not a guessable name, so nobody can aim failed sign-ins at it.
@@ -247,6 +262,7 @@ case "${1:-}" in
       die "set RELAY_MONITOR_URL in $ENV_FILE to the trial's https address with /grafana/ and no port, such as https://trial.example.com/grafana/"
     add_missing
     check_mail
+    write_probes "${url%/grafana/}"
     make_users
     db_roles
     # A running stack already holds its share, so only a first start is checked.

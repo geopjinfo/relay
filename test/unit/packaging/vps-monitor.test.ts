@@ -64,15 +64,18 @@ describe('REQ-800: the monitoring stack stays small and shut', () => {
   const limits = (name: string) =>
     record(record(record(record(svc[name])['deploy'])['resources'])['limits']);
 
-  it('REQ-800: runs the monitoring services, each under a memory cap, 1.75 GiB at most together', () => {
+  it('REQ-800: runs the monitoring services, each under a memory cap, 1.875 GiB at most together', () => {
     expect(Object.keys(svc).sort()).toEqual([
       'alertmanager',
       'alloy',
       'authelia',
+      'blackbox',
       'grafana',
       'jaeger',
       'loki',
       'node-exporter',
+      'pgweb-multi',
+      'pgweb-trial',
       'postgres-exporter-multi',
       'postgres-exporter-trial',
       'prometheus',
@@ -86,7 +89,7 @@ describe('REQ-800: the monitoring stack stays small and shut', () => {
       );
       total += memory;
     }
-    expect(total).toBeLessThanOrEqual(1.75 * 1024 ** 3);
+    expect(total).toBeLessThanOrEqual(1.875 * 1024 ** 3);
   });
 
   it('REQ-800: keeps metrics 7 days and logs 3 days', () => {
@@ -149,6 +152,9 @@ describe('REQ-800: the monitoring stack stays small and shut', () => {
       'node-exporter',
       'postgres-exporter-trial',
       'postgres-exporter-multi',
+      'blackbox',
+      'pgweb-trial',
+      'pgweb-multi',
     ])
       expect(record(svc[name])['cap_add'], name).toBeUndefined();
   });
@@ -407,6 +413,8 @@ describe('REQ-800: alerts and the host’s and databases’ numbers', () => {
       'RelayDatabaseDown page',
       'RelayDatabaseConnectionsHigh ticket',
       'RelayDatabaseDeadlocks ticket',
+      'VpsSiteDown page',
+      'VpsCertificateExpiring ticket',
     ]);
   });
 
@@ -707,6 +715,41 @@ describe('REQ-800: monitor.sh', () => {
     expect(
       log.split('\n').filter((l) => l.startsWith('docker ') && l.includes(String(password))),
     ).toEqual([]);
+    // D-3334: relay_browse's password goes the same way.
+    const browse = /^RELAY_MONITOR_BROWSE_PASSWORD=([0-9a-f]{48})$/m.exec(env)?.[1];
+    expect(browse).toBeDefined();
+    expect(browse).not.toBe(password);
+    expect(log).toContain(`stdin: \\set browse_pw ${String(browse)}`);
+    expect(log).toContain('stdin: GRANT pg_read_all_data TO relay_browse;');
+    expect(
+      log.split('\n').filter((l) => l.startsWith('docker ') && l.includes(String(browse))),
+    ).toEqual([]);
+  });
+
+  it('REQ-800: writes the public addresses blackbox_exporter checks from RELAY_MONITOR_URL', () => {
+    const dir = join(tmp, 'probes');
+    const envFile = join(dir, 'monitor.env');
+    run(envFile, '0');
+    setUrl(envFile, 'https://trial.example.com/grafana/');
+    expect(run(envFile, '0').status).toBe(0);
+    const file = join(dir, 'probe-targets.json');
+    expect(statSync(file).mode & 0o777).toBe(0o644);
+    const inode = statSync(file).ino;
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual([
+      {
+        targets: [
+          'https://trial.example.com/',
+          'https://trial.example.com/console/',
+          'https://trial.example.com/ready',
+          'https://trial.example.com/authelia/api/health',
+        ],
+      },
+    ]);
+    // Rewritten in place: Prometheus's bind mount follows the inode, not the name.
+    setUrl(envFile, 'https://demo.example.com/grafana/');
+    expect(run(envFile, '0').status).toBe(0);
+    expect(statSync(file).ino).toBe(inode);
+    expect(readFileSync(file, 'utf8')).toContain('https://demo.example.com/ready');
   });
 
   it('REQ-800: Alertmanager borrows the multi stack’s mail sender unless monitor.env names one', () => {
@@ -814,5 +857,70 @@ describe('REQ-800: monitor.sh', () => {
     const out = run('relative/monitor.env', '0');
     expect(out.status).toBe(1);
     expect(out.stderr).toMatch(/absolute path/);
+  });
+});
+
+describe('REQ-800: outside checks and the read-only table browsers (D-3334)', () => {
+  const svc = services([MONITOR], { ...AUTH_ENV, GRAFANA_ADMIN_PASSWORD: 'x'.repeat(48) });
+
+  it('REQ-800: Prometheus checks the addresses monitor.sh writes, through blackbox_exporter, over https only', () => {
+    const prom = record(parse(read(`${DIR}/prometheus.yml`)));
+    const job = list(prom['scrape_configs'])
+      .map(record)
+      .find((j) => j['job_name'] === 'probe');
+    expect(job?.['metrics_path']).toBe('/probe');
+    expect(list(record(list(job?.['file_sd_configs'])[0])['files'])).toEqual([
+      '/etc/prometheus/probes/targets.json',
+    ]);
+    expect(list(job?.['relabel_configs']).map(record).at(-1)?.['replacement']).toBe(
+      'blackbox:9115',
+    );
+    const http = record(
+      record(record(record(parse(read(`${DIR}/blackbox.yml`)))['modules'])['https_2xx'])['http'],
+    );
+    expect(http['fail_if_not_ssl']).toBe(true);
+    const vols = list(record(svc['prometheus'])['volumes']).map(record);
+    expect(
+      vols.find((v) => v['target'] === '/etc/prometheus/probes/targets.json')?.['read_only'],
+    ).toBe(true);
+  });
+
+  it('REQ-800: each pgweb is read-only, locked to its stack’s database as relay_browse, with no SSH tunnels', () => {
+    for (const [name, prefix, db] of [
+      ['pgweb-trial', 'pgweb/trial', 'relay-trial-postgres-1:5432/relay'],
+      ['pgweb-multi', 'pgweb/multi', 'relay-multi-postgres-1:5432/relay'],
+    ] as const) {
+      const p = record(svc[name]);
+      const cmd = list(p['command']).map(String);
+      for (const flag of ['--readonly', '--lock-session', '--no-ssh'])
+        expect(cmd, name).toContain(flag);
+      expect(
+        cmd.some((c) => c.startsWith('--sessions') || c.startsWith('--bookmark')),
+        name,
+      ).toBe(false);
+      const env = record(p['environment']);
+      expect(env['PGWEB_URL_PREFIX']).toBe(prefix);
+      expect(String(env['PGWEB_DATABASE_URL'])).toMatch(
+        new RegExp(
+          `^postgres://relay_browse:[^@]*@${db.replaceAll('.', '\\.')}\\?sslmode=disable$`,
+        ),
+      );
+      expect(p['ports'], name).toBeUndefined();
+    }
+  });
+
+  it('REQ-800: relay_browse reads every table but holds no write grant, and its sessions are read-only', () => {
+    const sql = read(`${DIR}/monitor-role.sql`);
+    const browse = sql.slice(sql.indexOf('relay_browse'));
+    expect(browse).toContain('GRANT pg_read_all_data TO relay_browse;');
+    expect(browse).toContain('ALTER ROLE relay_browse SET default_transaction_read_only = on;');
+    expect(browse).toMatch(/NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS/);
+    expect(browse).not.toMatch(/pg_write_all_data|GRANT (ALL|INSERT|UPDATE|DELETE)/i);
+  });
+
+  it('REQ-800: the edge sends /pgweb/ through Authelia like the other ops paths', () => {
+    const caddy = read('deploy/hosted-trial/vps/edge-monitor/on.caddy');
+    expect(caddy).toMatch(/@ops path [^\n]*\/pgweb\/\*/);
+    expect(caddy.indexOf('handle /pgweb/trial/*')).toBeGreaterThan(caddy.indexOf('forward_auth'));
   });
 });
