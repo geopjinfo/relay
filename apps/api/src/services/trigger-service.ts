@@ -46,7 +46,7 @@ import {
 import type { Logger } from '../observability/logger.js';
 import { startRunTrace, type RunTrace } from '../observability/tracing.js';
 import { recordAudit } from './audit.js';
-import { claimRerunKey } from './rerun-keys.js';
+import { claimRerunKey } from './rerun-key-service.js';
 import { rerunInputRefusal } from './rerun-input-service.js';
 import { undoContext } from '../lib/undo-context.js';
 import { fail, ok, type Result, type ServiceFailure } from './result.js';
@@ -1133,19 +1133,9 @@ export function createTriggerService(deps: {
       if (!tenant.ok) return tenant;
       // Claimed before the run exists, so a duplicate waits on the key; a refusal rolls it back.
       const id = runId();
-      const claimed = await claimRerunKey(
-        repos,
-        sourceRunId,
-        { ...options, idempotencyKey: key },
-        id,
-        tenant.value,
-      );
-      if (!claimed.ok) return claimed;
-      if (claimed.value !== null) {
-        log.info({ run_id: claimed.value.runId, rerun_of: sourceRunId }, 'rerun replayed');
-        return ok(claimed.value);
-      }
-      return rerunIn(repos, sourceRunId, { ...options, runId: id }, log, source);
+      const keyed = { ...options, idempotencyKey: key };
+      const answer = await claimRerunKey(repos, sourceRunId, keyed, id, tenant.value, log);
+      return answer ?? rerunIn(repos, sourceRunId, { ...options, runId: id }, log, source);
     });
 
   return {
