@@ -261,6 +261,15 @@ describe('trigger input check (REQ-622)', () => {
     expect(RerunResponse.parse(JSON.parse(same.body)).workflow_version).toBe(1);
   });
 
+  it('REQ-622: with RELAY_WORKFLOW_USAGE off a re-run is not checked', async () => {
+    await publish(prod, flow('wf_in_rerun_off', { type: 'manual' }));
+    const original = await finishedRun(prod, 'wf_in_rerun_off', { order_id: 'ord_30' });
+    const body = { confirm: true, input: { order_id: 42 } };
+    expect((await post(prod, `/runs/${original}/rerun`, body)).statusCode).toBe(422);
+    const res = await post(prodOff, `/runs/${original}/rerun`, body);
+    expect(res.statusCode, res.body).toBe(202);
+  });
+
   it('REQ-622: under the graded profile a version published with input_schema is not checked', async () => {
     const input = { input: { order_id: 1 } };
     expect((await post(graded, '/workflows/wf_in_manual/trigger', input)).statusCode).toBe(202);

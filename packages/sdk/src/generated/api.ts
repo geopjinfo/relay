@@ -1,6 +1,6 @@
 // Generated from apps/api/openapi.production.json by openapi-typescript. Do not edit:
 // run `pnpm openapi:update` after a route change (REQ-228).
-// Stamp: source 07f2f341e9b14730f417e08022d93b3f41ec6a2a35e98478c65d2e2ec432b623, body bf28806e3bdc3818978904ac4e96c8f5e7530228cd93a1cabda7c7959a7d486f.
+// Stamp: source 5007fa2d2637c2ff2fe53ef6c7beca5c8daf3898a1406aa64d881baf5eb59d8d, body 07b3af232743085303a04a719ec8b565660be85d0feb5000297dbc5474eebd18.
 
 export interface paths {
   '/account': {
@@ -24240,7 +24240,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** @description Starts a finished run again as a new run with its own id: new step keys, fresh approvals, and the original never reopens. Input is reused unless `input` is given; `version` is the original run's (default) or the current one. Side effects the original made may happen again. */
+    /** @description Starts a finished run again as a new run with its own id: new step keys, fresh approvals, and the original never reopens. Input is reused unless `input` is given; `version` is the original run's (default) or the current one. Side effects the original made may happen again. Input that doesn't match the `usage.input_schema` of the version the re-run serves, the replacement or the original, is refused with 422 `input_invalid`, naming the first field that fails as `trigger.body.<field>`, and starts nothing. */
     post: {
       parameters: {
         query?: never;

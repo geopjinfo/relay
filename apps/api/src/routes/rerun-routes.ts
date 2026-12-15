@@ -5,11 +5,22 @@ import { actorOf } from './auth-prehandler.js';
 import { auditSourceFor } from './audit-source.js';
 import { sendResult } from './send-result.js';
 
+/** Added to the re-run description when the input check is on (REQ-622, D-3424). */
+const INPUT_CHECK_NOTE =
+  " Input that doesn't match the `usage.input_schema` of the version the re-run serves, the replacement or the original, is refused with 422 `input_invalid`, naming the first field that fails as `trigger.body.<field>`, and starts nothing.";
+
 /**
  * Re-run as a new run (REQ-230, D-326). Production profile only, so the graded route set and
  * OpenAPI stay v1's. The body must say `confirm: true`.
  */
-export function rerunRoutes(controller: RerunController): RouteRegistrar {
+export function rerunRoutes(
+  controller: RerunController,
+  opts: {
+    /** RELAY_WORKFLOW_USAGE: the input is checked against input_schema (REQ-622). */
+    readonly inputCheck?: boolean;
+  } = {},
+): RouteRegistrar {
+  const check = opts.inputCheck === true ? INPUT_CHECK_NOTE : '';
   return (app) => {
     app.get(
       '/runs/:runId/rerun/preview',
@@ -49,7 +60,8 @@ export function rerunRoutes(controller: RerunController): RouteRegistrar {
             'Starts a finished run again as a new run with its own id: new step keys, fresh ' +
             'approvals, and the original never reopens. Input is reused unless `input` is ' +
             "given; `version` is the original run's (default) or the current one. Side effects " +
-            'the original made may happen again.',
+            'the original made may happen again.' +
+            check,
           params: RunParams,
           body: RerunRequest,
           response: {

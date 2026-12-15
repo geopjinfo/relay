@@ -2667,6 +2667,7 @@ export function wireApi(w: Wiring): WiredApi {
               triggerService,
               createRerunPreviewService(uow, w.catalog, declarations),
             ),
+            { inputCheck: usageOn },
           ),
           bulkActionRoutes(
             createBulkActionController(
