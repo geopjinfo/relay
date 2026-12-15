@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- A worker whose heartbeats keep failing now stops its run one heartbeat interval before the lease can expire, cancelling the step's call in flight, instead of carrying on until its next write (REQ-104, D-3425, #1549). Another worker that reclaims the run no longer sends the same Slack message or AI call while the first one is still going; the open step is re-sent with its stored key, as after any lost lease.
+
 ## [v2.0.1] - 2026-12-15
 
 ### Fixed

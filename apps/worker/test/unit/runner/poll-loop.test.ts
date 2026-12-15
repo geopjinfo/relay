@@ -13,7 +13,8 @@ const lease = (runId: string, workspaceId = 'ws_default'): ClaimedLease => ({
   runId,
   leaseVersion: 1,
   owner: 'w',
-  leaseMs: 1_000,
+  // Ten beats long, as config requires the beat under half the lease (D-3425 counts on it).
+  leaseMs: 10_000,
   reclaimed: false,
   workspaceId,
 });
