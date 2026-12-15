@@ -1,6 +1,6 @@
 // Generated from apps/api/openapi.production.json by openapi-typescript. Do not edit:
 // run `pnpm openapi:update` after a route change (REQ-228).
-// Stamp: source 07f2f341e9b14730f417e08022d93b3f41ec6a2a35e98478c65d2e2ec432b623, body bf28806e3bdc3818978904ac4e96c8f5e7530228cd93a1cabda7c7959a7d486f.
+// Stamp: source 2a0392df941a9175538ae52fc89242ffad49cfc0167924a37ffdebf25116f81f, body 4d2ad7a7942741c189994c223a9a36f8184cb02668792d6e39d7c25b2c79137e.
 
 export interface paths {
   '/account': {
@@ -31724,7 +31724,10 @@ export interface paths {
     put: {
       parameters: {
         query?: never;
-        header?: never;
+        header?: {
+          /** @description The workflow's `updated_at` from the last read or write. When it is no longer current the write is a 409 `revision_conflict`; without it the write goes ahead as before. */
+          'if-match'?: string;
+        };
         path: {
           workflowId: string;
         };
@@ -35169,7 +35172,10 @@ export interface paths {
     post: {
       parameters: {
         query?: never;
-        header?: never;
+        header?: {
+          /** @description The workflow's `updated_at` from the last read or write. When it is no longer current the write is a 409 `revision_conflict`; without it the write goes ahead as before. */
+          'if-match'?: string;
+        };
         path: {
           workflowId: string;
         };

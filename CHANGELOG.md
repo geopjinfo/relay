@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- The builder no longer saves or publishes over a change made elsewhere after it opened (REQ-323, D-3430, #1554). In production, `PUT /workflows/{id}` and `POST /workflows/{id}/publish` take the workflow's `updated_at` as an optional `If-Match` and answer 409 `revision_conflict` when it is stale; the publish dialog sends it, reads the workflow again when it opens, diffs against what is stored, and asks for a reload instead of publishing a definition you never saw. Without the header both routes behave as before, and the graded profile and `openapi.json` are unchanged.
+
 ## [v2.0.1] - 2026-12-15
 
 ### Fixed

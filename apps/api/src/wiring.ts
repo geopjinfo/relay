@@ -3339,7 +3339,7 @@ export function wireApi(w: Wiring): WiredApi {
         ),
         flags,
       ),
-      workflowRoutes(workflowController, production && workflowProjects),
+      workflowRoutes(workflowController, production && workflowProjects, production),
       manualTriggerRoutes(triggers, {
         idempotencyKeys,
         inputCheck: usageOn,

@@ -153,6 +153,8 @@ export interface WorkflowService {
     definition: WorkflowDefinition,
     log: Logger,
     source: AuditSource,
+    /** The `updated_at` the caller read (If-Match, REQ-323); a newer stored one is a conflict. */
+    expected?: string,
   ): Promise<Result<WorkflowRecord>>;
   /**
    * The one publish path: validates the stored draft and freezes it as the next version (REQ-220).
@@ -164,6 +166,8 @@ export interface WorkflowService {
     source: AuditSource,
     actor: Actor | undefined,
     clientIp: string,
+    /** As on update: publishes only the definition the caller read (REQ-323). */
+    expected?: string,
   ): Promise<Result<PublishedWorkflow>>;
   /** A workflow's versions, newest first (REQ-221). */
   listVersions(
@@ -273,6 +277,22 @@ const versionGitOf = (gitWorkflows: boolean, source: AuditSource) =>
     : undefined;
 
 /**
+ * If-Match on a workflow write (REQ-323): its `updated_at` is the revision, so a save or publish
+ * from an editor that read an older one never replaces, or publishes, a change it didn't see.
+ */
+function revisionConflict<T>(
+  stored: WorkflowRecord,
+  expected: string | undefined,
+): Result<T> | undefined {
+  if (expected === undefined || Date.parse(expected) === stored.updatedAt.getTime())
+    return undefined;
+  return fail(
+    'revision_conflict',
+    `Workflow ${stored.id} changed at ${stored.updatedAt.toISOString()}, after the ${expected} you read; read it again first`,
+  );
+}
+
+/**
  * PUT /workflows/{id}'s write inside the caller's transaction, so a builder draft commit
  * (REQ-314) goes through the same D-024 rule, secret restore and audit. Locks the workflow row.
  */
@@ -288,6 +308,8 @@ export async function updateDefinitionIn(
     readonly gitWorkflows?: boolean;
     /** The builder draft's last writer, when a commit brings a draft in (REQ-591). */
     readonly draftBy?: string | null;
+    /** The `updated_at` the caller read (If-Match, REQ-323); unset writes whatever is stored. */
+    readonly expected?: string;
   },
 ): Promise<Result<WorkflowRecord>> {
   // A definition read back from a GET keeps its stored secrets where it says [Redacted].
@@ -295,6 +317,8 @@ export async function updateDefinitionIn(
   // be overwritten with the old secret this request kept.
   const stored = await repos.workflows.getForUpdate(id);
   if (stored === null) return notFound(id);
+  const moved = revisionConflict<WorkflowRecord>(stored, opts.expected);
+  if (moved !== undefined) return moved;
   const gitWorkflows = opts.gitWorkflows === true;
   if (gitWorkflows) {
     const refused = await managedInGit(repos, id, opts.source);
@@ -804,9 +828,14 @@ export function createWorkflowService(deps: {
     reviewNeeded: boolean,
     /** Set for a rollback: the version whose definition this publishes again. */
     fromVersion?: number,
+    /** The `updated_at` the caller read (If-Match, REQ-323). */
+    expected?: string,
   ): Promise<Result<PublishedWorkflow>> => {
     const wf = await repos.workflows.get(id);
     if (wf === null) return notFound(id);
+    // Unlocked read: a write after it changes the definition, which publish's locked compare refuses.
+    const moved = revisionConflict<PublishedWorkflow>(wf, expected);
+    if (moved !== undefined) return moved;
     const frozen = await freezePrompts(repos, wf.definition);
     if (!frozen.ok) return frozen;
     const checked = validateDefinition(frozen.value, catalog, checks);
@@ -993,7 +1022,7 @@ export function createWorkflowService(deps: {
         );
       }),
 
-    update: async (id, definition, log, source) => {
+    update: async (id, definition, log, source, expected) => {
       const refused = guardsRefused(definition);
       if (refused !== undefined) return refused;
       const masked = redactionRefused(definition);
@@ -1010,6 +1039,7 @@ export function createWorkflowService(deps: {
           log,
           source,
           gitWorkflows: deps.gitWorkflows === true,
+          ...(expected === undefined ? {} : { expected }),
         }),
       );
     },
@@ -1060,7 +1090,7 @@ export function createWorkflowService(deps: {
       };
     },
 
-    publish: async (id, log, source, actor, clientIp) => {
+    publish: async (id, log, source, actor, clientIp, expected) => {
       const checks = await optionsFor(
         await definitionFor(
           async (repos) => (await repos.workflows.get(id))?.definition ?? null,
@@ -1069,7 +1099,18 @@ export function createWorkflowService(deps: {
       );
       const reviewNeeded = deps.requireReview === undefined ? false : await deps.requireReview();
       return uow.transaction((repos) =>
-        publishIn(repos, id, log, source, actor, clientIp, checks, reviewNeeded),
+        publishIn(
+          repos,
+          id,
+          log,
+          source,
+          actor,
+          clientIp,
+          checks,
+          reviewNeeded,
+          undefined,
+          expected,
+        ),
       );
     },
 

@@ -302,16 +302,21 @@ export async function saveWorkspaceTemplate(
     .body;
 }
 
-/** Replaces the stored definition; a published workflow goes back to draft (D-024). */
+/**
+ * Replaces the stored definition; a published workflow goes back to draft (D-024). With
+ * `revision` (the `updated_at` it was read at), a newer stored one is 409 `revision_conflict`.
+ */
 export async function updateWorkflow(
   client: ApiClient,
   workflowId: string,
   definition: WorkflowDefinition,
+  revision?: string,
 ): Promise<Workflow> {
   return (
     await client.request<Workflow>(`/workflows/${seg(workflowId)}`, {
       method: 'PUT',
       body: definition,
+      ...(revision === undefined ? {} : { ifMatch: revision }),
     })
   ).body;
 }
@@ -522,10 +527,17 @@ export async function setStepThreadResolved(
   ).body;
 }
 
-/** Publishes the stored draft as the next version (REQ-030, REQ-220). */
-export async function publishWorkflow(client: ApiClient, workflowId: string): Promise<Workflow> {
+/** Publishes the stored draft as the next version (REQ-030, REQ-220); `revision` as on update. */
+export async function publishWorkflow(
+  client: ApiClient,
+  workflowId: string,
+  revision?: string,
+): Promise<Workflow> {
   return (
-    await client.request<Workflow>(`/workflows/${seg(workflowId)}/publish`, { method: 'POST' })
+    await client.request<Workflow>(`/workflows/${seg(workflowId)}/publish`, {
+      method: 'POST',
+      ...(revision === undefined ? {} : { ifMatch: revision }),
+    })
   ).body;
 }
 
