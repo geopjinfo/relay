@@ -74,6 +74,12 @@ ENV
   echo "Made $ENV_FILE (mode 600)."
 }
 
+# Appends a line, after a newline if an editor left the file without one at the end.
+append_setting() {
+  [ -s "$ENV_FILE" ] && [ -n "$(tail -c 1 "$ENV_FILE")" ] && printf '\n' >>"$ENV_FILE"
+  printf '%s=%s\n' "$1" "$2" >>"$ENV_FILE"
+}
+
 # Settings added after an env file was first made are appended to it, so an older file keeps
 # working: Authelia's three secrets and its user name.
 add_missing() {
@@ -82,18 +88,26 @@ add_missing() {
     [ -n "$(setting "$key")" ] && continue
     value=$(openssl rand -hex 32) || die "openssl couldn't make $key"
     [ ${#value} -eq 64 ] || die "openssl made a short $key"
-    printf '%s=%s\n' "$key" "$value" >>"$ENV_FILE"
+    append_setting "$key" "$value"
   done
-  [ -n "$(setting AUTHELIA_USER)" ] || printf 'AUTHELIA_USER=admin\n' >>"$ENV_FILE"
+  # Not a guessable name, so nobody can aim failed sign-ins at it.
+  if [ -z "$(setting AUTHELIA_USER)" ]; then
+    value=$(openssl rand -hex 4) || die "openssl couldn't make AUTHELIA_USER"
+    append_setting AUTHELIA_USER "ops-$value"
+  fi
 }
 
 # Authelia's one user, with a random password kept in the env file and only its hash in the users
-# file. Delete both the file and the AUTHELIA_PASSWORD line to make a new password.
+# file. Deleting the file makes a new password on the next up. Sets USERS_MADE when it writes one,
+# since a running Authelia keeps reading the file it started with.
+USERS_MADE=
 make_users() {
   [ -f "$AUTH_USERS" ] && return 0
   [ -n "$AUTHELIA_IMAGE" ] || die "couldn't find Authelia's image in $COMPOSE_FILE_PATH"
   local out password digest user domain
-  out=$(docker run --rm --network none "$AUTHELIA_IMAGE" authelia crypto hash generate argon2 --random --random.length 32) ||
+  # 32 MiB per check instead of the default 64, so a burst of sign-ins fits Authelia's cap.
+  out=$(docker run --rm --network none "$AUTHELIA_IMAGE" authelia crypto hash generate argon2 \
+    --memory 32768 --iterations 4 --parallelism 2 --random --random.length 32) ||
     die "Authelia couldn't hash a new password"
   password=$(printf '%s\n' "$out" | sed -n 's/^Random Password: //p')
   digest=$(printf '%s\n' "$out" | sed -n 's/^Digest: //p')
@@ -104,7 +118,10 @@ make_users() {
   domain=${domain%%/*}
   local tmp="$AUTH_USERS.tmp.$$"
   trap 'rm -f "$tmp"' EXIT
-  # Readable by the container's user; the folder around it is the owner's alone.
+  # Readable by the container's user, so the folder around it must be the owner's alone.
+  if [ -n "$(find "$(dirname "$AUTH_USERS")" -maxdepth 0 -perm /077 2>/dev/null)" ]; then
+    echo "monitor.sh: $(dirname "$AUTH_USERS") is open to others; run: chmod 700 $(dirname "$AUTH_USERS")" >&2
+  fi
   (
     umask 022
     printf 'users:\n  %s:\n    displayname: "Ops"\n    email: "ops@%s"\n    password: "%s"\n' \
@@ -113,8 +130,9 @@ make_users() {
   mv "$tmp" "$AUTH_USERS"
   trap - EXIT
   sed -i '/^AUTHELIA_PASSWORD=/d' "$ENV_FILE"
-  printf 'AUTHELIA_PASSWORD=%s\n' "$password" >>"$ENV_FILE"
-  echo "Made $AUTH_USERS; the Authelia password is AUTHELIA_PASSWORD in $ENV_FILE."
+  append_setting AUTHELIA_PASSWORD "$password"
+  USERS_MADE=1
+  echo "Made $AUTH_USERS; the Authelia login is AUTHELIA_USER and AUTHELIA_PASSWORD in $ENV_FILE."
 }
 
 available_mb() {
@@ -129,8 +147,9 @@ case "${1:-}" in
     fi
     # Grafana builds its links from this, so a missing one would send people to the wrong place.
     url=$(setting RELAY_MONITOR_URL)
-    [[ "$url" =~ ^https?://[^/]+/grafana/$ ]] ||
-      die "set RELAY_MONITOR_URL in $ENV_FILE to the trial's address with /grafana/, such as https://trial.example.com/grafana/"
+    # https and no port: Authelia sets its cookie on this host and refuses a plain-http portal.
+    [[ "$url" =~ ^https://[^/:]+/grafana/$ ]] ||
+      die "set RELAY_MONITOR_URL in $ENV_FILE to the trial's https address with /grafana/ and no port, such as https://trial.example.com/grafana/"
     add_missing
     make_users
     # A running stack already holds its share, so only a first start is checked.
@@ -141,6 +160,7 @@ case "${1:-}" in
     fi
     compose pull --quiet
     compose up -d --wait --remove-orphans
+    [ -z "$USERS_MADE" ] || compose up -d --wait --force-recreate authelia
     echo "Monitoring is up; Grafana on 127.0.0.1:$(grep -E '^RELAY_MONITOR_PORT=' "$ENV_FILE" | cut -d= -f2 || echo 13000)."
     ;;
   status)

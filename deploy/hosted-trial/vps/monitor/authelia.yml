@@ -37,7 +37,10 @@ session:
       inactivity: 1h
       expiration: 12h
       remember_me: -1
+# Bans the address that keeps failing, not the user: banning the user would let anyone lock the
+# operator out by guessing wrong on purpose.
 regulation:
+  modes: [ip]
   max_retries: 5
   find_time: 10m
   ban_time: 30m

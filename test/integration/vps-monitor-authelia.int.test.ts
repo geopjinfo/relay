@@ -1,13 +1,15 @@
 import { spawnSync } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-// REQ-800 (D-3332): the real Authelia with the VPS monitoring's own authelia.yml answers the edge's
-// forward-auth check. A request with no session goes to the portal, and a password alone isn't
-// enough: the ops paths need the TOTP step as well.
+// REQ-800 (D-3332): the real Authelia with the VPS monitoring's own authelia.yml, started the way
+// its compose file starts it, answers the edge's forward-auth check. A request with no session
+// goes to the portal, a password alone isn't enough, and a session with the TOTP step passes with
+// the user in Remote-User. Another domain is refused outright.
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const read = (path: string): string => readFileSync(join(repoRoot, path), 'utf8');
 const IMAGE =
@@ -16,6 +18,19 @@ const IMAGE =
   )?.[1] ?? 'missing';
 const DOMAIN = 'relay.example.com';
 const PASSWORD = 'correct-horse-battery-staple-42';
+// RFC 4648 base32 of 20 fixed bytes, registered for the user with Authelia's own CLI.
+const TOTP_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+const totp = (at: number): string => {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const c of TOTP_SECRET) bits += alphabet.indexOf(c).toString(2).padStart(5, '0');
+  const key = Buffer.from(bits.match(/.{8}/g)?.map((b) => parseInt(b, 2)) ?? []);
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
+  const h = createHmac('sha1', key).update(counter).digest();
+  const offset = (h[h.length - 1] ?? 0) & 0xf;
+  return String((h.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+};
 
 let authelia: StartedTestContainer;
 let base: string;
@@ -61,10 +76,26 @@ beforeAll(async () => {
     ])
     // The compose file gives it a named volume here.
     .withTmpFs({ '/data': 'rw' })
+    // As the compose file runs it: authelia itself, not the image's chown-and-su-exec entrypoint.
+    .withEntrypoint(['authelia'])
+    .withCommand(['--config', '/config/configuration.yml'])
     .withExposedPorts(9091)
     .withWaitStrategy(Wait.forLogMessage(/Startup complete/))
     .start();
   base = `http://${authelia.getHost()}:${String(authelia.getMappedPort(9091))}/authelia`;
+  const registered = await authelia.exec([
+    'authelia',
+    'storage',
+    'user',
+    'totp',
+    'generate',
+    'admin',
+    '--secret',
+    TOTP_SECRET,
+    '--config',
+    '/config/configuration.yml',
+  ]);
+  if (registered.exitCode !== 0) throw new Error(registered.output);
 }, 180_000);
 
 afterAll(async () => {
@@ -80,26 +111,36 @@ const forwarded = (uri: string) => ({
   'X-Forwarded-For': '203.0.113.7',
 });
 
-async function check(uri: string, cookie?: string) {
+async function check(uri: string, cookie?: string, host = DOMAIN) {
   return fetch(`${base}/api/authz/forward-auth`, {
     redirect: 'manual',
-    headers: { ...forwarded(uri), ...(cookie === undefined ? {} : { Cookie: cookie }) },
+    headers: {
+      ...forwarded(uri),
+      'X-Forwarded-Host': host,
+      ...(cookie === undefined ? {} : { Cookie: cookie }),
+    },
   });
 }
+
+const portalHeaders = (cookie?: string) => ({
+  'Content-Type': 'application/json',
+  'X-Forwarded-Proto': 'https',
+  'X-Forwarded-Host': DOMAIN,
+  'X-Forwarded-For': '203.0.113.7',
+  Origin: `https://${DOMAIN}`,
+  ...(cookie === undefined ? {} : { Cookie: cookie }),
+});
 
 async function firstFactor(password: string) {
   return fetch(`${base}/api/firstfactor`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Forwarded-Proto': 'https',
-      'X-Forwarded-Host': DOMAIN,
-      'X-Forwarded-For': '203.0.113.7',
-      Origin: `https://${DOMAIN}`,
-    },
+    headers: portalHeaders(),
     body: JSON.stringify({ username: 'admin', password, keepMeLoggedIn: false }),
   });
 }
+
+const sessionOf = (r: Response) =>
+  /authelia_session=[^;]+/.exec(r.headers.get('set-cookie') ?? '')?.[0];
 
 describe('REQ-800: Authelia in front of the ops paths', () => {
   it('REQ-800: a request with no session is sent to the portal, which carries where it was going', async () => {
@@ -116,10 +157,30 @@ describe('REQ-800: Authelia in front of the ops paths', () => {
     expect((await firstFactor('wrong-password')).status).toBe(401);
     const signIn = await firstFactor(PASSWORD);
     expect(signIn.status).toBe(200);
-    const cookie = /authelia_session=[^;]+/.exec(signIn.headers.get('set-cookie') ?? '')?.[0];
+    const cookie = sessionOf(signIn);
     expect(cookie).toBeDefined();
     const r = await check('/grafana/', cookie);
     expect(r.status).not.toBe(200);
     expect(r.headers.get('remote-user')).toBeNull();
+  });
+
+  it('REQ-800: with the TOTP step too, each ops path passes and names the user; another domain is refused', async () => {
+    const signIn = await firstFactor(PASSWORD);
+    const cookie = sessionOf(signIn);
+    const second = await fetch(`${base}/api/secondfactor/totp`, {
+      method: 'POST',
+      headers: portalHeaders(cookie),
+      body: JSON.stringify({ token: totp(Date.now()) }),
+    });
+    expect(second.status).toBe(200);
+    const elevated = sessionOf(second) ?? cookie;
+    for (const uri of ['/grafana/', '/prometheus/graph', '/jaeger/search', '/docs']) {
+      const r = await check(uri, elevated);
+      expect(r.status, uri).toBe(200);
+      expect(r.headers.get('remote-user'), uri).toBe('admin');
+    }
+    const elsewhere = await check('/grafana/', elevated, 'other.example.com');
+    expect(elsewhere.status).not.toBe(200);
+    expect(elsewhere.headers.get('remote-user')).toBeNull();
   });
 });

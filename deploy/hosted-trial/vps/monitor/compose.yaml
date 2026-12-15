@@ -165,19 +165,25 @@ services:
   authelia:
     <<: *service
     image: authelia/authelia:4.39.28@sha256:bd97cff4fcbf715b5ff1f9ae286afbe6033afce385302520b0368122d43a6f54
-    # Its entrypoint hands the files to the image's user and drops to it, which needs these three.
-    cap_add: [CHOWN, SETUID, SETGID]
+    # Straight to authelia, not the image's entrypoint, which chowns /config and calls su-exec and
+    # so would need CHOWN, SETUID and SETGID. It refuses to start without its secrets.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - '[ -n "$$AUTHELIA_SESSION_SECRET" ] && [ -n "$$AUTHELIA_STORAGE_ENCRYPTION_KEY" ] && [ -n "$$AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET" ] && [ -n "$$RELAY_MONITOR_DOMAIN" ] || { echo "Set Authelia''s secrets and RELAY_MONITOR_DOMAIN (monitor.sh up makes them) to start it" >&2; exit 1; }; exec authelia --config /config/configuration.yml'
+    command: !reset []
     environment:
       X_AUTHELIA_CONFIG_FILTERS: template
       RELAY_MONITOR_DOMAIN: ${RELAY_MONITOR_DOMAIN:-}
-      AUTHELIA_SESSION_SECRET: ${AUTHELIA_SESSION_SECRET:?run monitor.sh up, which makes AUTHELIA_SESSION_SECRET}
-      AUTHELIA_STORAGE_ENCRYPTION_KEY: ${AUTHELIA_STORAGE_ENCRYPTION_KEY:?run monitor.sh up, which makes AUTHELIA_STORAGE_ENCRYPTION_KEY}
-      AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET: ${AUTHELIA_JWT_SECRET:?run monitor.sh up, which makes AUTHELIA_JWT_SECRET}
-      # Password checks are argon2id at 64 MiB each; the cap leaves room for two at once.
-      GOMEMLIMIT: 100MiB
+      AUTHELIA_SESSION_SECRET: ${AUTHELIA_SESSION_SECRET:-}
+      AUTHELIA_STORAGE_ENCRYPTION_KEY: ${AUTHELIA_STORAGE_ENCRYPTION_KEY:-}
+      AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET: ${AUTHELIA_JWT_SECRET:-}
+      # A password check is argon2id at 32 MiB (monitor.sh hashes it so); the cap leaves room for
+      # a few at once over its baseline of about 65 MB.
+      GOMEMLIMIT: 150MiB
     volumes:
       - ./authelia.yml:/config/configuration.yml:ro
-      - ${RELAY_MONITOR_AUTH_USERS:?run monitor.sh up, which makes the users file}:/config/users.yml:ro
+      - ${RELAY_MONITOR_AUTH_USERS:-./authelia-users.missing}:/config/users.yml:ro
       - authelia-data:/data
     networks:
       default:
@@ -185,7 +191,7 @@ services:
         aliases: [relay-monitor-authelia]
     deploy:
       resources:
-        limits: { cpus: "0.25", memory: 160M }
+        limits: { cpus: "0.25", memory: 192M }
 
 networks:
   # Prometheus joins the two Relay stacks' networks to reach their unpublished metrics ports.

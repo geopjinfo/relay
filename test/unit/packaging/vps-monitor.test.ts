@@ -135,8 +135,7 @@ describe('REQ-800: the monitoring stack stays small and shut', () => {
       expect(record(s)['security_opt'], name).toEqual(['no-new-privileges:true']);
     }
     expect(record(svc['alloy'])['cap_add']).toEqual(['DAC_OVERRIDE']);
-    expect(record(svc['authelia'])['cap_add']).toEqual(['CHOWN', 'SETUID', 'SETGID']);
-    for (const name of ['prometheus', 'loki', 'grafana', 'jaeger'])
+    for (const name of ['prometheus', 'loki', 'grafana', 'jaeger', 'authelia'])
       expect(record(svc[name])['cap_add'], name).toBeUndefined();
   });
 
@@ -225,6 +224,10 @@ describe('REQ-800: Authelia in front of the ops paths', () => {
   const svc = services([MONITOR], { ...AUTH_ENV, GRAFANA_ADMIN_PASSWORD: 'x'.repeat(48) });
   const config = record(parse(read(`${DIR}/authelia.yml`)));
 
+  it('REQ-800: failed sign-ins ban the address, not the user, so nobody can lock the operator out', () => {
+    expect(record(config['regulation'])['modes']).toEqual(['ip']);
+  });
+
   it('REQ-800: every path the edge asks about needs a password and a TOTP code, and there’s no reset by mail', () => {
     expect(record(config['access_control'])).toEqual({
       default_policy: 'deny',
@@ -249,14 +252,20 @@ describe('REQ-800: Authelia in front of the ops paths', () => {
       .find((v) => v['target'] === '/config/users.yml');
     expect(users).toMatchObject({ source: AUTH_ENV.RELAY_MONITOR_AUTH_USERS, read_only: true });
     expect(read(`${DIR}/authelia.yml`)).not.toMatch(/secret:|encryption_key:|password:\s*['"$]/);
-    // Without them compose refuses, rather than starting with empty secrets.
-    const out = spawnSync('docker', ['compose', '-f', MONITOR, 'config'], {
-      cwd: repoRoot,
-      encoding: 'utf8',
-      env: { PATH: process.env['PATH'], HOME: process.env['HOME'] },
-    });
-    expect(out.status).not.toBe(0);
-    expect(out.stderr).toMatch(/AUTHELIA_SESSION_SECRET/);
+    // Without them Authelia's container refuses to start, but compose still reads the file, so
+    // status and down work on a host whose env file predates them.
+    const bare = services([MONITOR], {});
+    expect(record(record(bare['authelia'])['environment'])['AUTHELIA_SESSION_SECRET']).toBe('');
+    const start = list(authelia['entrypoint']).join(' ');
+    for (const v of [
+      'AUTHELIA_SESSION_SECRET',
+      'AUTHELIA_STORAGE_ENCRYPTION_KEY',
+      'AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET',
+      'RELAY_MONITOR_DOMAIN',
+    ])
+      // compose prints the file's escaped $$ as it is.
+      expect(start, v).toContain(`[ -n "$$${v}" ]`);
+    expect(start).toMatch(/exit 1; }; exec authelia --config \/config\/configuration.yml$/);
   });
 
   it('REQ-800: Prometheus and Jaeger build their links under /prometheus/ and /jaeger', () => {
@@ -421,7 +430,7 @@ describe('REQ-800: monitor.sh', () => {
     [
       '#!/bin/sh',
       'echo "docker $*" >>"$DOCKER_LOG"',
-      'case "$*" in *"crypto hash generate argon2 --random"*)',
+      'case "$*" in *"crypto hash generate argon2"*)',
       '  echo "Random Password: Abcdefghijklmnopqrstuvwxyz012345"',
       "  echo 'Digest: $argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHQ$aGFzaGhhc2g' ;;",
       'esac',
@@ -474,7 +483,13 @@ describe('REQ-800: monitor.sh', () => {
   it('REQ-800: won’t start until RELAY_MONITOR_URL is the trial’s /grafana/ address', () => {
     const envFile = join(tmp, 'url', 'monitor.env');
     run(envFile, '0');
-    for (const url of ['https://trial.example.com/', 'https://trial.example.com/grafana', 'x']) {
+    for (const url of [
+      'https://trial.example.com/',
+      'https://trial.example.com/grafana',
+      'http://trial.example.com/grafana/',
+      'https://trial.example.com:8443/grafana/',
+      'x',
+    ]) {
       setUrl(envFile, url);
       const out = run(envFile, '0');
       expect(out.status, url).toBe(1);
@@ -507,16 +522,39 @@ describe('REQ-800: monitor.sh', () => {
       'AUTHELIA_JWT_SECRET',
     ])
       expect(after, key).toMatch(new RegExp(`^${key}=[0-9a-f]{64}$`, 'm'));
-    expect(after).toMatch(/^AUTHELIA_USER=admin$/m);
+    const user = /^AUTHELIA_USER=(ops-[0-9a-f]{8})$/m.exec(after)?.[1];
+    expect(user).toBeDefined();
     expect(after).toMatch(/^AUTHELIA_PASSWORD=Abcdefghijklmnopqrstuvwxyz012345$/m);
     expect(statSync(envFile).mode & 0o777).toBe(0o600);
     const users = readFileSync(join(dir, 'authelia-users.yml'), 'utf8');
+    expect(users).toContain(`  ${String(user)}:`);
     expect(users).toContain('password: "$argon2id$v=19$');
     expect(users).toContain('email: "ops@trial.example.com"');
     expect(users).not.toContain('Abcdefghijklmnopqrstuvwxyz012345');
-    expect(readFileSync(join(tmp, 'docker.log'), 'utf8')).toMatch(
-      /run --rm --network none authelia\/authelia:4\.39\.28@sha256:[0-9a-f]{64} authelia crypto hash generate argon2 --random/,
+    const log = readFileSync(join(tmp, 'docker.log'), 'utf8');
+    expect(log).toMatch(
+      /run --rm --network none authelia\/authelia:4\.39\.28@sha256:[0-9a-f]{64} authelia crypto hash generate argon2 --memory 32768 --iterations 4 --parallelism 2 --random/,
     );
+    // A running Authelia keeps the file it started with, so a new one recreates it.
+    expect(log).toMatch(/compose .* up -d --wait --force-recreate authelia/);
+
+    // A second up keeps the login as it is and recreates nothing.
+    writeFileSync(join(tmp, 'docker.log'), '');
+    expect(run(envFile, '0').status).toBe(0);
+    expect(readFileSync(envFile, 'utf8')).toBe(after);
+    expect(readFileSync(join(dir, 'authelia-users.yml'), 'utf8')).toBe(users);
+    expect(readFileSync(join(tmp, 'docker.log'), 'utf8')).not.toMatch(/force-recreate|crypto hash/);
+  });
+
+  it('REQ-800: a setting added to an env file without a final newline starts on its own line', () => {
+    const envFile = join(tmp, 'nonl', 'monitor.env');
+    run(envFile, '0');
+    setUrl(envFile, 'https://trial.example.com/grafana/');
+    writeFileSync(envFile, readFileSync(envFile, 'utf8').trimEnd());
+    expect(run(envFile, '0').status).toBe(0);
+    const after = readFileSync(envFile, 'utf8');
+    expect(after).toMatch(/^RELAY_MONITOR_MULTI_NETWORK=relay-multi_default$/m);
+    expect(after).toMatch(/^AUTHELIA_SESSION_SECRET=[0-9a-f]{64}$/m);
   });
 
   it('REQ-800: refuses an env file path that isn’t absolute', () => {

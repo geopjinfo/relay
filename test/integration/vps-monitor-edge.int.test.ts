@@ -7,8 +7,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // REQ-800 (D-3330, D-3332): the trial's real edge Caddy sends the ops paths to the VPS monitoring
 // only with the monitoring on, and only after Authelia's forward-auth check passes. Each upstream
 // is a stub on its own loopback address that answers with that address, the path it got and the
-// Remote-User it was handed, so a response names who got the request. The Authelia stub passes a
-// request whose cookie is authelia_session=ok and redirects any other to its portal.
+// Remote-User and Remote-Email it was handed, so a response names who got the request. The
+// Authelia stub passes a request whose cookie is authelia_session=ok and that arrives with the
+// scheme and host the host's proxy sent (Authelia needs both), and redirects any other to its
+// portal. Its pass sets Remote-User only.
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const read = (path: string): string => readFileSync(join(repoRoot, path), 'utf8');
 const CADDY_IMAGE =
@@ -23,7 +25,11 @@ const STUBS = `
 :9091 {
 	@authz path /authelia/api/authz/forward-auth
 	handle @authz {
-		@ok header Cookie *authelia_session=ok*
+		@ok {
+			header Cookie *authelia_session=ok*
+			header X-Forwarded-Proto https
+			header X-Forwarded-Host relay.example.com
+		}
 		handle @ok {
 			header Remote-User admin
 			respond 200
@@ -32,10 +38,10 @@ const STUBS = `
 			redir ${PORTAL}?rd={http.request.header.X-Forwarded-Uri} 302
 		}
 	}
-	respond "{http.request.local.host} {http.request.uri.path} {http.request.header.Remote-User}"
+	respond "{http.request.local.host} {http.request.uri.path} {http.request.header.Remote-User}|{http.request.header.Remote-Email}"
 }
 :8080, :3000, :9090, :16686 {
-	respond "{http.request.local.host} {http.request.uri.path} {http.request.header.Remote-User}"
+	respond "{http.request.local.host} {http.request.uri.path} {http.request.header.Remote-User}|{http.request.header.Remote-Email}"
 }
 `;
 const snippet = (dir: string, name: string) => ({
@@ -93,7 +99,9 @@ async function get(edge: StartedTestContainer, path: string, headers: Record<str
     headers,
   });
 }
-const signedIn = { Cookie: 'authelia_session=ok' };
+// What the host's proxy adds in front of the edge.
+const viaHost = { 'X-Forwarded-Proto': 'https', 'X-Forwarded-Host': 'relay.example.com' };
+const signedIn = { ...viaHost, Cookie: 'authelia_session=ok' };
 const said = async (r: Response) => (await r.text()).trim().split(' ');
 
 describe('REQ-800: the edge’s ops routes', () => {
@@ -120,16 +128,37 @@ describe('REQ-800: the edge’s ops routes', () => {
       ['/docs/json', ACCOUNT, '/docs/json'],
     ];
     for (const [path, host, upstreamPath] of cases) {
-      const [gotHost, gotPath, user] = await said(
-        await get(on, path, { ...signedIn, 'Remote-User': 'mallory' }),
+      const [gotHost, gotPath, users] = await said(
+        await get(on, path, {
+          ...signedIn,
+          'Remote-User': 'mallory',
+          'Remote-Email': 'mallory@example.com',
+        }),
       );
-      expect([gotHost, gotPath, user], path).toEqual([host, upstreamPath, 'admin']);
+      // Remote-Email isn't in Authelia's answer, so the client's copy doesn't get through either.
+      expect([gotHost, gotPath, users], path).toEqual([host, upstreamPath, 'admin|']);
     }
+  });
+
+  it('REQ-800: the edge hands Authelia the scheme and host the host’s proxy sent', async () => {
+    // The same session over plain http, or for another host, isn't passed.
+    for (const headers of [
+      { Cookie: 'authelia_session=ok', 'X-Forwarded-Host': 'relay.example.com' },
+      { ...signedIn, 'X-Forwarded-Host': 'other.example.com' },
+    ])
+      expect((await get(on, '/grafana/', headers)).status).toBe(302);
   });
 
   it('REQ-800: the portal itself and the app’s own paths need no Authelia session', async () => {
     expect((await said(await get(on, '/authelia/')))[0]).toBe(AUTH);
-    for (const path of ['/console/', '/grafanax', '/api/grafana/', '/ready', '/docsx'])
+    for (const path of [
+      '/console/',
+      '/grafanax',
+      '/api/grafana/',
+      '/ready',
+      '/docsx',
+      '/autheliax',
+    ])
       expect((await said(await get(on, path)))[0], path).toBe(ACCOUNT);
     for (const tool of ['grafana', 'prometheus', 'jaeger']) {
       const r = await get(on, `/${tool}`);

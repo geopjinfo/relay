@@ -6,7 +6,8 @@
 redir /grafana /grafana/
 redir /prometheus /prometheus/
 redir /jaeger /jaeger/
-handle /authelia* {
+@portal path /authelia /authelia/*
+handle @portal {
 	reverse_proxy {$RELAY_MONITOR_AUTH_HOST:relay-monitor-authelia}:9091 {
 		header_up X-Forwarded-For {client_ip}
 	}

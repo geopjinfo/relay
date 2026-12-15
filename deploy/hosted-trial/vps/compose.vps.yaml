@@ -58,10 +58,6 @@ services:
     image: ${RELAY_TRIAL_IMAGES:-relay-trial}-worker:${RELAY_TRIAL_TAG:-local}
     environment:
       DATABASE_URL: *database-url
-      # Traces to the VPS monitoring's Jaeger once RELAY_VPS_TRACING=true (REQ-800, D-3332).
-      OTEL_ENABLED: ${RELAY_VPS_TRACING:-false}
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${RELAY_VPS_OTLP_ENDPOINT:-http://relay-monitor-jaeger:4318}
-      OTEL_RESOURCE_ATTRIBUTES: relay.stack=trial
     labels:
       traefik.enable: "false"
     deploy:
