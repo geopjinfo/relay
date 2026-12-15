@@ -412,6 +412,7 @@ const wired = wireApi({
         },
       }),
   publicUrl: config.publicUrl,
+  ssrfDeny: config.ssrf.deny,
   termsVersion: config.termsVersion,
   accessPolicy: config.accessPolicy,
   ...(config.signup.demoWorkflows

@@ -601,6 +601,8 @@ export interface Wiring extends PersonalOrgSeedWiring {
   /** Tests point mcp connection checks at a local server (REQ-470). */
   readonly mcpToolsProbe?: McpToolsProbe;
   readonly connectionTokenProbe?: ConnectionTokenProbe;
+  /** RELAY_SSRF_DENY as the config resolves it (REQ-764); every guard the api builds refuses it. */
+  readonly ssrfDeny?: readonly string[];
   /** OAuth2 consent (REQ-466 part two): RELAY_PUBLIC_URL, and the code exchange tests replace. */
   readonly publicUrl?: string | null;
   /** RELAY_ENVIRONMENT (REQ-590); null or absent when unset. */
@@ -1628,7 +1630,9 @@ export function wireApi(w: Wiring): WiredApi {
                 }),
                 hooks,
               ),
-              fetcher: w.specFetcher ?? createSpecFetcher(createSsrfGuardedAgent({ allow: [] })),
+              fetcher:
+                w.specFetcher ??
+                createSpecFetcher(createSsrfGuardedAgent({ allow: [], deny: w.ssrfDeny ?? [] })),
               importer:
                 w.specImporter ??
                 createSpecImporter(IMPORT_WORKER_LIMITS, (err) => {
@@ -3144,7 +3148,7 @@ export function wireApi(w: Wiring): WiredApi {
                       redirectUrl: new URL(`${w.publicUrl}/auth/sso/callback`),
                       timeoutMs: ORG_SSO_TIMEOUT_MS,
                       fetch: createGuardedFetch({
-                        dispatcher: createSsrfGuardedAgent({ allow: [] }),
+                        dispatcher: createSsrfGuardedAgent({ allow: [], deny: w.ssrfDeny ?? [] }),
                         timeoutMs: ORG_SSO_TIMEOUT_MS,
                         maxBytes: 1_000_000,
                       }),

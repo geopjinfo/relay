@@ -5823,6 +5823,7 @@ Part one (D-2177) is crypto-shred; part two (D-2178) is per-org KEKs and one org
 - In multi mode the hosts of `DATABASE_URL`, `DATABASE_LISTEN_URL`, `MOCK_WORLD_URL`, `NOTIFY_EMAIL_URL`, `AI_BASE_URL`, `RELAY_SMTP_URL`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `METRICS_HOST` (unless a wildcard) and the forwarder join, each host of a multi-host database URL on its own, the deny list, with the metadata names `metadata`, `metadata.google.internal`, `metadata.goog`, `instance-data` and `instance-data.ec2.internal`, refused before any DNS lookup.
 - The AWS, Azure, GCP, Alibaba and Oracle metadata addresses, IPv4, IPv6 and mapped, are blocked with no configuration.
 - A refusal is the existing permanent `destination_blocked` failure; the worker logs the deny list at start next to the allowlist.
+- The api reads `RELAY_SSRF_DENY` with the worker's parser (a malformed entry stops it) and refuses it on every call to a URL a user picks: connection, token and MCP checks, the OAuth code exchange, `PUT /integrations` spec fetches, org SSO discovery and the Slack and Teams calls. In multi mode the hosts of its `DATABASE_URL`, `DATABASE_PURGE_URL`, `AI_BASE_URL`, `RELAY_REDIS_URL` and `OTEL_EXPORTER_OTLP_ENDPOINT` and the metadata names join the list (D-3420).
 
 ### REQ-765 Shared runtime limits per org (v3 Must, T6)
 Part one (D-2172): code steps and extension nodes, enforced by the worker from a stamp on the run.
