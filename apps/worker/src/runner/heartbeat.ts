@@ -27,9 +27,10 @@ export interface HeartbeatDeps {
  * delays the next attempt by at most one interval.
  *
  * D-3425: if no beat renews for `lease.leaseMs - intervalMs`, counted from the start of the
- * last beat that did (or from the start here, just after the claim), the lease is treated as
- * lost: `onLost` fires so the run is aborted before another worker can reclaim it. Only beats
- * count as renews; a checkpoint inside `exclusive` may not, so it never moves the deadline.
+ * last beat that did, the lease is treated as lost: `onLost` fires so the run is aborted
+ * before another worker can reclaim it. The first deadline counts from this call, a little
+ * after the claim's renew; the one-interval margin covers that gap. Only beats count as
+ * renews; a checkpoint inside `exclusive` may not, so it never moves the deadline.
  */
 export function startHeartbeat(lease: Lease, intervalMs: number, deps: HeartbeatDeps): Heartbeat {
   let stopped = false;
