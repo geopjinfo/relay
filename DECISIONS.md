@@ -10364,3 +10364,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the preview's pattern, and a destructive form a click away rather than always open lowers the chance of a stray erase.
 - **Trade-off:** one more click to erase, and the result is gone once the dialog closes; the audit log keeps each erasure.
 
+## D-3400 A cookie 401 ends only the session that sent the request (REQ-435, #275)
+- **Date:** 2026-12-15
+- **Context:** the api client ended the cookie session on any 401 from a data call. A slow call started before a sign-out could answer 401 after the next sign-in and send the new session back to sign-in.
+- **Decision:** the session store keeps a generation that goes up when a different session is signed in (another user id or `created_at`), not when the same session's view is set again. The client reads it when a request or the run-event stream starts and calls `onSessionEnded` on a 401 only if it is unchanged.
+- **Why:** the store already decides what a session is, so the client needs one number from it and no knowledge of sessions.
+- **Trade-off:** a client built without the store (the hosted trial's visitor client) keeps the old rule; it has no cookie session to end.
+
