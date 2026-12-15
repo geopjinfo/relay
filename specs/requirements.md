@@ -84,6 +84,7 @@ Placed here because the M1 milestone includes the two-worker test, before the v1
 - No `(run_id, step_seq)` has two `steps` rows, and no `step_seq` is skipped.
 - `duplication_check.py` exits 0 with no missing-key warnings.
 - With one worker stalled past the lease TTL so the other reclaims its run (as in the lease-loss test, SAD §13), the stalled worker is stopped by the fence: its write matches 0 rows and it raises `LeaseLostError`; the run is never advanced by two lease holders.
+- A worker whose heartbeats keep failing (not a lost lease, e.g. the database is unreachable) aborts its run one heartbeat interval before the lease could lapse since the last renew, so the executor's call in flight is cancelled before another worker can reclaim; the open step is left as after a lost lease, re-sent later with its stored key (D-3425).
 
 ## AI
 
