@@ -610,6 +610,13 @@ describe('agent node', () => {
     ]);
   });
 
+  it("REQ-754: every agent turn carries the run's workspace", async () => {
+    const bad = JSON.stringify({ action: 'call_tool', tool: 'delete_everything', arguments: {} });
+    const provider = new ScriptedProvider([bad, finish]);
+    await agentExecutor(deps(provider)).execute(step(), { ...ctx, workspaceId: 'ws_a' });
+    expect(provider.requests.map((r) => r.workspaceId)).toEqual(['ws_a', 'ws_a']);
+  });
+
   it('REQ-286: a long tool result is cut in the prompt, never in the row', async () => {
     const body = { text: 'x'.repeat(AGENT_RESULT_PROMPT_CHARS * 2) };
     const history: StepHistoryEntry[] = [

@@ -56,7 +56,12 @@ import {
   createTurnstileVerifier,
   embedderFor,
 } from '@relay/clients';
-import { DEFAULT_TENANT, runAsTenant, setTenancyMode } from './tenancy/request-tenant.js';
+import {
+  currentWorkspaceId,
+  DEFAULT_TENANT,
+  runAsTenant,
+  setTenancyMode,
+} from './tenancy/request-tenant.js';
 import { loopWorkspaces, perWorkspaceLoops, type LoopSpec } from './tenancy/background-loops.js';
 import { perWorkspace } from './tenancy/per-workspace.js';
 import {
@@ -131,7 +136,13 @@ function compilerOrExit(): ReturnType<typeof bindCompiler> {
     return bindCompiler(
       config.compilerAi,
       catalogs,
-      (ai) => compilerProviderFor(ai, logger),
+      // The operator's one key serves every tenant, so the gateway files each call by workspace.
+      (ai) =>
+        compilerProviderFor(
+          ai,
+          logger,
+          flagOn(config.flags, 'RELAY_AI_GATEWAY') ? currentWorkspaceId : undefined,
+        ),
       recordedLabelOf,
     );
   } catch (err) {
