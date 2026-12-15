@@ -10364,7 +10364,6 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the preview's pattern, and a destructive form a click away rather than always open lowers the chance of a stray erase.
 - **Trade-off:** one more click to erase, and the result is gone once the dialog closes; the audit log keeps each erasure.
 
-
 ## D-3402 The reclaim probe keeps its linear scan of leased jobs (REQ-644)
 - **Date:** 2026-12-15
 - **Context:** #250 item 2. Since 0037 the expired-lease probe in `claimNext` and `claimBatch` reads every leased job's heap row on each claim. E-040 measured it at 0, 500, 2,000 and 10,000 jobs in flight: claimNext's server p95 goes from 0.34 ms to 1.26 ms and then 4.0 to 4.8 ms, about 0.32 ms and one buffer per 1,000 leased jobs.
