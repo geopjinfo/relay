@@ -47,6 +47,7 @@ import type { Logger } from '../observability/logger.js';
 import { startRunTrace, type RunTrace } from '../observability/tracing.js';
 import { recordAudit } from './audit.js';
 import { claimRerunKey } from './rerun-keys.js';
+import { rerunInputRefusal } from './rerun-input-service.js';
 import { undoContext } from '../lib/undo-context.js';
 import { fail, ok, type Result, type ServiceFailure } from './result.js';
 import { connectionPinFields, pinConnections } from './connection-pin-service.js';
@@ -1057,24 +1058,6 @@ export function createTriggerService(deps: {
     return attempt(...args);
   };
 
-  /**
-   * The input_schema of the version a re-run serves. A run's snapshot leaves `usage` out, so the
-   * original version's comes from its stored definition.
-   */
-  const rerunInputSchema = async (
-    repos: TriggerRepositories,
-    workflowId: string,
-    target: TriggerTarget,
-    options: RerunOptions,
-  ): Promise<Readonly<Record<string, unknown>> | undefined> => {
-    if (options.version !== 'original' || target.version === null) {
-      return target.definition.usage?.input_schema;
-    }
-    if (repos.workflows.getVersion === undefined) throw new Error('version loads are not wired');
-    const stored = await repos.workflows.getVersion(workflowId, target.version);
-    return stored?.definition.usage?.input_schema;
-  };
-
   /** One re-run attempt in the caller's transaction; `changed` comes back for it to retry. */
   const rerunIn: TriggerService['rerunIn'] = async (repos, sourceRunId, options, log, source) => {
     if (repos.runs.load === undefined) throw new Error('run loads are not wired');
@@ -1111,27 +1094,11 @@ export function createTriggerService(deps: {
     const refused = checkManual(target);
     if (refused !== null && !handlerRerun) return { ok: false, error: refused };
     const input = options.input ?? original.input;
-    // REQ-622, D-3424: the version this re-run serves judges its input, as for a manual trigger,
-    // even the original input. A handler's input is the router's, which failureIn never checks.
-    if (deps.inputCheck !== undefined && !handlerRerun) {
-      const inputSchema = await rerunInputSchema(repos, original.workflowId, target, options);
-      if (inputSchema !== undefined) {
-        const problems = deps.inputCheck.check(
-          original.workflowId,
-          workflowVersion,
-          inputSchema,
-          input,
-        );
-        const [first] = problems;
-        if (first !== undefined) {
-          return fail(
-            'input_invalid',
-            `${first.path} ${first.message} (input_schema of version ${String(workflowVersion)})`,
-            problems,
-          );
-        }
-      }
-    }
+    // A handler's input is the router's, which failureIn never checks (D-3424).
+    const check = handlerRerun ? undefined : deps.inputCheck;
+    const pinned = { ...target, version: workflowVersion };
+    const bad = await rerunInputRefusal(check, repos, pinned, options, input);
+    if (bad !== undefined) return bad;
     const id = options.runId ?? runId();
     const triggerType = handlerRerun ? FAILURE_TRIGGER : 'manual';
     const res = await within(runTrace(original.workflowId), (trace) =>
