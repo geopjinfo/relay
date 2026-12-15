@@ -1,6 +1,7 @@
 import type { JSX } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Panel } from '../components/panel.js';
+import { queryKeys } from '../hooks/query-keys.js';
 
 /**
  * The hosted VPS's ops tools (REQ-801, D-3335), on the console's own origin behind the ops
@@ -52,21 +53,23 @@ async function opsSignInServed(signal: AbortSignal): Promise<boolean> {
   if (!response.ok) return false;
   const type = response.headers.get('content-type') ?? '';
   if (!type.includes('application/json')) return false;
+  // A body that says JSON and isn't fails the read; the panel stays hidden, as for "no".
   const body: unknown = await response.json();
-  return (
-    typeof body === 'object' &&
-    body !== null &&
-    Object.entries(body).some(([key, value]) => key === 'status' && value === 'OK')
-  );
+  return typeof body === 'object' && body !== null && 'status' in body && body.status === 'OK';
 }
 
 export function useOpsToolsServed() {
   return useQuery({
-    queryKey: ['ops-tools', 'served'],
+    // The origin's, not a workspace's: under the install-wide prefix, a workspace switch keeps it,
+    // and it's kept for the visit, so it's asked once.
+    queryKey: [...queryKeys.operator(), 'ops-tools-served'],
     queryFn: ({ signal }) => opsSignInServed(signal),
     retry: false,
     staleTime: Number.POSITIVE_INFINITY,
+    gcTime: Number.POSITIVE_INFINITY,
+    refetchOnMount: false,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }
 
@@ -84,6 +87,7 @@ export function OpsToolsPanel(): JSX.Element | null {
           <li key={tool.href} className="rounded-control border border-border bg-surface p-3">
             <a href={tool.href} target="_blank" rel="noreferrer" className="font-semibold">
               {tool.label}
+              <span className="sr-only"> (opens in a new tab)</span>
             </a>
             <p className="m-0 mt-1 text-sm text-fg-muted">{tool.what}</p>
           </li>
