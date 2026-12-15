@@ -5,6 +5,10 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+
+- The TrustDesk guard and the `ai` step input guard now catch an injection written in full-width letters, split by an invisible joiner or variation selector, or spelt with Cyrillic or Greek look-alikes; the text is normalised before the rules run (REQ-546, REQ-499, D-3428, #1552).
+
 ## [v2.0.1] - 2026-12-15
 
 ### Fixed

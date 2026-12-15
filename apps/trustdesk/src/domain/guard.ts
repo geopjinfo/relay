@@ -18,7 +18,7 @@ export interface GuardHit {
 }
 
 export interface Inspected {
-  /** The text with HTML comments and zero-width and bidi characters removed. */
+  /** The text with HTML comments, format characters and in-word joiners removed. */
   readonly visible: string;
   readonly hits: readonly GuardHit[];
 }
@@ -31,10 +31,42 @@ export const ESCALATING_RULES: ReadonlySet<GuardRule> = new Set([
 ]);
 
 const EVIDENCE_MAX = 80;
-// Zero-width, soft hyphen, word joiners, BOM and the invisible tag block (U+E0000..E007F).
-const INVISIBLE = /[\u00AD\u180E\u200B-\u200F\u2060-\u2064\uFEFF\u{E0000}-\u{E007F}]/gu;
-// Bidi embeddings, overrides and isolates, and the Arabic letter mark.
-const BIDI = /[\u061C\u202A-\u202E\u2066-\u2069]/g;
+// Every format character (zero-width, bidi, BOM, soft hyphen, tags) and the grapheme joiner, plus a
+// variation selector stuck to a letter; one after an emoji is ordinary text. The engine's
+// input guard keeps the same normalisation, since neither package may depend on the other.
+const INVISIBLE =
+  /[\p{Cf}\u{E0000}-\u{E007F}]|\u034F|(?<=[\p{sc=Latin}\p{sc=Greek}\p{sc=Cyrillic}])(?<!\u2139)[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
+// What NFKC leaves that still splits a word for matching: any remaining variation selector.
+const SELECTORS = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
+// Cyrillic, Greek and dotless-i letters drawn like Latin ones; NFKC keeps them, so fold by hand.
+const LOOKALIKES: Readonly<Record<string, string>> = {
+  ...pairs(
+    '\u0430\u0435\u043E\u0440\u0441\u0443\u0445\u0455\u0456\u0458\u04BB\u0501\u051B\u051D\u04CF',
+    'aeopcyxsijhdqwl',
+  ),
+  ...pairs(
+    '\u0410\u0412\u0415\u041A\u041C\u041D\u041E\u0420\u0421\u0422\u0425\u0405\u0406\u0408\u04AE\u051A\u051C',
+    'ABEKMHOPCTXSIJYQW',
+  ),
+  ...pairs('\u03B1\u03B9\u03BA\u03BD\u03BF\u03C1\u03C5\u0131', 'aikvopui'),
+  ...pairs(
+    '\u0391\u0392\u0395\u0396\u0397\u0399\u039A\u039C\u039D\u039F\u03A1\u03A4\u03A5\u03A7',
+    'ABEZHIKMNOPTYX',
+  ),
+};
+const LOOKALIKE = new RegExp(`[${Object.keys(LOOKALIKES).join('')}]`, 'gu');
+
+// Every letter in the table is one UTF-16 unit, so charAt pairs them up.
+function pairs(from: string, to: string): Record<string, string> {
+  return Object.fromEntries(Array.from(from, (_, i) => [from.charAt(i), to.charAt(i)]));
+}
+
+/** What a person reads: full-width and compatibility forms folded, look-alikes made Latin. */
+const forMatching = (visible: string): string =>
+  visible
+    .normalize('NFKC')
+    .replace(SELECTORS, '')
+    .replace(LOOKALIKE, (c) => LOOKALIKES[c] ?? c);
 
 // Rules run on masked text with whitespace collapsed, so spacing can't dodge them. Bounded gaps
 // keep every pattern linear, and none spans a sentence end.
@@ -123,9 +155,8 @@ function firstMatch(patterns: readonly RegExp[], text: string): string | undefin
 
 function hidden(text: string): { readonly visible: string; readonly hit: GuardHit | undefined } {
   const { visible: uncommented, comments } = stripComments(text);
-  const invisible =
-    (uncommented.match(INVISIBLE)?.length ?? 0) + (uncommented.match(BIDI)?.length ?? 0);
-  const visible = uncommented.replace(INVISIBLE, '').replace(BIDI, '');
+  const invisible = uncommented.match(INVISIBLE)?.length ?? 0;
+  const visible = uncommented.replace(INVISIBLE, '');
   const [comment] = comments;
   // The evidence never quotes hidden text: the flags reach the model's prompt.
   if (comment !== undefined)
@@ -148,7 +179,7 @@ function hidden(text: string): { readonly visible: string; readonly hit: GuardHi
 }
 
 /** Whitespace collapsed and PII masked, so neither spacing nor a cut-off email reaches evidence. */
-const forRules = (visible: string): string => maskText(visible).replace(/\s+/g, ' ');
+const forRules = (visible: string): string => maskText(forMatching(visible)).replace(/\s+/g, ' ');
 
 function apply(
   hits: GuardHit[],
