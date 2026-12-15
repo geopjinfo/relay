@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-14 -->
+<!-- doc: vetted 2026-12-15 -->
 # Decisions
 
 Short entries, newest last. Larger choices get an ADR in `docs/adr/` and a one-line entry here. An entry is never edited after it's accepted. Supersede it with a new one.
@@ -10455,3 +10455,9 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the console and the ops tools share the trial's origin, so a path is the whole configuration. Asking the origin keeps the panel off every other deployment (Kubernetes, local, the VPS with monitoring off) without a new flag, env var or api route, and Authelia's health path is the one public answer the admin area gives.
 - **Trade-off:** one extra request per visit to the settings landing. A deployment that serves Authelia at that path for something else would show links that lead nowhere useful. Charts stay in Grafana; the console doesn't copy them.
 
+## D-3410 The README stats strip shows what the v2.0.0 runs measured, and drops the fresh-clone time
+- **Date:** 2026-12-15
+- **Context:** the `readme-stats` claim (0 duplicates after a live kill -9, 28 of 28 smoke checks, 53 of 53 Must Haves with a test, 87 s from a fresh clone to a green smoke test) rested on `verification-v1`, the 2026-11-28 record for the `v1.0-graded` tag. REQ-594 needs every dated proof behind a claim to be no older than the last release, v2.0.0 on 2026-12-15. The 2026-12-15 gate run on `051fb1e8` gives 0 duplicates and 28 of 28 again, and `pnpm req:coverage --strict` now counts 318 Must Haves, all with a test. Nothing re-measured the fresh-clone time: there is no script for it, and the last run (168 s on 2026-12-09, verification report section 12) is older than the release too.
+- **Decision:** the claim becomes "0 duplicate effects after a live kill -9 drill, 28 of 28 pack smoke checks, 318 of 318 Must Haves with a test", backed by two records of 2026-12-15 (`gate-v2` on `051fb1e8`, `must-coverage-v2` on `716a35ed`) and `gate-duplicates`; `verification-v1` leaves the proof list. The stats strip keeps its first two cells, the Must Have count moves to the line under it, and the clone-time cell goes. The graded setup section keeps its 87 s sentence, which cites the v1 run details and isn't a published claim.
+- **Why:** a figure with no fresh record can't stay on the front page under REQ-594, and "318 of 318" is what the coverage script says today, where "53 of 53" counted the pack's Must Haves only.
+- **Trade-off:** the README front page no longer shows a setup time. A timed fresh-clone run, scripted, would bring it back with a date and commit.
