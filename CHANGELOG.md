@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- In multi mode, members of `ws_default` no longer see other tenants' calls on the operator's gateway key (REQ-754, D-3427, #1551). The worker sends each ai, agent and eval call's workspace to Prism-lite in `x-relay-workspace`, which files a relay key's call under it, so `GET /ai/requests` and prompt capture follow the run's own workspace. With `RELAY_TENANCY=multi` set on the gateway, a call logged with no workspace is neither listed nor captured as `ws_default`'s.
+
 ## [v2.0.1] - 2026-12-15
 
 ### Fixed

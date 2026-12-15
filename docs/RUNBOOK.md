@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-15 -->
+<!-- doc: vetted 2026-12-16 -->
 # Relay runbook
 
 What to check and what to do when Relay misbehaves. One entry per symptom: what you see, what to check, what to do. It doubles as the recovery notes for the demo.
@@ -1113,6 +1113,7 @@ With `RELAY_TENANCY=multi`, a tenant's model calls spend the operator's keys onl
 - **The NL compiler.** A compiler on a live model (`NL_COMPILER_AI` not `recorded`) returns 403 `ai_key_required` to an org without the grant. That covers `POST /workflows/compile` and the builder's describe-a-draft. Recorded answers are never gated.
 - **What it costs.** Run steps on the operator's key are booked in `ai_cost_ledger` with `operator_key` set. Eval cases, embeddings and compiles are booked in `ai_operator_usage` (migration 0181), with `origin` naming which. Both count toward the org's `ai_spend_micros` and `ai_operator_spend_micros` (Usage metering). An embeddings provider that reports no token count is booked at 4 characters a token. A row with a null `cost_micros` has no price: add one to `ai_prices` for its `model`. `SELECT origin, sum(cost_micros), sum(prompt_tokens) FROM ai_operator_usage WHERE workspace_id = $1 AND created_at >= date_trunc('month', now()) GROUP BY origin;` shows what a workspace spent this month.
 - **Turning eval suites and knowledge bases on.** Both are safe to turn on in multi mode with real keys: tenants without the grant are refused, not billed to you.
+- **The gateway's request log.** Set `RELAY_TENANCY=multi` on Prism-lite too. A worker's calls on the operator's relay key carry the run's workspace (`x-relay-workspace`), so each tenant sees and captures only its own; under multi, a row logged with no workspace (an old worker, a showcase key) is listed and captured for no workspace, where single mode files it under `ws_default` (D-3427).
 
 ## Run retention
 
