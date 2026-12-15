@@ -27,6 +27,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ### Fixed
 - A late 401 from a request the previous sign-in started no longer signs out the new session, and leaving Members and roles while an invitation is being issued asks first, as API keys does (REQ-435, D-3400, #275).
+- `trial-org --ai-route` follow-ups (REQ-719, D-3090, #1411): tests now cover a seed that fails validation with the route being logged as left unrouted while the others are routed, and the bystander-org test tells a workspace-scoped slug lookup from an unscoped one. The check for an earlier routed version is one query over `workflow_versions` (`hasRoutedVersion`) instead of a read per version under the row lock.
 - The hosted trial's `deploy.sh up` removes the demo account's old Prism-lite container once the trial runs without the account, so a stale image no longer lingers after the cut-over (REQ-486, D-3326, no issue).
 - On a phone, the tab bar takes taps again on the Runs page, where the list's animated rows sat over it; dialogs and sheets still cover the bar (REQ-241, D-3321, no issue).
 - The landing page's console shots are re-recorded from the current console (REQ-398, D-3321, no issue).
