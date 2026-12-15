@@ -628,7 +628,7 @@
             "type": "prometheus",
             "uid": "relay-prometheus"
           },
-          "expr": "(probe_ssl_earliest_cert_expiry{job=\"probe\"} - time()) / 86400",
+          "expr": "(probe_ssl_last_chain_expiry_timestamp_seconds{job=\"probe\"} - time()) / 86400",
           "legendFormat": "{{instance}}"
         }
       ],
