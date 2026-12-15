@@ -5,6 +5,8 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [v2.0.0] - 2026-12-15
+
 ### Removed
 - The site's proof page and its Proof links (REQ-594, REQ-393, REQ-484, D-3162, D-3163, no issue): the landing and demo pages read as the product, with no requirement ids, test commands or grading words. The proof for every claim stays in `docs/proof.md`, linked from the README, which now also lists each result's setup and the documented limits. `/proof.html` answers with a redirect to the home page, and the band's "How it was measured" links open the wiki pages on throughput and recovery.
 
