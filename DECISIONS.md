@@ -10386,3 +10386,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Item 3, accepted:** the ALTER ROLE has no runtime effect, since role defaults apply at login and don't pass to members, but it is a one-time, idempotent catalog write, the RUNBOOK's Database roles section has the per-login step, and `db:restore` reapplies the group defaults. A migration to drop it would change nothing at runtime. 0142 does the same for `statement_timeout`, on the same terms.
 - **Item 4, accepted:** 207 of the 210 migrations open with `SET lock_timeout = '5s'` themselves, so a carried value is overwritten at once. The three without one (0040, 0142, 0203) inherit the same 5 s in a combined run, which suits them. `migrate()` opens its own client and closes it at the end, so no app pool sees the setting. No new migration.
 - **Trade-off:** 0097 still scans `runs` under ACCESS EXCLUSIVE on an upgrade from before it; on a large `runs` table that needs the stopped-traffic window the RUNBOOK gives 0036. CODING_STANDARDS section 9 asks new files for `SET LOCAL lock_timeout`, which no migration uses; the files and the standard are left as they are.
+## D-3404 The playback bar drops its position field when there is nothing to play (REQ-354, REQ-355; no issue)
+- **Date:** 2026-12-15
+- **Context:** Try it on a sample with no events showed 0 in a read-only field whose min is 1. Closing the review nits of #687 and #707 also meant choosing which animation-timing details are not worth their complexity.
+- **Decision:** with `total` 0 the bar renders no position field, and the buttons stay unavailable. Of the review nits, the ones that are plain timing polish under 200 ms (group frame size, arrowhead timing, the 400 ms timer start, drafted-card pacing, cards entering the view mid-glide, the taken-edge accent) are left as they are.
+- **Why:** a field that can only say 0 of 0 carries no information, and each timing nit costs more code than the half-second it improves.
+- **Trade-off:** the bar's width changes once when a first event arrives; the polish nits stay visible to a careful eye.
+
