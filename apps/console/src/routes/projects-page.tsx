@@ -1,9 +1,17 @@
 import type { Project, ProjectUpdate } from '@relay/contract';
-import { useEffect, useRef, useState, type JSX, type SubmitEvent } from 'react';
+import { useEffect, useId, useRef, useState, type JSX, type SubmitEvent } from 'react';
 import { childrenOf, parentChoices } from '../app/project-tree.js';
 import { Button } from '../components/button.js';
 import { ConfirmDialog } from '../components/confirm-dialog.js';
 import { ErrorBanner } from '../components/error-banner.js';
+import {
+  DIALOG_ACTIONS,
+  DialogBusy,
+  DialogCancel,
+  PanelFormDialog,
+} from '../components/form-dialog.js';
+import { ICON, Plus } from '../components/icons.js';
+import { Panel, PANEL_LIST, PANEL_ROW } from '../components/panel.js';
 import { Loading } from '../components/loading.js';
 import { useProjects, useProjectWrites } from '../hooks/use-projects.js';
 import { ProjectAccess } from './project-access.js';
@@ -64,10 +72,10 @@ function ProjectBranch(props: {
   return (
     <ul
       aria-label={label}
-      className={`m-0 grid list-none gap-2 p-0 ${parent === null ? '' : 'mt-2 ms-6'}`}
+      className={`m-0 list-none p-0 ${parent === null ? PANEL_LIST : 'mt-2 ms-6 grid gap-2 border-l border-border ps-3'}`}
     >
       {projects.map((project) => (
-        <li key={project.id} className="rounded-control border border-border bg-surface p-2">
+        <li key={project.id} className={parent === null ? PANEL_ROW : ''}>
           {render(project)}
           <ProjectBranch parent={project.id} tree={tree} render={render} />
         </li>
@@ -86,6 +94,9 @@ export function ProjectsPage({ writable }: { writable: boolean }): JSX.Element {
   const { projects } = useProjects(true);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Project | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [nameProblem, setNameProblem] = useState<string | null>(null);
+  const createTitleId = useId();
   const status = useRef<HTMLParagraphElement>(null);
 
   // A save remounts the form and a delete removes it, so focus moves to the outcome instead.
@@ -95,6 +106,7 @@ export function ProjectsPage({ writable }: { writable: boolean }): JSX.Element {
 
   const { create, update, remove } = useProjectWrites(({ kind, project }) => {
     const verb = kind === 'created' ? 'Created' : kind === 'saved' ? 'Saved' : 'Deleted';
+    if (kind === 'created') setCreating(false);
     setNotice(`${verb} ${project.name}.`);
   });
 
@@ -107,20 +119,16 @@ export function ProjectsPage({ writable }: { writable: boolean }): JSX.Element {
 
   function submitCreate(event: SubmitEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const form = event.currentTarget;
-    const fields = new FormData(form);
+    const fields = new FormData(event.currentTarget);
     const name = fieldText(fields, 'name').trim();
     const parent = fieldText(fields, 'parent');
     start();
     if (name === '') {
-      setNotice('Give the project a name.');
+      setNameProblem('Give the project a name.');
       return;
     }
-    create.mutate(parent === ROOT ? { name } : { name, parent_id: parent }, {
-      onSuccess: () => {
-        form.reset();
-      },
-    });
+    setNameProblem(null);
+    create.mutate(parent === ROOT ? { name } : { name, parent_id: parent });
   }
 
   function submitUpdate(event: SubmitEvent<HTMLFormElement>, project: Project): void {
@@ -142,12 +150,13 @@ export function ProjectsPage({ writable }: { writable: boolean }): JSX.Element {
   const all = projects.data;
   const tree = childrenOf(all);
   const pending = create.isPending || update.isPending || remove.isPending;
-  const error = create.error ?? update.error ?? remove.error;
+  // A create's refusal shows in its dialog, which stays open until the create answers.
+  const error = update.error ?? remove.error;
 
   function renderProject(project: Project): JSX.Element {
     if (!writable)
       return (
-        <span>
+        <span className="font-medium">
           {project.name}
           {project.is_default && <span className="text-fg-muted"> (default)</span>}
         </span>
@@ -203,7 +212,7 @@ export function ProjectsPage({ writable }: { writable: boolean }): JSX.Element {
 
   return (
     <>
-      <p className="m-0 text-fg-muted">
+      <p className="m-0 text-sm text-fg-muted">
         Projects hold workflows like folders and nest up to five levels deep.
       </p>
       {notice !== null && (
@@ -212,25 +221,65 @@ export function ProjectsPage({ writable }: { writable: boolean }): JSX.Element {
         </p>
       )}
       {error !== null && <ErrorBanner error={error} />}
-      <ProjectBranch label="Projects" parent={null} tree={tree} render={renderProject} />
+      <Panel
+        titleId="projects-tree"
+        title="All projects"
+        flush
+        actions={
+          <>
+            <span className="text-sm text-fg-subtle">
+              {all.length === 1 ? '1 project' : `${String(all.length)} projects`}
+            </span>
+            {writable && (
+              <Button
+                disabled={pending}
+                onClick={() => {
+                  start();
+                  setNameProblem(null);
+                  setCreating(true);
+                }}
+              >
+                <Plus {...ICON} />
+                New project
+              </Button>
+            )}
+          </>
+        }
+      >
+        <ProjectBranch label="Projects" parent={null} tree={tree} render={renderProject} />
+      </Panel>
       {writable && (
-        <form
-          onSubmit={submitCreate}
-          className="grid justify-items-start gap-2 rounded-control border border-border bg-surface p-3"
+        <PanelFormDialog
+          open={creating}
+          titleId={createTitleId}
+          title="New project"
+          // A created project's status line takes focus; Cancel returns to the button.
+          returnFocus={notice === null}
+          onClose={() => {
+            create.reset();
+            setCreating(false);
+          }}
         >
-          <h2 className="m-0">New project</h2>
-          <label className="grid gap-1">
-            Project name
-            <input name="name" required maxLength={120} className={CONTROL} />
-          </label>
-          <label className="grid gap-1">
-            Inside
-            <ParentField projects={all} moving={null} value={ROOT} />
-          </label>
-          <Button type="submit" disabled={pending}>
-            Create project
-          </Button>
-        </form>
+          <DialogBusy busy={create.isPending} />
+          <form aria-labelledby={createTitleId} onSubmit={submitCreate} className="grid gap-3">
+            <label className="grid min-w-0 gap-1 text-sm">
+              Project name
+              <input name="name" required maxLength={120} className={CONTROL} />
+            </label>
+            <label className="grid gap-1 text-sm">
+              Inside
+              <ParentField projects={all} moving={null} value={ROOT} />
+            </label>
+            {nameProblem !== null && <p role="alert">{nameProblem}</p>}
+            {create.error !== null && <ErrorBanner error={create.error} />}
+            <div className={DIALOG_ACTIONS}>
+              <DialogCancel disabled={create.isPending} />
+              <Button type="submit" disabled={pending}>
+                Create project
+              </Button>
+            </div>
+          </form>
+        </PanelFormDialog>
       )}
       <ConfirmDialog
         copy={

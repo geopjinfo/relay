@@ -9,9 +9,11 @@ import {
   type GettingStartedItem,
 } from '../getting-started/checklist.js';
 import { useGettingStarted, type ItemState } from '../hooks/use-getting-started.js';
-import { CARD } from '../components/card.js';
+import { Panel } from '../components/panel.js';
 
-const COPY: Readonly<Record<GettingStartedItem, { label: string; hint: string; href: string }>> = {
+export const GETTING_STARTED_COPY: Readonly<
+  Record<GettingStartedItem, { label: string; hint: string; href: string }>
+> = {
   open_builder: {
     label: 'Open a workflow in the builder',
     hint: 'Pick a workflow and open its builder to see and change its steps.',
@@ -54,11 +56,11 @@ function Checklist(props: { onHidden: () => void }): JSX.Element {
   const { items, done, total } = useGettingStarted();
   const announce = useAnnounce();
   return (
-    <section aria-labelledby="getting-started-title" className={`grid gap-2 ${CARD}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="getting-started-title" className="m-0 text-base">
-          Getting started
-        </h2>
+    // The preview's panel (D-3198): the title and Hide in the 48 px head bar, the list below.
+    <Panel
+      titleId="getting-started-title"
+      title="Getting started"
+      actions={
         <Button
           variant="ghost"
           onClick={() => {
@@ -73,7 +75,8 @@ function Checklist(props: { onHidden: () => void }): JSX.Element {
         >
           Hide
         </Button>
-      </div>
+      }
+    >
       <p className="m-0 text-sm text-fg-muted">
         {done === total
           ? 'All done. Hide this list whenever you like.'
@@ -82,7 +85,7 @@ function Checklist(props: { onHidden: () => void }): JSX.Element {
       <ol className="m-0 grid list-none gap-2 p-0">
         {GETTING_STARTED_ITEMS.map((id) => {
           const mark = MARK[items[id]];
-          const copy = COPY[id];
+          const copy = GETTING_STARTED_COPY[id];
           return (
             <li key={id} data-state={items[id]} className="grid grid-cols-[1.25rem_1fr] gap-x-2">
               <span aria-hidden="true" className="text-fg-muted">
@@ -97,6 +100,6 @@ function Checklist(props: { onHidden: () => void }): JSX.Element {
           );
         })}
       </ol>
-    </section>
+    </Panel>
   );
 }

@@ -8,7 +8,7 @@ import {
   useRouterState,
   type RouterHistory,
 } from '@tanstack/react-router';
-import { lazy, Suspense, useEffect, type JSX } from 'react';
+import { lazy, Suspense, useEffect, useState, type JSX } from 'react';
 import { ApprovalsPage } from '../routes/approvals-page.js';
 import { RunDetailPage } from '../routes/run-detail-page.js';
 import { RunsPage } from '../routes/runs-page.js';
@@ -26,7 +26,10 @@ import { toOverviewRange } from './overview-range.js';
 import { parseRunFilter, runFilterSearch, type RunsSearchText } from './run-filter.js';
 import { parseStepSeq, type RunSearchText } from './run-step.js';
 import { Loading } from '../components/loading.js';
+import { PageHeader } from '../components/page-header.js';
 import { FeatureOff } from '../components/feature-off.js';
+import type { HeldOverlay } from '../components/runs-rail.js';
+import { EmptyState } from '../components/empty-state.js';
 import { byokEnabled, useCachedBootFlags } from '../hooks/use-profile.js';
 import { markBuilderOpened } from '../getting-started/checklist.js';
 import { pageTransition } from '../motion/transitions.js';
@@ -35,6 +38,7 @@ import { parseSearch, stringifySearch } from './search.js';
 import { isAdminSection, isLegacySettingsPage, type AdminSectionId } from './settings.js';
 import { Shell } from './shell.js';
 import { useSignedIn } from './use-signed-in.js';
+import { markMoved } from './page-moves.js';
 
 /**
  * The v2 pages load on first use (REQ-244, D-394): only signed-in sessions render them, so
@@ -116,13 +120,19 @@ export { parseSearch, stringifySearch } from './search.js';
 function NotFoundPage(): JSX.Element {
   const href = useRouterState({ select: (s) => s.location.href });
   return (
-    <section>
-      <h1>Page not found</h1>
-      <p>
-        Nothing lives at <code>#{href}</code>.{' '}
-        <a href={hrefFor({ name: 'workflows' })}>Go to workflows</a>.
+    <EmptyState
+      title="Nothing at this address"
+      art="404 · NOT FOUND"
+      action={
+        // A plain link: the button module stays out of the first-load bundle (REQ-244).
+        <a href={hrefFor({ name: 'workflows' })}>Go to workflows</a>
+      }
+    >
+      <h1 className="mt-2 mb-1 text-fg">Page not found</h1>
+      <p className="m-0">
+        Nothing lives at <code>#{href}</code>.
       </p>
-    </section>
+    </EmptyState>
   );
 }
 
@@ -271,6 +281,8 @@ const runsRoute = createRoute({
     const search = runsRoute.useSearch();
     const navigate = runsRoute.useNavigate();
     const signedIn = useSignedIn();
+    // The runs list's open sheet or Sort menu outlives the list's remount on each filter change.
+    const [held, setHeld] = useState<HeldOverlay>({ open: null, focus: null });
     if (!signedIn) {
       const workflowId = search.workflowId ?? null;
       return <RunsPage key={workflowId ?? ''} workflowId={workflowId} />;
@@ -285,6 +297,7 @@ const runsRoute = createRoute({
           key={listKey}
           filter={filter}
           query={query}
+          held={{ value: held, set: setHeld }}
           onChange={(next) => {
             void navigate({ search: runFilterSearch(next) });
           }}
@@ -437,6 +450,30 @@ const teamsLinkRoute = createRoute({
   },
 });
 
+const TwoStepGuide = lazy(async () => {
+  const module = await import('../routes/two-step-guide.js');
+  return { default: module.TwoStepGuidePage };
+});
+
+/** `#/two-step?from=…`: the guided two-step set-up (REQ-799), a signed-in session only. */
+const twoStepRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'two-step',
+  validateSearch: (search: Record<string, unknown>): { from?: string | undefined } => ({
+    from: text(search['from']),
+  }),
+  component: function TwoStepRoute(): JSX.Element {
+    const { from } = twoStepRoute.useSearch();
+    const signedIn = useSignedIn();
+    if (!signedIn) return <NotFoundPage />;
+    return (
+      <Suspense fallback={<Loading />}>
+        <TwoStepGuide from={from} />
+      </Suspense>
+    );
+  },
+});
+
 const IntegrationsPage = lazy(async () => {
   const module = await import('../routes/integrations-page.js');
   return { default: module.IntegrationsPage };
@@ -476,6 +513,30 @@ const integrationsRoute = createRoute({
     return (
       <Suspense fallback={<Loading />}>
         <IntegrationsPage back={back} />
+      </Suspense>
+    );
+  },
+});
+
+const ImportOpenApiPage = lazy(async () => {
+  const module = await import('../routes/import-openapi-page.js');
+  return { default: module.ImportOpenApiPage };
+});
+
+/** `#/integrations/import?name=`: the OpenAPI importer (REQ-493, D-3350), a signed-in session only. */
+const integrationImportRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'integrations/import',
+  validateSearch: (search: Record<string, unknown>): { name?: string | undefined } => ({
+    name: text(search['name']),
+  }),
+  component: function IntegrationImportRoute(): JSX.Element {
+    const { name } = integrationImportRoute.useSearch();
+    const signedIn = useSignedIn();
+    if (!signedIn) return <NotFoundPage />;
+    return (
+      <Suspense fallback={<Loading />}>
+        <ImportOpenApiPage name={name ?? null} />
       </Suspense>
     );
   },
@@ -565,6 +626,26 @@ const templatesRoute = createRoute({
     return (
       <Suspense fallback={<Loading />}>
         <TemplatesPage />
+      </Suspense>
+    );
+  },
+});
+
+const HelpPage = lazy(async () => {
+  const module = await import('../routes/help-page.js');
+  return { default: module.HelpPage };
+});
+
+/** `#/help`: getting started, the glossary and the shortcuts, as the preview's Help page (D-3320). */
+const helpRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'help',
+  component: function HelpRoute(): JSX.Element {
+    const signedIn = useSignedIn();
+    if (!signedIn) return <NotFoundPage />;
+    return (
+      <Suspense fallback={<Loading />}>
+        <HelpPage />
       </Suspense>
     );
   },
@@ -845,8 +926,12 @@ const aiAddonsRoute = createRoute({
     const boot = useCachedBootFlags();
     const offHere = boot !== undefined && !byokEnabled(boot);
     return (
-      <section aria-labelledby="ai-addons-title" className="flex flex-col gap-4">
-        <h1 id="ai-addons-title">AI add-ons</h1>
+      <section aria-labelledby="ai-addons-title" className="grid min-w-0 content-start gap-4">
+        <PageHeader
+          titleId="ai-addons-title"
+          title="AI add-ons"
+          eyebrow="AI · Your own model key"
+        />
         {signedIn && offHere ? (
           <FeatureOff
             name="AI add-ons"
@@ -886,12 +971,18 @@ const SIGN_IN_FOR_SETTINGS = 'Settings need a signed-in session.';
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'settings/$page',
-  // A provider link from the Account page comes back with one of these (REQ-722).
+  // A provider link from the Account page comes back with one of these (REQ-722); the data
+  // export's email links with `export` (REQ-726).
   validateSearch: (
     search: Record<string, unknown>,
-  ): { linked?: string | undefined; error?: string | undefined } => ({
+  ): {
+    linked?: string | undefined;
+    error?: string | undefined;
+    export?: string | undefined;
+  } => ({
     linked: text(search['linked']),
     error: text(search['error']),
+    export: text(search['export']),
   }),
   component: function SettingsRoute(): JSX.Element {
     const { page } = settingsRoute.useParams();
@@ -903,7 +994,11 @@ const settingsRoute = createRoute({
       return <Navigate to="/settings/admin/$page" params={{ page }} replace />;
     return (
       <Suspense fallback={<Loading />}>
-        {page === 'account' ? <AccountPage returned={returned} /> : <AppearancePage />}
+        {page === 'account' ? (
+          <AccountPage returned={returned} exportId={returned.export} />
+        ) : (
+          <AppearancePage />
+        )}
       </Suspense>
     );
   },
@@ -1043,6 +1138,7 @@ export const routeTree = rootRoute.addChildren([
   approvalCardRoute,
   slackLinkRoute,
   teamsLinkRoute,
+  twoStepRoute,
   auditRoute,
   aiRequestsRoute,
   aiUsageRoute,
@@ -1050,9 +1146,11 @@ export const routeTree = rootRoute.addChildren([
   aiAddonsRoute,
   integrationsRoute,
   billingReturnRoute,
+  integrationImportRoute,
   integrationChangesRoute,
   knowledgeBaseRoute,
   templatesRoute,
+  helpRoute,
   templateUseRoute,
   describeRoute,
   newWorkflowRoute,
@@ -1089,6 +1187,9 @@ export function createConsoleRouter(history: RouterHistory = createHashHistory()
   // the token prompt and each page's loading state on the very first render.
   const { pathname, search } = router.latestLocation;
   router.stores.setMatches(router.matchRoutes(pathname, search));
+  router.subscribe('onBeforeNavigate', (event) => {
+    if (event.fromLocation !== undefined && event.pathChanged) markMoved(router);
+  });
   return router;
 }
 

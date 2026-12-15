@@ -10,6 +10,7 @@ import { Canvas } from '../../src/builder/canvas.js';
 import { InsertContext } from '../../src/builder/insert-edge.js';
 import { buildGraph } from '../../src/builder/graph-model.js';
 import { axeViolations } from '../support/axe.js';
+import { definitionOf, type Row } from '../support/definitions.js';
 import { json } from '../support/fake-api.js';
 import { workflowFor } from '../support/fixtures.js';
 import { renderConsole, renderSignedIn } from '../support/render.js';
@@ -71,9 +72,11 @@ describe('builder canvas', () => {
     const canvas = await screen.findByRole('group', { name: 'Builder canvas' });
     expect(await within(canvas).findByText('refund_gate')).toBeInTheDocument();
     expect(within(canvas).getAllByText('End')).toHaveLength(2);
-    expect(within(canvas).getByRole('button', { name: 'Tidy' })).toBeEnabled();
+    // The builder's Tidy is the tools row's "Tidy up" (D-3208); the canvas draws none of its own.
+    expect(screen.getByRole('button', { name: 'Tidy up' })).toBeEnabled();
+    expect(within(canvas).queryByRole('button', { name: 'Tidy' })).toBeNull();
     expect(within(canvas).getByRole('img', { name: 'Map of the whole workflow' })).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Back to the workflow' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Back to workflow' })).toHaveAttribute(
       'href',
       `#/workflows/${WF}`,
     );
@@ -89,26 +92,65 @@ describe('builder canvas', () => {
       level: 1,
       name: `Builder: ${workflowFor(WF).name}`,
     });
-    // The nav column steps aside from md up; the wrapped mobile row stays, so a phone can leave.
-    expect(screen.getByRole('navigation', { name: 'Main' }).parentElement).toHaveClass('md:hidden');
+    // The builder owns the viewport (D-3207): no nav at any width and no shell top bar; the
+    // strip leads back to the workflow, as in the preview.
+    expect(screen.getByRole('navigation', { name: 'Main' }).parentElement).toHaveClass('hidden!');
     expect(screen.getByRole('main')).not.toHaveClass('max-w-[90rem]');
-    // One bar, like the preview (D-2364): the title row joins the shell's top bar, beside who is
-    // signed in, and the bar shows no second page title.
-    const bar = screen.getByRole('banner');
+    // The one header left is the builder's own bar.
+    expect(document.querySelectorAll('header')).toHaveLength(1);
+    expect(document.querySelector('[data-page-title]')).toBeNull();
+    const bar = element(document.body, '[data-builder-bar]');
     expect(bar).toContainElement(title);
-    expect(bar.querySelector('[data-page-title]')).toBeNull();
-    expect(await within(bar).findByRole('button', { name: 'Ops' })).toBeInTheDocument();
-    expect(within(bar).getByRole('link', { name: 'Back to the workflow' })).toHaveAttribute(
+    expect(element(bar, '[data-builder-strip]')).toHaveTextContent(
+      `Editing ${workflowFor(WF).name}`,
+    );
+    expect(within(bar).getByRole('link', { name: 'Back to workflow' })).toHaveAttribute(
       'href',
       `#/workflows/${WF}`,
     );
+    // Who is signed in, with sign-out, sits behind the bar's More button.
+    expect(within(bar).queryByRole('button', { name: 'Ops' })).toBeNull();
+    await userEvent.setup().click(within(bar).getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('button', { name: 'Ops' })).toBeInTheDocument();
     // Every other page keeps the nav column and the capped page.
     window.location.hash = `#/workflows/${WF}`;
     expect(await screen.findByRole('link', { name: 'Open in builder' })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Main' }).parentElement).not.toHaveClass(
-      'md:hidden',
+      'hidden!',
     );
+    expect(screen.getByRole('banner')).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveClass('max-w-[90rem]');
+  });
+
+  it('REQ-253a: in the builder the live pause and the account menu are reached by keyboard through More', async () => {
+    const user = userEvent.setup();
+    renderSignedIn({
+      hash: `#/workflows/${WF}/builder`,
+      routes: { [`GET /workflows/${WF}`]: () => json(200, workflowFor(WF)) },
+    });
+    await screen.findByRole('heading', { level: 1, name: `Builder: ${workflowFor(WF).name}` });
+    const bar = element(document.body, '[data-builder-bar]');
+    const more = within(bar).getByRole('button', { name: 'More' });
+    more.focus();
+    await user.keyboard('{Enter}');
+    const live = await screen.findByRole('button', { name: 'Live updates' });
+    expect(live).toHaveAttribute('aria-pressed', 'true');
+    // The open More panel itself passes axe.
+    expect(await axeViolations(element(document.body, '[data-builder-more]'))).toEqual([]);
+    live.focus();
+    await user.keyboard('{Enter}');
+    expect(live).toHaveAttribute('aria-pressed', 'false');
+    // Paused shows in the bar itself, so it never hides behind the closed menu (D-3207).
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(more).toHaveFocus();
+    });
+    expect(within(bar).getByText('Live updates paused')).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+    const account = await screen.findByRole('button', { name: 'Ops' });
+    account.focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('menuitem', { name: /Sign out/ })).toBeInTheDocument();
   });
 
   it('REQ-315: a token tab gets no builder and makes no call for it', async () => {
@@ -206,13 +248,19 @@ describe('builder canvas', () => {
     });
   });
 
-  it('REQ-315: the minimap sits bottom right, away from the toolbar at top right and the attribution at bottom left', async () => {
+  it('REQ-315: the zoom sits top left and the minimap bottom right, as in the app preview, with no attribution link', async () => {
     const { container } = render(
       <Canvas graph={buildGraph(workflowFor(WF).definition)} label="g" mode="edit" />,
     );
     await screen.findByText('classify');
     expect(element(container, '.react-flow__minimap')).toHaveClass('bottom', 'right');
-    expect(element(container, '.react-flow__attribution')).toHaveClass('bottom', 'left');
+    expect(container.querySelector('.react-flow__attribution')).toBeNull();
+    expect(screen.getByRole('toolbar', { name: 'Canvas' })).toHaveClass('top', 'left');
+  });
+
+  it('REQ-315: a read-only graph keeps its zoom top right', async () => {
+    render(<Canvas graph={buildGraph(workflowFor(WF).definition)} label="g" />);
+    await screen.findByText('classify');
     expect(screen.getByRole('toolbar', { name: 'Canvas' })).toHaveClass('top', 'right');
   });
 
@@ -348,6 +396,150 @@ describe('builder canvas', () => {
     await waitFor(() => {
       expect(reopened).toHaveFocus();
     });
+  });
+
+  it('REQ-315: each branch button names itself starting with the words it shows (WCAG 2.5.3)', async () => {
+    render(<Canvas graph={buildGraph(workflowFor(WF).definition)} label="g" mode="edit" />);
+    await screen.findByText('refund_gate');
+    const collapses = screen.getAllByRole('button', { name: /^Collapse/ });
+    expect(collapses.map((b) => b.textContent)).toEqual(['Collapse Yes', 'Collapse No']);
+    for (const button of collapses) {
+      expect(button.getAttribute('aria-label')).toMatch(new RegExp(`^${button.textContent} `));
+    }
+    const [yes] = collapses;
+    if (yes === undefined) throw new Error('no Collapse Yes');
+    await userEvent.setup().click(yes);
+    const expand = await screen.findByRole('button', { name: /^Expand/ });
+    expect(expand).toHaveTextContent('Expand');
+    expect(expand.getAttribute('aria-label')).toMatch(/^Expand /);
+  });
+
+  it('REQ-315: a chip is no card to select, while its Expand still takes the pointer', async () => {
+    const { container } = render(
+      <Canvas graph={buildGraph(workflowFor(WF).definition)} label="g" mode="edit" />,
+    );
+    await screen.findByText('refund_gate');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Collapse Yes branch of route, 3 steps' }));
+    await screen.findByText('3 steps');
+    const chip = element(container, '.react-flow__node:has(.graph-chip)');
+    expect(chip).not.toHaveClass('selectable');
+    fireEvent.click(chip);
+    expect(element(container, '.react-flow__node:has(.graph-chip)')).not.toHaveClass('selected');
+    // React Flow turns the pointer off on a card that can't be selected or dragged.
+    await user.click(screen.getByRole('button', { name: 'Expand Yes branch of route' }));
+    expect(await screen.findByText('refund_gate')).toBeInTheDocument();
+  });
+
+  it('REQ-315: a condition removed and added back with the same id comes back open', async () => {
+    const rows: Row[] = [
+      ['start', 'notify', 'route'],
+      ['route', 'condition', 'y1', 'n'],
+      ['y1', 'notify', 'y2'],
+      ['y2', 'notify', null],
+      ['n', 'notify', null],
+    ];
+    const withRoute = buildGraph(definitionOf(rows));
+    const without = buildGraph(
+      definitionOf([
+        ['start', 'notify', 'n'],
+        ['n', 'notify', null],
+      ]),
+    );
+    const { rerender } = render(<Canvas graph={withRoute} label="g" mode="edit" />);
+    const name = 'Collapse Yes branch of route, 2 steps';
+    await userEvent.setup().click(await screen.findByRole('button', { name }));
+    expect(await screen.findByText('2 steps')).toBeInTheDocument();
+    rerender(<Canvas graph={without} label="g" mode="edit" />);
+    await waitFor(() => {
+      expect(screen.queryByText('route')).toBeNull();
+    });
+    // A fresh graph, as an undo or a paste would bring the condition back.
+    rerender(<Canvas graph={buildGraph(definitionOf(rows))} label="g" mode="edit" />);
+    expect(await screen.findByText('y1')).toBeInTheDocument();
+    expect(screen.queryByText('2 steps')).toBeNull();
+    expect(screen.getByRole('button', { name })).toBeInTheDocument();
+  });
+
+  it('REQ-315: a card moved by hand goes back to the layout when a branch collapses', async () => {
+    const graph = buildGraph(workflowFor(WF).definition);
+    const collapseName = 'Collapse Yes branch of route, 3 steps';
+    const user = userEvent.setup();
+    // Where the layout puts the card with the branch collapsed and nothing moved.
+    const plain = render(<Canvas graph={graph} label="g" mode="edit" />);
+    await user.click(await screen.findByRole('button', { name: collapseName }));
+    await screen.findByText('3 steps');
+    let laidOut = '';
+    await waitFor(() => {
+      laidOut = element(plain.container, '[data-id="classify"]').style.transform;
+      expect(laidOut).not.toBe('');
+    });
+    plain.unmount();
+
+    const { container } = render(<Canvas graph={graph} label="g" mode="edit" />);
+    await screen.findByText('classify');
+    const card = element(container, '[data-id="classify"]');
+    await waitFor(() => {
+      expect(card.style.transform).not.toBe('');
+    });
+    const home = card.style.transform;
+    // Moved with the keys: jsdom never ends d3-drag's mouse drag, so its auto-pan runs on.
+    card.focus();
+    fireEvent.keyDown(card, { key: 'Enter' });
+    fireEvent.keyDown(card, { key: 'ArrowRight' });
+    fireEvent.keyDown(card, { key: 'ArrowDown' });
+    await waitFor(() => {
+      expect(element(container, '[data-id="classify"]').style.transform).not.toBe(home);
+    });
+    await user.click(screen.getByRole('button', { name: collapseName }));
+    await screen.findByText('3 steps');
+    await waitFor(() => {
+      expect(element(container, '[data-id="classify"]').style.transform).toBe(laidOut);
+    });
+  });
+
+  it.each([
+    ['Enter', '{Enter}'],
+    ['Space', ' '],
+  ])(
+    'REQ-315: %s on Collapse and then on Expand folds and unfolds the branch, never selecting the card',
+    async (_key, press) => {
+      const { container } = render(
+        <Canvas graph={buildGraph(workflowFor(WF).definition)} label="g" mode="edit" />,
+      );
+      const collapseName = 'Collapse Yes branch of route, 3 steps';
+      const collapse = await screen.findByRole('button', { name: collapseName });
+      const user = userEvent.setup();
+      act(() => {
+        collapse.focus();
+      });
+      await user.keyboard(press);
+      const expand = await screen.findByRole('button', { name: 'Expand Yes branch of route' });
+      await waitFor(() => {
+        expect(expand).toHaveFocus();
+      });
+      expect(screen.queryByText('refund_gate')).toBeNull();
+      await user.keyboard(press);
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: collapseName })).toHaveFocus();
+      });
+      expect(await screen.findByText('refund_gate')).toBeInTheDocument();
+      expect(element(container, '[data-id="route"]')).not.toHaveClass('selected');
+    },
+  );
+
+  it('REQ-315: the read-only view draws every card even after branches were collapsed in edit', async () => {
+    const graph = buildGraph(workflowFor(WF).definition);
+    const { container, rerender } = render(<Canvas graph={graph} label="g" mode="edit" />);
+    await userEvent
+      .setup()
+      .click(await screen.findByRole('button', { name: 'Collapse Yes branch of route, 3 steps' }));
+    await screen.findByText('3 steps');
+    rerender(<Canvas graph={graph} label="g" mode="view" />);
+    expect(await screen.findByText('refund_gate')).toBeInTheDocument();
+    expect(screen.queryByText('3 steps')).toBeNull();
+    expect(container.querySelector('.graph-chip')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(Collapse|Expand)/ })).toBeNull();
   });
 
   it('REQ-315: the dotted grid is drawn in Developer view only', async () => {

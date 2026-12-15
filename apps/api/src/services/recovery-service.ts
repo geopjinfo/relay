@@ -12,7 +12,12 @@ import type { AuditSource } from '../lib/audit-source.js';
 import { startRunTrace } from '../observability/tracing.js';
 import { recordAudit } from './audit.js';
 import { deriveRecoveryImpact } from '../lib/recovery-impact.js';
-import { ORG_SUSPENDED, PAYMENT_OVERDUE, planRecovery, recoveryRefusal } from './recovery-plan.js';
+import {
+  ORG_SUSPENDED,
+  PAYMENT_OVERDUE,
+  planRecovery,
+  recoveryRefusal,
+} from '../lib/recovery-plan.js';
 import { jobQueueRules } from '../lib/concurrency-key.js';
 import { planAdmits, type PlanRepositories } from './plan-gate.js';
 import type { ServiceFailure } from './result.js';
@@ -41,7 +46,8 @@ type RecoveryResult =
       };
     };
 type Confirmation = { kind: 'confirm'; actor: AuditSource };
-type Operation = Confirmation | { kind: 'preview' };
+// A preview's actor is the caller whose tenant it checks; the trial's visitor has none (REQ-585).
+type Operation = Confirmation | { kind: 'preview'; actor?: AuditSource };
 
 interface RecoveryDeps {
   readonly uow: UnitOfWork<RecoveryRepositories>;
@@ -121,8 +127,9 @@ export function createRecoveryService(deps: RecoveryDeps) {
     // Read in its own transaction, before the source lock, as the re-run preview does (REQ-482).
     const declared =
       operation.kind === 'confirm' ? null : ((await deps.declarations?.()) ?? new Map());
+    // The preview too (#799): its impact list is as much the other tenant's as the run is.
     const caller =
-      operation.kind === 'confirm' ? ((await deps.callerTenant?.(operation.actor)) ?? null) : null;
+      operation.actor === undefined ? null : ((await deps.callerTenant?.(operation.actor)) ?? null);
     const overdue = (await deps.overdueSince?.()) ?? null;
     const suspendedAt = (await deps.suspendedSince?.()) ?? null;
     const result = await deps.uow.transaction<RecoveryResult>(async (repos) => {

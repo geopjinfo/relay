@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-11 -->
+<!-- doc: vetted 2026-12-13 -->
 # Relay engineering playbook
 
 How we work in this repo day to day: how a change goes from idea to `main`, what gets reviewed and by whom, how we test, and the rules that keep the engine durable. If a rule here isn't obvious, it has a one-line reason next to it. If you think a rule is wrong, propose a D-entry instead of quietly ignoring it.
@@ -14,7 +14,7 @@ This doc is about process. Facts, reasons and requirements live elsewhere, and t
 | [specs/requirements.md](../specs/requirements.md) | What must be true, with REQ ids and acceptance criteria | Every task starts here |
 | [docs/CODING_STANDARDS.md](CODING_STANDARDS.md) | How code is written: layers (routes, controllers, services, repositories, data sources), dependency rules, directory layout, errors, validation, tests per layer | The single place for code rules. Wins over the SAD on layering and code placement |
 | [docs/architecture/SAD.md](architecture/SAD.md) | How it's built: components, console, data flow, crash windows, open decisions | Matches the built code; the code and DECISIONS.md win where it lags |
-| [docs/architecture/addons.md](architecture/addons.md) | How the four add-ons plug in: corpus, NL compiler, Prism-lite, MCP server | Built after `v1.0-graded`, each behind a flag or profile that defaults off (D-011) |
+| [docs/architecture/addons.md](architecture/addons.md) | How the add-ons plug in: corpus, NL compiler, Prism-lite, MCP server, TrustDesk | Built after `v1.0-graded`, each behind a flag or profile that defaults off (D-011) |
 | [docs/traceability.md](traceability.md) | Which test proves which REQ | Regenerated from the test files that name each REQ id |
 | [docs/RUNBOOK.md](RUNBOOK.md) | What to check and do when something looks wrong | Symptoms, checks, actions |
 | [docs/DEMO.md](DEMO.md) and [docs/verification-report.md](verification-report.md) | The scripted demo, and where each verification result lands | Filled at the `v1.0-graded` gate; the demo is re-recorded once on the final console |
@@ -46,10 +46,10 @@ Cut order if scope must shrink, first cut first: the MCP server (D-043), then Pr
 
 | Works now | Does |
 |---|---|
-| `pnpm lint` | ESLint with the type-safety rules (REQ-068), then a Prettier check |
+| `pnpm lint` | ESLint with the type-safety rules (REQ-068), the comment check (REQ-651), then a Prettier check |
 | `pnpm format` | Prettier, writing changes |
 | `pnpm typecheck` | `tsc -b` over the root solution `tsconfig.json` |
-| `pnpm build` | `tsc -b`, then `vite build` for the console |
+| `pnpm build` | `tsc -b`, then `vite build` for the console and the site |
 | `pnpm --filter @relay/console dev` | Console dev server at http://localhost:5173/console/, proxying the contract routes to the api on 8080 |
 | `pnpm test`, `pnpm test:unit`, `pnpm test:int`, `pnpm test:e2e` | Vitest: every level, or one level across all workspaces (projects are named `<workspace>:<level>`) |
 | `pnpm test:graded` | Every test except the add-on ones; the exclude list is `ADDON_TESTS` in `vitest.config.ts` |
@@ -59,11 +59,11 @@ Cut order if scope must shrink, first cut first: the MCP server (D-043), then Pr
 | `pnpm coverage:engine` | Engine unit tests with v8 coverage; fails under 96% lines, 95% statements, 98% functions or 92% branches on `packages/engine/src` (D-083, D-264). `pnpm ci:local` runs it |
 | `node scripts/graded-ids.mjs --write` | Adds the graded tests `vitest list --mode graded` collects to `test/graded-test-ids.txt` (REQ-204, D-273). Run it when a v2 test joins the graded suite; it never removes a line, and a unit test fails if a pinned id disappears |
 | `pnpm gate:graded` | The graded gate (REQ-200, D-270): `pnpm test:graded`, image build, core compose on a fresh volume with the smoke test and duplication check, then a live kill -9 during `pack_delay` and two workers over 20 runs, each with its duplication count. `pnpm ci:local` runs it with `--skip-suite`. Set `RELAY_BUILD_CA_FILE` behind a TLS proxy and `RELAY_NODE_IMAGE` to pull the pinned node base from a mirror |
-| `pnpm wiki:build --out <dir> [--diff <wiki-clone>]` | Builds the GitHub wiki pages from README, RUNBOOK, DEMO, the verification report and a SAD section map, and with `--diff` lists the pages that changed. Run at each gate exit; read the diff, then post the changed pages (REQ-578, D-279) |
+| `pnpm wiki:build --out <dir> [--diff <wiki-clone>]` | Builds the GitHub wiki pages from README, RUNBOOK, CAPACITY and a SAD section map, and with `--diff` lists the pages that changed. Run at each gate exit; read the diff, then post the changed pages (REQ-578, D-279) |
 | `pnpm board:plan <PLAN-v2.md> [--gate <id>]` | Prints the GitHub board's issues as JSON: one parent per v2 gate with its REQ checklist (ticked from traceability), and with `--gate` one issue per REQ of that gate, labelled by gate and priority. Run when a gate starts and after merges (REQ-576, D-280) |
 | `pnpm test:browser` | Needs `pnpm build` first. Serves the built console from the api in-process under its CSP and visits every route in Chromium, failing on any CSP violation (REQ-203b, D-281). `pnpm ci:local` and ci.yml run it |
 | `pnpm verify:pack` | Checks the provided pack is intact |
-| `pnpm verify:smoke`, `pnpm verify:dup` | Provided smoke test and duplication check. No, until the api and worker run |
+| `pnpm verify:smoke`, `pnpm verify:dup` | Provided smoke test and duplication check, against a running stack (`docker compose up -d --build --wait`) |
 | `pnpm mock:world`, `pnpm mock:llm` | Start the mock world (9210) and mock LLM (9001) without compose |
 
 The test gate for a change is `pnpm ci:local`, which ends with `pnpm gate:graded`, plus reading your diff.
@@ -82,7 +82,7 @@ flowchart LR
 |---|---|---|
 | Plan | Definition of Ready (below) | Written plan: goal, scope, files, tests that prove it, risks. A new dependency, CI change or version bump has its D-entry; a tag or history rewrite has George's OK |
 | Build | Plan agreed, branch cut from `main` | Each acceptance criterion has a test that failed first and now passes |
-| Test | Build done | Once scaffolding lands: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm req:coverage` green in one full run, plus drill results for engine/db/worker changes. Until then: the commands in section 1 |
+| Test | Build done | `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm req:coverage` green in one full run, plus drill results for lease, claim, fence or checkpoint changes (section 4) |
 | Review | Test green, PR description filled from [the template](../.github/pull_request_template.md) | No open blockers or should-fixes, reviewer sign-off per section 3 |
 | Merge | Review done, `CHANGELOG.md` updated, hygiene check passes | A merge gate lands it in a batch (below) |
 
@@ -151,7 +151,7 @@ The separate reviewer is someone other than the builder, or a second review pass
 4. Engine rules from section 5: publish validation stays structural (cycles accepted, distinct codes), the AI node does one repair retry and then fails, terminal statuses match D-009.
 5. Error paths: timeout on every outbound call, typed errors, no silent catches, unresolvable templates fail the step.
 6. Layering: each file sits in the right layer and dependencies point one way (routes, controllers, services, repositories, data sources), with no SQL outside repositories and no I/O in `packages/engine` ([CODING_STANDARDS.md sections 1 and 4](CODING_STANDARDS.md#1-layers)).
-7. Security and type safety: untrusted input validated at the boundary with strict objects where we own the shape, constant-time secret compare, no secrets or full request bodies in logs, traces or error bodies, SQL only through Kysely parameters with no `sql.raw`, no `any`, no unchecked `as` or `!`, no `@ts-ignore`, exhaustive switches, `cause` on every wrapped error, every timer cleared on shutdown, no new dependency without George's OK ([CODING_STANDARDS.md sections 4.1, 5, 6, 7, 7.1, 8, 9 and 11](CODING_STANDARDS.md#5-typescript)). Transactions stay at READ COMMITTED with the guard in the WHERE clause ([SAD.md 13.1.2](architecture/SAD.md#1312-transactions-acid-and-isolation)).
+7. Security and type safety: untrusted input validated at the boundary with strict objects where we own the shape, constant-time secret compare, no secrets or full request bodies in logs, traces or error bodies, SQL only through Kysely parameters with no `sql.raw`, no `any`, no unchecked `as` or `!`, no `@ts-ignore`, exhaustive switches, `cause` on every wrapped error, every timer cleared on shutdown, no new dependency without its D-entry ([CODING_STANDARDS.md sections 4.1, 5, 6, 7, 7.1, 8, 9 and 11](CODING_STANDARDS.md#5-typescript)). Transactions stay at READ COMMITTED with the guard in the WHERE clause ([SAD.md 13.1.2](architecture/SAD.md#1312-transactions-acid-and-isolation)).
 8. Contract: routes, statuses and definition shape match [API_CONTRACT.md](../pack/docs/API_CONTRACT.md). Nothing under `pack/` changed.
 9. Tests: one test per acceptance criterion, named with the REQ id, testing behaviour rather than mocks.
 10. Standards the linters can't judge, cited by section in each finding: §1.4 the file is in the folder its job says (a pure helper in `lib/`, a client or file reader in its own layer, a port in the domain); §2 and §3 one use case per service, no logic in routes; §6 every `catch` handles a named case, rethrows with `cause` or records the failure, and logs once at the boundary; §7 Zod at the boundary the PR adds; §11 logs carry `run_id`, `step_seq` and `trace_id` and no secrets; §13 tests assert behaviour and name the REQ id; §14 comments say why, one line, with no restating of the code. Layer imports, `any`, casts and ts-comments are lint's job (REQ-650), and banners, "This function..." openers and TODOs without a REQ or D id are `scripts/comment-check.mjs`'s (REQ-651), so a review only flags a disable comment that has no reason.
@@ -160,7 +160,7 @@ The separate reviewer is someone other than the builder, or a second review pass
 ### Frontend checklist
 For any change under `apps/console`, after the list above. The design is in [SAD.md section 5](architecture/SAD.md#5-console-frontend).
 
-- [ ] Request and response types come from one typed source (the choice is open, SAD section 17) and match [API_CONTRACT.md](../pack/docs/API_CONTRACT.md) where the contract defines the route. No hand-copied shapes.
+- [ ] Request and response types come from `@relay/contract` (types only in the console) and match [API_CONTRACT.md](../pack/docs/API_CONTRACT.md) where the contract defines the route. No hand-copied shapes.
 - [ ] Every query has a loading, an empty and an error state, and each one renders.
 - [ ] Errors show the contract's `error.message` and `error.code`, plus the request id. A 5xx with no contract body shows a generic message, never the raw body.
 - [ ] Approve, reject and cancel buttons are disabled while the call is in flight. A double click is safe: a 409 shows "already decided" or "already finished" and refetches, not a failure.
@@ -249,7 +249,7 @@ Mid-run, `docker compose stop postgres`, wait 10 s, `docker compose start postgr
 Record time-to-restore for every drill. It's the one delivery metric worth keeping on a solo project.
 
 ### Test harness
-e2e and adversarial tests start the system the way [SAD.md section 13](architecture/SAD.md#13-configuration-and-deployment) recommends: Postgres from Testcontainers (or the CI service), the pack mock world as a child process on 9210, and the api and worker in-process with an injected `FakeAiProvider`. There's no test-only `AI_PROVIDER` value. The kill -9 drill is the exception and spawns a real worker process. The harness is still an open decision (SAD section 17) until the scaffolding PR lands it.
+e2e and adversarial tests start the system the way [SAD.md section 13](architecture/SAD.md#13-configuration-and-deployment) recommends: Postgres from Testcontainers (or the CI service), the pack mock world as a child process on 9210, and the api and worker in-process with an injected `FakeAiProvider`. There's no test-only `AI_PROVIDER` value. The kill -9 drill is the exception and spawns a real worker process. The helpers live in `test/harness/`.
 
 ### Contract tests
 REQ-085, in `apps/api/test/integration/contract.int.test.ts`. Seed definitions round-trip field for field (secret redacted). Every fixed-route response parses with the contract schemas. The committed `openapi.json` matches the generated one and lists every fixed route. The error catalogue matches `error-map.ts`. A contract change shows up as a snapshot diff in the PR, which is where the reviewer looks for it.
@@ -283,7 +283,7 @@ Add-on tests follow the offline rule like everything else. Details per add-on ar
 - NL compiler and Prism-lite unit and integration tests run in `pnpm test` on fakes, Testcontainers and the pack mock providers (Prism-lite failover drives the alpha and beta mocks through `/admin/config`). The Prism-lite reservation test fires 50 parallel requests and checks the budget is never over-admitted.
 - Real-model eval (`AI_PROVIDER=direct`, pinned model, temperature 0) and `pnpm eval:nl` run on demand by hand, never in CI. Record each result in [EXPERIMENTS.md](../EXPERIMENTS.md) with date, model id, numbers and units. Accuracy is measured, never asserted in a test.
 - **"CI with add-ons absent"** means no add-on service is started (no `--profile addons`) and `NL_COMPILER_ENABLED` and `AI_PROVIDER` keep their defaults. Add-on tests on fakes still run in `pnpm test`; they need no add-on service.
-- **The graded suite** is every test except the add-on ones: the tests that carry an add-on REQ: REQ-101 (the NL compiler), REQ-105 to REQ-107, REQ-110 to REQ-117, REQ-120 to REQ-129 and REQ-130 to REQ-136 (priority A). In [traceability.md](traceability.md) those are the files under `packages/nl-compiler/`, `apps/prism-lite/`, `apps/mcp-server/` and `examples/`, the api's `run-token` test, `test/adversarial/support-triage.test.ts`, `test/adversarial/triage-corpus.test.ts`, and the api's `compile-*` tests. REQ-102, REQ-103 and REQ-104 aren't add-ons: their tests (step cap, two workers, lease loss) stay in the graded suite. The exclude list lives in one place, `ADDON_TESTS` in the root Vitest config, and `pnpm test:graded` runs the suite without them. The graded gate and injection tests (`gate-bypass.test.ts`, `injection.test.ts`) stay in it. REQ-127's "same results with it on or off" is checked by running `pnpm test:graded` once with `NL_COMPILER_ENABLED=true` and `--profile addons` up; that check is manual until George approves it as a CI job.
+- **The graded suite** is every test except the add-on ones: the tests that carry an add-on REQ: REQ-101 (the NL compiler), REQ-105 to REQ-107, REQ-110 to REQ-117, REQ-120 to REQ-129 and REQ-130 to REQ-136 (priority A). In [traceability.md](traceability.md) those are the files under `packages/nl-compiler/`, `apps/prism-lite/`, `apps/mcp-server/` and `examples/`, the api's `run-token` test, `test/adversarial/support-triage.test.ts`, `test/adversarial/triage-corpus.test.ts`, and the api's `compile-*` tests. REQ-102, REQ-103 and REQ-104 aren't add-ons: their tests (step cap, two workers, lease loss) stay in the graded suite. The exclude list lives in one place, `ADDON_TESTS` in the root Vitest config, and `pnpm test:graded` runs the suite without them. The graded gate and injection tests (`gate-bypass.test.ts`, `injection.test.ts`) stay in it. REQ-127's "same results with it on or off" is checked by running `pnpm test:graded` once with `NL_COMPILER_ENABLED=true` and `--profile addons` up; that check is run by hand and isn't a CI job.
 
 ### Flaky tests
 Fix it or report it. **Never skip a test**, raise a timeout to hide it, or loosen an assertion to get green. In this engine a flaky test is usually a real race, and the race is the bug. If you can't fix it in the current task, open a `fix/<topic>` task with the seed and the failing output.
@@ -326,9 +326,9 @@ Postgres is both the store and the queue (D-002). Most durability bugs are a rul
 
 - Migrations are plain SQL run by node-pg-migrate, in `packages/db`. Plain SQL means you can read exactly what runs.
 - Forward-only. Fix a bad migration with a new one. Editing a migration that already ran leaves databases out of step.
-- One fenced transaction per checkpoint. A side-effect step has a `dispatching` checkpoint (with the key, committed before the call) plus a result checkpoint. A parking step (`delay`, `approval`) adds a resume checkpoint after the one that parks it. Each retry adds a `retry_wait` checkpoint. `condition`, `ai` attempts and refusals have one. Within a checkpoint the step row, the run's position, the step count and the job state commit together, or not at all ([SAD.md 9b](architecture/SAD.md#9b-claim-execute-checkpoint)). The older wording was "one transaction per step"; the reading needs a D-entry (SAD section 17).
+- One fenced transaction per checkpoint. A side-effect step has a `dispatching` checkpoint (with the key, committed before the call) plus a result checkpoint. A parking step (`delay`, `approval`) adds a resume checkpoint after the one that parks it. Each retry adds a `retry_wait` checkpoint. `condition`, `ai` attempts and refusals have one. Within a checkpoint the step row, the run's position, the step count and the job state commit together, or not at all ([SAD.md 9b](architecture/SAD.md#9b-claim-execute-checkpoint), D-022).
 - Every checkpoint UPDATE has `WHERE lease_version = $n` (D-003). Zero rows updated means the lease is gone: stop working on that run, don't retry the write.
-- Claim jobs with `SELECT ... FOR UPDATE SKIP LOCKED`, and only due ones: job `ready` or with an expired lease, `run_at <= now()`, run not terminal (an approved run is still `waiting_approval` when its job goes `ready`). The claim is one transaction that also sets the run `running`. Fence and heartbeat both require `state = 'leased'` and the `lease_version`; releasing the job stops the heartbeat. Heartbeat the lease every `WORKER_HEARTBEAT_MS`. Lease times use the database clock. Proposal: 5 s heartbeat and 20 s TTL instead of today's 10 s and 30 s (SAD section 10). Fallback if this ever gets stuck is a per-run `pg_advisory_xact_lock`.
+- Claim jobs with `SELECT ... FOR UPDATE SKIP LOCKED`, and only due ones: job `ready` or with an expired lease, `run_at <= now()`, run not terminal (an approved run is still `waiting_approval` when its job goes `ready`). The claim is one transaction that also sets the run `running`. Fence and heartbeat both require `state = 'leased'` and the `lease_version`; releasing the job stops the heartbeat. Lease times use the database clock (D-025). The lease is 20 s under `graded` and 10 s under `production` (`WORKER_LEASE_MS`), and the heartbeat runs every quarter lease unless `WORKER_HEARTBEAT_MS` sets it. Fallback if this ever gets stuck is a per-run `pg_advisory_xact_lock`.
 - Lock order is jobs -> approvals -> runs everywhere, with the fence on `jobs.lease_version`. A deadlock (`40P01`) retries the transaction once; transactions never do I/O, so that's safe.
 - On resume, reuse the open step row (`dispatching`, `retry_wait`, `waiting`) with its `step_seq` and key. Allocate a new `step_seq` only when none is open. `UNIQUE (run_id, step_seq)` backs it. If the open row's node doesn't match the snapshot, fail the run with `snapshot_mismatch`.
 - Retries are persisted, not slept: a transient failure (timeout, connection error, 5xx, 408, 429) with attempts left writes the step `retry_wait` with `next_attempt_at`, sets the job `ready` with `run_at`, and releases the lease. Everything else is permanent and fails the step, including `ai_output_invalid` after the repair retry.
@@ -496,14 +496,12 @@ Enforcement (D-042): `scripts/hygiene-check.sh` runs as the pre-commit hook and,
 
 ## 13. Definition of Done
 
-The test items apply in full once the workspace scaffolding lands. Until then, the hygiene check, `pnpm req:coverage` and `pnpm verify:pack` stand in for them.
-
 - [ ] Every acceptance criterion of the claimed REQ ids has a test named with the id, and it failed before the change
 - [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test` green in one full run
 - [ ] `pnpm req:coverage` shows no newly uncovered Must Have
-- [ ] Engine/db/worker change: kill -9 drill and two-worker test run, duplication count recorded in the PR (must be 0)
+- [ ] Lease, claim, fence or checkpoint change: kill -9 drill and two-worker test run, duplication count recorded in the PR (must be 0); other engine, db or worker changes get them from the main gate's batch run (section 4)
 - [ ] Graded behaviour still works offline on mocks with core `docker compose up`
-- [ ] Console change: each touched screen has component tests and is covered by the e2e flow (API-level until browser e2e is decided)
+- [ ] Console change: each touched screen has component tests and is covered by the browser suite (`pnpm test:browser`)
 - [ ] Console change: loading, empty, error and data states handled; frontend checklist in section 3 passes; keyboard, labels, focus and non-colour status checked
 - [ ] Add-on change: flag or profile off by default where one applies, verified by a test or by running core with it unset
 - [ ] Add-on change: offline adversarial corpus green in `pnpm test`
@@ -511,7 +509,7 @@ The test items apply in full once the workspace scaffolding lands. Until then, t
 - [ ] No skipped or loosened tests
 - [ ] Every new external call has a timeout; no silent catches; errors use the contract shape
 - [ ] No secrets in code, logs, traces or error bodies
-- [ ] Security and type-safety rules hold: no `any`, no unchecked `as` or `!`, strict request objects, SQL through Kysely only, no full request bodies in logs, no new dependency without George's OK (checklist item 7, [CODING_STANDARDS.md](CODING_STANDARDS.md#5-typescript))
+- [ ] Security and type-safety rules hold: no `any`, no unchecked `as` or `!`, strict request objects, SQL through Kysely only, no full request bodies in logs, no new dependency without its D-entry (checklist item 7, [CODING_STANDARDS.md](CODING_STANDARDS.md#5-typescript))
 - [ ] Schema change: the migration only expands, so the previous release still runs on it ([SAD.md 13.1.6](architecture/SAD.md#1316-deployment-and-release))
 - [ ] `CHANGELOG.md` `[Unreleased]` updated
 - [ ] D-entry or ADR for any decision
@@ -544,7 +542,7 @@ Goal: a clone that commits with the right identity and runs the same checks as C
 5. Check the pack is intact: `pnpm verify:pack`.
 6. Install and start: `pnpm install --frozen-lockfile`, then `docker compose up -d --build --wait` (the one-shot `migrate` service applies migrations and seeds, D-214). For a host database, `pnpm db:migrate` and `pnpm db:seed`. A one-step `pnpm run setup` isn't built. Write `pnpm run setup`, not `pnpm setup`, because `pnpm setup` is a built-in pnpm command.
 
-`.node-version` pins Node 26.14.0 (D-038, D-1707). Node 26 ships without Corepack, so run `npm install --global --ignore-scripts corepack@0.37.0 && corepack enable` once; pnpm then comes from `packageManager`.
+`.node-version` pins Node 26.15.0 (D-038, D-1707, D-2665). Node 26 ships without Corepack, so run `npm install --global --ignore-scripts corepack@0.37.0 && corepack enable` once; pnpm then comes from `packageManager`.
 
 `pnpm relay doctor` checks a running deployment's health (REQ-375). Not built: a toolchain and port check for a fresh clone, and a one-step `pnpm run setup` that also runs `git config core.hooksPath scripts/hooks`, so nobody forgets step 2.
 

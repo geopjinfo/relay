@@ -10,7 +10,8 @@ import type {
 } from '@relay/db';
 import { passwordContextWord, type PasswordHasher } from '../lib/password.js';
 import { accountTokens, type ResendPolicy } from './account-token-service.js';
-import { renderAccountEmail } from './account-email-templates.js';
+import type { EmailTemplateSet } from '@relay/contract';
+import { renderAccountEmail, type RenderOptions } from '../lib/account-email-templates.js';
 import { recordAudit } from './audit.js';
 import { authSource, NO_TRAIL, type AuthTrail } from './auth-audit.js';
 import { SSO_REQUIRED } from './login-service.js';
@@ -38,7 +39,7 @@ export async function queueAccountLink(
     readonly tokens: AccountEmailRepositories['tokens'];
     readonly outbox: AccountEmailRepositories['outbox'];
   },
-  links: { readonly publicUrl: string; readonly product: string },
+  links: RenderOptions,
   purpose: 'verify_email' | 'reset_password',
   user: { readonly id: string; readonly email: string; readonly displayName: string | null },
   resendPolicy?: ResendPolicy,
@@ -83,7 +84,7 @@ export async function queueFollowUpLink(
     readonly tokens: AccountEmailRepositories['tokens'];
     readonly outbox: AccountEmailRepositories['outbox'];
   },
-  links: { readonly publicUrl: string; readonly product: string },
+  links: RenderOptions,
   user: { readonly id: string; readonly email: string; readonly displayName: string | null },
   hasPassword: boolean,
   resendPolicy?: ResendPolicy,
@@ -120,6 +121,8 @@ export function createAccountEmailService(deps: {
   /** RELAY_PUBLIC_URL, which every link starts with. */
   readonly publicUrl: string;
   readonly product?: string;
+  /** The email templates and the brand, loaded once by wiring (D-3080). */
+  readonly emailTemplates: EmailTemplateSet;
   readonly resendPolicy?: ResendPolicy;
   /**
    * Whether an org enforces its own provider for this email's domain (REQ-736, D-2215, D-2204);
@@ -127,7 +130,11 @@ export function createAccountEmailService(deps: {
    */
   readonly ssoRequired?: (email: string) => Promise<boolean>;
 }): AccountEmailService {
-  const links = { publicUrl: deps.publicUrl, product: deps.product ?? 'Relay' };
+  const links: RenderOptions = {
+    publicUrl: deps.publicUrl,
+    product: deps.product ?? 'Relay',
+    templates: deps.emailTemplates,
+  };
   const enforced = async (email: string): Promise<boolean> =>
     deps.ssoRequired !== undefined && (await deps.ssoRequired(email.trim().toLowerCase()));
 

@@ -10,10 +10,11 @@ import { ApiError } from '../api/api-fetch.js';
 import { useSystemHealth } from '../hooks/use-system-health.js';
 import { Button } from '../components/button.js';
 import { ErrorBanner } from '../components/error-banner.js';
+import { Panel } from '../components/panel.js';
 import { Loading } from '../components/loading.js';
 import { Time } from '../components/time.js';
 
-const RUNBOOK = 'https://github.com/geopjinfo/relay-capstone/blob/main/docs/RUNBOOK.md';
+const RUNBOOK = 'https://github.com/geopjinfo/relay/blob/main/docs/RUNBOOK.md';
 
 const CHECKS: Readonly<Record<HealthCheckName, { label: string; fix: string }>> = {
   clock: { label: 'Clock', fix: 'system-health-production' },
@@ -149,17 +150,11 @@ function Instance({
   return (
     <dl className={`m-0 grid gap-2 sm:grid-cols-2 ${CARD}`}>
       <div>
-        <dt className="text-fg-muted">Version</dt>
-        <dd className="m-0 font-mono">
-          {instance === undefined ? 'Unknown' : (instance.version ?? 'Not set (RELAY_VERSION)')}
-        </dd>
-      </div>
-      <div>
-        <dt className="text-fg-muted">Profile</dt>
+        <dt className="label-caps text-fg-subtle">Profile</dt>
         <dd className="m-0">{instance?.profile ?? 'Unknown'}</dd>
       </div>
       <div>
-        <dt className="text-fg-muted">Up for</dt>
+        <dt className="label-caps text-fg-subtle">Up for</dt>
         <dd className="m-0">
           {instance === undefined ? (
             'Unknown'
@@ -171,7 +166,7 @@ function Instance({
         </dd>
       </div>
       <div>
-        <dt className="text-fg-muted">Secrets key</dt>
+        <dt className="label-caps text-fg-subtle">Secrets key</dt>
         <dd className="m-0">{instance === undefined ? 'Unknown' : KEK[instance.secrets_kek]}</dd>
         {instance !== undefined && instance.previous_keks > 0 && (
           <dd className="m-0 text-sm text-fg-muted">
@@ -189,11 +184,11 @@ function Instance({
       {instance?.telemetry !== undefined && (
         <>
           <div>
-            <dt className="text-fg-muted">Traces</dt>
+            <dt className="label-caps text-fg-subtle">Traces</dt>
             <dd className="m-0">{tracesText(instance.telemetry)}</dd>
           </div>
           <div>
-            <dt className="text-fg-muted">Error reports</dt>
+            <dt className="label-caps text-fg-subtle">Error reports</dt>
             <dd className="m-0">
               {errorsText(instance.telemetry)}{' '}
               <a href={`${RUNBOOK}#error-reporting`} target="_blank" rel="noreferrer">
@@ -204,7 +199,7 @@ function Instance({
         </>
       )}
       <div className="sm:col-span-2">
-        <dt className="text-fg-muted">Last backup</dt>
+        <dt className="label-caps text-fg-subtle">Last backup</dt>
         <dd className="m-0">
           {backup === null ? (
             <>Not recorded: Relay doesn&apos;t see backups taken outside it. </>
@@ -223,6 +218,87 @@ function Instance({
   );
 }
 
+/** A number from a check's loose `details`, or null when the api didn't send one. */
+function detail(health: SystemHealth, check: HealthCheckName, key: string): number | null {
+  const value: unknown = health.checks.find((c) => c.name === check)?.details[key];
+  return typeof value === 'number' ? value : null;
+}
+
+/** The length of a list in a check's loose `details`, or null when the api didn't send one. */
+function listLength(health: SystemHealth, check: HealthCheckName, key: string): number | null {
+  const list: unknown = health.checks.find((c) => c.name === check)?.details[key];
+  return Array.isArray(list) ? list.length : null;
+}
+
+function migrationsNote(pending: number | null, unknown: number | null): string {
+  if (pending === null) return 'not reported';
+  if (pending > 0) return `${String(pending)} pending`;
+  if (unknown !== null && unknown > 0) return `${String(unknown)} unknown to this api`;
+  return 'up to date';
+}
+
+/** The preview's five tiles over the checks (D-3220), each read from the same report. */
+function Tiles({ health }: { health: SystemHealth }): JSX.Element {
+  const { instance } = health;
+  const backup = lastBackup(health);
+  const applied = detail(health, 'migrations', 'applied');
+  const pending = listLength(health, 'migrations', 'pending');
+  const unknown = listLength(health, 'migrations', 'unknown');
+  const live = detail(health, 'workers', 'live');
+  const due = detail(health, 'queue', 'due');
+  // The workers check warns for several reasons (none live, versions or features differ, one
+  // never announced): the tile names the status and the check below says which.
+  const workersStatus = health.checks.find((c) => c.name === 'workers')?.status;
+  const workersNote =
+    workersStatus === undefined || workersStatus === 'ok' || !Object.hasOwn(STATUS, workersStatus)
+      ? 'live'
+      : `live, ${STATUS[workersStatus].label.toLowerCase()}`;
+  const tiles: { label: string; value: JSX.Element | string; note: string }[] = [
+    {
+      label: 'Version',
+      value: instance === undefined ? 'Unknown' : (instance.version ?? 'Not set (RELAY_VERSION)'),
+      note: instance === undefined ? 'not reported by this api' : `${instance.profile} profile`,
+    },
+    {
+      label: 'Migrations',
+      value: applied === null ? '—' : String(applied),
+      note: migrationsNote(pending, unknown),
+    },
+    {
+      label: 'Workers',
+      value: live === null ? '—' : String(live),
+      note: workersNote,
+    },
+    {
+      label: 'Queue depth',
+      value: due === null ? '—' : String(due),
+      note: 'jobs due now',
+    },
+    {
+      label: 'Last backup',
+      value: backup === null ? 'Not recorded' : <Time value={backup.finishedAt} />,
+      note: backup === null ? 'none seen by Relay' : backup.kind,
+    },
+  ];
+  return (
+    <ul
+      aria-label="At a glance"
+      className="m-0 grid list-none grid-cols-2 overflow-hidden rounded-control border border-border p-0 sm:grid-cols-3 xl:grid-cols-5"
+    >
+      {tiles.map((t) => (
+        <li
+          key={t.label}
+          className="grid content-start gap-1 border-border p-3 not-last:border-b xl:not-last:border-r xl:not-last:border-b-0"
+        >
+          <span className="label-caps text-fg-subtle">{t.label}</span>
+          <span className="font-mono text-xl font-medium text-fg">{t.value}</span>
+          <span className="text-xs text-fg-muted">{t.note}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Report({ health }: { health: SystemHealth }): JSX.Element {
   const top = Object.hasOwn(STATUS, health.status)
     ? STATUS[health.status]
@@ -234,8 +310,12 @@ function Report({ health }: { health: SystemHealth }): JSX.Element {
         Overall: <span className={`font-semibold ${top.tone}`}>{top.label}</span>, checked{' '}
         <Time value={health.checked_at} />.
       </p>
+      <Tiles health={health} />
       <Instance instance={health.instance} backup={lastBackup(health)} />
-      <ul className="m-0 grid list-none gap-2 p-0" aria-label="Checks">
+      <ul
+        className="m-0 list-none divide-y divide-border border-y border-border p-0"
+        aria-label="Checks"
+      >
         {health.checks.map((check) => {
           // An api newer than this console may name a check or status it doesn't know: show it as sent.
           const meta: { label: string; fix: string | null } = Object.hasOwn(CHECKS, check.name)
@@ -245,14 +325,22 @@ function Report({ health }: { health: SystemHealth }): JSX.Element {
             ? STATUS[check.status]
             : { label: check.status, tone: 'text-fg' };
           return (
-            <li key={check.name} className={CARD}>
-              <p className="m-0">
+            <li
+              key={check.name}
+              className="grid gap-1 py-2.5 sm:grid-cols-[18rem_minmax(0,1fr)] sm:items-baseline sm:gap-3"
+            >
+              <p className="m-0 flex flex-wrap items-baseline gap-x-3">
                 <span className="font-semibold">{meta.label}</span>{' '}
-                <span className={status.tone}>{status.label}</span>
+                <span className={`text-sm ${status.tone}`}>{status.label}</span>
               </p>
-              <p className="m-0">{check.summary}</p>
+              <p className="m-0 text-sm text-fg-muted">{check.summary}</p>
               {(check.status === 'warn' || check.status === 'fail') && meta.fix !== null && (
-                <a href={`${RUNBOOK}#${meta.fix}`} target="_blank" rel="noreferrer">
+                <a
+                  href={`${RUNBOOK}#${meta.fix}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-sm sm:col-start-2"
+                >
                   How to fix {meta.label.toLowerCase()}
                 </a>
               )}
@@ -262,7 +350,7 @@ function Report({ health }: { health: SystemHealth }): JSX.Element {
       </ul>
       {workers.length > 0 && (
         <table role="table">
-          <caption className="text-left label-caps text-fg-muted">Live workers</caption>
+          <caption className="pb-1 text-left label-caps text-fg-subtle">Live workers</caption>
           <thead role="rowgroup">
             <tr role="row">
               <th role="columnheader" scope="col">
@@ -298,18 +386,17 @@ function Report({ health }: { health: SystemHealth }): JSX.Element {
 }
 
 /**
- * The System section's health report (REQ-433) over `GET /ops/health` (REQ-375). Read once per
+ * The settings landing's health report (REQ-433, D-3220) over `GET /ops/health` (REQ-375). Read once per
  * visit and on Check again, never polled: each read counts the queue and leases in the database.
  */
 export function SystemHealthPanel(): JSX.Element {
   const health = useSystemHealth();
   const forbidden = health.error instanceof ApiError && health.error.status === 403;
   return (
-    <section aria-labelledby="system-health-title" className="grid gap-3">
-      <div className="flex items-center gap-3">
-        <h2 id="system-health-title" className="m-0">
-          Health
-        </h2>
+    <Panel
+      titleId="system-health-title"
+      title="Health"
+      actions={
         <Button
           variant="secondary"
           disabled={health.isFetching}
@@ -317,7 +404,8 @@ export function SystemHealthPanel(): JSX.Element {
         >
           {health.isFetching ? 'Checking...' : 'Check again'}
         </Button>
-      </div>
+      }
+    >
       {health.isPending && <Loading />}
       {forbidden ? (
         <p className="m-0">Only admins and owners can see system health.</p>
@@ -325,6 +413,6 @@ export function SystemHealthPanel(): JSX.Element {
         health.error !== null && <ErrorBanner error={health.error} />
       )}
       {health.data !== undefined && <Report health={health.data} />}
-    </section>
+    </Panel>
   );
 }

@@ -1,5 +1,6 @@
 import {
   MutationCache,
+  QueryCache,
   QueryClient,
   hashKey,
   type Mutation,
@@ -8,6 +9,7 @@ import {
 } from '@tanstack/react-query';
 import { ApiError } from '../api/api-fetch.js';
 import { outsideOperator, queryKeys } from '../hooks/query-keys.js';
+import { needsAccountTotp, requireTwoStep } from './two-step-prompt.js';
 
 const MAX_RETRIES = 2;
 
@@ -74,7 +76,12 @@ export function createQueryClient(workspace: string | null = null): QueryClient 
   const quiet = (mutation: CachedMutation): void => {
     quietIfMoved(scope, started, mutation);
   };
-  const client = new QueryClient({
+  // A refusal until two-step is on puts the guide in front of the page (REQ-799).
+  const noticeTwoStep = (error: unknown): void => {
+    if (needsAccountTotp(error)) requireTwoStep(client);
+  };
+  const client: QueryClient = new QueryClient({
+    queryCache: new QueryCache({ onError: noticeTwoStep }),
     mutationCache: new MutationCache({
       onMutate: (_variables, mutation) => {
         started.set(mutation, scope.moves);
@@ -82,7 +89,8 @@ export function createQueryClient(workspace: string | null = null): QueryClient 
       onSuccess: (_data, _variables, _result, mutation) => {
         quiet(mutation);
       },
-      onError: (_error, _variables, _result, mutation) => {
+      onError: (error, _variables, _result, mutation) => {
+        noticeTwoStep(error);
         quiet(mutation);
       },
       onSettled: (_data, _error, _variables, _result, mutation) => {

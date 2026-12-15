@@ -1,6 +1,6 @@
 // Generated from apps/api/openapi.production.json by openapi-typescript. Do not edit:
 // run `pnpm openapi:update` after a route change (REQ-228).
-// Stamp: source e5874285b5a9e5a0fa41f6d8bfd72d6b7b1fbfccfcdaeb4d0e09ec250d0fb60e, body 7aff710f306776717daf99f097c03e8815f7648e88efdd91bbed71f18b8d3544.
+// Stamp: source 75cbd1e3c6c4b6a8408133fd17aa0749933e0eef7a9ae92a89e60ae8cef1f92a, body 5791acb6abb1b31aaba523a5a719678518f0cb42a2e3620dcb8c71605fb65fdc.
 
 export interface paths {
   '/account': {
@@ -2256,6 +2256,15 @@ export interface paths {
           };
         };
         /** @description Default Response */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApiError'];
+          };
+        };
+        /** @description Default Response */
         413: {
           headers: {
             [name: string]: unknown;
@@ -3128,10 +3137,12 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description The workspace's eval runs, newest first, at most 100; `suite` narrows to one suite. */
+    /** @description The workspace's eval runs, newest first, at most 100 a page; `suite` narrows to one suite, `cursor` is the previous page's `next_cursor`. */
     get: {
       parameters: {
         query?: {
+          /** @description The previous page's next_cursor, with the same suite; opaque */
+          cursor?: string;
           /** @description 1 to 64 lowercase letters, digits, _, . and -, starting with a letter or digit */
           suite?: string;
         };
@@ -3148,6 +3159,8 @@ export interface paths {
           };
           content: {
             'application/json': {
+              /** @description Pass back as cursor; null on the last page */
+              next_cursor: string | null;
               runs: components['schemas']['Shared_293a88acd9a8'][];
             };
           };
@@ -17590,10 +17603,12 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description The organization's support-access grants, newest first: who granted each, when, until when, whether it was revoked, and its state now. */
+    /** @description The organization's support-access grants, newest first: who granted each, when, until when, whether it was revoked, and its state now. Paged by cursor. */
     get: {
       parameters: {
         query?: {
+          /** @description The previous page's next_cursor */
+          cursor?: string;
           limit?: number;
         };
         header?: never;
@@ -17627,6 +17642,8 @@ export interface paths {
                 /** @enum {string} */
                 state: 'active' | 'expired' | 'revoked';
               }[];
+              /** @description Pass back as cursor; null on the last page */
+              next_cursor: string | null;
             };
           };
         };
@@ -18509,6 +18526,7 @@ export interface paths {
               flags: components['schemas']['Shared_5289c503c4c0'];
               /** @enum {string} */
               profile: 'graded' | 'production';
+              step_ceiling: number;
             };
           };
         };
@@ -21291,6 +21309,198 @@ export interface paths {
         };
       };
     };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/orgs/{slug}/two-step': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          slug: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': {
+              requireMemberTotp: boolean;
+            };
+          };
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApiError'];
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApiError'];
+          };
+        };
+        /** @description Default Response */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApiError'];
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApiError'];
+          };
+        };
+        /** @description Default Response */
+        500: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApiError'];
+          };
+        };
+      };
+    };
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          slug: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': {
+            requireMemberTotp: boolean;
+          };
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        204: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': Record<string, never> | null;
+          };
+        };
+        /** @description Default Response */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApiError'];
+          };
+        };
+        /** @description Default Response */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApiError'];
+          };
+        };
+        /** @description Default Response */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApiError'];
+          };
+        };
+        /** @description Default Response */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApiError'];
+          };
+        };
+        /** @description Default Response */
+        413: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApiError'];
+          };
+        };
+        /** @description Default Response */
+        415: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApiError'];
+          };
+        };
+        /** @description Default Response */
+        429: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApiError'];
+          };
+        };
+        /** @description Default Response */
+        500: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApiError'];
+          };
+        };
+        /** @description Default Response */
+        503: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApiError'];
+          };
+        };
+      };
+    };
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -25594,7 +25804,7 @@ export interface paths {
           'application/json': {
             apply: boolean;
             document: components['schemas']['Shared_8034401617b9'];
-            versions?: components['schemas']['Shared_a40ea8fab10b'];
+            versions?: components['schemas']['Shared_eda3d28d8615'];
           };
         };
       };
@@ -25621,7 +25831,7 @@ export interface paths {
                   | 'publish_requires_review';
                 version: number;
               }[];
-              versions: components['schemas']['Shared_a40ea8fab10b'];
+              versions: components['schemas']['Shared_eda3d28d8615'];
             };
           };
         };
@@ -26666,7 +26876,7 @@ export interface paths {
             before: components['schemas']['Shared_33bf769891c9'];
             /** @enum {string} */
             section: 'limits' | 'security';
-            versions: components['schemas']['Shared_a40ea8fab10b'];
+            versions: components['schemas']['Shared_eda3d28d8615'];
           };
         };
       };
@@ -39921,6 +40131,7 @@ export interface components {
       | 'sso_required'
       | 'already_member'
       | 'invite_limit_reached'
+      | 'verified_sign_in_not_configured'
       | 'template_limit_reached'
       | 'template_preview_stale'
       | 'template_needs_sample'
@@ -39958,6 +40169,7 @@ export interface components {
       | 'budget_not_nested'
       | 'key_rotation_in_progress'
       | 'key_limit_reached'
+      | 'connection_limit_reached'
       | 'invalid_route_step'
       | 'route_version_conflict'
       | 'route_cache_zero_retention'
@@ -41482,9 +41694,6 @@ export interface components {
      * @description UTC, with microseconds
      */
     Shared_a6fc2fabe001: string;
-    Shared_a40ea8fab10b: {
-      [key: string]: number;
-    };
     Shared_a58adc27dba5: unknown;
     /** @description Sends the source already made. The new run carries them and never sends them again */
     Shared_a82e7e864a24: {
@@ -42124,6 +42333,15 @@ export interface components {
     };
     Shared_e815776c08bc: {
       documents: components['schemas']['Shared_b927c23469f0'][];
+    };
+    Shared_eda3d28d8615: {
+      api_key?: number;
+      hook_ip?: number;
+      hook_workflow?: number;
+      publish_requires_review?: number;
+      require_totp_for_admins?: number;
+      session_absolute_hours?: number;
+      session_idle_minutes?: number;
     };
     Shared_ef8e0596fe2a: {
       body?: unknown;

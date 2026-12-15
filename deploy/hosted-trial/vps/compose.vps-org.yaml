@@ -6,9 +6,25 @@
 services:
   demo-edge:
     environment:
+      # The multi stack's api is also called api on the org network, so the bare name can resolve
+      # to it; each side gets a name only it carries.
+      RELAY_API_HOST: relay-trial-api
       RELAY_ACCOUNT_HOST: relay-org-api
-    volumes: !override ["./deploy/hosted-trial/vps/edge-account.Caddyfile:/etc/caddy/Caddyfile:ro"]
+      # off closes the open trial at the edge; visitors sign in to the demo org instead.
+      RELAY_EDGE_TRY: ${RELAY_VPS_TRY_ROUTES:-on}
+      # on sends /grafana/ to the VPS monitoring's Grafana (monitor/monitor.sh, D-3330).
+      RELAY_EDGE_MONITOR: ${RELAY_VPS_MONITOR:-off}
+    volumes: !override
+      - ./deploy/hosted-trial/vps/edge-account.Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/hosted-trial/vps/edge-site:/etc/caddy/site:ro
+      - ./deploy/hosted-trial/vps/edge-try:/etc/caddy/try:ro
+      - ./deploy/hosted-trial/vps/edge-monitor:/etc/caddy/monitor:ro
     networks: [default, org]
+
+  api:
+    networks:
+      default:
+        aliases: [relay-trial-api]
 
 networks:
   org:

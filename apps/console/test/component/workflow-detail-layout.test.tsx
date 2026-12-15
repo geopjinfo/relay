@@ -31,25 +31,79 @@ afterEach(() => {
 });
 
 describe('workflow detail layout (REQ-302)', () => {
-  it('REQ-302: a signed-in page opens with the id as eyebrow, the title and its actions on one header', async () => {
+  it('REQ-302: a signed-in page opens with the id as eyebrow, the title, Edit in builder and the preview’s “…” menu (D-3315)', async () => {
+    const user = userEvent.setup();
     renderSignedIn({ hash: `#/workflows/${WF}`, routes });
     const title = await screen.findByRole('heading', { level: 1, name: 'Support ticket triage' });
     const header = title.closest('[data-page-header]');
     if (!(header instanceof HTMLElement)) throw new Error('no page header');
     expect(header.querySelector('[data-eyebrow]')).toHaveTextContent(WF);
     const actions = within(header);
-    expect(actions.getByRole('link', { name: 'Runs of this workflow' })).toHaveAttribute(
-      'href',
-      hrefFor({ name: 'runs', workflowId: WF }),
-    );
-    expect(actions.getByRole('link', { name: 'Test cases' })).toBeInTheDocument();
     expect(actions.getByRole('link', { name: 'Edit in builder' })).toHaveAttribute(
       'href',
       `#/workflows/${WF}/builder`,
     );
+    expect(await axeViolations(document.body)).toEqual([]);
+    // The other pages about the workflow sit in the "…" menu, as the preview's header.
+    await user.click(actions.getByRole('button', { name: 'More actions' }));
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'Runs of this workflow' })).toHaveAttribute(
+      'href',
+      hrefFor({ name: 'runs', workflowId: WF }),
+    );
+    expect(within(menu).getByRole('menuitem', { name: 'Test cases' })).toHaveAttribute(
+      'href',
+      hrefFor({ name: 'workflow_tests', workflowId: WF }),
+    );
   });
 
-  it('REQ-302: the facts sit in one strip under the header', async () => {
+  it('REQ-251, REQ-302: Run now sits in the head before Edit in builder, and the status carries the serving version (D-3324)', async () => {
+    const user = userEvent.setup();
+    renderSignedIn({
+      hash: `#/workflows/${WF}`,
+      routes: {
+        ...routes,
+        [`GET /workflows/${WF}/versions`]: () =>
+          json(200, {
+            workflow_id: WF,
+            published_version: 4,
+            draft_changed: false,
+            versions: [
+              { version: 4, created_at: '2026-11-28T10:00:00.000Z', serving: true, git: null },
+            ],
+            next_before: null,
+          }),
+      },
+    });
+    const title = await screen.findByRole('heading', { level: 1, name: 'Support ticket triage' });
+    const header = title.closest('[data-page-header]');
+    if (!(header instanceof HTMLElement)) throw new Error('no page header');
+    const run = within(header).getByRole('button', { name: 'Run now' });
+    expect(follows(run, within(header).getByRole('link', { name: 'Edit in builder' }))).toBe(true);
+    // The old Run section below is gone: one Run now on the page.
+    expect(screen.getAllByRole('button', { name: 'Run now' })).toHaveLength(1);
+    expect(screen.queryByRole('heading', { level: 2, name: 'Run' })).toBeNull();
+    expect(await screen.findByText('v4')).toHaveAttribute('data-serving-version');
+    await user.click(run);
+    expect(
+      await screen.findByRole('alertdialog', { name: 'Run Support ticket triage now?' }),
+    ).toBeVisible();
+  });
+
+  it('REQ-251: a draft’s Run now is off in the head and says why', async () => {
+    const draft: Workflow = { ...workflowFor(WF), status: 'draft' };
+    renderSignedIn({
+      hash: `#/workflows/${WF}`,
+      routes: { [`GET /workflows/${WF}`]: () => json(200, draft) },
+    });
+    const run = await screen.findByRole('button', { name: 'Run now' });
+    expect(run).toBeDisabled();
+    expect(run).toHaveAccessibleDescription("A draft can't run. Publish it first.");
+    // No version serves a draft, so the status stands alone.
+    expect(document.querySelector('[data-serving-version]')).toBeNull();
+  });
+
+  it('REQ-302: the facts sit in one quiet line under the title, as the preview’s chip row (D-3315)', async () => {
     renderSignedIn({ hash: `#/workflows/${WF}`, routes });
     await screen.findByRole('heading', { level: 1, name: 'Support ticket triage' });
     expect(strip()).toEqual([
@@ -96,13 +150,13 @@ describe('workflow detail layout (REQ-302)', () => {
     const title = await screen.findByRole('heading', { level: 1, name: 'Support ticket triage' });
     const header = title.closest('[data-page-header]');
     if (!(header instanceof HTMLElement)) throw new Error('no page header');
-    expect(within(header).getByRole('link', { name: 'Runs of this workflow' })).toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: 'More actions' })).toBeInTheDocument();
     expect(within(header).queryByRole('link', { name: 'Edit in builder' })).toBeNull();
   });
 
   it('REQ-302: the graph comes before the nodes table, and the JSON comes last', async () => {
     renderSignedIn({ hash: `#/workflows/${WF}`, routes });
-    const graph = await screen.findByRole('heading', { level: 2, name: 'Graph' });
+    const graph = await screen.findByRole('heading', { level: 2, name: 'How it runs' });
     const nodes = screen.getByRole('heading', { level: 2, name: 'Nodes' });
     const json = screen.getByRole('heading', { level: 2, name: 'Definition', hidden: true });
     expect(follows(graph, nodes)).toBe(true);
@@ -110,9 +164,9 @@ describe('workflow detail layout (REQ-302)', () => {
     expect(await axeViolations(document.body)).toEqual([]);
   });
 
-  it('REQ-302: the graph and the nodes sit in titled panels, the description under the graph', async () => {
+  it('REQ-302: the graph sits in the preview’s “How it runs” panel with its builder button, the description under it (D-3315)', async () => {
     renderSignedIn({ hash: `#/workflows/${WF}`, routes });
-    const graph = await screen.findByRole('heading', { level: 2, name: 'Graph' });
+    const graph = await screen.findByRole('heading', { level: 2, name: 'How it runs' });
     const graphPanel = graph.closest('[data-panel]');
     if (!(graphPanel instanceof HTMLElement)) throw new Error('no graph panel');
     expect(within(graphPanel).getByRole('link', { name: 'Open in builder' })).toHaveAttribute(
@@ -143,7 +197,7 @@ describe('workflow detail layout (REQ-302)', () => {
       hash: `#/workflows/${WF}`,
       routes: {
         ...routes,
-        [`GET /runs?workflowId=${WF}`]: () => json(200, { runs: [run], next_cursor: null }),
+        [`GET /runs?workflowId=${WF}&limit=6`]: () => json(200, { runs: [run], next_cursor: null }),
       },
     });
     const nav = await screen.findByRole('navigation', { name: 'Workflow sections' });
@@ -184,6 +238,41 @@ describe('workflow detail layout (REQ-302)', () => {
     const history = await screen.findByRole('heading', { level: 2, name: 'Audit history' });
     await user.click(within(nav).getByRole('button', { name: 'Audit history' }));
     expect(history).toHaveFocus();
+  });
+
+  it('REQ-250: Recent runs asks for six rows and lists at most six, newest first', async () => {
+    const at = (n: number): string => `2026-12-10T10:0${String(n)}:00.000Z`;
+    // The api answers newest first: run_7 is the newest.
+    const runs = [7, 6, 5, 4, 3, 2, 1].map((n) => ({
+      run_id: `run_${String(n)}`,
+      workflow_id: WF,
+      workflow_name: 'Support ticket triage',
+      status: 'succeeded',
+      trigger_type: 'webhook',
+      error: null,
+      created_at: at(n),
+      started_at: at(n),
+      finished_at: at(n),
+      duration_ms: 1000,
+    }));
+    const { calls } = renderSignedIn({
+      hash: `#/workflows/${WF}`,
+      routes: {
+        ...routes,
+        [`GET /runs?workflowId=${WF}&limit=6`]: () => json(200, { runs, next_cursor: null }),
+      },
+    });
+    const recent = (await screen.findByRole('heading', { level: 2, name: 'Recent runs' })).closest(
+      '[data-panel]',
+    );
+    if (!(recent instanceof HTMLElement)) throw new Error('no recent runs panel');
+    await within(recent).findByRole('link', { name: 'run_7' });
+    const ids = within(recent)
+      .getAllByRole('link')
+      .map((a) => a.textContent)
+      .filter((t) => t.startsWith('run_'));
+    expect(ids).toEqual(['run_7', 'run_6', 'run_5', 'run_4', 'run_3', 'run_2']);
+    expect(calls.some((c) => c.path === `/runs?workflowId=${WF}&limit=6`)).toBe(true);
   });
 
   it('REQ-250: a manual trigger’s panel shows the trigger API call, with the input to fill in', async () => {

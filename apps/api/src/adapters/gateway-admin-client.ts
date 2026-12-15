@@ -7,8 +7,8 @@ import {
   type RouteRetire,
 } from '@relay/clients';
 import { isIP } from 'node:net';
-import type { GatewayKeyInput } from '@relay/contract';
-import { UpstreamError } from '@relay/engine';
+import { GatewayRunKeyMint, type GatewayKeyInput } from '@relay/contract';
+import { UpstreamError, type UpstreamErrorCode } from '@relay/engine';
 import { z } from 'zod';
 import { shutdownSignal } from '../shutdown-signal.js';
 
@@ -45,13 +45,23 @@ export type ConnectionAnswer =
   | { readonly kind: 'ok'; readonly body: unknown }
   | {
       readonly kind:
-        | 'refused'
-        | 'not_found'
-        | 'unavailable'
-        | 'connection_limit'
-        | 'rotation_in_progress'
-        | 'key_limit';
-    };
+        'refused' | 'not_found' | 'connection_limit' | 'rotation_in_progress' | 'key_limit';
+    }
+  // A reason code (an UpstreamError code, a status or a shape flag) for the log, never a body.
+  | { readonly kind: 'unavailable'; readonly reason: ConnectionUnavailableReason };
+
+export type ConnectionUnavailableReason =
+  | UpstreamErrorCode
+  | 'insecure_admin_transport'
+  | 'response_too_large'
+  | 'unparsed_json'
+  | `status_${number}`;
+
+// The overload keeps the number in the type that String() (required by lint) widens away.
+function statusReason(status: number): `status_${number}`;
+function statusReason(status: number): string {
+  return `status_${String(status)}`;
+}
 
 export type RouteRequest =
   | { readonly operation: 'list' }
@@ -161,11 +171,6 @@ const RouteRefusal = z.object({
   ]),
 });
 
-const RunKeyMint = z.strictObject({
-  keyId: z.string(),
-  key: z.string().regex(/^prk_[A-Za-z0-9_-]{43}$/),
-});
-
 function codeOf(body: unknown): string | undefined {
   if (typeof body !== 'object' || body === null || !('error' in body)) return undefined;
   const err = body.error;
@@ -242,7 +247,9 @@ export function createGatewayAdmin(s: GatewayAdminSettings): GatewayAdmin {
   return {
     async connection(workspaceId, request) {
       const url = new URL(`admin/workspaces/${encodeURIComponent(workspaceId)}/connections`, base);
-      if (!secureGatewayAdminUrl(url, s.trustedLocalOrigin)) return { kind: 'unavailable' };
+      if (!secureGatewayAdminUrl(url, s.trustedLocalOrigin)) {
+        return { kind: 'unavailable', reason: 'insecure_admin_transport' };
+      }
       let method: 'GET' | 'POST' | 'PUT';
       let json: unknown;
       switch (request.operation) {
@@ -320,12 +327,17 @@ export function createGatewayAdmin(s: GatewayAdminSettings): GatewayAdmin {
           const conflict = KeyConflict.safeParse(response.body);
           if (conflict.success) return { kind: conflict.data.error.code };
         }
-        if (response.status === 200 && !response.tooLarge && !response.unparsedJson) {
-          return { kind: 'ok', body: response.body };
-        }
-        return { kind: 'unavailable' };
-      } catch {
-        return { kind: 'unavailable' };
+        if (response.tooLarge) return { kind: 'unavailable', reason: 'response_too_large' };
+        if (response.unparsedJson) return { kind: 'unavailable', reason: 'unparsed_json' };
+        if (response.status === 200) return { kind: 'ok', body: response.body };
+        return { kind: 'unavailable', reason: statusReason(response.status) };
+      } catch (err) {
+        // A transport failure is an outcome; anything else is a bug. Only its class is kept:
+        // the error handler logs causes in full, and a message can carry the gateway address.
+        if (err instanceof UpstreamError) return { kind: 'unavailable', reason: err.code };
+        const kind = err instanceof Error ? err.name : typeof err;
+        // eslint-disable-next-line preserve-caught-error -- the cause's message can name the gateway address, which must not reach the log
+        throw new Error(`provider connection request failed (${kind})`);
       }
     },
     async gatewayKey(workspaceId, request) {
@@ -405,7 +417,7 @@ export function createGatewayAdmin(s: GatewayAdminSettings): GatewayAdmin {
       if (response.status !== 200) {
         return { kind: 'unavailable', reason: `status_${String(response.status)}` };
       }
-      const minted = RunKeyMint.safeParse(response.body);
+      const minted = GatewayRunKeyMint.safeParse(response.body);
       if (!minted.success) return { kind: 'unavailable', reason: 'unexpected_shape' };
       // A key for any other workspace must never be stored as this one's.
       if (minted.data.keyId !== `run:${workspaceId}`) {

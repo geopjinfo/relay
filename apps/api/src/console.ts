@@ -64,8 +64,11 @@ export function registerConsole(
       wildcard: true,
       index: ['index.html'],
       dotfiles: 'ignore',
-      // Source maps hold the console's source; the build keeps them, the api doesn't serve them.
-      allowedPath: (pathName) => !pathName.endsWith('.map'),
+      // The build writes .br and .gz siblings (REQ-244); the plugin picks by Accept-Encoding.
+      preCompressed: true,
+      // Source maps hold the console's source; the build keeps them, the api doesn't serve them,
+      // nor a compressed copy asked for by name.
+      allowedPath: (pathName) => !/\.map(\.(br|gz))?$/.test(pathName),
       // Vite fingerprints assets; index.html must be re-read on every deploy.
       cacheControl: false,
       setHeaders: (res, path) => {

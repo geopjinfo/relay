@@ -2,7 +2,7 @@
 import '../support/dom.js';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { AiSpend, AiSpendBreakdown } from '@relay/contract';
+import type { AiSpend, AiSpendBreakdown, AiSpendForecast } from '@relay/contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axeViolations } from '../support/axe.js';
 import { apiError, json, type Responder } from '../support/fake-api.js';
@@ -88,7 +88,9 @@ const flags = (profile: string, value: boolean): Response =>
   });
 
 const from = (ms: number) => encodeURIComponent(new Date(NOW.getTime() - ms).toISOString());
-const MONTH = `GET /stats/ai-spend?from=${from(30 * 86_400_000)}`;
+// The page opens on the month to date (D-3214): from the UTC month's start.
+const MONTH_START = encodeURIComponent('2026-12-01T00:00:00.000Z');
+const MONTH = `GET /stats/ai-spend?from=${MONTH_START}`;
 const WEEK = `GET /stats/ai-spend?from=${from(7 * 86_400_000)}`;
 const breakdown: AiSpendBreakdown = {
   ...span,
@@ -156,7 +158,7 @@ const breakdown: AiSpendBreakdown = {
     },
   ],
 };
-const SPLIT_MONTH = `GET /stats/ai-spend/breakdown?from=${from(30 * 86_400_000)}`;
+const SPLIT_MONTH = `GET /stats/ai-spend/breakdown?from=${MONTH_START}`;
 const SPLIT_WEEK = `GET /stats/ai-spend/breakdown?from=${from(7 * 86_400_000)}`;
 const ON: Record<string, Responder> = {
   'GET /ops/flags': () => flags('production', true),
@@ -166,6 +168,31 @@ const ON: Record<string, Responder> = {
 const spendCalls = (calls: { path: string }[]) =>
   calls.map((c) => c.path).filter((p) => p.startsWith('/stats/ai-spend?'));
 const mainNav = () => screen.getByRole('navigation', { name: 'Main' });
+
+const FORECAST_DEC: AiSpendForecast = {
+  as_of: NOW.toISOString(),
+  month_start: '2026-12-01',
+  month_end: '2026-12-31',
+  history_days: 28,
+  total: {
+    month_to_date_micros: '3000000',
+    projected_micros: '9000000',
+    low_micros: '8000000',
+    high_micros: '10000000',
+  },
+  workflows: [],
+  models: [],
+  budgets: [
+    {
+      scope: 'workspace',
+      workflow_id: '',
+      limit_micros: '20000000',
+      spent_micros: '3000000',
+      status: 'within',
+      hit_on: null,
+    },
+  ],
+};
 
 describe('REQ-418: AI usage page', () => {
   it('REQ-418: a token tab gets no nav link and the page asks for a session, calling nothing', async () => {
@@ -214,12 +241,12 @@ describe('REQ-418: AI usage page', () => {
     const link = await within(mainNav()).findByRole('link', { name: 'Usage and cost' });
     expect(link).toHaveAttribute('href', '#/ai/usage');
     expect(link).toHaveAttribute('aria-current', 'page');
-    const tiles = await screen.findByText('Spend');
-    expect(tiles.closest('div')).toHaveTextContent('$3.00');
-    expect(screen.getByText('Model calls').closest('div')).toHaveTextContent('4');
-    expect(screen.getByText('Tokens in / out').closest('div')).toHaveTextContent('1,200 / 300');
+    const tiles = await screen.findByText('Spend, month to date');
+    expect(tiles.closest('div')).toHaveTextContent('$3.001 unpriced');
+    expect(screen.getByText('Tokens').closest('div')).toHaveTextContent(
+      '1.5K4 calls · 1,200 in / 300 out',
+    );
     expect(screen.getByText(/Unpriced calls had no provider cost/)).toBeInTheDocument();
-    expect(screen.queryByText('Cache hits')).not.toBeInTheDocument();
 
     const byWorkflow = screen.getByRole('table', { name: 'Spend by workflow, dearest first' });
     const rows = within(byWorkflow).getAllByRole('row').slice(1);
@@ -269,11 +296,167 @@ describe('REQ-418: AI usage page', () => {
     ).toEqual(['#/runs/run_a']);
   });
 
-  it('REQ-422: a window with cache hits shows how many calls the cache answered, and none shows no tile', async () => {
+  it('REQ-422: a window with cache hits shows the share the cache answered', async () => {
     const cached: AiSpend = { ...spend, total: { ...spend.total, calls: 3, cache_hits: 2 } };
     renderSignedIn({ hash: '#/ai/usage', routes: { ...ON, [MONTH]: () => json(200, cached) } });
     await pageHeading('AI usage');
-    expect((await screen.findByText('Cache hits')).closest('div')).toHaveTextContent('2 (66%)');
+    expect((await screen.findByText('Cache hit rate')).closest('div')).toHaveTextContent(
+      '66%2 calls from the cache',
+    );
+  });
+
+  it('REQ-422: with no hit and the gateway off the cache tile is a dash that says why', async () => {
+    renderSignedIn({ hash: '#/ai/usage', routes: { ...ON, [MONTH]: () => json(200, spend) } });
+    expect((await screen.findByText('Cache hit rate')).closest('div')).toHaveTextContent(
+      '—unknownneeds the AI gateway',
+    );
+  });
+
+  it('REQ-418: the six tiles say which numbers have no source yet, and the month shows its forecast against the budget', async () => {
+    renderSignedIn({
+      hash: '#/ai/usage',
+      routes: {
+        ...ON,
+        [MONTH]: () => json(200, spend),
+        'GET /stats/ai-spend/forecast': () => json(200, FORECAST_DEC),
+      },
+    });
+    const tile = (label: string) => screen.getByText(label, { selector: 'dt' }).parentElement;
+    expect(await screen.findByText('Forecast, Dec 31')).toBeInTheDocument();
+    expect(tile('Forecast, Dec 31')).toHaveTextContent('$9.00range $8.00 to $10.00');
+    expect(tile('Cache hit rate')).toHaveTextContent('—unknownneeds the AI gateway');
+    expect(tile('Fallbacks')).toHaveTextContent('—unknownnot in the cost ledger yet');
+    expect(tile('Schema repairs')).toHaveTextContent('—unknownper workflow, in AI step health');
+    expect(screen.getAllByText('unknown')).toHaveLength(3);
+  });
+
+  it('REQ-418: the forecast tile says when the forecast failed or has too little history, and never reads below the spend', async () => {
+    const tile = () => screen.getByText(/^Forecast, /, { selector: 'dt' }).parentElement;
+    const { unmount } = renderSignedIn({
+      hash: '#/ai/usage',
+      routes: {
+        ...ON,
+        [MONTH]: () => json(200, spend),
+        'GET /stats/ai-spend/forecast': () => apiError(500, 'internal_error', 'Down'),
+      },
+    });
+    await waitFor(() => {
+      expect(tile()).toHaveTextContent("Forecast, month end—unknowncouldn't load");
+    });
+    unmount();
+    const young = {
+      as_of: NOW.toISOString(),
+      month_start: '2026-12-01',
+      month_end: '2026-12-31',
+      history_days: 3,
+      total: {
+        month_to_date_micros: '3000000',
+        projected_micros: null,
+        low_micros: null,
+        high_micros: null,
+      },
+      workflows: [],
+      models: [],
+      budgets: [],
+    };
+    const { unmount: second } = renderSignedIn({
+      hash: '#/ai/usage',
+      routes: {
+        ...ON,
+        [MONTH]: () => json(200, spend),
+        'GET /stats/ai-spend/forecast': () => json(200, young),
+      },
+    });
+    await waitFor(() => {
+      expect(tile()).toHaveTextContent('Forecast, Dec 31—unknownneeds 7 days of history');
+    });
+    second();
+    const low = {
+      ...young,
+      history_days: 28,
+      total: {
+        ...young.total,
+        projected_micros: '2900000',
+        low_micros: '2600000',
+        high_micros: '3200000',
+      },
+    };
+    renderSignedIn({
+      hash: '#/ai/usage',
+      routes: {
+        ...ON,
+        [MONTH]: () => json(200, spend),
+        'GET /stats/ai-spend/forecast': () => json(200, low),
+      },
+    });
+    await waitFor(() => {
+      expect(tile()).toHaveTextContent('Forecast, Dec 31$3.00range $3.00 to $3.20');
+    });
+  });
+
+  it('REQ-418: the chart adds the month up and draws its forecast and budget, and a week draws neither', async () => {
+    const user = userEvent.setup();
+    renderSignedIn({
+      hash: '#/ai/usage',
+      routes: {
+        ...ON,
+        [MONTH]: () => json(200, spend),
+        [WEEK]: () => json(200, spend),
+        'GET /stats/ai-spend/forecast': () => json(200, FORECAST_DEC),
+      },
+    });
+    const chart = await screen.findByRole('region', {
+      name: 'Cumulative spend against the budget',
+    });
+    await waitFor(() => {
+      expect(chart.querySelector('[data-forecast]')).not.toBeNull();
+    });
+    expect(chart.querySelector('[data-budget]')).not.toBeNull();
+    expect(chart).toHaveTextContent('ActualForecastForecast rangeBudget');
+    // The line ends at the window's total, and the rule is labelled with the budget.
+    expect(chart).toHaveTextContent('$3.00 so far');
+    expect(chart).toHaveTextContent('budget $20');
+    // The day table still speaks every day for assistive tech.
+    expect(within(chart).getByRole('table', { name: 'Spend by day, UTC' })).toBeInTheDocument();
+    const picker = screen.getByRole('group', { name: 'Window' });
+    await user.click(within(picker).getByRole('button', { name: '7d' }));
+    const week = await screen.findByRole('region', {
+      name: 'Cumulative spend against the budget',
+    });
+    await waitFor(() => {
+      expect(week.querySelector('[data-spend-days]')).not.toBeNull();
+    });
+    expect(week.querySelector('[data-forecast]')).toBeNull();
+    expect(week.querySelector('[data-budget]')).toBeNull();
+    expect(week).not.toHaveTextContent('Forecast');
+    expect(week).toHaveTextContent('Actual');
+  });
+
+  it('REQ-418: a month with a projection but no range and no budget keys only what it draws', async () => {
+    const bare: AiSpendForecast = {
+      ...FORECAST_DEC,
+      total: { ...FORECAST_DEC.total, low_micros: null, high_micros: null },
+      budgets: [],
+    };
+    renderSignedIn({
+      hash: '#/ai/usage',
+      routes: {
+        ...ON,
+        [MONTH]: () => json(200, spend),
+        'GET /stats/ai-spend/forecast': () => json(200, bare),
+      },
+    });
+    const chart = await screen.findByRole('region', {
+      name: 'Cumulative spend against the budget',
+    });
+    await waitFor(() => {
+      expect(chart.querySelector('[data-forecast]')).not.toBeNull();
+    });
+    expect(chart.querySelector('[data-budget]')).toBeNull();
+    expect(chart.querySelector('[data-forecast] path.fill-accent\\/15')).toBeNull();
+    expect(chart).toHaveTextContent('ActualForecast');
+    expect(chart).not.toHaveTextContent('Forecast range');
+    expect(chart).not.toHaveTextContent('Budget');
   });
 
   it('REQ-418: the window lives in the URL and a new window reads once more', async () => {
@@ -283,10 +466,19 @@ describe('REQ-418: AI usage page', () => {
       routes: { ...ON, [MONTH]: () => json(200, spend), [WEEK]: () => json(200, empty) },
     });
     await pageHeading('AI usage');
-    const select = await screen.findByRole('combobox', { name: 'Window' });
-    expect(select).toHaveValue('30d');
+    const picker = await screen.findByRole('group', { name: 'Window' });
+    expect(within(picker).getByRole('button', { name: 'MTD' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await screen.findByRole('table', { name: 'Dearest runs' });
-    await user.selectOptions(select, '7d');
+    // 90 days is over the api's 31-day cap: listed as the preview has it, but it reads nothing.
+    const ninety = within(picker).getByRole('button', { name: '90d' });
+    expect(ninety).toHaveAttribute('aria-disabled', 'true');
+    expect(ninety).toHaveAccessibleDescription('Usage reads at most 31 days at a time.');
+    await user.click(ninety);
+    expect(window.location.hash).toBe('#/ai/usage');
+    await user.click(within(picker).getByRole('button', { name: '7d' }));
     await waitFor(() => {
       expect(window.location.hash).toBe('#/ai/usage?range=7d');
     });
@@ -295,12 +487,16 @@ describe('REQ-418: AI usage page', () => {
     expect(spendCalls(calls)).toEqual([MONTH.slice(4), WEEK.slice(4)]);
   });
 
-  it('REQ-418: an unknown window in the URL falls back to 30 days', async () => {
+  it('REQ-418: an unknown window in the URL falls back to the month to date', async () => {
     const { calls } = renderSignedIn({
       hash: '#/ai/usage?range=90d',
       routes: { ...ON, [MONTH]: () => json(200, spend) },
     });
-    expect(await screen.findByRole('combobox', { name: 'Window' })).toHaveValue('30d');
+    const picker = await screen.findByRole('group', { name: 'Window' });
+    expect(within(picker).getByRole('button', { name: 'MTD' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await screen.findByRole('table', { name: 'Dearest runs' });
     expect(spendCalls(calls)).toEqual([MONTH.slice(4)]);
   });
@@ -339,7 +535,7 @@ describe('REQ-418: AI usage page', () => {
     renderSignedIn({ hash: '#/ai/usage', routes: { ...ON, [MONTH]: () => json(200, spend) } });
     await pageHeading('AI usage');
     await user.click(await screen.findByRole('button', { name: 'Download CSV' }));
-    expect(names).toEqual(['ai-usage-30d-2026-12-06.csv']);
+    expect(names).toEqual(['ai-usage-mtd-2026-12-06.csv']);
     expect(blobs).toHaveLength(1);
     const csv = await blobs[0]?.text();
     expect(csv?.split('\r\n').slice(0, 2)).toEqual([
@@ -374,7 +570,12 @@ describe('REQ-418: AI usage page', () => {
     renderSignedIn({ hash: '#/ai/usage', routes: { ...ON, [MONTH]: () => json(200, spend) } });
     await screen.findByRole('table', { name: 'Dearest runs' });
     // The splits too, so their captions and hidden bars are checked.
+    await screen.findByRole('table', { name: 'Spend by day, UTC' });
+    await userEvent.click(screen.getByRole('button', { name: 'By step' }));
     await screen.findByRole('table', { name: 'Spend by step, dearest first' });
+    expect(await axeViolations(document.body)).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'By model' }));
+    await screen.findByRole('table', { name: 'Spend by model that answered, dearest first' });
     expect(await axeViolations(document.body)).toEqual([]);
   });
 
@@ -408,6 +609,13 @@ describe('REQ-418: AI usage page', () => {
     expect(await axeViolations(document.body)).toEqual([]);
   });
 
+  it('REQ-256: the hidden day table sits in no scroll region, so it adds no unfocusable scroller', async () => {
+    renderSignedIn({ hash: '#/ai/usage', routes: { ...ON, [MONTH]: () => json(200, spend) } });
+    const byDay = await screen.findByRole('table', { name: 'Spend by day, UTC' });
+    expect(byDay.closest('.visually-hidden')).not.toBeNull();
+    expect(byDay.closest('.overflow-x-auto')).toBeNull();
+  });
+
   it('REQ-418: the window is split by UTC day with quiet days as zero, by model and by step', async () => {
     const { calls } = renderSignedIn({
       hash: '#/ai/usage',
@@ -429,7 +637,9 @@ describe('REQ-418: AI usage page', () => {
     // The bar is for the eye: the cost cell says it.
     for (const bar of byDay.querySelectorAll('svg'))
       expect(bar).toHaveAttribute('aria-hidden', 'true');
-    const byModel = screen.getByRole('table', {
+    const where = screen.getByRole('region', { name: 'Where it goes' });
+    await userEvent.click(within(where).getByRole('button', { name: 'By model' }));
+    const byModel = within(where).getByRole('table', {
       name: 'Spend by model that answered, dearest first',
     });
     expect(
@@ -438,13 +648,19 @@ describe('REQ-418: AI usage page', () => {
         .slice(1)
         .map((r) => r.textContent),
     ).toEqual(['luna39002000$2.0066.6%', 'mini13001001$1.0033.3%']);
-    const bySteps = screen.getByRole('table', { name: 'Spend by step, dearest first' });
+    await userEvent.click(within(where).getByRole('button', { name: 'By step' }));
+    const bySteps = within(where).getByRole('table', { name: 'Spend by step, dearest first' });
     expect(within(bySteps).getByRole('link', { name: 'wf_refund' })).toHaveAttribute(
       'href',
       '#/workflows/wf_refund',
     );
     expect(within(bySteps).getByText('classify').closest('tr')).toHaveTextContent('$2.00');
     expect(calls.map((c) => c.path)).toContain(SPLIT_MONTH.slice(4));
+    // Every tile with a number by day gets its day trend once the split is in.
+    for (const label of ['Spend, month to date', 'Tokens'])
+      expect(
+        screen.getByText(label, { selector: 'dt' }).parentElement?.querySelector('svg'),
+      ).not.toBeNull();
   });
 
   it('REQ-418: a failed split read shows its own error and retry and keeps the totals', async () => {
@@ -465,11 +681,64 @@ describe('REQ-418: AI usage page', () => {
     });
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Split failed');
-    expect(screen.getByText('Spend').closest('div')).toHaveTextContent('$3.00');
+    // Shown once, in the day panel; the model and step panels wait for the retry.
+    expect(
+      screen.getByRole('region', { name: 'Cumulative spend against the budget' }),
+    ).toContainElement(alert);
+    const where = screen.getByRole('region', { name: 'Where it goes' });
+    await user.click(within(where).getByRole('button', { name: 'By step' }));
+    expect(within(where).queryByRole('table', { name: 'Spend by step, dearest first' })).toBeNull();
+    expect(where).toHaveTextContent('By model and by step come with the chart above.');
+    expect(within(where).queryByRole('alert')).toBeNull();
+    expect(screen.getByText('Spend, month to date').closest('div')).toHaveTextContent('$3.00');
     expect(screen.getByRole('table', { name: 'Dearest runs' })).toBeInTheDocument();
     await user.click(within(alert).getByRole('button'));
     expect(await screen.findByRole('table', { name: 'Spend by day, UTC' })).toBeInTheDocument();
+    expect(
+      within(where).getByRole('table', { name: 'Spend by step, dearest first' }),
+    ).toBeInTheDocument();
     expect(reads).toBe(2);
+  });
+
+  it('REQ-418: where it goes is one panel that switches between workflow, model and step, kept across windows', async () => {
+    const { calls } = renderSignedIn({
+      hash: '#/ai/usage',
+      routes: { ...ON, [MONTH]: () => json(200, spend), [WEEK]: () => json(200, spend) },
+    });
+    const where = await screen.findByRole('region', { name: 'Where it goes' });
+    const group = within(where).getByRole('group', { name: 'Group by' });
+    const pressed = (): string[] =>
+      within(group)
+        .getAllByRole('button')
+        .filter((b) => b.getAttribute('aria-pressed') === 'true')
+        .map((b) => b.textContent);
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['By workflow', 'By model', 'By step']);
+    expect(pressed()).toEqual(['By workflow']);
+    expect(within(where).getAllByRole('table')).toHaveLength(1);
+    within(where).getByRole('table', { name: 'Spend by workflow, dearest first' });
+    await screen.findByRole('table', { name: 'Spend by day, UTC' });
+    await userEvent.click(within(group).getByRole('button', { name: 'By model' }));
+    expect(pressed()).toEqual(['By model']);
+    const byModel = within(where).getByRole('table', {
+      name: 'Spend by model that answered, dearest first',
+    });
+    // Each cost has its bar against the dearest row, as in the preview; the figure says it.
+    expect(byModel.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(2);
+    expect(within(where).getAllByRole('table')).toHaveLength(1);
+    // The views share one split read.
+    expect(calls.filter((c) => c.path.includes('breakdown'))).toHaveLength(1);
+    // The model and step panels are gone: one panel, one table at a time.
+    expect(screen.queryByRole('region', { name: 'By model that answered' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'By step' })).toBeNull();
+    // A new window keeps the grouping, as the preview's does.
+    await userEvent.click(screen.getByRole('button', { name: '7d' }));
+    expect(
+      await screen.findByRole('table', { name: 'Spend by model that answered, dearest first' }),
+    ).toBeInTheDocument();
   });
 
   it('REQ-418: no spend in the window reads no splits', async () => {

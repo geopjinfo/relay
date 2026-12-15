@@ -144,10 +144,10 @@ async function read(id: string): Promise<Workflow> {
   return Workflow.parse(res.json());
 }
 
-/** Start blank from New workflow, and return the new draft's id. */
+/** Start a blank workflow from New workflow, and return the new draft's id. */
 async function startBlank(page: Page): Promise<string> {
   await page.getByRole('heading', { level: 1 }).first().waitFor();
-  await tabTo(page, /^button "Start blank"/);
+  await tabTo(page, /^button "Blank workflow/);
   await press(page, 'Enter');
   await page.getByRole('heading', { level: 1, name: 'Builder: Untitled workflow' }).waitFor();
   const id = /#\/workflows\/(wf_[a-z0-9]+)\/builder$/.exec(page.url())?.[1];
@@ -173,9 +173,10 @@ async function addStep(page: Page, opener: RegExp, filter: string): Promise<stri
   await press(page, 'ArrowDown');
   await press(page, 'Enter');
   await picker.waitFor({ state: 'hidden' });
-  await expect.poll(() => focused(page)).toMatch(/^heading "Step \S+" \[level=2\]/);
-  const id = /^heading "Step (\S+)"/.exec(await focused(page))?.[1];
-  if (id === undefined) throw new Error('no step heading');
+  // The Simple view names the new step in words, so the id comes from the heading's data.
+  await expect.poll(() => focused(page)).toMatch(/^heading "Step .+" \[level=2\]/);
+  const id = await page.locator('h2#step-actions').getAttribute('data-step-id');
+  if (id === null) throw new Error('no step heading');
   return id;
 }
 
@@ -464,10 +465,11 @@ describe('the builder under its CSP while editing on the canvas (REQ-332, G7b)',
       const dragged = await card('s2').boundingBox();
       expect(dragged?.x).not.toBe(before.x);
 
-      await page.getByRole('button', { name: 'Tidy' }).click();
+      await page.getByRole('button', { name: 'Tidy up' }).click();
       await expect.poll(async () => (await card('s2').boundingBox())?.x).not.toBe(dragged?.x);
 
-      await page.getByRole('button', { name: /^App or API s1 notify/ }).click();
+      // The Simple view's Steps row names s1 in words, without its id and type.
+      await page.getByRole('button', { name: 'App or API S1', exact: true }).click();
       await page.keyboard.press('ControlOrMeta+C');
       await page.getByText(/^Copied 1 step\.$/).waitFor();
       await page.keyboard.press('ControlOrMeta+V');

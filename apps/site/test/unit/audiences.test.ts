@@ -6,33 +6,43 @@ const read = (path: string): string =>
   readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 const html = read('../../index.html');
 const css = read('../../src/site.css');
+const section = /<section class="audiences"[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
 
-function column(id: string): { heading: string; points: string[] } {
-  const body = new RegExp(`<div class="audience" id="${id}">([\\s\\S]*?)</ul>`).exec(html)?.[1];
-  const clean = (t: string): string =>
-    t
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+const clean = (t: string): string =>
+  t
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+function side(id: string): { heading: string; points: string[] } {
+  const body = new RegExp(`<div class="side" id="${id}">([\\s\\S]*?)</ul>`).exec(section)?.[1];
   return {
     heading: clean(/<h3>([\s\S]*?)<\/h3>/.exec(body ?? '')?.[1] ?? ''),
     points: [...(body ?? '').matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => clean(m[1] ?? '')),
   };
 }
 
-describe('two audiences (REQ-396)', () => {
+describe('built for both sides (REQ-396)', () => {
+  it('REQ-396: the section is "Built for both sides", ops first and developers second', () => {
+    expect(clean(/<h2 id="audiences-title">([\s\S]*?)<\/h2>/.exec(section)?.[1] ?? '')).toBe(
+      'Built for both sides',
+    );
+    const ids = [...section.matchAll(/<div class="side" id="([^"]+)">/g)].map((m) => m[1]);
+    expect(ids).toEqual(['for-ops', 'for-developers']);
+  });
+
   it('REQ-396: ops teams get the Simple view, approvals and plain language', () => {
-    const ops = column('for-ops');
+    const ops = side('for-ops');
     expect(ops.heading).toBe('For ops teams');
     expect(ops.points.join(' ')).toMatch(/Simple view/);
     expect(ops.points.join(' ')).toMatch(/Approve or reject/);
     expect(ops.points.join(' ')).toMatch(/Waiting for approval/);
-    // No developer terms leak into the ops column.
+    // No developer terms leak into the ops side.
     expect(ops.points.join(' ')).not.toMatch(/\b(API|CLI|HMAC|OpenTelemetry|idempoten)/);
   });
 
   it('REQ-396: developers get the API, CLI, signed webhooks, OpenTelemetry and Postgres only', () => {
-    const dev = column('for-developers');
+    const dev = side('for-developers');
     expect(dev.heading).toBe('For developers');
     const all = dev.points.join(' ');
     for (const term of ['API', 'CLI', 'HMAC-SHA256', 'OpenTelemetry', 'Postgres is the only']) {
@@ -44,7 +54,7 @@ describe('two audiences (REQ-396)', () => {
     }
   });
 
-  it('REQ-396: the two sit side by side from tablet width and stack on a phone', () => {
+  it('REQ-396: the two sides sit side by side from tablet width and stack on a phone', () => {
     expect(css).toMatch(
       /@media \(min-width: 48rem\) \{\s*\.audience-grid \{\s*grid-template-columns: 1fr 1fr;/,
     );

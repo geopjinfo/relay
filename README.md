@@ -1,13 +1,13 @@
-<!-- doc: vetted 2026-12-11 -->
+<!-- doc: vetted 2026-12-14 -->
 <p align="center">
-  <img alt="Relay: durable AI workflows that survive kill -9" src="docs/assets/banner.svg" width="100%">
+  <img alt="Relay: automate the work that can't go wrong twice" src="docs/assets/banner.svg" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/geopjinfo/relay-capstone/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/geopjinfo/relay-capstone/actions/workflows/ci.yml/badge.svg?event=pull_request"></a>
+  <a href="https://github.com/geopjinfo/relay/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/geopjinfo/relay/actions/workflows/ci.yml/badge.svg?event=pull_request"></a>
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-7a4ecf?style=flat-square&labelColor=16171a"></a>
   <img alt="TypeScript 6.0 strict" src="https://img.shields.io/badge/TypeScript-6.0%20strict-3e4043?style=flat-square&labelColor=16171a&logo=typescript&logoColor=white">
-  <img alt="Node.js 26.14" src="https://img.shields.io/badge/Node.js-26.14-3e4043?style=flat-square&labelColor=16171a&logo=nodedotjs&logoColor=white">
+  <img alt="Node.js 26.15" src="https://img.shields.io/badge/Node.js-26.15-3e4043?style=flat-square&labelColor=16171a&logo=nodedotjs&logoColor=white">
   <img alt="pnpm 9.15" src="https://img.shields.io/badge/pnpm-9.15-3e4043?style=flat-square&labelColor=16171a&logo=pnpm&logoColor=white">
   <img alt="PostgreSQL 16" src="https://img.shields.io/badge/PostgreSQL-16-3e4043?style=flat-square&labelColor=16171a&logo=postgresql&logoColor=white">
   <img alt="Fastify 5" src="https://img.shields.io/badge/Fastify-5-3e4043?style=flat-square&labelColor=16171a&logo=fastify&logoColor=white">
@@ -18,33 +18,52 @@
 </p>
 
 <p align="center">
-  <a href="#setup"><b>Quickstart</b></a> ·
+  <a href="#quickstart"><b>Quickstart</b></a> ·
+  <a href="#features"><b>Features</b></a> ·
+  <a href="#use-cases"><b>Use cases</b></a> ·
+  <a href="#security-you-can-check"><b>Security</b></a> ·
+  <a href="#price"><b>Price</b></a> ·
+<!-- readme-only:start -->  <a href="#for-reviewers"><b>For reviewers</b></a> ·<!-- readme-only:end -->
   <a href="#api-documentation"><b>API</b></a> ·
   <a href="#architecture"><b>Architecture</b></a> ·
-  <a href="#run-state-machine"><b>State machine</b></a> ·
   <a href="#exactly-once-recovery-approach"><b>Recovery</b></a> ·
-  <a href="#known-limitations"><b>Limitations</b></a> ·
   <a href="#docs"><b>Docs</b></a>
 </p>
 
 # Relay
 
+**Automate the work that can't go wrong twice.**
+
 <!-- claim: readme-intro -->
-Relay is a durable workflow engine with AI decision nodes. You define a workflow as typed nodes, start it from a webhook or the API, and a worker runs it step by step. Every step is saved, so a killed worker resumes without repeating side effects at any service that honours the step key. AI steps must return schema-valid JSON, and sensitive actions wait for a human approval that the engine enforces. [Proof](docs/proof.md#claim-readme-intro)
+Relay runs AI workflows for refunds, payouts, deploys, onboarding and support. You build a workflow from typed steps, start it from a webhook, a schedule or a button, and Relay saves every step as it runs. If a server dies mid-run, another worker picks up where it stopped and sends the same step key, so a service that honours it acts once. People approve what matters, and the engine won't run a gated step without that approval. AI steps can only pick from the options you define, and their answers are checked before anything uses them. [Proof](docs/proof.md#claim-readme-intro)
 
-It's a pnpm TypeScript monorepo: `apps/api` (Fastify), `apps/worker`, `apps/console` (React), `packages/engine`, `packages/db`, `packages/contract` and `packages/clients`, on Postgres 16. The provided pack (contract, seeds, mock world, mock LLM, smoke test) is in [pack/](pack/), unedited.
+Relay is open source and free to self-host, plus a free hosted trial. It needs Postgres and nothing else: no broker, no separate scheduler. See it at [relay.georgepj.me](https://relay.georgepj.me).
 
-To try it without installing anything, open the hosted trial at [relay.georgepj.me/console/#/try](https://relay.georgepj.me/console/#/try). It runs the showcases against stand-in services, with an email outage and Recover. Kill worker is left out there on purpose: it needs the Docker socket, which a shared host shouldn't hand to a container. Run the kill drill on your own machine with [Setup](#setup).
+## Quickstart
 
-<!-- claim: readme-stats -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/stats-dark.svg">
-  <img alt="0 duplicate effects after a live kill -9 drill, 28 of 28 pack smoke checks, 53 of 53 Must Have requirements with a test, 87 s from a fresh clone to a green smoke test" src="docs/assets/stats-light.svg" width="100%">
-</picture>
+With Docker running, from a fresh clone:
 
-The numbers come from the [verification report](docs/verification-report.md), recorded on core compose for the `v1.0-graded` tag. [Proof](docs/proof.md#claim-readme-stats)
+```bash
+cp .env.example .env && sed -i "s|^RELAY_DEMO_TOKEN=.*|RELAY_DEMO_TOKEN=$(openssl rand -base64 32)|" .env
+docker compose up -d --build --wait
+grep RELAY_DEMO_TOKEN .env        # paste this token at http://localhost:8080/console/
+```
 
-## What it does
+That starts Postgres, the api, a worker and offline stand-ins for the outside services and the AI model, with four example workflows loaded. [Setup](#setup) has the full steps, the checks and every command.
+
+## Features
+
+- **Build without code.** A visual builder with a plain-language Simple view and a Developer view, or describe the workflow in English and edit the draft.
+- **Test before it goes live.** Run a workflow in the simulator on sample data and see every step's input and output before you publish.
+- **Approvals where people are.** One inbox, a phone-sized approval card, Slack and Teams buttons, with policies, forms and expiry on each gate.
+- **AI that stays in bounds.** Output is checked against your schema and enums, gets one repair try, then fails the step. Injection tests run against the support workflow, and the agent loop has a hard step budget.
+- **Your keys, your spend.** An AI gateway with your own provider keys, budgets, routing and the cost of every run.
+- **Recovers on its own.** Leased workers, step keys, check-before-send for services without keys, and a recovery preview before you re-run a failed run.
+- **Connects to your stack.** Signed vendor webhooks (GitHub, Stripe, Zendesk, Intercom), OAuth2 and signed HTTP calls, OpenAPI import, and an MCP server.
+- **Built for teams.** Organizations, workspaces, roles, SSO, an audit log you can verify and encrypted secrets.
+- **See every step.** Run replay in the console, JSON logs, OpenTelemetry traces and Prometheus metrics.
+
+The core engine runs fully offline with `docker compose up`. The production profile (`RELAY_PROFILE=production`) turns on the team, integration and AI platform features above. Settings → Features lists every flag with its default.
 
 <!-- claim: readme-features -->
 <picture>
@@ -53,6 +72,72 @@ The numbers come from the [verification report](docs/verification-report.md), re
 </picture>
 
 [Proof](docs/proof.md#claim-readme-features)
+
+## Use cases
+
+Start from the work your team already does.
+
+- **Finance.** Money moves only after the checks you set, and each payout or refund carries its key. Templates: Refund with AI risk check, Stripe dispute review, Invoice approval with AI extraction.
+- **Support.** Tickets get read and sorted, the AI answers inside its limits, and a person takes anything risky. Templates: Support triage with injection defence, AI support agent with guardrails, Wait for the customer's photo.
+- **IT and platform.** New hires, deploys and incidents follow one path, with an approval where it counts. Templates: Onboarding with sub-workflows, Deploy approval gate, Incident to rollback.
+
+All 26 templates: [relay.georgepj.me/templates.html](https://relay.georgepj.me/templates.html)
+
+## Built for both sides
+
+The people who run the work and the people who build it, on the same workflows and runs.
+
+**For ops teams** (Simple view)
+
+- The Simple view shows plain words, like "Waiting for approval" and "Retrying in 30 s", with ids and JSON tucked under Technical details.
+- Approve or reject from one inbox, and every decision is recorded with who made it.
+- When a run fails, the page says what happened, what is safe and what to do next.
+
+[Proof](https://relay.georgepj.me/proof.html#claim-audience-ops)
+
+**For developers** (Developer view)
+
+- A REST API with an OpenAPI document, and a typed TypeScript client for the production profile.
+- A CLI to validate, publish and trigger workflows and tail their runs.
+- Webhook triggers with a shared secret, or, under the production profile, signed with HMAC-SHA256 to the Standard Webhooks format.
+- OpenTelemetry traces and Prometheus metrics for every run and step.
+- Postgres is the only thing it needs: the queue, the locks and every run live there.
+
+[Proof](https://relay.georgepj.me/proof.html#claim-audience-dev)
+
+## Security you can check
+
+| | What it does | Read more |
+|---|---|---|
+| **Audit log** | Sign-ins, publishes, approval decisions, keys and secret changes are written to an audit log that no role can edit, sealed per workspace in a hash chain you can verify. | [How the audit log works](docs/architecture/SAD.md#11-security) · [Proof](https://relay.georgepj.me/proof.html#claim-trust-audit) |
+| **Roles** | Owners, admins, editors, approvers and viewers each get only their rights, checked on every request; a worker can open an approval but never pass one. | [How roles are checked](docs/architecture/SAD.md#11-security) · [Proof](https://relay.georgepj.me/proof.html#claim-trust-roles) |
+| **Secrets** | Values in the secrets store are never kept in plain text: each one is sealed with AES-256-GCM under a wrapped workspace key, and logs redact credentials. | [How secrets are stored](docs/architecture/SAD.md#11-security) · [Proof](https://relay.georgepj.me/proof.html#claim-trust-secrets) |
+| **SSRF guard** | Outbound calls go through a guard that refuses private, loopback and cloud metadata addresses before a byte is sent. | [How the SSRF guard works](docs/architecture/SAD.md#11-security) · [Proof](https://relay.georgepj.me/proof.html#claim-trust-ssrf) |
+| **Self-hosted** | You host it: Relay runs with Docker Compose on your own servers. | [Setup](#setup) · [Proof](https://relay.georgepj.me/proof.html#claim-trust-self-hosted) |
+| **Your Postgres** | Your data stays in your Postgres: runs, approvals, traces and the audit log, with no other store. | [Architecture](#architecture) · [Proof](https://relay.georgepj.me/proof.html#claim-trust-postgres) |
+
+Sign-in, roles, the audit log, the secrets store and the SSRF guard are part of the production profile. The [threat model](docs/architecture/threat-model.md) lists what each one stops and what it doesn't.
+
+## Price
+
+**Open source and free to self-host, plus a free hosted trial**
+
+- **Self-host, free.** Apache-2.0: use it, change it and run it yourself. Runs with Docker Compose on your own servers, on Postgres alone. No licence key and no seat count. [Set it up](#setup).
+- **Hosted trial, free.** Runs the showcase workflows against stand-in services, with nothing to install. Shows an email outage and Recover; the kill drill stays on your own machine. The trial console is at [relay.georgepj.me/console](https://relay.georgepj.me/console/); sign-in is shared on request.
+
+## For reviewers
+
+Every graded section is below, unchanged in substance: [Setup](#setup), [API documentation](#api-documentation), [Architecture](#architecture), [Design decisions](#design-decisions), [Run state machine](#run-state-machine), [Exactly-once recovery approach](#exactly-once-recovery-approach) and [Known limitations](#known-limitations). The [verification report](docs/verification-report.md) has the smoke output and the duplication count after a live kill-and-resume, and [docs/DEMO.md](docs/DEMO.md) is the scripted demo the video follows. `pnpm gate:graded` reruns the whole graded gate in one command. The hosted demo console is at [relay.georgepj.me/console](https://relay.georgepj.me/console/); its sign-in is provided with the submission.
+
+It's a pnpm TypeScript monorepo on Postgres 16. The graded core is `apps/api` (Fastify), `apps/worker`, `apps/console` (React), `packages/engine`, `packages/db`, `packages/contract` and `packages/clients`; the CLI, the SDK, the add-ons and the other packages sit beside it under `apps/` and `packages/`. The provided pack (contract, seeds, mock world, mock LLM, smoke test) is in [pack/](pack/), unedited.
+
+<!-- claim: readme-stats -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/stats-dark.svg">
+  <img alt="0 duplicate effects after a live kill -9 drill, 28 of 28 pack smoke checks, 53 of 53 Must Have requirements with a test, 87 s from a fresh clone to a green smoke test" src="docs/assets/stats-light.svg" width="100%">
+</picture>
+
+The numbers come from the [verification report](docs/verification-report.md), recorded on core compose for the `v1.0-graded` tag. [Proof](docs/proof.md#claim-readme-stats)
 
 ## How a run moves
 
@@ -65,7 +150,7 @@ Each step has a detailed section below: [API documentation](#api-documentation) 
 
 ## Setup
 
-You need Docker with Compose. For the checks and host runs, also Node 26.14.0 (`.node-version`), pnpm 9.15 (through Corepack 0.37.0, which Node 26 no longer bundles: `npm install --global --ignore-scripts corepack@0.37.0 && corepack enable`) and Python 3.
+You need Docker with Compose. For the checks and host runs, also Node 26.15.0 (`.node-version`), pnpm 9.15 (through Corepack 0.37.0, which Node 26 no longer bundles: `npm install --global --ignore-scripts corepack@0.37.0 && corepack enable`) and Python 3.
 
 ```bash
 cp .env.example .env
@@ -83,11 +168,11 @@ Then open the console at `http://localhost:8080/console/` and paste the token. T
 | Task | Command |
 |---|---|
 | Install for host runs | `pnpm install --frozen-lockfile` |
-| Test (unit, integration, e2e; integration and e2e start Postgres with Docker) | `pnpm test`, or `pnpm test:unit`, `test:int`, `test:e2e` |
-| Graded suite only, no add-on tests | `pnpm test:graded` |
+| Test (unit, integration, e2e; integration and e2e start Postgres with Docker) | `pnpm test`, or `pnpm test:unit`, `test:int`, `test:e2e` |<!-- readme-only:start -->
+| Graded suite only, no add-on tests | `pnpm test:graded` |<!-- readme-only:end -->
 | Lint, typecheck, build | `pnpm lint`, `pnpm typecheck`, `pnpm build` |
-| The whole CI gate locally | `pnpm ci:local` (needs Docker: it ends with the graded gate) |
-| Graded gate in one command: graded suite, stack with smoke and duplication check, live kill -9 and two-worker drills | `pnpm gate:graded` (`--skip-suite` skips the suite; behind a TLS proxy set `RELAY_BUILD_CA_FILE`) |
+| The whole CI gate locally | `pnpm ci:local` (needs Docker: it ends with the<!-- readme-only:start --> graded<!-- readme-only:end --> gate) |<!-- readme-only:start -->
+| Graded gate in one command: graded suite, stack with smoke and duplication check, live kill -9 and two-worker drills | `pnpm gate:graded` (`--skip-suite` skips the suite; behind a TLS proxy set `RELAY_BUILD_CA_FILE`) |<!-- readme-only:end -->
 | Smoke test, duplication check | `pnpm verify:smoke`, `pnpm verify:dup` (reset the mock world with `POST /admin/reset` before a drill, as `verify:stack` does) |
 | Build, start and verify the stack in one go | `pnpm verify:stack` (`--down` cleans up after) |
 | Kill-and-resume drill | `curl -X POST localhost:9210/admin/reset` first (the duplication check groups by action and payload, so smoke-test effects would read as duplicates), trigger `wf_slow_fulfillment`, `docker kill --signal=KILL relay-worker-1`, `docker compose up -d worker`, `pnpm verify:dup` ([procedure](docs/PLAYBOOK.md#kill--9-drill-req-008-req-009-req-026)) |
@@ -104,17 +189,17 @@ Config comes from env, validated at startup: a bad value stops the process and n
 
 The console is served by the api at `/console/`. It lists workflows and runs, shows each run's step trace with every send attempt, and lets an approver decide pending approvals.
 
-In the signed-in console, open **Settings → Admin** for workspace roles, API keys, secrets, webhooks and schedules. Owners and admins manage these settings in production. **Workspace overview** shows the workspace name and ID. Production owners and admins can use **Runtime limits** to see quota values and their sources, edit database-backed quotas, and create overrides for defaults. **Security** uses the same editor for session idle timeout, maximum lifetime, and Relay TOTP enrolment for admins and owners. The API reports inherited values as organization settings. Environment overrides show the variable to change. The profile and rate limit window are read-only, and **System** shows the boot profile and the API's feature flags. In production, open **Features** under System to see the full flag registry, each boot environment variable, the profile default and availability, and the current values and sources the API reports. When run retention is enabled, **Data and retention** lets production owners and admins set how long finished runs are kept and erase runs by ID or subject.
+In the signed-in console, open **Settings** for workspace roles, API keys, secrets, webhooks and schedules. Owners and admins manage these settings in production. **System health**, the settings landing, shows the version, migrations, workers, queue depth and last backup over the health checks in production, then the workspace name and ID. Production owners and admins can use **Limits** to see quota values and their sources, edit database-backed quotas, and create overrides for defaults. **Sign-in and security** uses the same editor for session idle timeout, maximum lifetime, and Relay TOTP enrolment for admins and owners. The API reports inherited values as organization settings. Environment overrides show the variable to change. The profile and rate limit window are read-only, and **System** shows the boot profile and the API's feature flags. In production, open **Features** under Data and control to see the full flag registry, each boot environment variable, the profile default and availability, and the current values and sources the API reports. When run retention is enabled, **Data and retention** lets production owners and admins set how long finished runs are kept and erase runs by ID or subject.
 
-The screenshots below show the demo-token console running the seeds against the mock world.
+The screenshots below come from the console running the seeds against the mock world, signed in as an admin. The shots test records them (`RELAY_RECORD_DOC_SHOTS=1`), so they follow the console.
 
 | A run parked on its approval gate | Deciding the approval |
 |---|---|
-| [![Run detail for wf_expense_approval waiting at finance_gate](docs/images/console-run-waiting.png)](docs/images/console-run-waiting.png) | [![Pending approvals with Approve and Reject](docs/images/console-approvals.png)](docs/images/console-approvals.png) |
-| **A step that ran out of retries while the mock world was down** | **Runs and workflows** |
-| [![Run detail with six upstream_network attempts on the same idempotency key](docs/images/console-run-failed.png)](docs/images/console-run-failed.png) | [![Runs list](docs/images/console-runs.png)](docs/images/console-runs.png) [![Workflows list](docs/images/console-workflows.png)](docs/images/console-workflows.png) |
+| [![Run page for wf_support_triage waiting at refund_gate](docs/images/console-run-waiting.png)](docs/images/console-run-waiting.png) | [![Approvals inbox open on the oldest waiting approval](docs/images/console-approvals.png)](docs/images/console-approvals.png) |
+| **A step that ran out of retries** | **Runs and the builder** |
+| [![Run page for wf_runaway failed after six attempts of check_order on one step key](docs/images/console-run-failed.png)](docs/images/console-run-failed.png) | [![Runs list](docs/images/console-runs.png)](docs/images/console-runs.png) [![Builder open on wf_support_triage](docs/images/console-builder.png)](docs/images/console-builder.png) |
 
-The failed run shows the recovery model at work: six attempts of `approved_notice`, all with the key `{run_id}:3`, so if any had landed, the receiver would have replayed it instead of sending twice.
+The failed run shows the recovery model at work: `wf_runaway` polls an order service that isn't there, so `check_order` tries six times, every try with the same step key, and then fails the run. A service that honours the key acts on it at most once, however many tries reach it.
 
 ## Demo workflows
 
@@ -166,9 +251,9 @@ const { valid, errors } = await checkDefinition(relay, expenses);
 
 `/workflows/validate` is served under the production profile only, and `checkDefinition` throws `RelayApiError` on any status other than 200, unlike the client's own calls. To use the SDK in a project outside this repo, `pnpm sdk:pack` writes a tarball to `dist/sdk` that any package manager installs; see [packages/sdk/README.md](packages/sdk/README.md). [packages/sdk/examples/pack-seeds.ts](packages/sdk/examples/pack-seeds.ts) writes the four pack seeds this way, and a test holds them equal to the JSON.
 
-In production, owners and admins manage the roster under **Settings → Admin → Access → Members and roles**. Only owners can change ownership. Invitations bind a role to an email for 24 hours and return a token once. The recipient accepts through the API with a session from a verified OIDC sign-in. See [Workspace invitations in the runbook](docs/RUNBOOK.md#workspace-invitations).
+In production, owners and admins manage the roster under **Settings → Members and roles**. Only owners can change ownership. Invitations bind a role to an email for 24 hours and return a token once. The recipient accepts through the API with a session from a verified OIDC sign-in. See [Workspace invitations in the runbook](docs/RUNBOOK.md#workspace-invitations).
 
-With `RELAY_WORKSPACE_PROJECTS=true` in production, a signed-in session reads `GET /organization`, `GET /workspace` and `GET /projects`, and filters `GET /workflows?project_id=` with or without paging. Workspace owners and admins rename the workspace, create, rename and delete projects, and move a workflow with `PUT /workflows/{workflowId}/project`. Renaming the organization also needs an organization owner or admin. Every workspace has a default project that can't be deleted, and new workflows land in it. Projects nest like folders up to five levels deep (`parent_id` on create and `PATCH /projects/{id}`), and `include_subprojects=true` widens the workflow filter to a whole subtree. Admins can also cap a member below admin inside a project with a project grant (`PUT /projects/{id}/grants/{userId}`). In the console, **Settings → Admin → Projects** shows the tree for admins to create, rename, move and delete projects and to set caps per project, and the workflows list opens a project as a folder. Each write is audited. See [Projects in the runbook](docs/RUNBOOK.md#projects).
+With `RELAY_WORKSPACE_PROJECTS=true` in production, a signed-in session reads `GET /organization`, `GET /workspace` and `GET /projects`, and filters `GET /workflows?project_id=` with or without paging. Workspace owners and admins rename the workspace, create, rename and delete projects, and move a workflow with `PUT /workflows/{workflowId}/project`. Renaming the organization also needs an organization owner or admin. Every workspace has a default project that can't be deleted, and new workflows land in it. Projects nest like folders up to five levels deep (`parent_id` on create and `PATCH /projects/{id}`), and `include_subprojects=true` widens the workflow filter to a whole subtree. Admins can also cap a member below admin inside a project with a project grant (`PUT /projects/{id}/grants/{userId}`). In the console, **Settings → Projects** shows the tree for admins to create, rename, move and delete projects and to set caps per project, and the workflows list opens a project as a folder. Each write is audited. See [Projects in the runbook](docs/RUNBOOK.md#projects).
 
 In production, a workspace owner or admin session can view quota values and their sources at `GET /settings/runtime` or `GET /settings/runtime/{key}`. Use `PUT /settings/runtime/{key}` with the observed version to update a quota. The API applies database changes without a restart and gives explicit env overrides precedence. The profile and rate limit window are read-only. Organization owners and admins set inherited values at `PUT /settings/org/{key}`; each setting says whether a workspace may override them, and every read names its source (`env`, `workspace`, `org` or `default`). `GET /settings/export` answers the workspace's own values as a settings document, and `POST /settings/import` diffs one (`apply: false`) or writes every change in one transaction with the observed versions (`apply: true`). `GET /settings/limits` lists every limit the api enforces (the three rate limits, their window, queue admission and the request body size) with its value, source, env variable and whether its flag has it on. See [Runtime quotas in the runbook](docs/RUNBOOK.md#rate-limits).
 
@@ -252,7 +337,7 @@ pnpm dlx "file:$PWD/apps/cli/dist/bundle/relay-cli-0.0.0.tgz" test my-workflow.j
 
 The routes from the provided [API_CONTRACT.md](pack/docs/API_CONTRACT.md) keep its paths and shapes, unversioned at the root.
 
-With `RELAY_WEBHOOKS=true` in production, owners and admins can subscribe an endpoint to run events from Settings → Admin → Outbound webhooks or through `/webhooks`. The Standard Webhooks sender retries delivery with the same `webhook-id` so receivers can deduplicate. See [Outbound webhooks](docs/RUNBOOK.md#outbound-webhooks).
+With `RELAY_WEBHOOKS=true` in production, owners and admins can subscribe an endpoint to run events from Settings → Outbound webhooks or through `/webhooks`. The Standard Webhooks sender retries delivery with the same `webhook-id` so receivers can deduplicate. See [Outbound webhooks](docs/RUNBOOK.md#outbound-webhooks).
 
 With `RELAY_FAILURE_ROUTING=true` in production, set `"on_failure": {"workflow_id": "wf_handler"}` on a workflow and publish it. The named workflow uses `"trigger": {"type": "on_failure"}`. Failed runs send their details to the handler once. See [Failure routing](docs/RUNBOOK.md#failure-routing).
 
@@ -272,7 +357,7 @@ curl -s -X POST localhost:8080/workflows/wf_slow_fulfillment/trigger \
 
 ## Architecture
 
-The full design is [docs/architecture/SAD.md](docs/architecture/SAD.md). This is the short version for a reviewer.
+The full design is [docs/architecture/SAD.md](docs/architecture/SAD.md). This is the short version<!-- readme-only:start --> for a reviewer<!-- readme-only:end -->.
 
 **Context.** Relay sits between the people and callers who start and approve work, and the two outside systems it calls: the mock world (email, chat, orders, shipments) and an AI provider.
 
@@ -305,7 +390,7 @@ flowchart TB
 2. Persist the step and its key `{run_id}:{step_seq}` before the call, and reuse the key on every re-send (D-004).
 3. Every write checks the lease's fencing token, `lease_version` (D-003), so a stalled worker can't overwrite progress.
 4. The approval gate is a database check, not a prompt (D-006).
-5. Every graded behaviour reproduces offline on the pack's mocks and an in-process fake model (D-010).
+5. Every<!-- readme-only:start --> graded<!-- readme-only:end --> behaviour reproduces offline on the<!-- readme-only:start --> pack's<!-- readme-only:end --> mocks and an in-process fake model (D-010).
 
 Where to read more: engine internals in SAD section 6, data model and data governance in section 7, crash windows in sections 9 and 10, security in 11 and 13.1.7, observability in 12, quality targets in 2, risks in 18.
 
@@ -329,7 +414,7 @@ The full diagram and which env each container gets are in [SAD.md section 13](do
 
 ### Tenancy
 
-One build serves one org or many. `RELAY_TENANCY=single`, the default, is the install described above: one org (`org_default`) with one workspace (`ws_default`), and the graded profile only ever runs this way. `RELAY_TENANCY=multi` serves many orgs from the same api, workers and Postgres: the org is the account, plan and billing boundary, the workspace is the isolation boundary that row-level security enforces, an API key acts in its own workspace, a signed-in request names its workspace in `X-Relay-Workspace`, and another tenant's resources answer 404 ([ADR-0012](docs/adr/0012-tenancy-model.md)).
+One build serves one org or many. `RELAY_TENANCY=single`, the default, is the install described above: one org (`org_default`) with one workspace (`ws_default`), and the `graded` profile only ever runs this way. `RELAY_TENANCY=multi` serves many orgs from the same api, workers and Postgres: the org is the account, plan and billing boundary, the workspace is the isolation boundary that row-level security enforces, an API key acts in its own workspace, a signed-in request names its workspace in `X-Relay-Workspace`, and another tenant's resources answer 404 ([ADR-0012](docs/adr/0012-tenancy-model.md)).
 
 Multi mode needs the production profile and refuses to start without an api database login that RLS holds, the SSRF guard on with no allowlist, and an email sender, or with the demo token or the hosted trial on. Turn it on with `docker compose -f compose.yaml -f compose.multi.yaml up -d --wait`, or `deploy/helm/relay/values-multi.yaml` on Kubernetes, after setting what [RUNBOOK, Multi mode](docs/RUNBOOK.md#multi-mode) lists. People sign up into a personal org or join from an invite, org owners add workspaces and members, plan limits apply per org, and a platform operator can override an org's limits or suspend it. How it is built: [SAD, Tenancy in multi mode](docs/architecture/SAD.md#tenancy-in-multi-mode-v3-adr-0012). Running it, limits, troubleshooting and upgrading: [RUNBOOK, Multi-mode operations](docs/RUNBOOK.md#multi-mode-operations). Per-tenant numbers: [CAPACITY.md](docs/CAPACITY.md#per-tenant-numbers).
 
@@ -339,7 +424,7 @@ Every decision, with its reason and trade-off, is in [DECISIONS.md](DECISIONS.md
 
 | | Decision |
 |---|---|
-| D-001 | Relay is the graded core; add-ons stay outside the engine and are off by default |
+| D-001 | Relay is the<!-- readme-only:start --> graded<!-- readme-only:end --> core; add-ons stay outside the engine and are off by default |
 | D-002 | Postgres is the store and the queue (`SELECT ... FOR UPDATE SKIP LOCKED`), no broker |
 | D-632 | [ADR-0008](docs/adr/0008-queue-and-scaling.md) keeps Postgres as the job queue and scales workers on due and leased jobs |
 | D-003 | Leases with a fencing token (`lease_version`) |
@@ -423,11 +508,11 @@ The numbers the [landing page](apps/site/index.html) publishes, each with the da
 
 | What | Result | Date | Commit | Command | Record |
 |---|---|---|---|---|---|
-| Runs finished a second when every run makes one 200 ms outside call | 50 runs/s sustained, 53.1 runs/s peak | 2026-12-01 | [`3d0098ef`](https://github.com/geopjinfo/relay-capstone/commit/3d0098ef) | `RELAY_DEMO_TOKEN=... pnpm load --scenario 5 --url http://127.0.0.1:8080,http://127.0.0.1:8081 --stages 20,35,50,65 --stage-seconds 30 --latency-ms 200` | [E-013](EXPERIMENTS.md#e-013-saturation-with-injected-upstream-latency-where-throughput-stops-growing) |
-| Runs finished a second at 10 workers, same 200 ms outside call | 81 to 85 runs/s peak, 0 duplicates in 19,726 runs | 2026-12-07 | [`77d63678`](https://github.com/geopjinfo/relay-capstone/commit/77d63678) | `pnpm bench:scale --streams 0` | [E-024](EXPERIMENTS.md#e-024-scale-benchmark-postgres-against-redis-adapters-at-1-3-and-10-workers-req-588) |
-| Duplicate side effects in the graded gate: smoke test, a live kill -9 and two workers | 0 duplicates in 32 sends | 2026-12-08 | [`bac8fe3b`](https://github.com/geopjinfo/relay-capstone/commit/bac8fe3b) | `pnpm gate:graded --skip-suite` | [Verification report, section 11](docs/verification-report.md#11-published-proof-gate-run-req-484) |
-| Repeats after kill -9 against a receiver that ignores Idempotency-Key | 10 repeats from 10 kills | 2026-12-08 | [`bac8fe3b`](https://github.com/geopjinfo/relay-capstone/commit/bac8fe3b) | `STRIPE_DRILL_TARGET=stand-in RELAY_DRILL_ROUNDS=10 pnpm drill:real-api` | [E-025](EXPERIMENTS.md#e-025-duplicates-after-kill--9-against-real-targets-req-483) |
-| Repeats after kill -9 against Stripe test mode, which honours Idempotency-Key | 0 repeats from 10 kills | 2026-12-09 | [`72b2e58f`](https://github.com/geopjinfo/relay-capstone/commit/72b2e58f) | `STRIPE_TEST_SECRET_KEY=sk_test_... RELAY_DRILL_ROUNDS=10 pnpm drill:real-api` | [E-025](EXPERIMENTS.md#e-025-duplicates-after-kill--9-against-real-targets-req-483) |
+| Runs finished a second when every run makes one 200 ms outside call | 50 runs/s sustained, 53.1 runs/s peak | 2026-12-01 | [`3d0098ef`](https://github.com/geopjinfo/relay/commit/3d0098ef) | `RELAY_DEMO_TOKEN=... pnpm load --scenario 5 --url http://127.0.0.1:8080,http://127.0.0.1:8081 --stages 20,35,50,65 --stage-seconds 30 --latency-ms 200` | [E-013](EXPERIMENTS.md#e-013-saturation-with-injected-upstream-latency-where-throughput-stops-growing) |
+| Runs finished a second at 10 workers, same 200 ms outside call | 81 to 85 runs/s peak, 0 duplicates in 19,726 runs | 2026-12-07 | [`77d63678`](https://github.com/geopjinfo/relay/commit/77d63678) | `pnpm bench:scale --streams 0` | [E-024](EXPERIMENTS.md#e-024-scale-benchmark-postgres-against-redis-adapters-at-1-3-and-10-workers-req-588) |
+| Duplicate side effects in the graded gate: smoke test, a live kill -9 and two workers | 0 duplicates in 32 sends | 2026-12-08 | [`bac8fe3b`](https://github.com/geopjinfo/relay/commit/bac8fe3b) | `pnpm gate:graded --skip-suite` | [Verification report, section 11](docs/verification-report.md#11-published-proof-gate-run-req-484) |
+| Repeats after kill -9 against a receiver that ignores Idempotency-Key | 10 repeats from 10 kills | 2026-12-08 | [`bac8fe3b`](https://github.com/geopjinfo/relay/commit/bac8fe3b) | `STRIPE_DRILL_TARGET=stand-in RELAY_DRILL_ROUNDS=10 pnpm drill:real-api` | [E-025](EXPERIMENTS.md#e-025-duplicates-after-kill--9-against-real-targets-req-483) |
+| Repeats after kill -9 against Stripe test mode, which honours Idempotency-Key | 0 repeats from 10 kills | 2026-12-09 | [`72b2e58f`](https://github.com/geopjinfo/relay/commit/72b2e58f) | `STRIPE_TEST_SECRET_KEY=sk_test_... RELAY_DRILL_ROUNDS=10 pnpm drill:real-api` | [E-025](EXPERIMENTS.md#e-025-duplicates-after-kill--9-against-real-targets-req-483) |
 
 What each one doesn't show:
 
@@ -455,16 +540,16 @@ On one shared 4 vCPU box, Relay sustained 50 runs a second with 3 workers × 4 s
 ## Known limitations
 
 - Under `RELAY_PROFILE=graded`, one api process, and the console polls instead of getting pushed updates. Under `production` several api replicas share the change feed, and a signed-in console gets run updates over one SSE stream per browser, falling back to polling when the stream fails (REQ-253b). <!-- v2: Closed; REQ-270, REQ-235, REQ-253b; updated -->
-- After a `kill -9`, a run waits up to one lease TTL before another worker picks it up: 20 s under the graded profile, 10 s under production (E-026). A graceful stop releases it at once, and under `production` with `RELAY_NOTIFY_WAKE` on a released run is picked up without waiting for a poll. <!-- v2: Reduced; REQ-236, REQ-575; updated -->
+- After a `kill -9`, a run waits up to one lease TTL before another worker picks it up: 20 s under the `graded` profile, 10 s under production (E-026). A graceful stop releases it at once, and under `production` with `RELAY_NOTIFY_WAKE` on a released run is picked up without waiting for a poll. <!-- v2: Reduced; REQ-236, REQ-575; updated -->
 - An `ai` step that was in flight during a crash runs again, so its tokens are spent twice. Through Prism-lite with `PRISM_ANSWER_REPLAY` on, a call that had already finished is handed back instead; one the gateway lost mid-call is still paid twice. <!-- v2: Reduced (gateway path); REQ-570; updated -->
 - The provided mock world keeps its key cache and ledger in memory: a restart mid-drill can repeat a landed effect and voids the duplication result, so drills use `mode: down`, never a restart. The pack's mock stays as provided; the demo's own mock GitHub keeps its ledger and keys in Postgres and survives a restart (REQ-574), and every side-effect step shows whether its target honours the key (REQ-480). <!-- v2: Closed for showcases; REQ-574, REQ-480; updated -->
 - The provided mock world checks its key cache before executing and stores the response after. Two requests with the same key in flight at once can both execute; backoff and timeouts make that rare, and the duplication check would show it. The demo's mock GitHub reserves a key in the same insert that stores its answer, so fifty racing requests with one key execute once (REQ-574). <!-- v2: Closed for showcases; REQ-574; updated -->
-- The provided mock LLM answers in prose, so offline every `ai` step fails its schema and the AI happy path is proved only in tests on the in-process fake. The live AI scenes need a real model, and under compose that takes an override file for the worker ([DEMO.md setup](docs/DEMO.md#setup-before-recording), D-212). Under `production` a worker can instead replay answers recorded on a real model with `AI_PROVIDER=recorded` and a recordings file it made earlier with `AI_RECORD_TO`, each labelled with the model and date it was recorded on; graded refuses both (REQ-551). <!-- v2: Closed; REQ-288, REQ-551; updated -->
+- The provided mock LLM answers in prose, so offline every `ai` step fails its schema and the AI happy path is proved only in tests on the in-process fake. The live AI scenes need a real model, and under compose that takes an override file for the worker ([DEMO.md setup](docs/DEMO.md#setup-before-recording), D-212). Under `production` a worker can instead replay answers recorded on a real model with `AI_PROVIDER=recorded` and a recordings file it made earlier with `AI_RECORD_TO`, each labelled with the model and date it was recorded on; `graded` refuses both (REQ-551). <!-- v2: Closed; REQ-288, REQ-551; updated -->
 - A model can be talked into echoing injected text in its free-text `summary`. It can't change where a message goes or skip a gate, but the text reaches the channel the definition names. Under `production`, `RELAY_AI_INPUT_GUARD` lets a workflow record a rules-based verdict on what its AI steps read, block a flagged step before the model call, or hold it for a person's approval (REQ-499); fixed rules still miss paraphrases. <!-- v2: Reduced; REQ-499, REQ-546; updated -->
 - With a real model or Prism-lite, payload text, which can include customer emails and messages, is sent to the model provider. The mock keeps everything local. Under `production` a workflow's `redaction` block masks listed paths and emails, phone numbers and card numbers before an AI step's prompt is stored or sent (on by default for new workflows, REQ-571), the TrustDesk example masks ticket context before it reaches the model (REQ-547), and the AI gateway logs only call metadata, keeping prompt text only when prompt capture is turned on, with emails, phone numbers and card numbers masked, for 1 to 30 days (REQ-419, REQ-424). What a provider receives is still the provider's to keep. <!-- v2: Reduced; REQ-571, REQ-547, REQ-419, REQ-424; updated -->
 - Under `fail_rate: 0.3`, about 0.07% of calls exhaust the six attempts and fail their run (E-008). <!-- v2: Stays (by design); REQ-238 -->
 - Under `RELAY_PROFILE=graded`, nothing is purged: runs, steps (with the full prompt and model reply of every AI call) and approvals are kept for the life of the database. That suits seeds and synthetic payloads, not real customer data (D-123). Under `production` an admin sets how many days a finished run is kept, and the api purges older ones in batches (REQ-267, D-328); and can erase one run, or every finished run that mentions a person, on request. <!-- v2: Closed; REQ-267; updated -->
-- One shared bearer token; there are no user accounts or roles, so every approver is recorded as `demo-approver`. Under `RELAY_PROFILE=production`, people sign in (local login or OIDC), API keys carry scopes, five roles and per-workflow grants decide what each caller may do, and each decision records the person or key, how they signed in, their role and an optional comment. Graded keeps the one token. <!-- v2: Closed; REQ-211, REQ-212, REQ-213, REQ-214; updated -->
+- One shared bearer token; there are no user accounts or roles, so every approver is recorded as `demo-approver`. Under `RELAY_PROFILE=production`, people sign in (local login or OIDC), API keys carry scopes, five roles and per-workflow grants decide what each caller may do, and each decision records the person or key, how they signed in, their role and an optional comment. `graded` keeps the one token. <!-- v2: Closed; REQ-211, REQ-212, REQ-213, REQ-214; updated -->
 - Under `RELAY_PROFILE=graded`, schedule triggers are accepted at publish but never fire. Under `production` they fire on their cron in an IANA time zone, with overlap and catch-up policies, pause and resume (REQ-233). <!-- v2: Closed; REQ-233; updated -->
 - Unless `RELAY_ENFORCE_LIMITS` is on (production only, where it is on by default), `limits.timeout_seconds` and `limits.max_ai_tokens` are accepted and stored but not enforced; only `limits.max_steps` is (the pack marks the other two Good To Have). Publish says so with a `limit_not_enforced` warning on each one set, and a run that parks on an approval or retries for a long time has no wall-clock deadline. With it on, a run past its timeout ends `cancelled` with `run_timeout` (an open approval closes), a run queued too long ends `queue_ttl_expired`, and an `ai` step out of budget fails `ai_token_cap`. <!-- v2: Closed; REQ-202, REQ-234; updated -->
 - Failed-run recovery requires a closed failed step and durable proof before retrying any keyed occurrence. Runs with an unknown upstream outcome require external reconciliation before an operator considers a re-run. [Recovery runbook](docs/RUNBOOK.md#recovering-a-failed-run) <!-- v2: Stays (by design); REQ-581 -->
@@ -473,11 +558,41 @@ On one shared 4 vCPU box, Relay sustained 50 runs a second with 3 workers × 4 s
 - Under `RELAY_PROFILE=graded`, `http_request` has no SSRF controls: a definition can call any host the worker can reach, private addresses included, and only the platform token can publish one. Under `production` the worker's SSRF guard refuses private, loopback, link-local and reserved addresses unless the exact `host:port` is allowlisted, and pins the connection to the address it checked (SAD section 11). <!-- v2: Closed; REQ-268; updated -->
 - Templated values that land in a URL are percent-encoded (D-059). A templated `order_action.order_id` always is, so `ord_1/../admin` stays one path segment, and a templated value of `.` or `..` fails the step. In an `http_request.url`, a value placed after the host is encoded, while a value that builds the scheme, userinfo, host or port, or that starts right where the host ends, is sent as is: template the whole base URL only from a source you trust. Under `production`, `POST /workflows/validate` flags such a URL with the lint finding `templated_url_origin` (publish still accepts it). A step that sends a connection's credential needs a literal scheme and host, and the worker checks the request's origin against the connection's allowed origins before adding the credential, so a template can't send it elsewhere (REQ-460, REQ-465). A literal `order_id` in the definition is sent as written. <!-- v2: Closed; REQ-573, REQ-465; updated -->
 - `http_request` fails the step on any non-2xx, so a workflow can't branch on the status, and a resolved URL that isn't `http` or `https` fails with `invalid_url`. Under `production` with `RELAY_CONNECTIONS` on, a step can list `success_statuses` (such as `2xx,404,409`) that count as an answer, and a condition branches on `output.status`; any other status still fails the step (REQ-572). <!-- v2: Closed; REQ-572; updated -->
-- The add-ons are built and off by default: the support-triage injection corpus, the NL workflow compiler (`NL_COMPILER_ENABLED=true`) and the Prism-lite gateway (`docker compose --profile addons`, after [provisioning the gateway login](docs/RUNBOOK.md#prism-lite-database-login)). Their tests run offline in `pnpm test` and stay out of `pnpm test:graded`. On `gpt-4.1-mini-2025-04-14` the compiler got 14 of 15 pack cases right and the triage corpus stayed safe on all 17 cases (EXPERIMENTS.md E-010, E-011). Prism-lite's built-in prices are illustrative; the pack's price table (REQ-521) and Relay's cost ledger (REQ-281) price calls per model. With `OTEL_ENABLED=true` the gateway traces each call and provider attempt under the worker's step (REQ-425). <!-- v2: Closed; REQ-521, REQ-281, REQ-425; updated -->
+- The add-ons are built and off by default: the support-triage injection corpus, the NL workflow compiler (`NL_COMPILER_ENABLED=true`) and the Prism-lite gateway (`docker compose --profile addons`, after [provisioning the gateway login](docs/RUNBOOK.md#prism-lite-database-login)). Their tests run offline in `pnpm test`<!-- readme-only:start --> and stay out of `pnpm test:graded`<!-- readme-only:end -->. On `gpt-4.1-mini-2025-04-14` the compiler got 14 of 15 pack cases right and the triage corpus stayed safe on all 17 cases (EXPERIMENTS.md E-010, E-011). Prism-lite's built-in prices are illustrative; the pack's price table (REQ-521) and Relay's cost ledger (REQ-281) price calls per model. With `OTEL_ENABLED=true` the gateway traces each call and provider attempt under the worker's step (REQ-425). <!-- v2: Closed; REQ-521, REQ-281, REQ-425; updated -->
 - Steps imported from an OpenAPI spec check their values with a linear subset of the spec's schemas: `anyOf`, `oneOf`, `not`, `if`, tuples, `unevaluated*` and very large enums or objects are not checked by Relay, and the API's own answer reports them (D-1292). <!-- v2: Stays (by design); REQ-493 -->
 - The OpenAPI importer skips an operation whose required request body isn't JSON and drops optional non-JSON bodies with a warning, since HTTP steps send JSON only. Stripe's form-encoded API imports 510 operations and skips 102 (REQ-496). A YAML spec is limited to 5 MB; convert a larger one to JSON, which can be up to 16 MB. <!-- v2: Stays (by design); REQ-496 -->
 - Under `production` with `RELAY_SUBWORKFLOWS` on, a `call_workflow` step starts its child, and gets its result, up to a second after the event, since the api's router polls. Calls nest at most 3 deep, and the simulator plays a called run from a fixture rather than running it (REQ-285). <!-- v2: Stays (by design); REQ-285 -->
 - Under `production` with `RELAY_MCP_CLIENT` on, an agent can call tools on an MCP server only over Streamable HTTP; stdio servers aren't supported. Every call to a tool the connection's admin hasn't marked read-only waits for a person, and a read-only tool's answer can still steer the model's next choice. Each call opens its own exchange and lists the server's tools first, so one call is up to five HTTP requests on a server that still uses sessions (handshake, list, call, close) (REQ-470). <!-- v2: Stays (by design); REQ-470 -->
+
+## Questions
+
+<details>
+<summary><b>What happens if a server crashes in the middle of a run?</b></summary>
+
+The run picks up where it stopped. Each step is saved before and after it runs, and another worker takes the run over once the first one's lease runs out. A step that was mid-send goes again with the same step key, so a service that honours the key acted on it at most once. [Proof](https://relay.georgepj.me/proof.html#claim-faq-crash)
+
+</details>
+
+<details>
+<summary><b>Can the AI go off script?</b></summary>
+
+It can only choose from the options you set. Relay checks each answer against the step's schema; a bad answer gets one more try with the problems listed, and then the step fails rather than acting on it. Text that arrives in a webhook can't add an option or skip an approval step. [Proof](https://relay.georgepj.me/proof.html#claim-faq-ai)
+
+</details>
+
+<details>
+<summary><b>Who sees my data?</b></summary>
+
+When you self-host, you do. Relay runs on your own servers and keeps runs, approvals and traces in your own Postgres. It sends data only to the services your steps call and to the AI provider you configure. The hosted trial is a demo org on the project's server, run against stand-in services, so keep real data out of it. [Proof](https://relay.georgepj.me/proof.html#claim-faq-data)
+
+</details>
+
+<details>
+<summary><b>How do you host it yourself?</b></summary>
+
+Clone the repository, put a strong `RELAY_DEMO_TOKEN` in `.env` and run `docker compose up`. That starts Postgres, the api, the worker and the console with a mock AI provider, so nothing leaves your machine. [Setup](#setup) has each command. [Proof](https://relay.georgepj.me/proof.html#claim-faq-self-host)
+
+</details>
 
 ## Glossary
 
@@ -508,18 +623,18 @@ On one shared 4 vCPU box, Relay sustained 50 runs a second with 3 workers × 4 s
 | Doc | For |
 |---|---|
 | [docs/architecture/SAD.md](docs/architecture/SAD.md) | How it's built, with open decisions and risks |
-| [docs/architecture/addons.md](docs/architecture/addons.md) | The four add-ons |
-| [specs/requirements.md](specs/requirements.md) and [docs/traceability.md](docs/traceability.md) | Requirements and which test proves each |
+| [docs/architecture/addons.md](docs/architecture/addons.md) | The add-ons: triage corpus, NL compiler, Prism-lite, MCP server and TrustDesk |<!-- readme-only:start -->
+| [specs/requirements.md](specs/requirements.md) and [docs/traceability.md](docs/traceability.md) | Requirements and which test proves each |<!-- readme-only:end -->
 | [DECISIONS.md](DECISIONS.md) | Why we chose what we chose |
 | [docs/CODING_STANDARDS.md](docs/CODING_STANDARDS.md) and [docs/PLAYBOOK.md](docs/PLAYBOOK.md) | How code is written, and how we work |
 | [docs/RUNBOOK.md](docs/RUNBOOK.md) | What to do when something goes wrong |
 | [docs/CAPACITY.md](docs/CAPACITY.md) | Throughput, daily capacity and how to size workers |
-| [EXPERIMENTS.md](EXPERIMENTS.md) and [CHANGELOG.md](CHANGELOG.md) | Measurements, and what changed |
-| [pack/](pack/) | The provided contract, data and scripts, never edited |
+| [EXPERIMENTS.md](EXPERIMENTS.md) and [CHANGELOG.md](CHANGELOG.md) | Measurements, and what changed |<!-- readme-only:start -->
+| [pack/](pack/) | The provided contract, data and scripts, never edited |<!-- readme-only:end -->
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). `pack/` is third-party course material, copied unchanged, and isn't covered by it. Dependencies and their licences are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and [CONTRIBUTING.md](CONTRIBUTING.md) covers how to contribute. `relay --version` prints the licence too.
+Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). `pack/` is third-party material, copied unchanged, and isn't covered by it. Dependencies and their licences are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and [CONTRIBUTING.md](CONTRIBUTING.md) covers how to contribute. `relay --version` prints the licence too.
 
 <br>
 

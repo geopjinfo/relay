@@ -7,8 +7,9 @@ import {
   savePreference,
   subscribePreferences,
 } from '../app/settings.js';
-import { buttonClass } from './button.js';
+import { ACCOUNT_BUTTON } from './top-bar-buttons.js';
 import { MENU_POPUP } from './card.js';
+import { initials } from './initials.js';
 import {
   Check,
   ICON,
@@ -51,24 +52,17 @@ function useTheme(): string {
   return theme;
 }
 
-/** Up to two initials from a display name or email, for the avatar. */
-export function initials(name: string): string {
-  const words = name
-    .replace(/@.*/, '')
-    .split(/[\s._-]+/)
-    .filter((w) => w !== '');
-  return words
-    .slice(0, 2)
-    .map((w) => w.charAt(0).toUpperCase())
-    .join('');
-}
-
 /**
  * The signed-in person's mark, as in the app preview (D-2287): mono initials on the accent.
  * The button already says the name, so the square is hidden from screen readers.
  */
-export function Avatar(props: { name: string; size?: 'md' | 'lg' }): JSX.Element {
-  const size = props.size === 'lg' ? 'size-8 text-xs' : 'size-6 text-2xs';
+export function Avatar(props: { name: string; size?: 'md' | 'bar' | 'lg' }): JSX.Element {
+  const size =
+    props.size === 'lg'
+      ? 'size-8 text-xs'
+      : props.size === 'bar'
+        ? 'size-7 text-2xs'
+        : 'size-6 text-2xs';
   return (
     <span
       data-avatar=""
@@ -95,12 +89,10 @@ export function UserMenu(props: {
   const theme = useTheme();
   return (
     <Menu.Root modal={false}>
-      <Menu.Trigger
-        className={buttonClass('secondary', 'max-w-60 break-all text-left max-sm:max-w-28')}
-      >
-        <Avatar name={props.name} />
-        {/* On a phone a long name ends in "…"; the button's name stays whole. */}
-        <span className="min-w-0 max-sm:truncate">{props.name}</span>
+      <Menu.Trigger className={ACCOUNT_BUTTON} title={props.name}>
+        <Avatar name={props.name} size="bar" />
+        {/* The preview's bar shows the initials alone; the button is still named for the person. */}
+        <span className="sr-only">{props.name}</span>
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={4} className="z-20">

@@ -109,6 +109,7 @@ export {
   type ApprovalPolicy as StoredApprovalPolicy,
   type ApprovalPolicyRepository,
   type ApprovalVote as StoredApprovalVote,
+  type VoteOutcome,
   type DueExpiry,
   type NewApprovalPolicy,
 } from './repositories/approval-policy-repository.js';
@@ -254,10 +255,12 @@ export {
   createWebhookSendRepository,
   type FailedAttempt,
   type FailureOutcome,
+  type RunEmailFacts,
   type WebhookSendRepository,
 } from './repositories/webhook-send-repository.js';
 export {
   auditSealHash,
+  createAuditOnceRepository,
   createAuditRepository,
   ensureAuditPartitions,
   SEAL_BATCH_MAX,
@@ -266,6 +269,8 @@ export {
   type AuditActorType,
   type AuditArea,
   type AuditChannel,
+  type AuditOnceRepository,
+  type AuditOnceTarget,
   type AuditOutcome,
   type AuditRepository,
   type NewAuditEvent,
@@ -368,6 +373,7 @@ export {
   deleteExpiredSessionsForPolicy,
   type NewSession,
   type SessionMethod,
+  type SessionPolicyScope,
   type SessionRecord,
   type SessionRepository,
 } from './repositories/session-repository.js';
@@ -417,6 +423,13 @@ export {
   type OrgExportTableSummary,
   type OrgExportTrailer,
 } from './repositories/org-export-repository.js';
+export {
+  importOrgBundle,
+  ORG_IMPORT_REPLACE_KEEPS,
+  OrgImportError,
+  type OrgImportMode,
+  type OrgImportResult,
+} from './repositories/org-import-repository.js';
 export {
   createTenantLookupRepository,
   type TenantLookupRepository,
@@ -657,7 +670,9 @@ export {
   createEvalRunRepository,
   type EvalResult,
   type EvalRun,
+  type EvalRunPage,
   type EvalRunRepository,
+  toEvalRunPageKey,
   type EvalRunState,
   type NewEvalRun,
 } from './repositories/eval-run-repository.js';
@@ -787,6 +802,7 @@ export {
   type TeamsConversationRepository,
   type TeamsConversationType,
   type TeamsInstall,
+  type TeamsInstallOutcome,
 } from './repositories/teams-conversation-repository.js';
 export {
   TOKEN_LEASE_SECONDS,
@@ -912,9 +928,18 @@ export { needsReindex, reindexAfterLibcChange, type DatabaseCollation } from './
 export type { Database } from './schema/tables.js';
 export { CANCEL_REASON_ERRORS, CANCEL_REASONS, type CancelReason } from './schema/tables.js';
 export { loadSeeds, SeedError, type SeedInput, type SeedResult } from './seed/load-seeds.js';
+export { DEMO_GITHUB_URL, SHOWCASE_SEED_IDS, showcaseSeeds } from './seed/demo-showcase.js';
+export {
+  DEMO_MOCK_WORLD_URL,
+  packSeedsWithFreshSecrets,
+  seedDemoWorkflows,
+  type DemoSeedInput,
+  type DemoSeedResult,
+} from './seed/demo-seeds.js';
 export { newTenantId, newWorkflowId } from './seed/workflow-id.js';
 export {
   orgOfWorkspace,
+  orgRequiresMemberTotp,
   provisionOrg,
   type ProvisionOrgInput,
   type ProvisionOrgResult,

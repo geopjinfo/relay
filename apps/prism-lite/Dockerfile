@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Build from the repo root: docker build -f apps/prism-lite/Dockerfile .
 # The same pinned base as the api and worker (D-172).
-ARG NODE_IMAGE=node:26.14.0-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+ARG NODE_IMAGE=node:26.15.0-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
 # REQ-525: the embedding model rides in the image only when asked for, with
 # --build-arg PRISM_MODEL=minilm-1 and the vocab's hash. The default build fetches nothing.
 ARG PRISM_MODEL=no-model
@@ -11,7 +11,7 @@ WORKDIR /models
 
 # Fetched by content hash from this repo's release, so a changed file fails the build (D-1722).
 FROM scratch AS minilm-1
-ARG MINILM_RELEASE=https://github.com/geopjinfo/relay-capstone/releases/download/models-minilm-1
+ARG MINILM_RELEASE=https://github.com/geopjinfo/relay/releases/download/models-minilm-1
 ARG MINILM_MODEL_SHA256=6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452
 ARG MINILM_VOCAB_SHA256=07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3
 ADD --checksum=sha256:${MINILM_MODEL_SHA256} ${MINILM_RELEASE}/model.onnx /models/minilm-1/model.onnx

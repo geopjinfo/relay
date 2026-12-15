@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Build from the repo root: docker build -f apps/site/Dockerfile .
 # Bases pinned by version and digest so every build starts from the same bytes (D-172).
-ARG NODE_IMAGE=node:26.14.0-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+ARG NODE_IMAGE=node:26.15.0-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
 ARG CADDY_IMAGE=caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 
 FROM ${NODE_IMAGE} AS build
@@ -20,11 +20,14 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     pnpm install --frozen-lockfile --filter @relay/site... --filter @relay/console...
 # The public origin for canonical, Open Graph and sitemap URLs; the default suits compose.
 ARG RELAY_SITE_URL=http://127.0.0.1:8085
-# Empty leaves "Try it" out of the hero; set it to a hosted trial's #/try page (REQ-486).
+# A hosted console's sign-in page for Sign in, Sign up and "See it live"; empty leaves them out
+# (REQ-486). RELAY_SITE_TRY_URL is the older form: a #/try page whose console is used instead.
+ARG RELAY_SITE_CONSOLE_URL=
 ARG RELAY_SITE_TRY_URL=
 # Page analytics (REQ-403): off unless built with on. One value sets the links and Caddy's log.
 ARG RELAY_SITE_ANALYTICS=off
 RUN RELAY_SITE_URL="$RELAY_SITE_URL" RELAY_SITE_ANALYTICS="$RELAY_SITE_ANALYTICS" \
+    RELAY_SITE_CONSOLE_URL="$RELAY_SITE_CONSOLE_URL" \
     RELAY_SITE_TRY_URL="$RELAY_SITE_TRY_URL" pnpm --filter @relay/site build
 
 FROM ${CADDY_IMAGE}

@@ -44,6 +44,7 @@ export interface Measured {
   readonly id: string;
   readonly what: string;
   readonly figure: string;
+  readonly setup: string;
   readonly status: 'measured' | 'waiting';
   readonly date: string | null;
   readonly commit: string | null;
@@ -53,14 +54,23 @@ export interface Measured {
   readonly caveat: string;
 }
 
+/** A documented limit the trust center lists with its default and what sets it (REQ-484). */
+export interface Limit {
+  readonly id: string;
+  readonly what: string;
+  readonly value: string;
+  readonly set_by: string;
+}
+
 export interface ClaimsData {
   readonly claims: readonly Claim[];
   readonly proofs: readonly Proof[];
   readonly measured: readonly Measured[];
+  readonly limits: readonly Limit[];
 }
 
 export const THREAT_MODEL = 'docs/architecture/threat-model.md';
-export const REPO = 'https://github.com/geopjinfo/relay-capstone';
+export const REPO = 'https://github.com/geopjinfo/relay';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const COMMIT = /^[0-9a-f]{7,40}$/;
@@ -121,6 +131,7 @@ function parseMeasured(r: unknown, at: string): Measured {
     id: str(field(r, 'id'), `${at}.id`, ID),
     what: str(field(r, 'what'), `${at}.what`),
     figure: str(field(r, 'figure'), `${at}.figure`),
+    setup: str(field(r, 'setup'), `${at}.setup`),
     status,
     date: date === null ? null : str(date, `${at}.date`, DATE),
     commit: commit === null ? null : str(commit, `${at}.commit`, COMMIT),
@@ -153,7 +164,16 @@ export function parseClaimsData(claimsRaw: unknown, measuredRaw: unknown): Claim
   const measured = list(field(measuredRaw, 'results'), 'results').map((r, i) =>
     parseMeasured(r, `results[${String(i)}]`),
   );
-  return { claims, proofs, measured };
+  const limits = list(field(measuredRaw, 'limits'), 'limits').map((l, i): Limit => {
+    const at = `limits[${String(i)}]`;
+    return {
+      id: str(field(l, 'id'), `${at}.id`, ID),
+      what: str(field(l, 'what'), `${at}.what`),
+      value: str(field(l, 'value'), `${at}.value`),
+      set_by: str(field(l, 'set_by'), `${at}.set_by`),
+    };
+  });
+  return { claims, proofs, measured, limits };
 }
 
 /** Test files per REQ id, from the traceability table's tests column (status done only). */
@@ -191,13 +211,13 @@ export function lastReleaseDate(changelog: string): string | null {
   return m?.[1] ?? null;
 }
 
+// One block may state two claims, so data-claim holds a space-separated list of ids.
 export const claimsOnPage = (html: string): string[] =>
-  [...html.matchAll(/data-claim="([^"]+)"/g)].map((m) => m[1] ?? '');
+  [...html.matchAll(/data-claim="([^"]+)"/g)].flatMap((m) => (m[1] ?? '').split(/\s+/));
 export const claimsInReadme = (md: string): string[] =>
   [...md.matchAll(/<!-- claim: ([a-z0-9-]+) -->/g)].map((m) => m[1] ?? '');
 
 export const proofAnchor = (claimId: string): string => `claim-${claimId}`;
-export const SITE_PROOF_LINK = (claimId: string): string => `/proof.html#${proofAnchor(claimId)}`;
 export const README_PROOF_LINK = (claimId: string): string =>
   `docs/proof.md#${proofAnchor(claimId)}`;
 
@@ -243,20 +263,12 @@ export function lintClaims(input: LintInput): string[] {
   for (const c of data.claims) {
     const marked = c.where === 'site' ? onPage : inReadme;
     if (!marked.includes(c.id)) problems.push(`claim ${c.id} is not marked on the ${c.where}`);
-    const linked =
-      c.where === 'site'
-        ? page.includes(`href="${SITE_PROOF_LINK(c.id)}"`)
-        : readme.includes(`](${README_PROOF_LINK(c.id)})`);
-    if (!linked) problems.push(`claim ${c.id} does not link its proof entry`);
-    if (c.where === 'site') {
-      // Twenty links all read "Proof" on screen; the label says which claim each one proves.
-      const label = `aria-label="Proof: ${c.claim.replace(/\.$/, '').replace(/"/g, '&quot;')}"`;
-      const tag = new RegExp(`<a\\s[^>]*data-claim="${c.id}"[^>]*>`).exec(page)?.[0] ?? '';
-      if (tag !== '' && !tag.replace(/\s+/g, ' ').includes(label)) {
-        problems.push(`claim ${c.id}: its Proof link's label doesn't name the claim`);
-      }
+    // The README links each claim's entry in docs/proof.md; the site only marks its claims (D-3162).
+    if (c.where === 'readme' && !readme.includes(`](${README_PROOF_LINK(c.id)})`)) {
+      problems.push(`claim ${c.id} does not link its proof entry`);
     }
   }
+  if (page.includes('/proof.html')) problems.push('the site links the retired proof page');
   for (const id of onPage)
     if (!data.claims.some((c) => c.id === id && c.where === 'site'))
       problems.push(`the landing page marks claim ${id}, which has no proof entry`);

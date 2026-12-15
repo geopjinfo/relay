@@ -4,7 +4,11 @@ import { dirname, join } from 'node:path';
 import { compile } from 'tailwindcss';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { BUTTON_VARIANTS, type ButtonVariant } from '../../src/components/button.js';
+import {
+  BUTTON_VARIANTS,
+  DANGER_OUTLINE,
+  type ButtonVariant,
+} from '../../src/components/button.js';
 
 const consoleDir = fileURLToPath(new URL('../..', import.meta.url));
 const read = (file: string): string =>
@@ -98,9 +102,9 @@ const ROLE_PAIRS: [fg: string, bg: string, min: number, light: number, dark: num
   ['--fg-subtle', '--bg', 4.5, 5.04, 7.69],
   ['--fg-subtle', '--surface', 4.5, 5.04, 7.0],
   ['--fg-subtle', '--subtle', 4.5, 4.58, 5.86],
-  ['--link', '--bg', 4.5, 5.5, 13.08],
-  ['--link', '--surface', 4.5, 5.5, 11.91],
-  ['--link', '--subtle', 4.5, 5.0, 9.96],
+  ['--link', '--bg', 4.5, 5.5, 8.99],
+  ['--link', '--surface', 4.5, 5.5, 8.19],
+  ['--link', '--subtle', 4.5, 5.0, 6.85],
   ['--on-primary', '--primary', 4.5, 17.92, 18.84],
   ['--on-primary', '--primary-hover', 4.5, 14.99, 15.77],
   ['--border-strong', '--bg', 3, 5.04, 3.9],
@@ -202,7 +206,7 @@ const BRAND_C: Record<Theme, Record<string, string>> = {
     '--primary-hover': '#e5e6e9',
     '--on-primary': '#0a0b0e',
     '--accent': '#b9a1fe',
-    '--link': '#d7ccfe',
+    '--link': '#b9a1fe',
     '--secondary': '#b9a1fe',
     '--focus': '#d7ccfe',
     '--success-solid': '#69ca8f',
@@ -426,6 +430,16 @@ describe('console buttons (REQ-240)', () => {
       const border = colour(BUTTON_VARIANTS.secondary, 'border');
       expect(border).toBe('--border-strong');
       expect(pairRatio(theme, '--border-strong', '--bg')).toBeGreaterThanOrEqual(3);
+    });
+
+    it('REQ-240, REQ-084: the danger outline reads at 4.5:1 at rest and on hover, its outline at 3:1 (D-3203)', () => {
+      const fg = colour(DANGER_OUTLINE, 'text');
+      expect(fg).toBe('--danger-text');
+      for (const bg of [colour(DANGER_OUTLINE, 'bg'), colour(DANGER_OUTLINE, 'hover:bg')]) {
+        expect(bg).toBeDefined();
+        expect(pairRatio(theme, fg ?? '', bg ?? ''), String(bg)).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(colour(DANGER_OUTLINE, 'border')).toBe('--border-strong');
     });
   });
 });
@@ -719,6 +733,21 @@ describe('brand C typography (REQ-302)', () => {
       }
     }
   });
+
+  it('REQ-302: form field labels are 13/20 sentence-case sans over a 36 px field, as in the app preview (D-3218)', async () => {
+    const { SETTINGS_INPUT, SETTINGS_LABEL } =
+      await import('../../src/routes/settings-controls.js');
+    const label = SETTINGS_LABEL.split(' ');
+    expect(label).not.toContain('label-caps');
+    expect(label).toEqual(expect.arrayContaining(['text-label', 'font-medium', 'text-fg']));
+    expect(SETTINGS_INPUT.split(' ')).toEqual(
+      expect.arrayContaining(['min-h-9', 'font-sans', 'font-normal', 'text-sm']),
+    );
+    const css = await compiled(['text-label']);
+    const rule = /\.text-label\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/font-size:\s*13px/);
+    expect(rule).toMatch(/line-height:[^;]*20px/);
+  });
 });
 
 describe('brand C shape, borders, elevation and focus (REQ-303)', () => {
@@ -740,9 +769,10 @@ describe('brand C shape, borders, elevation and focus (REQ-303)', () => {
       .filter((f) => /\.tsx?$/.test(f))
       .map((f) => join(consoleDir, 'src', dir, f)),
   );
-  // Comments dropped, so prose like "rounded toward zero" isn't read as a class.
+  // Comments dropped, so prose like "rounded toward zero" isn't read as a class. Paths use `/` on
+  // every OS, so the checks below that match on a path hold on Windows too.
   const sources = sourceFiles.map((file) => ({
-    file,
+    file: file.replaceAll('\\', '/'),
     text: readFileSync(file, 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/^\s*\/\/.*$/gm, ''),
@@ -762,7 +792,8 @@ describe('brand C shape, borders, elevation and focus (REQ-303)', () => {
       for (const m of text.matchAll(
         /<\w*Dialog\.Popup\b[\s\S]*?className=(?:\{?"([^"]*)"|\{(\w+))/g,
       )) {
-        if (m[2] === 'dialogPopup' || m[2] === 'SHEET_POPUP') continue;
+        if (m[2] === 'dialogPopup' || m[2] === 'SHEET_POPUP' || m[2] === 'BOTTOM_SHEET_POPUP')
+          continue;
         expect(m[1] ?? '', file).toMatch(/\brounded-dialog\b/);
       }
       // The shared dialog frame (REQ-795) is the one place a dialog's classes live outside one.

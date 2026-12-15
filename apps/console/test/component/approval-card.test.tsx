@@ -126,7 +126,7 @@ describe('approval card', () => {
   it('REQ-363: the inbox detail pane links to the card', async () => {
     const routes = world([a1]);
     renderSignedIn({ hash: '#/approvals?approval=apr_1', routes });
-    expect(await screen.findByRole('link', { name: 'Card view' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Phone view' })).toHaveAttribute(
       'href',
       '#/approve/apr_1',
     );
@@ -369,6 +369,14 @@ describe('approval card in the Simple view (REQ-359)', () => {
     await user.click(within(bar()).getByRole('button', { name: 'Confirm approve' }));
     await screen.findByRole('heading', { level: 1, name: 'Approval apr_2' });
     expect(live()).toHaveTextContent('Approved. The run carries on in a moment.');
+  });
+
+  it('REQ-359: the gate fact names the step in words', async () => {
+    savePreference('view', 'simple');
+    await openCard('apr_1', world([a1, a2]));
+    const facts = await screen.findByRole('list', { name: 'Key facts' });
+    expect(facts).toHaveTextContent('GateFinance gate');
+    expect(facts).not.toHaveTextContent('finance_gate');
   });
 
   it('REQ-359: the reject step asks for a reason without the approval id', async () => {

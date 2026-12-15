@@ -241,6 +241,118 @@ describe('lint for the builder (REQ-312, D-532)', () => {
     ]);
   });
 
+  describe('http_request fields reads (REQ-465, #413)', () => {
+    const flow = (params: Record<string, unknown>, read: string) =>
+      def([
+        {
+          id: 'a',
+          type: 'http_request',
+          params: { method: 'GET', url: 'https://example.com/x', ...params },
+          next: 'b',
+        },
+        {
+          id: 'b',
+          type: 'notify',
+          params: { channel: 'chat', to: '#x', message: read },
+          next: null,
+        },
+      ]);
+    const run = (d: WorkflowDefinition, on = true) =>
+      lintDefinition(d, { catalog, ...(on ? { httpRequestParams: true } : {}) }).map((f) => [
+        f.code,
+        f.path,
+        f.nodeId,
+      ]);
+    const mapped = { response: { order_id: '/data/id', total: '/data/total' } };
+
+    it('REQ-465: a read of a key the response mapping lacks warns', () => {
+      expect(run(flow(mapped, '{{nodes.a.output.fields.ordr_id}}'))).toEqual([
+        ['template_unknown_field', 'nodes.1.params.message', 'b'],
+      ]);
+    });
+
+    it('REQ-465: a read of a mapped key is clean', () => {
+      expect(
+        run(flow(mapped, '{{nodes.a.output.fields.order_id}} {{nodes.a.output.fields.total}}')),
+      ).toEqual([]);
+    });
+
+    it('REQ-465: a step without a response mapping is clean', () => {
+      expect(run(flow({}, '{{nodes.a.output.fields.anything}}'))).toEqual([]);
+    });
+
+    it('REQ-465: with the feature off nothing is flagged', () => {
+      expect(run(flow(mapped, '{{nodes.a.output.fields.ordr_id}}'), false)).toEqual([]);
+    });
+
+    describe('with the catalog output fields, as the api lints (#1271)', () => {
+      const outputFields = new Map([['http_request', ['status', 'body']]]);
+      const messages = (d: WorkflowDefinition) =>
+        lintDefinition(d, { catalog, outputFields, httpRequestParams: true }).map((f) => [
+          f.code,
+          f.message,
+        ]);
+
+      it('REQ-465: a mapped key read is clean, so the catalog list never hides `fields`', () => {
+        expect(messages(flow(mapped, '{{nodes.a.output.fields.order_id}}'))).toEqual([]);
+      });
+
+      it('REQ-465: an unmapped key read warns once, about the mapping', () => {
+        expect(messages(flow(mapped, '{{nodes.a.output.fields.ordr_id}}'))).toEqual([
+          [
+            'template_unknown_field',
+            '{{nodes.a.output.fields.ordr_id}} reads response field "ordr_id", but the response mapping of "a" maps "order_id", "total"',
+          ],
+        ]);
+      });
+
+      it('REQ-465: with no mapping a fields read warns, since the output then has no fields', () => {
+        expect(messages(flow({}, '{{nodes.a.output.fields.anything}}'))).toEqual([
+          [
+            'template_unknown_field',
+            '{{nodes.a.output.fields.anything}} reads output field "fields", but "a" answers with "status", "body"',
+          ],
+        ]);
+      });
+    });
+
+    it('REQ-465: a long mapping names its first 10 keys and counts the rest', () => {
+      const keys = Array.from({ length: 50 }, (_, i) => `k${String(i)}`);
+      const [finding] = lintDefinition(
+        flow(
+          { response: Object.fromEntries(keys.map((k) => [k, '/x'])) },
+          '{{nodes.a.output.fields.nope}}',
+        ),
+        { catalog, httpRequestParams: true },
+      );
+      expect(finding?.message).toBe(
+        `{{nodes.a.output.fields.nope}} reads response field "nope", but the response mapping of "a" maps ${keys
+          .slice(0, 10)
+          .map((k) => `"${k}"`)
+          .join(', ')} and 40 more`,
+      );
+    });
+
+    // The cap's edge: 10 keys are all named with no count, the 11th is the first one counted.
+    it.each([
+      [9, '"k0", "k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8"'],
+      [10, '"k0", "k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8", "k9"'],
+      [11, '"k0", "k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8", "k9" and 1 more'],
+    ])('REQ-465: a mapping of %i keys names them as the cap allows', (length, named) => {
+      const keys = Array.from({ length }, (_, i) => `k${String(i)}`);
+      const [finding] = lintDefinition(
+        flow(
+          { response: Object.fromEntries(keys.map((k) => [k, '/x'])) },
+          '{{nodes.a.output.fields.nope}}',
+        ),
+        { catalog, httpRequestParams: true },
+      );
+      expect(finding?.message).toBe(
+        `{{nodes.a.output.fields.nope}} reads response field "nope", but the response mapping of "a" maps ${named}`,
+      );
+    });
+  });
+
   it('REQ-312: approval_context_missing when the sensitive step uses data the approver never sees', () => {
     const nodes = (message: string) => [
       { id: 'a', type: 'approval', params: { message }, next: 'b' },

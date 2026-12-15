@@ -61,7 +61,7 @@ async function openBuilder(options: { liveFlag?: boolean; role?: string } = {}) 
     },
   });
   const canvas = await screen.findByRole('group', { name: 'Builder canvas' });
-  await within(canvas).findByText('refund_gate');
+  await within(canvas).findByText(/^(refund_gate|Refund gate)$/);
   const panel = screen.getByRole('region', { name: 'Simulation' });
   return { ...view, panel, user: userEvent.setup() };
 }
@@ -112,7 +112,7 @@ describe('live simulation toggle (REQ-338)', () => {
     const { panel, calls, user } = await openBuilder();
     await within(panel).findByRole('checkbox', { name: 'Use the real model for AI steps' });
     await user.click(within(panel).getByRole('button', { name: 'Run with sample' }));
-    await within(panel).findByRole('toolbar', { name: 'Playback' });
+    await within(panel).findByRole('group', { name: 'Playback' });
     expect(posts(calls, '/sandbox/simulate')).toHaveLength(1);
     expect(posts(calls, '/sandbox/simulate/live')).toHaveLength(0);
     expect(within(panel).getByRole('button', { name: 'Save as a test case' })).toBeInTheDocument();

@@ -1,17 +1,29 @@
 import { newWebhookSecret } from '@relay/clients';
 import { readFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import {
   createDb,
   createPool,
   createRepositories,
   createUnitOfWork,
-  loadSeeds,
   newWorkflowId,
   provisionOrg,
+  seedDemoWorkflows,
   type ProvisionOrgResult,
+  type Repositories,
+  type UnitOfWork,
 } from '@relay/db';
-import { catalogPlan, TRIAL_LIMITS_OVERRIDE, TRIAL_PLAN_KEY, isJsonObject } from '@relay/engine';
-import { showcaseSeeds } from './demo-showcase.js';
+import {
+  catalogPlan,
+  isJsonObject,
+  loadCatalog,
+  TRIAL_LIMITS_OVERRIDE,
+  TRIAL_PLAN_KEY,
+  validateDefinition,
+  type Catalog,
+  type ValidateOptions,
+  type WorkflowDefinition,
+} from '@relay/engine';
 
 /** The demo org's ids on a multi-mode stack (REQ-719); fixed so every run finds the same one. */
 export const TRIAL_ORG_ID = 'org_trial';
@@ -28,6 +40,11 @@ export interface TrialOrgOptions {
   /** The folder holding `templates/<id>/manifest.json` for the showcases. */
   readonly templatesDir: URL;
   readonly demoGithubUrl?: string;
+  /**
+   * The gateway route every seeded ai step names (`ai_routes`), so the demo runs on the
+   * workspace's own provider key; unset, the steps stay unrouted.
+   */
+  readonly aiRoute?: string;
   readonly log: (message: string) => void;
 }
 
@@ -35,19 +52,32 @@ export interface TrialOrgResult extends ProvisionOrgResult {
   /** Seed ids (each the workflow's slug) added now and those already in the workspace. */
   readonly inserted: readonly string[];
   readonly existing: readonly string[];
+  /** Seed ids already present that got `ai_routes` now, as a new published version. */
+  readonly routed: readonly string[];
 }
 
-/** The pack's seeds with a fresh webhook secret each: the pack's own are public (REQ-276). */
-export function packSeedsWithFreshSecrets(
-  seeds: unknown,
-  secret: () => string = newWebhookSecret,
+/** A route name as the gateway accepts it (REQ-415). */
+export const AI_ROUTE_NAME = /^[a-z][a-z0-9-]{0,39}$/;
+
+/** What a definition's ai nodes would name, or null when it has none to route. */
+function routesFor(nodes: unknown, route: string): Record<string, string> | null {
+  if (!Array.isArray(nodes)) return null;
+  const ids = nodes.flatMap((n: unknown) =>
+    isJsonObject(n) && n['type'] === 'ai' && typeof n['id'] === 'string' ? [n['id']] : [],
+  );
+  return ids.length === 0 ? null : Object.fromEntries(ids.map((id) => [id, route]));
+}
+
+/** Each seed's ai steps on `route`; a seed that already names routes keeps its own. */
+export function seedsOnRoute(
+  seeds: { readonly workflows: readonly unknown[] },
+  route: string,
 ): { readonly workflows: readonly unknown[] } {
-  const list = isJsonObject(seeds) && Array.isArray(seeds['workflows']) ? seeds['workflows'] : [];
   return {
-    workflows: list.map((wf: unknown) => {
-      if (!isJsonObject(wf) || !isJsonObject(wf['trigger']) || wf['trigger']['type'] !== 'webhook')
-        return wf;
-      return { ...wf, trigger: { ...wf['trigger'], secret: secret() } };
+    workflows: seeds.workflows.map((wf: unknown) => {
+      if (!isJsonObject(wf) || wf['ai_routes'] !== undefined) return wf;
+      const routes = routesFor(wf['nodes'], route);
+      return routes === null ? wf : { ...wf, ai_routes: routes };
     }),
   };
 }
@@ -85,6 +115,9 @@ export async function provisionTrialOrg(options: TrialOrgOptions): Promise<Trial
       planKey: TRIAL_PLAN_KEY,
       limits: catalogPlan(TRIAL_PLAN_KEY).limits,
       limitsOverride: TRIAL_LIMITS_OVERRIDE,
+      // Graders share one login here, so the org doesn't ask them for two-step (D-3235). Set
+      // only when the org is made; an existing org keeps what its owner chose.
+      requireMemberTotp: false,
     });
     // Seeds as the workspace's own, with server-picked ids and the seed id as the slug (REQ-705).
     const scope = { workspaceId };
@@ -92,23 +125,101 @@ export async function provisionTrialOrg(options: TrialOrgOptions): Promise<Trial
     const read = (dir: URL, file: string): unknown =>
       JSON.parse(readFileSync(new URL(file, dir), 'utf8'));
     const catalog = read(options.packDataDir, 'node_catalog.json');
-    const pack = await loadSeeds(uow, {
+    const route = options.aiRoute;
+    if (route !== undefined && !AI_ROUTE_NAME.test(route))
+      throw new Error(`ai route "${route}" isn't a gateway route name`);
+    const seeded = await seedDemoWorkflows(uow, {
       catalog,
-      seeds: packSeedsWithFreshSecrets(read(options.packDataDir, 'seed_workflows.json')),
+      packSeeds: read(options.packDataDir, 'seed_workflows.json'),
+      templatesDir: options.templatesDir,
+      secret: newWebhookSecret,
+      ...(options.demoGithubUrl === undefined ? {} : { githubUrl: options.demoGithubUrl }),
       newId: () => newWorkflowId(),
+      ...(route === undefined
+        ? {}
+        : {
+            prepare: (seeds) => seedsOnRoute(seeds, route),
+            validate: (opts) => ({ ...opts, aiRoutes: true }),
+          }),
     });
-    const showcases = await loadSeeds(uow, {
-      catalog,
-      seeds: showcaseSeeds(options.templatesDir, undefined, options.demoGithubUrl),
-      validate: { aiInputGuard: true, secrets: true },
-      newId: () => newWorkflowId(),
-    });
+    const { pack, showcases } = seeded;
+    const existing = [...pack.existing, ...showcases.existing];
+    // Each seed is checked as it was at insert: the showcases with their own features.
+    const moved =
+      route === undefined
+        ? []
+        : await routeExisting(uow, {
+            seeds: [
+              ...pack.existing.map((slug) => ({ slug, validate: seeded.packValidate })),
+              ...showcases.existing.map((slug) => ({ slug, validate: seeded.showcaseValidate })),
+            ],
+            route,
+            catalog: loadCatalog(catalog),
+            log: options.log,
+          });
+    for (const slug of moved) options.log(`${slug} now names route ${route ?? ''}`);
     return {
       ...made,
       inserted: [...pack.inserted, ...showcases.inserted],
-      existing: [...pack.existing, ...showcases.existing],
+      existing,
+      routed: moved,
     };
   } finally {
     await pool.end();
   }
+}
+
+/**
+ * Seeds from before the route was set keep their unrouted version, since seeding never
+ * overwrites (D-026). This publishes one more version naming the route, only for a workflow
+ * that is published, has no unpublished draft and has never named a route in any version, so a
+ * grader's edit stays, unrouting a step included. One that fails publish validation with the
+ * route is logged and left as it is, so tenant content never blocks the deploy.
+ */
+async function routeExisting(
+  uow: UnitOfWork<Repositories>,
+  input: {
+    readonly seeds: readonly { readonly slug: string; readonly validate: ValidateOptions }[];
+    readonly route: string;
+    readonly catalog: Catalog;
+    readonly log: (message: string) => void;
+  },
+): Promise<readonly string[]> {
+  const { moved } = await uow.transaction(async (repos) => {
+    const moved: string[] = [];
+    for (const { slug, validate } of input.seeds) {
+      const serving = await repos.workflows.getTriggerTarget(slug, 'slug');
+      if (serving === null || serving.status !== 'published' || serving.version === null) continue;
+      const record = await repos.workflows.getForUpdate(serving.id);
+      if (record === null || record.definition.ai_routes !== undefined) continue;
+      if (!isDeepStrictEqual(record.definition, serving.definition)) continue;
+      const routes = routesFor(record.definition.nodes, input.route);
+      if (routes === null) continue;
+      if (await everRouted(repos, serving.id, serving.version)) continue;
+      const next: WorkflowDefinition = { ...record.definition, ai_routes: routes };
+      const checked = validateDefinition(next, input.catalog, validate);
+      if (!checked.ok) {
+        input.log(
+          `${slug} left unrouted: ${checked.errors.map((e) => e.code).join(', ')} with routes`,
+        );
+        continue;
+      }
+      await repos.workflows.update(serving.id, next, { keepPublished: true });
+      const published = await repos.workflows.publish(serving.id, next);
+      if (published.kind !== 'published')
+        throw new Error(`${slug} didn't publish: ${published.kind}`);
+      moved.push(slug);
+    }
+    return { ok: true, moved };
+  });
+  return moved;
+}
+
+/** Whether any version up to `latest` named routes: then routing is the grader's call now. */
+async function everRouted(repos: Repositories, id: string, latest: number): Promise<boolean> {
+  for (let v = latest; v >= 1; v -= 1) {
+    const version = await repos.workflows.getVersion(id, v);
+    if (version?.definition.ai_routes !== undefined) return true;
+  }
+  return false;
 }

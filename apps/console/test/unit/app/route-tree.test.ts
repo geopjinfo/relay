@@ -3,7 +3,8 @@ import { createMemoryHistory } from '@tanstack/react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { routeFromState, version } from '../../../src/app/current-route.js';
 import { createConsoleRouter, parseSearch, stringifySearch } from '../../../src/app/route-tree.js';
-import { barTitleFor, sectionOf, titleFor } from '../../../src/app/page-title.js';
+import { barCrumbsFor, barTitleFor, sectionOf, titleFor } from '../../../src/app/page-title.js';
+import { SETTINGS_PAGES } from '../../../src/app/settings.js';
 import { hrefFor, parseHash, type Route } from '../../../src/app/router.js';
 
 /** The route the console router resolves an address to, as the shell sees it. */
@@ -165,6 +166,23 @@ describe('console router', () => {
     expect(sectionOf(route)).toBeNull();
   });
 
+  it('REQ-799: #/two-step is the guided set-up for a session, keeping where to return', () => {
+    const at = (path: string, signedIn: boolean) => {
+      const router = createConsoleRouter(createMemoryHistory({ initialEntries: [path] }));
+      return routeFromState(router.state, signedIn);
+    };
+    const plain = { name: 'two_step', from: null } as const;
+    const back = { name: 'two_step', from: '/runs' } as const;
+    expect(hrefFor(plain)).toBe('#/two-step');
+    expect(hrefFor(back)).toBe('#/two-step?from=%2Fruns');
+    expect(at('/two-step', true)).toEqual(plain);
+    expect(at('/two-step?from=%2Fruns', true)).toEqual(back);
+    expect(at('/two-step', false)).toEqual({ name: 'not_found', hash: '#/two-step' });
+    expect(parseHash('#/two-step').name).toBe('not_found');
+    expect(titleFor(back)).toBe('Set up two-step sign-in · Relay');
+    expect(sectionOf(back)).toBeNull();
+  });
+
   it('REQ-462: #/link/teams/{code} is the Teams link page for a session and not found for a token tab', () => {
     const at = (path: string, signedIn: boolean) => {
       const router = createConsoleRouter(createMemoryHistory({ initialEntries: [path] }));
@@ -198,6 +216,27 @@ describe('console router', () => {
     expect(parseHash('#/integrations')).toEqual({ name: 'not_found', hash: '#/integrations' });
     expect(at('/integrations/x', true).name).toBe('not_found');
     expect(titleFor(route)).toBe('Integrations · Relay');
+    expect(sectionOf(route)).toBe('integrations');
+  });
+
+  it('REQ-493: #/integrations/import is the OpenAPI importer for a session, with an optional name', () => {
+    const at = (path: string, signedIn: boolean) => {
+      const router = createConsoleRouter(createMemoryHistory({ initialEntries: [path] }));
+      return routeFromState(router.state, signedIn);
+    };
+    const route = { name: 'integration_import', integration: null } as const;
+    expect(hrefFor(route)).toBe('#/integrations/import');
+    expect(hrefFor({ name: 'integration_import', integration: 'Shop' })).toBe(
+      '#/integrations/import?name=Shop',
+    );
+    expect(at('/integrations/import', true)).toEqual(route);
+    expect(at('/integrations/import?name=Shop', true)).toEqual({
+      name: 'integration_import',
+      integration: 'Shop',
+    });
+    expect(at('/integrations/import', false).name).toBe('not_found');
+    expect(titleFor(route)).toBe('Import OpenAPI · Relay');
+    expect(barTitleFor(route)).toBe('Integrations / Import OpenAPI');
     expect(sectionOf(route)).toBe('integrations');
   });
 
@@ -403,10 +442,44 @@ describe('console router', () => {
 });
 
 describe('top bar page name', () => {
+  it('REQ-241: the bar carries the preview crumbs, the section before the page (D-3323)', () => {
+    expect(barCrumbsFor(parseHash('#/workflows/wf_a'), 'simple', 'Refund approval')).toEqual([
+      'Workflows',
+      'Refund approval',
+    ]);
+    // Until the name loads, the workflow page names only its section, never its id.
+    expect(barCrumbsFor(parseHash('#/workflows/wf_a'))).toEqual(['Workflows']);
+    expect(barCrumbsFor({ name: 'ai_usage' })).toEqual(['AI', 'Usage and cost']);
+    expect(barCrumbsFor({ name: 'approval_card', approvalId: 'apr_1' })).toEqual([
+      'Approvals',
+      'Phone card',
+    ]);
+    expect(barCrumbsFor({ name: 'settings', page: 'members' })).toEqual([
+      'Settings',
+      SETTINGS_PAGES.members,
+    ]);
+    expect(barCrumbsFor({ name: 'settings', page: 'org-members' })).toEqual([
+      'Organization',
+      'Members and invites',
+    ]);
+    expect(barCrumbsFor({ name: 'settings', page: 'account' })).toEqual(['Account']);
+    expect(barCrumbsFor({ name: 'help' })).toEqual(['Help']);
+    expect(barTitleFor({ name: 'ai_requests' })).toBe('AI / Request log');
+  });
+
   it('REQ-241: names the section, never a raw id, on id-bearing pages (D-2282)', () => {
     expect(barTitleFor(parseHash('#/runs/run_1'))).toBe('Runs');
     expect(barTitleFor(parseHash('#/workflows/wf_a'))).toBe('Workflows');
     expect(barTitleFor(parseHash('#/approvals'))).toBe('Approvals');
     expect(barTitleFor({ name: 'overview' })).toBe('Overview');
+  });
+
+  it('REQ-241, REQ-359: a run shows the crumb "Runs / short id" in the Developer view only (D-3203)', () => {
+    const run = parseHash('#/runs/run_b73e0c21-5f1a-4c3e-9d2b-7a8e4454b9d0');
+    expect(barTitleFor(run, 'developer')).toBe('Runs / b73e0c21');
+    expect(barTitleFor(run, 'simple')).toBe('Runs');
+    // An id that isn't run_<uuid> keeps its own middle-truncated form.
+    expect(barTitleFor(parseHash('#/runs/run_1'), 'developer')).toBe('Runs / run_1');
+    expect(barTitleFor(parseHash('#/workflows/wf_a'), 'developer')).toBe('Workflows');
   });
 });

@@ -7,6 +7,7 @@ import type {
   WorkflowUi,
 } from '@relay/contract';
 import { useApi } from '../api/api-context.js';
+import { ApiError } from '../api/api-fetch.js';
 import {
   commitBuilderDraft,
   describeIntoDraft,
@@ -148,11 +149,28 @@ export function useDescribeDraft(
           res.commit_unpublishes,
         );
       } catch (error) {
+        // A timed-out answer can still mean a saved draft: read again so the panel offers it.
+        void queryClient.invalidateQueries({ queryKey: queryKeys.builderDraft(workflowId) });
         return { kind: 'failed', error };
       }
     },
     [client, queryClient, workflowId],
   );
+}
+
+/** How often the panel reads the draft again after a describe that may still save one. */
+export const LATE_SAVE_POLL_MS = 3_000;
+/** How long it keeps reading: well past the api's model call (AI_TIMEOUT_MS, 30 s by default). */
+export const LATE_SAVE_WINDOW_MS = 120_000;
+
+/**
+ * Whether a failed describe may still save a draft: a timeout, a network or server error can
+ * end the request before the api's save lands, but a 4xx refusal (other than 408 or 429) saved
+ * nothing.
+ */
+export function mightStillSave(error: unknown): boolean {
+  const status = error instanceof ApiError ? error.status : null;
+  return status === null || status >= 500 || status === 408 || status === 429;
 }
 
 /**
@@ -162,6 +180,8 @@ export function useDescribeDraft(
 export function useWaitingDraft(
   workflowId: string,
   enabled: boolean,
+  /** True after a describe failed in a way that may still save: read again until one shows. */
+  watching = false,
 ): {
   readonly waiting: boolean;
   readonly review: (current: WorkflowDefinition) => DescribeOutcome;
@@ -175,6 +195,7 @@ export function useWaitingDraft(
     queryFn: ({ signal }) => getBuilderDraft(client, workflowId, signal),
     enabled,
     retry: false,
+    refetchInterval: (q) => (watching && q.state.data?.draft == null ? LATE_SAVE_POLL_MS : false),
   });
   const open = query.data;
   return {
@@ -218,10 +239,26 @@ export interface DescribeReviewState {
   /** The steps fading in now; empty once the fade has had its time, so it never replays. */
   readonly arriving: ReadonlySet<string>;
   readonly start: (described: Described) => void;
-  /** Saves what the editor shows into the draft if it changed, then commits it. */
-  readonly keep: (shown: WorkflowDefinition) => Promise<Workflow | null>;
+  /** Ends the fade at once, so an undo and redo don't play it again. */
+  readonly stopArriving: () => void;
+  /**
+   * Saves what the editor shows into the draft if it changed, then commits it. `editorUi` is the
+   * editor's layout for `shown`; it fills in steps the draft's layout lacks.
+   */
+  readonly keep: (shown: WorkflowDefinition, editorUi: WorkflowUi) => Promise<Workflow | null>;
   /** Deletes the draft; the caller puts `previous` back. */
   readonly discard: () => Promise<WorkflowDefinition | null>;
+}
+
+/**
+ * The draft's layout, plus the editor's entries for steps it lacks: an edit can bring back a step
+ * the draft dropped, and commit replaces the stored layout with the draft's.
+ */
+export function keptUi(draftUi: WorkflowUi, editorUi: WorkflowUi): WorkflowUi {
+  const missing = Object.entries(editorUi.nodes).filter(
+    ([id]) => !Object.hasOwn(draftUi.nodes, id),
+  );
+  return { ...draftUi, nodes: { ...Object.fromEntries(missing), ...draftUi.nodes } };
 }
 
 const NONE: ReadonlySet<string> = new Set();
@@ -255,7 +292,10 @@ export function useDescribeReview(workflowId: string): DescribeReviewState {
       setArriving(d.added);
       setError(null);
     },
-    keep: async (shown) => {
+    stopArriving: () => {
+      setArriving(NONE);
+    },
+    keep: async (shown, editorUi) => {
       if (described === null || busy !== null) return null;
       setBusy('keep');
       setError(null);
@@ -263,7 +303,8 @@ export function useDescribeReview(workflowId: string): DescribeReviewState {
       try {
         let revision = described.revision;
         if (shown !== described.drafted) {
-          const saved = await saveBuilderDraft(client, workflowId, shown, described.ui, revision);
+          const ui = keptUi(described.ui, editorUi);
+          const saved = await saveBuilderDraft(client, workflowId, shown, ui, revision);
           revision = saved.draft?.revision ?? revision;
           // The draft now holds the edit: a retry after a failed commit must send this revision.
           const at = revision;

@@ -51,9 +51,30 @@ export interface LintOptions {
    * listed, and `ai` (whose own `output_schema` says), are checked by their own rules.
    */
   readonly outputFields?: ReadonlyMap<string, readonly string[]>;
+  /** Whether http_request's `response` mapping exists here (REQ-465); off, `fields` reads go unchecked. */
+  readonly httpRequestParams?: boolean;
 }
 
 const TEMPLATE = '{{';
+
+/** The keys an http_request's `response` mapping names; null with no mapping (shape unknown). */
+function mappedKeys(node: NodeDef): readonly string[] | null {
+  const response = node.params?.['response'];
+  return isJsonObject(response) ? Object.keys(response) : null;
+}
+
+// A mapping holds up to 50 keys; a warning naming them all would bury the one it is about.
+const KEYS_SHOWN = 10;
+
+function keyList(keys: readonly string[]): string {
+  if (keys.length === 0) return 'no fields';
+  const shown = keys
+    .slice(0, KEYS_SHOWN)
+    .map((k) => `"${k}"`)
+    .join(', ');
+  const rest = keys.length - KEYS_SHOWN;
+  return rest > 0 ? `${shown} and ${String(rest)} more` : shown;
+}
 
 function usesResponseFields(node: NodeDef): boolean {
   return Object.hasOwn(node.params ?? {}, 'response');
@@ -200,6 +221,16 @@ function lintTemplates(
     }
     const field = ref.field[0];
     if (field === undefined) continue;
+    if (opts.httpRequestParams === true && from.type === 'http_request' && field === 'fields') {
+      const name = ref.field[1];
+      const keys = mappedKeys(from);
+      if (name !== undefined && keys !== null && !keys.includes(name)) {
+        once(
+          'template_unknown_field',
+          `${ref.raw} reads response field "${name}", but the response mapping of "${from.id}" maps ${keyList(keys)}`,
+        );
+      }
+    }
     const listed =
       from.type === 'ai' ? aiFields(from) : (opts.outputFields?.get(from.type) ?? null);
     // A response mapping adds `fields` to an http_request's output (REQ-465).

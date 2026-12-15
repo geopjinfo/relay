@@ -1,10 +1,11 @@
 import { useRef, useState, type JSX } from 'react';
 import type { SampleSummary, Workflow } from '@relay/contract';
-import { parseJsonObject } from '../app/json-input.js';
+import { hasUnsafeInteger, parseJsonObject, rawMember } from '../app/json-input.js';
 import { useFocusRequest } from '../hooks/use-focus-request.js';
 import { useRunNowSamples } from '../hooks/use-run-now-samples.js';
 import { useTriggerRun } from '../hooks/use-run-actions.js';
 import { Button } from './button.js';
+import { ICON, Play } from './icons.js';
 import { ErrorBanner } from './error-banner.js';
 import { FormDialog, JsonField } from './form-dialog.js';
 import { RunStarted, SIDE_EFFECTS } from './run-started.js';
@@ -38,6 +39,7 @@ export function TriggerRun(props: { workflow: Workflow }): JSX.Element {
   const [source, setSource] = useState('');
   const [reading, setReading] = useState<SampleSummary | null>(null);
   const [filled, setFilled] = useState<SampleSummary | null>(null);
+  const [skipped, setSkipped] = useState<SampleSummary | null>(null);
   const [sampleError, setSampleError] = useState<unknown>(null);
   const typed = useRef(false);
   const chosen = useRef(false);
@@ -45,6 +47,7 @@ export function TriggerRun(props: { workflow: Workflow }): JSX.Element {
 
   const fill = (sample: SampleSummary | null): void => {
     setSampleError(null);
+    setSkipped(null);
     setError(null);
     if (sample === null) {
       wanted.current = null;
@@ -57,12 +60,21 @@ export function TriggerRun(props: { workflow: Workflow }): JSX.Element {
     wanted.current = sample.id;
     setReading(sample);
     samples.readData(sample.id).then(
-      (data) => {
+      ({ body, data }) => {
         // A newer pick, or typing (which clears `wanted`), wins over a read that comes back late.
         if (wanted.current !== sample.id) return;
         wanted.current = null;
         setReading(null);
-        setText(JSON.stringify(data, null, 2));
+        const unsafe = hasUnsafeInteger(data);
+        const raw = unsafe && body !== null ? rawMember(body, 'data') : null;
+        if (unsafe && raw === null) {
+          // Only the rounded object is left: filling it would change what the sample holds.
+          setSkipped(sample);
+          setSource('');
+          return;
+        }
+        // The text as received keeps integers past 2^53 exact; parse and stringify would round them.
+        setText(unsafe && raw !== null ? raw : JSON.stringify(data, null, 2));
         setSource(sample.id);
         setFilled(sample);
       },
@@ -95,13 +107,15 @@ export function TriggerRun(props: { workflow: Workflow }): JSX.Element {
   const filledNote =
     reading !== null
       ? `Reading the sample "${reading.name}"...`
-      : filled === null
-        ? ''
-        : `Filled from the sample "${filled.name}".${
-            filled.contains_personal_data
-              ? ' It holds personal data: check it before you start a run.'
-              : ''
-          }`;
+      : skipped !== null
+        ? `Not filled from "${skipped.name}": it holds an integer too large to keep exactly. Enter the input yourself, with that number as a string.`
+        : filled === null
+          ? ''
+          : `Filled from the sample "${filled.name}".${
+              filled.contains_personal_data
+                ? ' It holds personal data: check it before you start a run.'
+                : ''
+            }`;
 
   const submit = (): void => {
     const parsed = parseJsonObject(text);
@@ -131,10 +145,12 @@ export function TriggerRun(props: { workflow: Workflow }): JSX.Element {
   };
 
   return (
-    <section aria-labelledby="workflow-run-title" className="grid gap-2">
-      <h2 id="workflow-run-title">Run</h2>
+    // In the page head since D-3324, beside Edit in builder as the preview has it; the status and
+    // any error sit under the button, right-aligned with it.
+    <div className="grid max-w-80 justify-items-end gap-1 text-right">
       <div className="flex flex-wrap items-center gap-3">
         <Button
+          variant="secondary"
           ref={button}
           disabled={draft || trigger.isPending}
           aria-describedby={draft ? 'workflow-run-draft' : undefined}
@@ -146,14 +162,15 @@ export function TriggerRun(props: { workflow: Workflow }): JSX.Element {
             if (!draft) autoFill();
           }}
         >
+          <Play {...ICON} />
           {trigger.isPending ? 'Starting...' : 'Run now'}
         </Button>
-        {draft && (
-          <p id="workflow-run-draft" className="m-0 text-sm text-fg-muted">
-            A draft can&apos;t run. Publish it first.
-          </p>
-        )}
       </div>
+      {draft && (
+        <p id="workflow-run-draft" className="m-0 text-xs text-fg-muted">
+          A draft can&apos;t run. Publish it first.
+        </p>
+      )}
       <RunStarted runId={started} text="Run queued." ref={status} />
       {trigger.isError && <ErrorBanner error={trigger.error} />}
       <FormDialog
@@ -211,6 +228,6 @@ export function TriggerRun(props: { workflow: Workflow }): JSX.Element {
           }}
         />
       </FormDialog>
-    </section>
+    </div>
   );
 }

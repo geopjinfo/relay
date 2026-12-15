@@ -12,6 +12,14 @@ x-vps: &vps
   # A Traefik that reads Docker labels would otherwise route here; the trial's edge is the way in.
   labels:
     traefik.enable: "false"
+  # Docker writes each line with the container's compose project and service, which the VPS
+  # monitoring's Alloy reads from the log files instead of asking the Docker socket (D-3330).
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+      labels: com.docker.compose.project,com.docker.compose.service
 
 services:
   postgres:
@@ -29,6 +37,12 @@ services:
     <<: *vps
     ports: !reset []
 
+  # The stack's sign-up and invite mail sink until a real sender is set (`--profile email`, with
+  # RELAY_SMTP_URL=smtp://mailpit:1025 and RELAY_SMTP_REQUIRE_TLS=false); its inbox stays private.
+  mailpit:
+    <<: *vps
+    ports: !reset []
+
   migrate:
     image: ${RELAY_TRIAL_IMAGES:?source deploy.sh's deployed-images file}-worker:${RELAY_TRIAL_TAG:?source deploy.sh's deployed-images file}
     build: !reset null
@@ -41,6 +55,20 @@ services:
     build: !reset null
     labels:
       traefik.enable: "false"
+
+  trial-secrets:
+    image: ${RELAY_TRIAL_IMAGES:?source deploy.sh's deployed-images file}-api:${RELAY_TRIAL_TAG:?source deploy.sh's deployed-images file}
+    build: !reset null
+    labels:
+      traefik.enable: "false"
+
+  trial-chaos:
+    <<: *vps
+    image: ${RELAY_TRIAL_IMAGES:?source deploy.sh's deployed-images file}-chaos:${RELAY_TRIAL_TAG:?source deploy.sh's deployed-images file}
+    build: !reset null
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
 
   api:
     <<: *vps

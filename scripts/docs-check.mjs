@@ -3,7 +3,8 @@
 // known limitation that v2 closed but the README still states. ci-local.sh runs it with its base.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, normalize } from 'node:path';
+import { join, posix } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const git = (root, args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' });
 
@@ -18,14 +19,20 @@ export function traceabilityRows(text) {
         .slice(1, -1)
         .map((c) => c.trim()),
     )
-    .map((c) => ({ id: c[0], tests: c[8] ?? '', evidence: c[9] ?? '', status: c[10] ?? '' }));
+    .map((c) => ({
+      id: c[0],
+      decisions: c[4] ?? '',
+      tests: c[8] ?? '',
+      evidence: c[9] ?? '',
+      status: c[10] ?? '',
+    }));
 }
 
 /** Test-file paths in a Test files cell; `none`, `none yet` and `none (...)` mean there are none. */
 const testPaths = (cell) =>
   cell === '' || cell.startsWith('none') ? [] : cell.split(',').map((s) => s.trim());
 
-const STATUSES = ['done', 'manual', 'not built'];
+const STATUSES = ['done', 'manual', 'not built', 'deferred'];
 
 /** Every spec id has one row; a done row lists tests that exist and name the id; a manual row names its proof. */
 export function checkTraceability(root) {
@@ -55,6 +62,8 @@ export function checkTraceability(root) {
       problems.push(`${r.id}: done, but lists no test file`);
     if (r.status === 'manual' && (r.evidence === '' || r.evidence === 'none'))
       problems.push(`${r.id}: manual, but names no drill or check`);
+    if (r.status === 'deferred' && !/D-\d+/.test(r.decisions))
+      problems.push(`${r.id}: deferred, but cites no D-entry`);
   }
   return problems;
 }
@@ -93,8 +102,16 @@ const UNDATED = new Set([
 ]);
 const VETTED = /<!-- doc: vetted (\d{4}-\d{2}-\d{2}) -->/;
 
-/** A vetted doc whose text changed since `base` carries a new vetted date (PLAYBOOK section 12). */
-export function checkVetted(root, base) {
+/** Today as vetted headers write it: the Gulf (UTC+4) calendar date, YYYY-MM-DD. */
+export function vettedToday(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(now);
+}
+
+/**
+ * A vetted doc whose text changed since `base` carries a new vetted date (PLAYBOOK section 12).
+ * The date has day resolution, so a base vetted today can't get newer: keeping it passes (D-2927).
+ */
+export function checkVetted(root, base, today = vettedToday()) {
   let diff;
   try {
     diff = git(root, ['diff', '--name-only', '--diff-filter=M', `${base}...HEAD`]);
@@ -119,7 +136,7 @@ export function checkVetted(root, base) {
     }
     const before = VETTED.exec(baseText)?.[1];
     const after = VETTED.exec(readFileSync(join(root, f), 'utf8'))?.[1];
-    if (before !== undefined && after === before)
+    if (before !== undefined && after === before && before !== today)
       problems.push(`${f} changed since ${base} but is still vetted ${before}`);
   }
   return problems;
@@ -171,7 +188,9 @@ export function checkLinks(root, files) {
           const target = m[1] ?? '';
           if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
           const [path = '', anchor] = target.split('#');
-          const resolved = path === '' ? file : normalize(join(dirname(file), decodeURI(path)));
+          // posix, so the reported path is repo-relative with / on every platform; fs accepts it on Windows
+          const resolved =
+            path === '' ? file : posix.normalize(posix.join(posix.dirname(file), decodeURI(path)));
           const where = `${file}:${String(i + 1)}`;
           if (!existsSync(join(root, resolved)))
             problems.push(`${where}: ${target} does not exist`);
@@ -244,23 +263,19 @@ export function docsCheck(root, base) {
   };
 }
 
-// Report-only until the open PRs that predate it have landed (D-2644).
-const SOFT = new Set(['vetted']);
-
-/** One status line per check plus its problems; only a problem in a check outside SOFT fails. */
+/** One status line per check plus its problems; a problem in any check fails (D-2730). */
 export function summarize(results) {
   const lines = [];
   let failed = false;
   for (const [name, problems] of Object.entries(results)) {
-    const soft = SOFT.has(name);
-    lines.push(`${problems.length === 0 ? 'pass' : soft ? 'note' : 'FAIL'}  ${name}`);
+    lines.push(`${problems.length === 0 ? 'pass' : 'FAIL'}  ${name}`);
     for (const p of problems) lines.push(`      ${p}`);
-    if (problems.length > 0 && !soft) failed = true;
+    if (problems.length > 0) failed = true;
   }
   return { lines, failed };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const i = process.argv.indexOf('--base');
   const base = i > 0 ? (process.argv[i + 1] ?? 'main') : 'main';
   const root = git(process.cwd(), ['rev-parse', '--show-toplevel']).trim();

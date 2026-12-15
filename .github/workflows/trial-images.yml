@@ -52,19 +52,20 @@ jobs:
         app: [api, worker, chaos, site, prism-lite]
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/relay-trial-${{ matrix.app }}
-      # The landing page bakes its own and the trial's addresses in at build time.
+      # The landing page bakes its own address in at build time; its Sign in, Sign up and
+      # "See it live" open the trial's console at /console/ on the same origin (D-3043).
       SITE_URL: ${{ vars.RELAY_TRIAL_SITE_URL }}
-      TRY_URL: ${{ vars.RELAY_TRIAL_TRY_URL }}
       APP: ${{ matrix.app }}
     steps:
-      - name: Skip the site without its addresses
+      - name: Skip the site without its address
         id: want
         run: |
-          if [ "${APP}" = site ] && { [ -z "${SITE_URL}" ] || [ -z "${TRY_URL}" ]; }; then
-            echo "::notice::no RELAY_TRIAL_SITE_URL and RELAY_TRIAL_TRY_URL variables; site not built"
+          if [ "${APP}" = site ] && [ -z "${SITE_URL}" ]; then
+            echo "::notice::no RELAY_TRIAL_SITE_URL variable; site not built"
             echo "build=false" >> "$GITHUB_OUTPUT"
           else
             echo "build=true" >> "$GITHUB_OUTPUT"
+            echo "console=${SITE_URL%/}/console/" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: steps.want.outputs.build == 'true'
@@ -89,7 +90,7 @@ jobs:
           tags: ${{ env.IMAGE }}:sha-${{ github.sha }}
           build-args: |
             ${{ matrix.app == 'site' && format('RELAY_SITE_URL={0}', env.SITE_URL) || '' }}
-            ${{ matrix.app == 'site' && format('RELAY_SITE_TRY_URL={0}', env.TRY_URL) || '' }}
+            ${{ matrix.app == 'site' && format('RELAY_SITE_CONSOLE_URL={0}', steps.want.outputs.console) || '' }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
@@ -108,7 +109,7 @@ jobs:
     env:
       OWNER: ${{ github.repository_owner }}
       SHA: ${{ github.sha }}
-      SITE: ${{ vars.RELAY_TRIAL_SITE_URL != '' && vars.RELAY_TRIAL_TRY_URL != '' }}
+      SITE: ${{ vars.RELAY_TRIAL_SITE_URL != '' }}
     steps:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0

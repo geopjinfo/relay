@@ -18,6 +18,8 @@ services:
       RELAY_TENANCY: multi
       # The owner login skips the workspace policies, and multi refuses a role that does.
       DATABASE_URL: postgres://relay:relay@postgres:5432/relay?options=-c%20role%3Drelay_api
+      # Retention and erasure run as relay_purge, never as the api login (REQ-218).
+      DATABASE_PURGE_URL: postgres://relay:relay@postgres:5432/relay?options=-c%20role%3Drelay_purge
       # Shared tokens act as ws_default with no person behind them.
       RELAY_DEMO_TOKEN: ""
       RELAY_DEMO_TOKEN_DISABLED: "true"
@@ -41,5 +43,7 @@ services:
       RELAY_EMAIL_TRANSPORT: smtp
       # smtp[s]://user@host:port with no password; the password is the channel credential.
       RELAY_SMTP_URL: ${RELAY_SMTP_URL:?set RELAY_SMTP_URL for multi mode}
+      # false only for a sink with no user in RELAY_SMTP_URL (Mailpit); the worker refuses it with one.
+      RELAY_SMTP_REQUIRE_TLS: ${RELAY_SMTP_REQUIRE_TLS:-true}
       RELAY_EMAIL_CHANNEL_CREDENTIAL: ${RELAY_EMAIL_CHANNEL_CREDENTIAL:?set RELAY_EMAIL_CHANNEL_CREDENTIAL for multi mode}
       RELAY_EMAIL_FROM: ${RELAY_EMAIL_FROM:?set RELAY_EMAIL_FROM for multi mode}

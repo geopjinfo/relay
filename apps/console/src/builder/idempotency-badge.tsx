@@ -4,6 +4,8 @@ import {
   type IdempotencySupport,
   type StepIdempotency,
 } from '@relay/contract/idempotency';
+import { Badge } from '../components/badge.js';
+import { ShieldAlert, ShieldCheck, ShieldQuestionMark } from '../components/icons.js';
 import type { StepBadges } from './use-idempotency.js';
 
 export type { StepBadges };
@@ -13,20 +15,25 @@ export { idempotencyLabel };
 /** A card's badge by node id. Null where nothing provides one, such as a run's graph. */
 export const IdempotencyContext = createContext<StepBadges | null>(null);
 
-const TONE: Readonly<Record<IdempotencySupport, string>> = {
-  honoured: 'border-success-solid text-success-text',
-  not_honoured: 'border-warning-solid text-warning-text',
-  unknown: 'border-border text-fg-muted',
-};
-
 export function IdempotencyBadge(props: { badge: StepIdempotency }): JSX.Element {
+  const { support } = props.badge;
+  const Mark =
+    support === 'honoured'
+      ? ShieldCheck
+      : support === 'not_honoured'
+        ? ShieldAlert
+        : ShieldQuestionMark;
+  // A square, tinted pill with its shield, as the app preview's card chips (D-3210).
   return (
-    <span
-      className={`justify-self-start rounded-full border px-1.5 text-xs ${TONE[props.badge.support]}`}
+    <Badge
+      tone={support === 'honoured' ? 'ok' : 'warn'}
+      look="soft"
+      className="inline-flex items-center gap-1 justify-self-start font-medium"
       data-idempotency={props.badge.support}
     >
+      <Mark size={12} strokeWidth={1.5} aria-hidden />
       {idempotencyLabel(props.badge.support)}
-    </span>
+    </Badge>
   );
 }
 

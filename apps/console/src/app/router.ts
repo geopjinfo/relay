@@ -23,6 +23,8 @@ export type Route =
   /** Where Relay's Slack link lands (REQ-461); a signed-in session only, so not v1's. */
   | { name: 'slack_link'; code: string }
   | { name: 'teams_link'; code: string }
+  /** Guided two-step set-up (REQ-799); a signed-in session only, `from` is where to return. */
+  | { name: 'two_step'; from: string | null }
   | { name: 'audit' }
   /** The AI gateway's request log (REQ-419); a signed-in session's page, not v1's. */
   | { name: 'ai_requests' }
@@ -35,10 +37,13 @@ export type Route =
   | { name: 'integrations' }
   /** Changes between two versions of an imported integration (REQ-495); a signed-in session only. */
   | { name: 'integration_changes'; integration: string; from: number | null; to: number | null }
+  | { name: 'integration_import'; integration: string | null }
   /** One knowledge base's documents (REQ-475); a signed-in session only. */
   | { name: 'knowledge_base'; base: string }
   /** The template gallery (REQ-342); a signed-in session only, so not v1's. */
   | { name: 'templates' }
+  /** The help page: getting started, the glossary and the shortcuts (D-3320). */
+  | { name: 'help' }
   /** The use-template wizard (REQ-343); a signed-in session only. */
   | { name: 'template_use'; templateId: string }
   /** Start a workflow from plain English (REQ-328); a signed-in session only. */
@@ -147,6 +152,10 @@ export function hrefFor(route: Exclude<Route, { name: 'not_found' }>): string {
       return `#/link/slack/${encodeURIComponent(route.code)}`;
     case 'teams_link':
       return `#/link/teams/${encodeURIComponent(route.code)}`;
+    case 'two_step':
+      return route.from === null
+        ? '#/two-step'
+        : `#/two-step?${new URLSearchParams({ from: route.from }).toString()}`;
     case 'settings':
       return route.page === 'appearance' || route.page === 'account' || route.page === 'admin'
         ? `#/settings/${route.page}`
@@ -170,10 +179,16 @@ export function hrefFor(route: Exclude<Route, { name: 'not_found' }>): string {
       const tail = query.size === 0 ? '' : `?${query.toString()}`;
       return `#/integrations/${encodeURIComponent(route.integration)}/changes${tail}`;
     }
+    case 'integration_import':
+      return route.integration === null
+        ? '#/integrations/import'
+        : `#/integrations/import?${new URLSearchParams({ name: route.integration }).toString()}`;
     case 'knowledge_base':
       return `#/knowledge/${encodeURIComponent(route.base)}`;
     case 'templates':
       return '#/templates';
+    case 'help':
+      return '#/help';
     case 'describe':
       return '#/describe';
     case 'new_workflow':

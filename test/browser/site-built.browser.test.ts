@@ -6,8 +6,8 @@ import { serveSite, type SiteServer } from './support/site-server.js';
 // The built landing page (G7h, D-1832): no CSP violation while it loads, scrolls and plays, and
 // every sentence a visitor reads on the built pages passes the brand claims check (REQ-307). The
 // source page's claims and its JS-off reading are checked in apps/site/test/unit/claims.test.ts
-// and site-no-js.browser.test.ts; this file covers what only the build adds: the proof page and
-// the head tags the SEO plugin writes.
+// and site-no-js.browser.test.ts; this file covers what only the build adds: the generated pages
+// and the head tags the SEO plugin writes.
 let site: SiteServer | undefined;
 let browser: Browser | undefined;
 
@@ -63,6 +63,9 @@ describe('the built landing page (G7h)', () => {
       }, y);
       await page.waitForTimeout(30);
     }
+    // The demo plays on its own page since D-3055; the record starts over there, so read it first.
+    expect(await page.evaluate(() => Reflect.get(window, '__cspViolations'))).toEqual([]);
+    await page.goto(new URL('/demo.html', site.url).href);
     const play = page.getByRole('button', { name: 'Play' });
     await play.scrollIntoViewIfNeeded();
     await play.click();
@@ -76,7 +79,14 @@ describe('the built landing page (G7h)', () => {
   }, 90_000);
 
   // The legal pages (REQ-784) are read by the same check.
-  it.each(['/', '/proof.html', '/terms.html', '/privacy.html', '/acceptable-use.html'])(
+  it.each([
+    '/',
+    '/demo.html',
+    '/templates.html',
+    '/terms.html',
+    '/privacy.html',
+    '/acceptable-use.html',
+  ])(
     'REQ-307: every sentence a visitor reads on the built %s, head tags included, passes the claims check',
     async (path) => {
       const page = await open({ js: false, reducedMotion: 'reduce', path });

@@ -6,13 +6,14 @@ import { CopyButton } from '../components/copy-button.js';
 import { EmptyState } from '../components/empty-state.js';
 import { ErrorBanner } from '../components/error-banner.js';
 import { Loading } from '../components/loading.js';
+import { ChevronRight, ICON } from '../components/icons.js';
 import { Panel, PANEL_PAD } from '../components/panel.js';
 import { RelativeTime } from '../components/relative-time.js';
 import { StatusChip } from '../components/status-chip.js';
 import { formatDuration } from '../components/time.js';
-import { useWorkflowRecentRuns } from '../hooks/use-overview.js';
+import { RECENT_RUNS_LIMIT, useWorkflowRecentRuns } from '../hooks/use-overview.js';
 
-const RECENT_ROWS = 6;
+const RECENT_ROWS = RECENT_RUNS_LIMIT;
 
 /** The workflow's newest runs, as the app preview's workflow overview lists them (D-2357). */
 export function WorkflowRecentRuns(props: { workflowId: string }): JSX.Element {
@@ -24,8 +25,14 @@ export function WorkflowRecentRuns(props: { workflowId: string }): JSX.Element {
       title="Recent runs"
       flush
       actions={
-        <a href={hrefFor({ name: 'runs', workflowId: props.workflowId })} className="text-sm">
-          All runs of this workflow
+        // The preview's quiet "All ›" link; the name keeps saying whose runs (D-3315).
+        <a
+          href={hrefFor({ name: 'runs', workflowId: props.workflowId })}
+          className="inline-flex items-center gap-1 text-xs text-fg-muted no-underline hover:text-fg"
+        >
+          All runs
+          <span className="sr-only"> of this workflow</span>
+          <ChevronRight {...ICON} />
         </a>
       }
     >
@@ -73,7 +80,7 @@ export function WorkflowRecentRuns(props: { workflowId: string }): JSX.Element {
                   <td>
                     <a
                       href={hrefFor({ name: 'run', runId: run.run_id })}
-                      className="inline-block max-w-[13ch] truncate align-bottom font-mono"
+                      className="inline-block max-w-[13ch] truncate align-bottom font-mono text-fg no-underline hover:underline"
                       title={run.run_id}
                     >
                       {run.run_id}
@@ -107,6 +114,7 @@ export function WorkflowRecentRuns(props: { workflowId: string }): JSX.Element {
 export function WorkflowTrigger(props: { workflow: Workflow; origin?: string }): JSX.Element {
   const { workflow } = props;
   const { trigger } = workflow.definition;
+  // The console always talks to the api on its own origin (same-origin credentials), so this is the api's origin.
   const origin = props.origin ?? window.location.origin;
   const kind = trigger.type === 'webhook' ? 'webhook' : 'manual';
   const url = `${origin}/hooks/${encodeURIComponent(workflow.id)}`;

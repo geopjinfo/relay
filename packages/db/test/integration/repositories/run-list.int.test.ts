@@ -1,4 +1,5 @@
 import { DomainError } from '@relay/engine';
+import type { CompiledQuery } from 'kysely';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -71,6 +72,20 @@ async function expectedOrder(workflowId: string): Promise<string[]> {
   );
   return res.rows.map((r) => r.id);
 }
+
+// The two indexes led by workflow_id; with 0212 the planner may take either (D-2926, D-2946).
+const WORKFLOW_INDEXES = ['runs_workflow_created_idx', 'runs_workflow_created_id_idx'];
+
+interface PlanNode {
+  readonly 'Node Type': string;
+  readonly 'Relation Name'?: string;
+  readonly 'Index Name'?: string;
+  readonly 'Actual Rows'?: number;
+  readonly 'Actual Loops'?: number;
+  readonly 'Rows Removed by Filter'?: number;
+  readonly Plans?: readonly PlanNode[];
+}
+const nodes = (n: PlanNode): PlanNode[] => [n, ...(n.Plans ?? []).flatMap(nodes)];
 
 describe('run list', () => {
   it('REQ-077: pages newest first by (created_at, id), every run once, next null on the last page', async () => {
@@ -212,7 +227,12 @@ describe('run list', () => {
       expect(toRunPageKey(at, runId)).toBeNull();
   });
 
-  it('D-171: with seq and bitmap scans off, the unfiltered page reads runs_created_id_idx with no sort and a filtered page 2 the workflow index', async () => {
+  it('D-171, REQ-077: with seq and bitmap scans off, the unfiltered page reads runs_created_id_idx with no sort and a filtered page 2 reads only its workflow through a workflow-led index', async () => {
+    const workflowId = await insertWorkflow(db.pool);
+    for (let i = 0; i < 12; i += 1)
+      await runAt(workflowId, `2026-11-04T10:00:${String(i).padStart(2, '0')}.000000Z`);
+    const after = (await runs.listPage({ workflowId, limit: 5 })).next;
+    if (after === null) throw new Error('the first page of 12 runs had no next page');
     const client = await db.pool.connect();
     try {
       await client.query('BEGIN');
@@ -230,13 +250,40 @@ describe('run list', () => {
       );
       expect(unfiltered).toContain('runs_created_id_idx');
       expect(unfiltered).not.toMatch(/\bSort\b/);
-      const filtered = await plan(
-        `SELECT id FROM runs WHERE workflow_id = $1 AND (created_at, id) < ($2::timestamptz, $3)
-         ORDER BY created_at DESC, id DESC LIMIT 51`,
-        ['wf_x', '2026-11-05T10:00:00.000000Z', 'run_x'],
+      // Either workflow-led index serves the filter and which one shifts with ANALYZE (D-2926),
+      // so the test pins the bound instead: the plan of listPage's own SQL, for a page of 2 of
+      // the workflow's 7 older runs, reads the 3 rows its LIMIT asks for and stops (D-2953).
+      const seen: CompiledQuery[] = [];
+      const logged = createRunRepository(
+        createDb(pool, {
+          log: (event) => {
+            if (event.level === 'query') seen.push(event.query);
+          },
+        }),
       );
-      expect(filtered).toContain('runs_workflow_created_idx');
-      expect(filtered).not.toContain('Seq Scan');
+      expect((await logged.listPage({ workflowId, limit: 2, after })).runs).toHaveLength(2);
+      const page = seen[0];
+      if (page === undefined) throw new Error('listPage ran no query');
+      const filtered = await client.query<{ 'QUERY PLAN': readonly { Plan: PlanNode }[] }>(
+        `EXPLAIN (ANALYZE, FORMAT JSON) ${page.sql}`,
+        [...page.parameters],
+      );
+      const root = filtered.rows[0]?.['QUERY PLAN'][0]?.Plan;
+      if (root === undefined) throw new Error('EXPLAIN returned no plan');
+      expect(nodes(root).map((n) => n['Node Type'])).not.toContain('Sort');
+      const scans = nodes(root).filter((n) => n['Relation Name'] === 'runs');
+      expect(scans.map((n) => n['Node Type'])).not.toContain('Seq Scan');
+      expect(scans).toHaveLength(1);
+      const scan = scans[0];
+      expect(WORKFLOW_INDEXES).toContain(scan?.['Index Name']);
+      // Rows read, not returned: a row the index cond lets through and a filter drops was read too.
+      const read =
+        ((scan?.['Actual Rows'] ?? 0) + (scan?.['Rows Removed by Filter'] ?? 0)) *
+        (scan?.['Actual Loops'] ?? 0);
+      expect(read).toBe(3);
+      const limitNode = nodes(root).find((n) => n['Node Type'] === 'Limit');
+      expect(limitNode?.['Actual Rows']).toBe(3);
+      expect(nodes(limitNode ?? root)).toContain(scan);
       await client.query('ROLLBACK');
     } finally {
       client.release();

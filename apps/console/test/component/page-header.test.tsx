@@ -17,10 +17,12 @@ function eyebrowOf(title: HTMLElement): HTMLElement {
 describe('page headers (REQ-302)', () => {
   it('REQ-302: the core pages open with a mono caps eyebrow above the one h1', async () => {
     const pages: [hash: string, title: string, eyebrow: RegExp][] = [
-      ['#/', 'Overview', /^Last 24 hours$/],
+      // The overview's h1 is its sentence once the numbers load (D-3195); here they never do.
+      ['#/', 'Overview', /^Production · Last 24 hours$/],
       ['#/workflows', 'Workflows', /^All projects$/],
       ['#/runs', 'Runs', /^Every workflow$/],
-      ['#/approvals', 'Approvals', /^Waiting on a decision$/],
+      // The eyebrow turns into the count once the list loads, which can beat this check under load.
+      ['#/approvals', 'Approvals', /^(Waiting on a decision|\d+ waiting)$/],
       ['#/settings/audit', 'Audit log', /^Admin · newest first$/],
     ];
     renderSignedIn({

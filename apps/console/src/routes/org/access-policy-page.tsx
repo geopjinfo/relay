@@ -9,6 +9,7 @@ import { ApiError } from '../../api/api-fetch.js';
 import { Button } from '../../components/button.js';
 import { ErrorBanner } from '../../components/error-banner.js';
 import { Loading } from '../../components/loading.js';
+import { Panel } from '../../components/panel.js';
 import { Time } from '../../components/time.js';
 import {
   currentSpace,
@@ -16,6 +17,7 @@ import {
   useActiveWorkspace,
   useMyOrgs,
 } from '../../hooks/use-org-settings.js';
+import { OrgTwoStepCard } from './org-two-step-card.js';
 import { refusal, SETTINGS_CARD, SETTINGS_INPUT, SETTINGS_LABEL } from '../settings-controls.js';
 
 const MODES: ReadonlyArray<{ mode: JoinMode; label: string; hint: string }> = [
@@ -65,10 +67,7 @@ function DomainSteps(props: { status: readonly AccessDomainStatus[] }): JSX.Elem
   const open = props.status.filter((d) => d.state === 'pending' || d.state === 'unclaimed');
   if (open.length === 0) return null;
   return (
-    <section className={SETTINGS_CARD} aria-labelledby="access-domain-steps">
-      <h2 id="access-domain-steps" className="m-0 text-base">
-        Domains not proved yet
-      </h2>
+    <Panel titleId="access-domain-steps" title="Domains not proved yet">
       <p className="m-0 text-sm text-fg-muted">
         People on these domains can&apos;t join until the organization proves it owns them.
       </p>
@@ -93,7 +92,7 @@ function DomainSteps(props: { status: readonly AccessDomainStatus[] }): JSX.Elem
           ),
         )}
       </ul>
-    </section>
+    </Panel>
   );
 }
 
@@ -116,17 +115,29 @@ function PolicyForm(props: {
   // What's wrong with the domains, tied to the field; the live line is only for the save.
   const [problem, setProblem] = useState<string | null>(null);
   const [status, setStatus] = useState('');
+  // A refused save is an alert, apart from the polite line that confirms one (D-3257).
+  const [failure, setFailure] = useState('');
   const locked = props.policy.locked_by_env || !props.writable;
   const edited = (): void => {
     setStatus('');
+    setFailure('');
   };
 
   const domainsPreview =
     mode === 'allowed_domains' ? parseDomains(text) : { domains: [], problem: null };
+  // Save waits for a change from what is saved (D-3256); a legacy 'anyone' org counts as one.
+  const savedDomains = new Set(props.policy.domains);
+  const dirty =
+    mode !== props.policy.mode ||
+    role !== props.policy.default_role ||
+    (mode === 'allowed_domains' &&
+      (domainsPreview.problem !== null ||
+        domainsPreview.domains.length !== savedDomains.size ||
+        domainsPreview.domains.some((d) => !savedDomains.has(d))));
 
   const submit = (event: SubmitEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    if (locked || save.isPending) return;
+    if (locked || save.isPending || !dirty) return;
     // Only this mode keeps a list, so a hidden one left from before can't block the save.
     const parsed = mode === 'allowed_domains' ? domainsPreview : { domains: [], problem: null };
     const found =
@@ -136,17 +147,19 @@ function PolicyForm(props: {
     setProblem(found);
     if (found !== null) {
       setStatus('');
+      setFailure('');
       domainsInput.current?.focus();
       return;
     }
     const write: AccessPolicyWrite = { mode, domains: parsed.domains, default_role: role };
     setStatus('');
+    setFailure('');
     save.mutate(write, {
       onSuccess: () => {
-        setStatus('Saved.');
+        setStatus('Setting saved.');
       },
       onError: (error) => {
-        setStatus(`Couldn't save. ${refusal(error, 'Check your connection and try again.')}`);
+        setFailure(`Couldn't save. ${refusal(error, 'Check your connection and try again.')}`);
       },
     });
   };
@@ -166,7 +179,7 @@ function PolicyForm(props: {
       )}
       <fieldset className={SETTINGS_CARD} disabled={locked}>
         <legend className="label-caps">Who may join</legend>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2">
           {modes.map((m) => (
             <label
               key={m.mode}
@@ -265,14 +278,21 @@ function PolicyForm(props: {
           variant="primary"
           type="submit"
           className="justify-self-start"
-          aria-disabled={save.isPending}
+          // aria-disabled, not disabled: a save that lands would otherwise drop focus from Save.
+          aria-disabled={save.isPending || !dirty}
         >
           {save.isPending ? 'Saving...' : 'Save'}
         </Button>
       )}
-      <p aria-live="polite" className="m-0">
+      {/* The same status line the other settings pages confirm a save with (D-3257). */}
+      <p role="status" className="m-0">
         {status}
       </p>
+      {failure !== '' && (
+        <p role="alert" className="m-0 text-danger-text">
+          {failure}
+        </p>
+      )}
     </form>
   );
 }
@@ -280,8 +300,7 @@ function PolicyForm(props: {
 function Sso(props: { sso: AccessPolicy['sso'] }): JSX.Element {
   const { sso } = props;
   return (
-    <section className={SETTINGS_CARD} aria-label="Single sign-on">
-      <h2 className="m-0 text-base">Single sign-on</h2>
+    <Panel titleId="access-sso" title="Single sign-on">
       {sso.provider === 'none' ? (
         <p className="m-0">No SSO provider is set.</p>
       ) : (
@@ -293,7 +312,7 @@ function Sso(props: { sso: AccessPolicy['sso'] }): JSX.Element {
             : 'Members can also sign in with a password.'}
         </p>
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -312,7 +331,7 @@ function PolicyView(props: {
   if (policy.data === null)
     return <p>Choosing who may join needs a newer Relay api. Until then, people join by invite.</p>;
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-5">
       <PolicyForm policy={policy.data} writable={props.writable} orgSlug={props.orgSlug} />
       <DomainSteps status={policy.data.domain_status} />
       <Sso sso={policy.data.sso} />
@@ -325,7 +344,10 @@ function PolicyView(props: {
   );
 }
 
-/** Multi mode: the shown workspace's org; only its owners and admins may change the policy. */
+/**
+ * Multi mode: the shown workspace's org; only its owners and admins may change the policy, and
+ * only its owner whether members need two-step sign-in (REQ-725).
+ */
 function OrgPolicy(): JSX.Element {
   const orgs = useMyOrgs();
   const active = useActiveWorkspace();
@@ -337,7 +359,12 @@ function OrgPolicy(): JSX.Element {
   // Members never read the policy, so its domains and DNS challenges stay with the admins.
   if (here.org.role !== 'owner' && here.org.role !== 'admin') return <p>{forbidden}</p>;
   // Keyed on the org, so a draft typed for one org can't be saved against the next.
-  return <PolicyView key={here.org.id} orgSlug={here.org.slug} writable forbidden={forbidden} />;
+  return (
+    <div key={here.org.id} className="grid gap-5">
+      <PolicyView orgSlug={here.org.slug} writable forbidden={forbidden} />
+      <OrgTwoStepCard orgSlug={here.org.slug} owner={here.org.role === 'owner'} />
+    </div>
+  );
 }
 
 /**

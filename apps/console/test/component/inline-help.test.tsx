@@ -66,10 +66,13 @@ describe('inline help and glossary (REQ-364)', () => {
       routes: { 'GET /runs?limit=50': () => json(200, { runs: [], next_cursor: null }) },
     });
     await pageHeading('Runs');
-    expect(screen.getByRole('button', { name: 'What is “Run”?' })).toBeInTheDocument();
+    // The ghost icon sits in a 24 px box; the global button padding would squeeze it to nothing.
+    expect(screen.getByRole('button', { name: 'What is “Run”?' })).toHaveClass('size-6', 'p-0');
     window.location.hash = '#/approvals';
     await pageHeading('Approvals');
-    expect(screen.getByRole('button', { name: 'What is “Approval”?' })).toBeInTheDocument();
+    const help = screen.getByRole('button', { name: 'What is “Approval”?' });
+    expect(help).toHaveClass('size-6', 'p-0');
+    expect(help.querySelector('svg')).not.toBeNull();
   });
 
   it('REQ-364: the developer term shows in the Developer view only', async () => {
@@ -104,18 +107,15 @@ describe('inline help and glossary (REQ-364)', () => {
     });
   });
 
-  it('REQ-364: the Help menu opens the keyboard shortcuts and links the API reference and README', async () => {
+  it('REQ-364: the Help menu opens the keyboard shortcuts and links the API reference and the docs wiki', async () => {
     const { user } = await openWorkflows();
     let menu = await openHelpMenu(user);
     const api = within(menu).getByRole('menuitem', { name: /^API reference/ });
     expect(api).toHaveAttribute('href', '/docs');
     expect(api).toHaveAttribute('target', '_blank');
-    const readme = within(menu).getByRole('menuitem', { name: /^How Relay works/ });
-    expect(readme).toHaveAttribute(
-      'href',
-      'https://github.com/geopjinfo/relay-capstone/blob/main/README.md',
-    );
-    expect(readme).toHaveAttribute('target', '_blank');
+    const docs = within(menu).getByRole('menuitem', { name: /^Docs/ });
+    expect(docs).toHaveAttribute('href', 'https://github.com/geopjinfo/relay/wiki');
+    expect(docs).toHaveAttribute('target', '_blank');
     await user.keyboard('{Escape}');
     menu = await openHelpMenu(user);
     await user.click(within(menu).getByRole('menuitem', { name: 'Keyboard shortcuts' }));

@@ -8,6 +8,8 @@ import {
   createLocalSecretCipher,
   createSsrfGuardedAgent,
   exchange,
+  fetchClientCredentialsToken,
+  loadEmailTemplates,
   signApprovalLink,
   signedHeaders,
   signingKey,
@@ -28,6 +30,7 @@ import {
   type EmailSendOptions,
   type SecretCipher,
 } from '@relay/engine';
+import { insertWorkflow } from '../../../../test/harness/builders.js';
 import { createTestDatabase, type TestDatabase } from '../../../../test/harness/test-db.js';
 import {
   createWebhookSender,
@@ -39,8 +42,10 @@ import {
   type WebhookPost,
   type WebhookSender,
 } from '../../src/services/webhook-sender.js';
-import type { TeamsBotTokens } from '../../src/services/teams-bot-token.js';
+import { createTeamsBotTokens, type TeamsBotTokens } from '../../src/services/teams-bot-token.js';
 import { ALL_WORKSPACES } from '../../src/tenancy/worker-scope.js';
+
+const TEMPLATES = loadEmailTemplates(new URL('../../../../', import.meta.url));
 
 // REQ-237 part two, D-340: workers drain due deliveries with a lease, sign them (Standard
 // Webhooks), retry with backoff for about three days, give up as `dead`, and disable an endpoint
@@ -67,6 +72,8 @@ let secret: string;
 const received: Received[] = [];
 let answer = 200;
 let hang = false;
+let onReceived: (() => void) | null = null;
+let workflowId: string;
 
 function urlAs(login: string): string {
   const u = new URL(db.url);
@@ -109,6 +116,7 @@ beforeAll(async () => {
     req.on('data', (c: Buffer) => chunks.push(c));
     req.on('end', () => {
       received.push({ headers: req.headers, body: Buffer.concat(chunks).toString() });
+      onReceived?.();
       if (hang) return;
       res.statusCode = answer;
       res.end('ok');
@@ -123,6 +131,7 @@ beforeAll(async () => {
      VALUES ($1, $2, $3, '{run.succeeded,run.waiting_approval}', $4)`,
     [ENDPOINT, WS, `${base}/hook?token=t`, sealed],
   );
+  workflowId = await insertWorkflow(db.pool);
 });
 afterAll(async () => {
   server.closeAllConnections();
@@ -134,6 +143,7 @@ beforeEach(async () => {
   received.length = 0;
   answer = 200;
   hang = false;
+  onReceived = null;
   await db.pool.query('DELETE FROM webhook_deliveries');
   await db.pool.query(
     `UPDATE webhook_endpoints SET failing_since = NULL, disabled_at = NULL, disabled_reason = NULL`,
@@ -156,6 +166,16 @@ async function delivery(
     await db.pool.query(`UPDATE webhook_deliveries SET ${k} = $2 WHERE id = $1`, [id, v]);
   }
   return id;
+}
+
+/** A run row with this id, so an email that shows the run's details can read them (REQ-728). */
+async function realRun(id: string, input: unknown = {}): Promise<void> {
+  const res = await db.pool.query(
+    `INSERT INTO runs (id, workflow_id, definition_snapshot, status, trigger_type, input, trace_id)
+     SELECT $1, w.id, w.definition, 'queued', 'manual', $3, $4 FROM workflows w WHERE w.id = $2`,
+    [id, workflowId, input, randomBytes(16).toString('hex')],
+  );
+  if (res.rowCount !== 1) throw new Error(`run ${id} was not written`);
 }
 
 async function row(id: string) {
@@ -193,7 +213,7 @@ function sender(
     email?: WebhookEmail;
     slackApprovals?: boolean;
     approvalLinks?: ApprovalLinks;
-    teams?: { tokens: TeamsBotTokens };
+    teams?: { tokens: TeamsBotTokens; shutdown?: AbortSignal };
     post?: (req: WebhookPost) => Promise<{ status: number }>;
   } = {},
 ): WebhookSender {
@@ -398,6 +418,7 @@ describe('webhook sender', () => {
       credential: 're_test_only',
       allowedDomains: [],
       timeoutMs: 2_000,
+      templates: TEMPLATES,
     };
     const id = await delivery({}, 'run.failed');
     await db.pool.query(`UPDATE webhook_deliveries SET payload = $2 WHERE id = $1`, [
@@ -420,13 +441,18 @@ describe('webhook sender', () => {
       );
     }
     const line = 'Run run_9 of workflow wf_pay failed (boom).';
+    const html = sent[0]?.message.html ?? '';
+    expect(html).toContain('class="rl-text"');
+    expect(html).toContain(line);
     expect(sent).toEqual([
       {
         message: {
           from: 'relay@example.com',
           to: 'ops@example.com',
           subject: `Relay: ${line}`,
-          text: line,
+          // REQ-728: the line, then the footer; with no console URL there is no settings link.
+          text: `${line}\n\nSent by Relay.\nYou got this email because this address is a notification channel of a Relay workspace.`,
+          html,
         },
         options: {
           idempotencyKey: emailKey({ id, redeliveries: 0 }, 'ops@example.com'),
@@ -436,6 +462,164 @@ describe('webhook sender', () => {
     ]);
     expect(received).toHaveLength(0);
     expect(await row(id)).toMatchObject({ state: 'succeeded', attempts: 1, last_status: 200 });
+  });
+
+  it('REQ-728: a failed run email reads its start, duration, attempts as the worker role; a gone run is a failed attempt', async () => {
+    const sent: EmailMessage[] = [];
+    const email: WebhookEmail = {
+      transport: {
+        name: 'fake',
+        send: (message) => {
+          sent.push(message);
+          return Promise.resolve({ messageId: 'em_5', status: 200, replayed: false });
+        },
+      },
+      from: 'relay@example.com',
+      credential: 're_test_only',
+      allowedDomains: [],
+      timeoutMs: 2_000,
+      templates: TEMPLATES,
+    };
+    const approvalLinks: ApprovalLinks = {
+      publicUrl: 'https://relay.example.com',
+      ttlSeconds: 3_600,
+      sign: () => 'unused',
+      pendingGate: () => Promise.resolve(null),
+    };
+    const runId = `run_${randomBytes(6).toString('hex')}`;
+    await realRun(runId);
+    await db.pool.query(
+      `UPDATE runs SET status = 'failed', current_node_id = 'charge',
+         started_at = '2026-12-04T23:57:55Z', finished_at = '2026-12-05T00:00:00Z' WHERE id = $1`,
+      [runId],
+    );
+    // Two steps at the node: the email counts the latest one's attempts.
+    for (const [seq, attempt] of [
+      [1, 1],
+      [2, 3],
+    ])
+      await db.pool.query(
+        `INSERT INTO steps (run_id, step_seq, node_id, node_type, status, attempt, idempotency_key)
+         VALUES ($1, $2::int, 'charge', 'http_request', 'failed', $3, $1 || ':' || $2::text)`,
+        [runId, seq, attempt],
+      );
+    const failed = async (run: string) => {
+      const id = await delivery({}, 'run.failed');
+      await db.pool.query(`UPDATE webhook_deliveries SET payload = $2 WHERE id = $1`, [
+        id,
+        {
+          type: 'run.failed',
+          timestamp: '2026-12-05T00:00:00.000Z',
+          data: {
+            run_id: run,
+            workflow_id: 'wf_pay',
+            to_status: 'failed',
+            current_node_id: 'charge',
+          },
+        },
+      ]);
+      return id;
+    };
+    await db.pool.query(
+      `UPDATE webhook_endpoints SET kind = 'email', url = 'mailto:ops@example.com' WHERE id = $1`,
+      [ENDPOINT],
+    );
+    let gone: string | undefined;
+    try {
+      const ok = await failed(runId);
+      expect(await sender({ email, approvalLinks }).pass()).toBe(1);
+      expect(await row(ok)).toMatchObject({ state: 'succeeded' });
+      expect(sent[0]?.text).toContain(
+        'Started: Dec 4, 2026, 23:57 UTC\nDuration: 2m 05s\nAttempts: 3',
+      );
+      await db.pool.query(`UPDATE webhook_deliveries SET state = 'dead' WHERE id = $1`, [ok]);
+      gone = await failed('run_never_written');
+      expect(await sender({ email, approvalLinks }).pass()).toBe(1);
+      expect(sent).toHaveLength(1);
+      expect(await row(gone)).toMatchObject({
+        state: 'pending',
+        attempts: 1,
+        last_error: 'run_details_unavailable: the run is gone',
+      });
+    } finally {
+      if (gone !== undefined)
+        await db.pool.query(`UPDATE webhook_deliveries SET state = 'dead' WHERE id = $1`, [gone]);
+      await db.pool.query(
+        `UPDATE webhook_endpoints SET kind = 'standard', url = $2 WHERE id = $1`,
+        [ENDPOINT, `${base}/hook?token=t`],
+      );
+    }
+  });
+
+  it('REQ-728: run facts are not read across workspaces', async () => {
+    const sent: EmailMessage[] = [];
+    const email: WebhookEmail = {
+      transport: {
+        name: 'fake',
+        send: (message) => {
+          sent.push(message);
+          return Promise.resolve({ messageId: 'em_x', status: 200, replayed: false });
+        },
+      },
+      from: 'relay@example.com',
+      credential: 're_test_only',
+      allowedDomains: [],
+      timeoutMs: 2_000,
+      templates: TEMPLATES,
+    };
+    const approvalLinks: ApprovalLinks = {
+      publicUrl: 'https://relay.example.com',
+      ttlSeconds: 3_600,
+      sign: () => 'unused',
+      pendingGate: () => Promise.resolve(null),
+    };
+    // A second workspace with its own published workflow and a failed run in it.
+    const otherWs = `ws_other_${suffix}`;
+    await db.pool.query(
+      `INSERT INTO workspaces (id, org_id, name) VALUES ($1, 'org_default', 'Other')`,
+      [otherWs],
+    );
+    const otherWf = await insertWorkflow(db.pool, { workspaceId: otherWs, status: 'published' });
+    const otherRun = `run_${randomBytes(6).toString('hex')}`;
+    await db.pool.query(
+      `INSERT INTO runs (id, workflow_id, workspace_id, definition_snapshot, status, trigger_type, input, trace_id, finished_at)
+       SELECT $1, w.id, $4, w.definition, 'failed', 'manual', '{}'::jsonb, $3, now() FROM workflows w WHERE w.id = $2`,
+      [otherRun, otherWf, randomBytes(16).toString('hex'), otherWs],
+    );
+    // The delivery belongs to WS (its endpoint), but it names the run in the other workspace.
+    const id = await delivery({}, 'run.failed');
+    await db.pool.query(`UPDATE webhook_deliveries SET payload = $2 WHERE id = $1`, [
+      id,
+      {
+        type: 'run.failed',
+        timestamp: '2026-12-05T00:00:00.000Z',
+        data: {
+          run_id: otherRun,
+          workflow_id: 'wf_pay',
+          to_status: 'failed',
+          current_node_id: 'charge',
+        },
+      },
+    ]);
+    await db.pool.query(
+      `UPDATE webhook_endpoints SET kind = 'email', url = 'mailto:ops@example.com' WHERE id = $1`,
+      [ENDPOINT],
+    );
+    try {
+      expect(await sender({ email, approvalLinks }).pass()).toBe(1);
+      expect(sent).toHaveLength(0);
+      expect(await row(id)).toMatchObject({
+        state: 'pending',
+        attempts: 1,
+        last_error: 'run_details_unavailable: the run is gone',
+      });
+    } finally {
+      await db.pool.query(`UPDATE webhook_deliveries SET state = 'dead' WHERE id = $1`, [id]);
+      await db.pool.query(
+        `UPDATE webhook_endpoints SET kind = 'standard', url = $2 WHERE id = $1`,
+        [ENDPOINT, `${base}/hook?token=t`],
+      );
+    }
   });
 
   it('REQ-464: a pending approval email carries signed Approve and Reject links for its address and step; a decided gate gets none', async () => {
@@ -453,6 +637,7 @@ describe('webhook sender', () => {
       credential: 're_test_only',
       allowedDomains: [],
       timeoutMs: 2_000,
+      templates: TEMPLATES,
     };
     let pendingStep: number | null = 4;
     const asked: string[] = [];
@@ -473,6 +658,7 @@ describe('webhook sender', () => {
         id,
         {
           type: 'run.waiting_approval',
+          timestamp: '2026-12-05T00:00:00.000Z',
           data: {
             run_id: 'run_7',
             workflow_id: 'wf_pay',
@@ -483,6 +669,7 @@ describe('webhook sender', () => {
       ]);
       return id;
     };
+    await realRun('run_7', { amount: 120 });
     await db.pool.query(
       `UPDATE webhook_endpoints SET kind = 'email', url = 'mailto:Ops@Example.com' WHERE id = $1`,
       [ENDPOINT],
@@ -502,10 +689,14 @@ describe('webhook sender', () => {
     expect(asked).toEqual([`${WS}/run_7/gate`, `${WS}/run_7/gate`]);
     const [withLinks, without] = sent;
     const line = 'Run run_7 of workflow wf_pay is waiting for approval at step gate.';
-    expect(without?.text).toBe(line);
+    // REQ-728: a gate decided before the send is a plain run email: details and View run, no links.
+    expect(without?.text.split('\n')[0]).toBe(line);
+    expect(without?.text).toContain('Step: gate');
+    expect(without?.text).not.toContain('approvals/confirm');
     const text = withLinks?.text ?? '';
     expect(text.startsWith(line)).toBe(true);
     expect(text).toContain('opening it alone decides nothing');
+    expect(text).toContain('Input: amount: 120');
     const tokens = [...text.matchAll(/\/console\/#\/approvals\/confirm\?t=([\w.-]+)/g)].map(
       (m) => m[1] ?? '',
     );
@@ -522,6 +713,67 @@ describe('webhook sender', () => {
       email: 'ops@example.com',
     });
     expect(reject).toMatchObject({ decision: 'reject', stepSeq: 4 });
+    // The html part's buttons carry the same signed links and the run, on the console URL.
+    const hrefs = [...(withLinks?.html ?? '').matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+    expect(hrefs).toEqual([
+      ...tokens.map((t) => `https://relay.example.com/console/#/approvals/confirm?t=${t}`),
+      'https://relay.example.com/console/#/runs/run_7',
+      'https://relay.example.com/console/#/settings/outbound-webhooks',
+    ]);
+    expect(without?.html).not.toContain('approvals/confirm');
+  });
+
+  it('REQ-728: an approval email whose template fails to render is a failed attempt that backs off, not a crash', async () => {
+    const LINK_SECRET = 'approval-link-secret-for-worker-tests-0123';
+    let sent = 0;
+    // A placeholder the code never fills, so the render throws.
+    const broken = {
+      files: {
+        ...TEMPLATES.files,
+        'notification-approval.html': `${TEMPLATES.files['notification-approval.html'] ?? ''}{{not_supplied}}`,
+      },
+      brand: TEMPLATES.brand,
+    };
+    const email: WebhookEmail = {
+      transport: {
+        name: 'fake',
+        send: () => {
+          sent += 1;
+          return Promise.resolve({ messageId: 'em_4', status: 200, replayed: false });
+        },
+      },
+      from: 'relay@example.com',
+      credential: 're_test_only',
+      allowedDomains: [],
+      timeoutMs: 2_000,
+      templates: broken,
+    };
+    const openedAt = new Date(Date.now() - 60_000);
+    const approvalLinks: ApprovalLinks = {
+      publicUrl: 'https://relay.example.com',
+      ttlSeconds: 3_600,
+      sign: (claims) => signApprovalLink(LINK_SECRET, claims),
+      pendingGate: () => Promise.resolve({ stepSeq: 2, openedAt }),
+    };
+    await db.pool.query(
+      `UPDATE webhook_endpoints SET kind = 'email', url = 'mailto:ops@example.com' WHERE id = $1`,
+      [ENDPOINT],
+    );
+    await realRun('run_9');
+    const id = await delivery({}, 'run.waiting_approval');
+    await db.pool.query(`UPDATE webhook_deliveries SET payload = $2 WHERE id = $1`, [
+      id,
+      {
+        type: 'run.waiting_approval',
+        timestamp: '2026-12-05T00:00:00.000Z',
+        data: { run_id: 'run_9', to_status: 'waiting_approval', current_node_id: 'gate' },
+      },
+    ]);
+    expect(await sender({ email, approvalLinks }).pass()).toBe(1);
+    expect(sent).toBe(0);
+    const after = await row(id);
+    expect(after).toMatchObject({ state: 'pending', attempts: 1 });
+    expect(after.last_error).toMatch(/^template_failed: /);
   });
 
   it('REQ-464: every retry of an approval email sends the same links; a failed gate read is a failed attempt and an expired gate gets no links', async () => {
@@ -542,6 +794,7 @@ describe('webhook sender', () => {
       credential: 're_test_only',
       allowedDomains: [],
       timeoutMs: 2_000,
+      templates: TEMPLATES,
     };
     const openedAt = new Date(Date.now() - 60_000);
     let gate: () => Promise<{ stepSeq: number; openedAt: Date } | null> = () =>
@@ -556,12 +809,14 @@ describe('webhook sender', () => {
       `UPDATE webhook_endpoints SET kind = 'email', url = 'mailto:ops@example.com' WHERE id = $1`,
       [ENDPOINT],
     );
+    await realRun('run_8');
     try {
       const id = await delivery({}, 'run.waiting_approval');
       await db.pool.query(`UPDATE webhook_deliveries SET payload = $2 WHERE id = $1`, [
         id,
         {
           type: 'run.waiting_approval',
+          timestamp: '2026-12-05T00:00:00.000Z',
           data: { run_id: 'run_8', to_status: 'waiting_approval', current_node_id: 'gate' },
         },
       ]);
@@ -604,7 +859,10 @@ describe('webhook sender', () => {
         [id],
       );
       expect(await sender({ email, approvalLinks }).pass()).toBe(1);
-      expect(bodies[3]).toBe('Run run_8 of workflow unknown is waiting for approval at step gate.');
+      expect(bodies[3]?.split('\n')[0]).toBe(
+        'Run run_8 of workflow unknown is waiting for approval at step gate.',
+      );
+      expect(bodies[3]).not.toContain('approvals/confirm');
     } finally {
       await db.pool.query(
         `UPDATE webhook_endpoints SET kind = 'standard', url = $2 WHERE id = $1`,
@@ -630,6 +888,7 @@ describe('webhook sender', () => {
       credential: null,
       allowedDomains: [],
       timeoutMs: 2_000,
+      templates: TEMPLATES,
     };
     await db.pool.query(
       `UPDATE webhook_endpoints SET kind = 'email', url = 'mailto:ops@example.com' WHERE id = $1`,
@@ -697,6 +956,7 @@ describe('webhook sender', () => {
       credential: null,
       allowedDomains: [],
       timeoutMs: 5_000,
+      templates: TEMPLATES,
     };
     const real = createLocalSecretCipher(KEK);
     const down: SecretCipher = {
@@ -752,6 +1012,7 @@ describe('webhook sender', () => {
       credential: null,
       allowedDomains: [],
       timeoutMs: 2_000,
+      templates: TEMPLATES,
     });
     const cases: [WebhookEmail | undefined, RegExp][] = [
       [undefined, /^email_unavailable/],
@@ -900,6 +1161,47 @@ describe('webhook sender', () => {
     const refused = await once({ post, teams: { tokens: good } });
     expect(refused).toMatchObject({ state: 'pending', attempts: 1, last_status: 401 });
     expect(dropped).toEqual(['bot-token-2']);
+  });
+
+  it('REQ-462: a token fetch cut short by shutdown gives the teams_bot delivery back with no attempt counted', async () => {
+    // The token endpoint holds its answer, so the shutdown lands while the fetch is in flight.
+    hang = true;
+    const posted: WebhookPost[] = [];
+    const abort = new AbortController();
+    const tokens = createTeamsBotTokens({
+      timeoutMs: 5_000,
+      fetchToken: (signal) =>
+        fetchClientCredentialsToken(
+          { token_url: `${base}/token`, client_id: 'bot-app', client_auth: 'body' },
+          'bot-secret',
+          { timeoutMs: 5_000, signal },
+        ),
+    });
+    const id = await delivery({}, 'run.waiting_approval');
+    await asTeamsBot(async () => {
+      onReceived = () => {
+        abort.abort();
+      };
+      const pass = sender({
+        abort,
+        teams: { tokens, shutdown: abort.signal },
+        post: (req) => {
+          posted.push(req);
+          return Promise.resolve({ status: 201 });
+        },
+      }).pass();
+      const started = Date.now();
+      await pass;
+      expect(Date.now() - started).toBeLessThan(3_000);
+    });
+    expect(received.map((r) => r.body)).toEqual([expect.stringContaining('client_credentials')]);
+    expect(posted).toHaveLength(0);
+    expect(await row(id)).toMatchObject({
+      state: 'pending',
+      attempts: 0,
+      last_error: null,
+      lease_owner: null,
+    });
   });
 
   it('REQ-237: a failed attempt is retried on the backoff schedule and starts the endpoint failure streak; a success ends it', async () => {

@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-11-28 -->
+<!-- doc: vetted 2026-12-12 -->
 # Project profile
 
 Single source for stack, commands, paths and owners. Other docs link here instead of repeating these.
@@ -9,7 +9,7 @@ Single source for stack, commands, paths and owners. Other docs link here instea
 ## Stack
 | Layer | Choice | Version (pin on first install) |
 |---|---|---|
-| Runtime | Node.js | 26.14.0 (26 LTS, D-1707) |
+| Runtime | Node.js | 26.15.0 (26 LTS, D-1707, D-2665) |
 | Language | TypeScript, `strict` | 6.0.3 |
 | Package manager | pnpm workspaces | 9.15.0 |
 | API | Fastify + Zod + @fastify/swagger | |
@@ -18,10 +18,10 @@ Single source for stack, commands, paths and owners. Other docs link here instea
 | Schema validation | Ajv (draft 2020-12) | |
 | HTTP client | undici, `AbortSignal.timeout` | |
 | Tests | Vitest, Testcontainers | |
-| Console | Vite + React + TanStack Query | |
+| Console | Vite + React + TanStack Query and Router, Tailwind v4 | |
 | Observability | pino, OpenTelemetry SDK, prom-client | |
 | Embeddings (Prism-lite only) | onnxruntime-node, hand-written WordPiece tokenizer, MiniLM pinned by sha256 | 1.31.1 |
-| Local infra | Docker Compose (core default, `--profile addons`) | |
+| Local infra | Docker Compose (core default; `--profile addons`, `site`, `observability`, `scale`, `email`) | |
 | CI | GitHub Actions | |
 | Provided tooling | Python 3.9+ stdlib scripts in `pack/scripts` | |
 
@@ -32,11 +32,22 @@ Single source for stack, commands, paths and owners. Other docs link here instea
 | `apps/worker` | Job claim, lease, step execution loop |
 | `apps/console` | Workflows, runs, trace view, approvals |
 | `apps/trustdesk` | TrustDesk support desk add-on: its own schema and dataset, `--profile addons` only |
+| `apps/prism-lite` | Prism-lite LLM gateway add-on: its own schema, `--profile addons` only |
+| `apps/mcp-server` | Relay MCP server add-on, a stdio process over the public API |
+| `apps/cli` | The `relay` CLI, on `@relay/sdk` |
+| `apps/chaos` | The demo profile's chaos controller (REQ-491) |
+| `apps/site` | The landing page, static files behind Caddy (`--profile site`) |
 | `packages/engine` | State machine, templates, schema check, approval gate, step cap, node executors |
 | `packages/db` | Migrations, Kysely types, repositories |
 | `packages/contract` | Zod request and response schemas shared by the api and the console (ADR-0001) |
 | `packages/clients` | Outbound HTTP: mock world client and OpenAI-compatible provider, behind engine ports (ADR-0001) |
 | `packages/sandbox` | The simulator (REQ-333): the engine on fakes, no I/O. The api runs it in a worker thread, the CLI in process |
+| `packages/sdk` | Typed api client and workflow definition builder, generated from the production OpenAPI document |
+| `packages/platform` | Shared run-event types for the change feed and SSE |
+| `packages/adapters-redis` | Optional Redis event bus and rate-limit store (`--profile scale`, ADR-0008) |
+| `packages/code-sandbox` | The QuickJS sandbox behind the `code` step |
+| `packages/nl-compiler` | The NL workflow compiler add-on |
+| `packages/openapi-import` | The OpenAPI importer behind imported operation steps |
 | `pack/` | Provided starter data and scripts, copied verbatim (see below) |
 | `examples/` | Add-on workflows (outside the engine) |
 | `specs/` | Requirements with REQ ids |
@@ -70,11 +81,11 @@ Single source for stack, commands, paths and owners. Other docs link here instea
 | Point-in-time backups, restore, drill | `pnpm db:pitr base\|wal <dir>`, `pnpm db:pitr restore <dir> [--to <time>] --yes`, `pnpm db:pitr drill <dir>` (needs `RELAY_BACKUP_KEY_FILE` and `compose.pitr.yaml`) | yes |
 | Backup and restore | `pg_dump` and `pg_restore` through `docker compose exec` ([RUNBOOK.md](docs/RUNBOOK.md#backup-and-restore)) | yes, by hand |
 | Landing page counts | `docker compose logs --no-log-prefix site \| pnpm site:stats` (site built with `RELAY_SITE_ANALYTICS=on`, REQ-403) | yes |
-| Load test | `pnpm load --scenario <1-4>` (SAD section 2 scenarios against a running stack) | yes, with the stack up |
+| Load test | `pnpm load --scenario <1-5>` (SAD section 2 scenarios, and 5 the saturation step test, against a running stack) | yes, with the stack up |
 | Purge | `pnpm db:purge` (SAD 13.1.5) | deferred |
 
 ## Feature flags
-Every flag is an env var, off by default (PLAYBOOK section 9). Remove a flag once its feature is on by default or cut.
+Every flag is an env var with a default per profile, registered in `packages/contract/src/flags.ts`, which is the full list (PLAYBOOK section 9). The rows below are the add-on and platform flags this profile tracks. Remove a flag once its feature is on by default or cut.
 
 | Flag | Default | Owner | Removal trigger |
 |---|---|---|---|
@@ -92,7 +103,7 @@ Every flag is an env var, off by default (PLAYBOOK section 9). Remove a flag onc
 |---|---|---|
 | local | Docker Compose | `mock` |
 | ci | GitHub Actions, add-ons absent | `mock` |
-| demo | local or Fly.io/Render (optional) | `direct` or `prism` |
+| demo | local, or the hosted trial (`deploy/hosted-trial/`) | `direct`, `prism` or the demo's scripted model |
 
 ## Ports
 | Service | Port |
@@ -105,4 +116,7 @@ Every flag is an env var, off by default (PLAYBOOK section 9). Remove a flag onc
 | Prism-lite (addons) | 8090 |
 | Landing page (`--profile site`) | 8085 |
 | Second mock LLM provider, beta (addons) | 9002 |
-| Jaeger UI (addons) | 16686 |
+| Jaeger UI, OTLP (addons) | 16686, 4318 |
+| TrustDesk (addons) | 8095 |
+| Mailpit (`--profile email`) | 8025, 1025 |
+| Prometheus, Alertmanager, Grafana (`--profile observability`) | 9090, 9093, 3000 |

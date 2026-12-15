@@ -5,7 +5,7 @@ import { claimProblems } from '../../../console/src/copy/copy.js';
 
 const read = (path: string): string =>
   readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
-const html = read('../../index.html');
+const html = read('../../demo.html');
 const css = read('../../src/site.css');
 
 const text = (fragment: string): string =>
@@ -30,12 +30,15 @@ function rulesFor(selector: string): string {
 }
 
 describe('how it works in three steps (REQ-394)', () => {
-  it('REQ-394: three steps in order, Build, Test, Run with approvals, after the proof points', () => {
+  it('REQ-394: three steps in order, Build, Test, Run with approvals, on the demo page after the recorded runs', () => {
     expect(html).toMatch(/<h2 id="how-title">How it works in three steps<\/h2>/);
     const headings = steps().map((s) => text(/<h3>([\s\S]*?)<\/h3>/.exec(s.body)?.[1] ?? ''));
     expect(headings).toEqual(['1 Build', '2 Test', '3 Run with approvals']);
-    expect(html.indexOf('id="how-title"')).toBeGreaterThan(html.indexOf('id="proof-title"'));
-    expect(html.indexOf('id="how-title"')).toBeLessThan(html.indexOf('id="audiences-title"'));
+    // The recorded runs are the demo section; its headline sits in the page hero (D-3152).
+    expect(html.indexOf('id="demo"')).toBeGreaterThan(html.indexOf('id="demo-title"'));
+    expect(html.indexOf('id="how-title"')).toBeGreaterThan(html.indexOf('id="demo"'));
+    // Off the landing page since D-3055.
+    expect(read('../../index.html')).not.toContain('id="how-title"');
   });
 
   it('REQ-394: each clip draws its console screen and describes it in text', () => {
@@ -94,7 +97,12 @@ describe('how it works in three steps (REQ-394)', () => {
     const settle = /@keyframes settle\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
     const props = [...settle.matchAll(/([a-z-]+):/g)].map((m) => m[1]);
     expect(new Set(props)).toEqual(new Set(['opacity', 'transform']));
-    expect(css).not.toMatch(/animation-iteration-count|infinite/);
+    // The only loop on the page is the integrations strip, which has a pause button (D-3041).
+    const loops = [...css.matchAll(/([^{}\n]+)\{\s*animation:[^;}]*\binfinite\b/g)].map((m) =>
+      m[1]?.trim(),
+    );
+    expect(loops).toEqual([":root:not([data-motion='reduce']) .marquee.playing .marquee-row"]);
+    expect(css).not.toMatch(/animation-iteration-count/);
   });
 
   it('REQ-394: the motion sits behind scroll-timeline support and no-preference, so reduced motion shows the final frame', () => {

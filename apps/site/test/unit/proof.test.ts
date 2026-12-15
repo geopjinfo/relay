@@ -2,8 +2,15 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { claimProblems } from '../../../console/src/copy/copy.js';
+import { parseClaimsData } from '../../src/proof/claims.js';
 
-const html = readFileSync(fileURLToPath(new URL('../../index.html', import.meta.url)), 'utf8');
+const read = (path: string): string =>
+  readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
+const html = read('../../index.html');
+const data = parseClaimsData(
+  JSON.parse(read('../../src/claims.json')),
+  JSON.parse(read('../../src/measured.json')),
+);
 
 /** The page's readable text: tags dropped, entities left, whitespace folded. */
 function text(fragment: string): string {
@@ -13,50 +20,51 @@ function text(fragment: string): string {
     .trim();
 }
 
-function proofItems(): { id: string; body: string }[] {
-  return [...html.matchAll(/<li class="proof-item" id="([^"]+)">([\s\S]*?)<\/li>/g)].map((m) => ({
-    id: m[1] ?? '',
-    body: m[2] ?? '',
-  }));
+/** A feature cell's body, found by its heading. */
+function cell(heading: string): string {
+  return (
+    [...html.matchAll(/<li class="feature">([\s\S]*?)<\/li>/g)]
+      .map((m) => m[1] ?? '')
+      .find((c) => c.includes(`<h3>${heading}</h3>`)) ?? ''
+  );
 }
 
 describe('proof points (REQ-393)', () => {
-  it('REQ-393: the five parts of the promise appear in the brand order', () => {
-    const headings = proofItems().map((p) => text(/<h3>([\s\S]*?)<\/h3>/.exec(p.body)?.[1] ?? ''));
-    expect(headings).toEqual([
-      'Every run finishes',
-      'Without repeating a step',
-      'You decide',
-      'The AI stays in bounds',
-      'You can show how',
-    ]);
-  });
-
-  it('REQ-393: each part names the product screen that proves it, with a text description', () => {
-    const captions = proofItems().map((p) =>
-      text(/<figcaption>([\s\S]*?)<\/figcaption>/.exec(p.body)?.[1] ?? ''),
-    );
-    expect(captions).toEqual([
-      'The run timeline',
-      'The step inspector',
-      'The approval card',
-      'The AI step',
-      'The run page',
-    ]);
-    for (const p of proofItems()) {
-      const alt = /\salt="([^"]+)"/.exec(p.body)?.[1] ?? '';
-      expect(alt.length, p.id).toBeGreaterThan(40);
+  it('REQ-393: the five parts of the promise sit on the feature cells that state them, each with its claim id (D-3162)', () => {
+    const where: [string, string[]][] = [
+      ['Recovers on its own', ['finishes', 'once']],
+      ['Approvals where people are', ['decide']],
+      ['AI that stays in bounds', ['ai-bounds']],
+      ['See every step', ['show-how']],
+    ];
+    for (const [heading, claims] of where) {
+      const body = cell(heading);
+      expect(
+        [...body.matchAll(/data-claim="([^"]+)"/g)].flatMap((m) => (m[1] ?? '').split(/\s+/)),
+        heading,
+      ).toEqual(claims);
+      // The id ties the sentence to its entry in claims.json, which names the proof behind it.
+      for (const id of claims) {
+        expect(data.claims.find((c) => c.id === id)?.proofs.length ?? 0, id).toBeGreaterThan(0);
+      }
+      // No visible Proof link: the proof lives in docs/proof.md, linked from the README.
+      expect(body, heading).not.toMatch(/proof\.html|>Proof</);
     }
+    expect(html).not.toContain('class="proof-item"');
   });
 
-  it('REQ-393: each screen shows the product fact in the console words', () => {
-    const [finishes, once, decide, ai] = proofItems().map((p) => p.body);
-    expect(finishes).toContain('HTTP 503 on attempt 1 and HTTP 200 on attempt 2');
-    expect(text(once ?? '')).toContain('{run_id}:{step_seq}');
-    expect(text(once ?? '')).toMatch(/a service that honours the key acted on it at most once/i);
-    expect(once).toContain('succeeded on attempt 2, with the idempotency key');
-    expect(decide).toContain('with Reject and Approve buttons');
-    expect(ai).toContain('not one of the allowed values refund_request, complaint and question');
+  it('REQ-393: each cell says its product fact in the words the claim uses', () => {
+    const recovers = text(cell('Recovers on its own'));
+    expect(recovers).toContain('picks the run up at the step it reached and retries what failed');
+    expect(recovers).toContain('{run_id}:{step_seq}');
+    expect(recovers).toMatch(/a service that honours the key acts on it at most once/i);
+    expect(text(cell('Approvals where people are'))).toContain(
+      'the decision is recorded with who, when and what they saw',
+    );
+    expect(text(cell('AI that stays in bounds'))).toContain(
+      'can only pick the options you declared',
+    );
+    expect(text(cell('See every step'))).toContain('a step trace you can read back');
   });
 
   it('REQ-393: every sentence on the page passes the brand claims check', () => {
@@ -77,7 +85,7 @@ describe('proof points (REQ-393)', () => {
 
   it('REQ-393: says where the screens come from, and shows nothing the product lacks', () => {
     expect(text(html)).toContain(
-      'The screens below are taken from the console, running the seeded support ticket triage workflow.',
+      'Screens from the console, running the seeded support ticket triage workflow.',
     );
     expect(html).not.toMatch(/download (the )?trace/i);
     expect(html).not.toMatch(/keeps its full trace/i);

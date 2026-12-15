@@ -34,6 +34,18 @@ export interface FailureOutcome {
   readonly endpointDisabled: boolean;
 }
 
+/** What an email about a run states beyond its event (REQ-728, D-3078). */
+export interface RunEmailFacts {
+  readonly startedAt: Date | null;
+  readonly finishedAt: Date | null;
+  /** The run's input as stored; the sender summarises and redacts it. */
+  readonly input: unknown;
+  /** The definition snapshot's `redaction` block, or null when it has none. */
+  readonly redaction: unknown;
+  /** The attempt of the run's latest step at the node asked for, or null when there is none. */
+  readonly stepAttempt: number | null;
+}
+
 /**
  * The worker's side of outbound webhooks (REQ-237, D-339): every workspace, since the worker
  * role's policies on both tables are open and the sender serves them all. Each write is fenced
@@ -52,6 +64,12 @@ export interface WebhookSendRepository {
   release(id: string, owner: string, retryAt: Date): Promise<void>;
   /** Deletes up to `limit` succeeded or dead deliveries created more than `olderThanSeconds` ago. */
   purge(olderThanSeconds: number, limit: number): Promise<number>;
+  /** A run's times, input and the attempt at `nodeId`, for its email; null when there is no such run. */
+  runFacts(
+    workspaceId: string,
+    runId: string,
+    nodeId: string | null,
+  ): Promise<RunEmailFacts | null>;
 }
 
 /** `last_error` holds at most 500 characters. */
@@ -194,6 +212,39 @@ export function createWebhookSendRepository(db: Kysely<Database>): WebhookSendRe
            ORDER BY created_at
            LIMIT ${limit})`.execute(db);
       return Number(res.numAffectedRows ?? 0n);
+    },
+    async runFacts(workspaceId, runId, nodeId) {
+      const run = await db
+        .selectFrom('runs')
+        .select([
+          'started_at',
+          'finished_at',
+          'input',
+          sql`definition_snapshot -> 'redaction'`.as('redaction'),
+        ])
+        .where('id', '=', runId)
+        .where('workspace_id', '=', workspaceId)
+        .executeTakeFirst();
+      if (run === undefined) return null;
+      const step =
+        nodeId === null
+          ? undefined
+          : await db
+              .selectFrom('steps')
+              .select('attempt')
+              .where('run_id', '=', runId)
+              .where('workspace_id', '=', workspaceId)
+              .where('node_id', '=', nodeId)
+              .orderBy('step_seq', 'desc')
+              .limit(1)
+              .executeTakeFirst();
+      return {
+        startedAt: run.started_at,
+        finishedAt: run.finished_at,
+        input: run.input,
+        redaction: run.redaction ?? null,
+        stepAttempt: step?.attempt ?? null,
+      };
     },
   };
 }

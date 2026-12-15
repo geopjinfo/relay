@@ -152,8 +152,8 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
   },
 ];
 
-/** Where the empty states' "learn more" links point: the README sections on the repo. */
-const README = 'https://github.com/geopjinfo/relay-capstone/blob/main/README.md';
+/** Where the empty states' "learn more" links point: the wiki pages on the repo. */
+const WIKI = 'https://github.com/geopjinfo/relay/wiki';
 
 /** The glossary entry for a term; a missing one is a copy bug, so it throws. */
 export function glossaryEntry(term: string): GlossaryEntry {
@@ -172,7 +172,7 @@ export interface EmptyStateCopy {
   readonly concept: string;
   /** The next step from this screen: an in-console route or the API reference. */
   readonly action: { readonly label: string; readonly href: string };
-  /** The README section that explains the concept, opened in a new tab. */
+  /** The wiki page that explains the concept, opened in a new tab. */
   readonly link: { readonly label: string; readonly href: string };
   /** The drawing above it (REQ-306): schematic in Developer, friendlier in Simple. */
   readonly illustration: IllustrationSubject;
@@ -197,28 +197,28 @@ export const EMPTY_STATES = {
     title: 'No workflows yet',
     concept: plainFor('Workflow'),
     action: { label: 'Open the API reference', href: '/docs' },
-    link: { label: 'See the demo workflows', href: `${README}#demo-workflows` },
+    link: { label: 'See the example workflows', href: `${WIKI}/Setup#demo-workflows` },
     illustration: 'workflows',
   },
   runs: {
     title: 'No runs yet',
     concept: plainFor('Run'),
     action: { label: 'Go to workflows', href: '#/workflows' },
-    link: { label: 'How a run moves', href: `${README}#how-a-run-moves` },
+    link: { label: 'How a run moves', href: `${WIKI}#how-a-run-moves` },
     illustration: 'runs',
   },
   pendingApprovals: {
     title: 'No pending approvals',
     concept: plainFor('Approval'),
     action: { label: 'Go to runs', href: '#/runs' },
-    link: { label: 'How approvals work', href: `${README}#run-state-machine` },
+    link: { label: 'How approvals work', href: `${WIKI}/Run-state-machine-and-recovery` },
     illustration: 'approvals',
   },
   decidedApprovals: {
     title: 'No decided approvals',
     concept: plainFor('Approval'),
     action: { label: 'See pending approvals', href: '#/approvals' },
-    link: { label: 'How approvals work', href: `${README}#run-state-machine` },
+    link: { label: 'How approvals work', href: `${WIKI}/Run-state-machine-and-recovery` },
     illustration: 'approvals',
   },
 } as const satisfies Readonly<Record<string, EmptyStateCopy>>;
@@ -228,10 +228,7 @@ export const EMPTY_STATES = {
  * until dismissed; Help brings them back.
  */
 export const HINTS = {
-  workflows:
-    'Open a workflow in the builder to see its steps as a graph and try it on sample data.',
   runs: 'Filter the list, then save the filters as a view to come back to them in one click.',
-  approvals: 'A run waits here until someone decides: Approve lets it go on, Reject stops it.',
   builder: 'Select a step and press an arrow key to move it; Tidy puts every step back in place.',
 } as const satisfies Readonly<Record<string, string>>;
 

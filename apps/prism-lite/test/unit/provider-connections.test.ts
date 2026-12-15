@@ -189,6 +189,55 @@ describe('provider connections', () => {
     }
   });
 
+  it.each([
+    [
+      Object.assign(new Error('duplicate key'), {
+        code: '23505',
+        severity: 'ERROR',
+        routine: '_bt_check_unique',
+        detail: 'Key (id)=(secret-row) already exists.',
+      }),
+      '"sqlstate":"23505"',
+    ],
+    // A five-letter errno is not a SQLSTATE without the pg error shape around it.
+    [Object.assign(new Error('write EPIPE secret-host'), { code: 'EPIPE' }), '"error":"Error"'],
+    [
+      Object.assign(new TypeError('connect ECONNREFUSED secret-host:5432'), {
+        code: 'ECONNREFUSED',
+      }),
+      '"error":"TypeError"',
+    ],
+  ])(
+    'REQ-411: a failed connection request logs a reason code, never the error text (%#)',
+    async (err, reason) => {
+      const { service, insert } = fixture();
+      insert.mockRejectedValueOnce(err);
+      const lines: string[] = [];
+      const adminToken = randomUUID();
+      const app = buildApp({
+        logger: pino({ level: 'trace' }, { write: (line: string) => void lines.push(line) }),
+        chat: { completions: vi.fn() },
+        connections: { adminToken, service },
+      });
+      try {
+        const response = await app.inject({
+          method: 'POST',
+          url: `/admin/workspaces/${workspace}/connections`,
+          headers: { authorization: `Bearer ${adminToken}` },
+          payload: input,
+        });
+        expect(response.statusCode).toBe(500);
+        const failed = lines.filter((l) => l.includes('provider connection request failed'));
+        expect(failed).toHaveLength(1);
+        expect(failed[0]).toContain(reason);
+        expect(lines.join('\n')).not.toMatch(/secret-row|secret-host|ECONNREFUSED|EPIPE/);
+        expect(lines.join('\n')).not.toContain(apiKey);
+      } finally {
+        await app.close();
+      }
+    },
+  );
+
   it('REQ-411: accepts provider-specific base paths and rejects query, fragment, and userinfo', () => {
     const valid = 'https://models.example.com/v1beta/openai/';
     expect(clients.ProviderConnectionInput.safeParse({ ...input, baseUrl: valid }).success).toBe(
@@ -292,11 +341,13 @@ describe('provider connections', () => {
     expect(await service.resolve(workspace, route)).toBeUndefined();
   });
 
-  it('REQ-411: blocks loopback destinations even when a provider URL was allowlisted', async () => {
+  it('REQ-411: blocks loopback destinations even when a provider URL was allowlisted, logging the reason code', async () => {
+    const warn = vi.fn();
     const client = createConnectionClient({
       timeoutMs: 250,
       maxResponseBytes: 1_024,
       signal: new AbortController().signal,
+      log: { warn },
     });
     try {
       const target = await client.complete(
@@ -311,12 +362,17 @@ describe('provider connections', () => {
       );
       expect(target).toMatchObject({ kind: 'failed', failure: 'unavailable' });
       expect(await client.probe('https://127.0.0.1/v1', apiKey, ['chat'], 'openai')).toBe(false);
+      expect(warn).toHaveBeenCalledWith(
+        { reason: 'destination_blocked', api: 'openai' },
+        'provider probe failed',
+      );
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(apiKey);
     } finally {
       await client.close();
     }
   });
 
-  it('REQ-411: a public model catalog cannot make a rejected credential pass the probe', async () => {
+  it('REQ-411: a public model catalog cannot make a rejected credential pass the probe, and the status is logged', async () => {
     const exchange = vi.spyOn(clients, 'exchange').mockImplementation((req) =>
       Promise.resolve({
         status: req.method === 'GET' ? 200 : 401,
@@ -326,14 +382,83 @@ describe('provider connections', () => {
         body: req.method === 'GET' ? { data: [{ id: 'vendor/chat' }] } : { error: 'invalid key' },
       }),
     );
+    const warn = vi.fn();
     const client = createConnectionClient({
       timeoutMs: 30_000,
       maxResponseBytes: 1_024,
       signal: new AbortController().signal,
+      log: { warn },
     });
     try {
       expect(await client.probe(origin.baseUrl, apiKey, input.models, 'openai')).toBe(false);
       expect(exchange).toHaveBeenCalledOnce();
+      expect(warn).toHaveBeenCalledWith(
+        { reason: 'status_401', api: 'openai' },
+        'provider probe failed',
+      );
+    } finally {
+      exchange.mockRestore();
+      await client.close();
+    }
+  });
+
+  const goodCompletion = { choices: [{ message: { content: 'pong' } }] };
+  it.each([
+    ['status_500', 'openai', { status: 500, tooLarge: true }],
+    ['status_429', 'openai', { status: 429, unparsedJson: true }],
+    ['status_503', 'openai', { status: 503, body: goodCompletion }],
+    ['response_too_large', 'openai', { tooLarge: true, unparsedJson: true }],
+    ['unparsed_json', 'openai', { unparsedJson: true }],
+    ['unexpected_shape', 'openai', { body: { choices: [] } }],
+    ['status_500', 'anthropic', { status: 500, tooLarge: true }],
+  ] as const)(
+    'REQ-411: the probe reports %s before any lesser reason (%s)',
+    async (reason, api, answer) => {
+      const exchange = vi.spyOn(clients, 'exchange').mockResolvedValue({
+        status: 200,
+        headers: {},
+        tooLarge: false,
+        unparsedJson: false,
+        body: {},
+        ...answer,
+      });
+      const warn = vi.fn();
+      const client = createConnectionClient({
+        timeoutMs: 30_000,
+        maxResponseBytes: 1_024,
+        signal: new AbortController().signal,
+        log: { warn },
+      });
+      try {
+        expect(await client.probe(origin.baseUrl, apiKey, input.models, api)).toBe(false);
+        expect(warn).toHaveBeenCalledWith({ reason, api }, 'provider probe failed');
+      } finally {
+        exchange.mockRestore();
+        await client.close();
+      }
+    },
+  );
+
+  it.each([
+    ['upstream_timeout', Object.assign(new Error('timed out'), { code: 'upstream_timeout' })],
+    [
+      'upstream_network',
+      Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'upstream_network' }),
+    ],
+    ['unknown', new Error('something else')],
+    ['unknown', Object.assign(new Error('pool closed'), { code: 'pool_closed' })],
+  ])('REQ-411: a probe that throws logs %s, never a silent false', async (reason, err) => {
+    const exchange = vi.spyOn(clients, 'exchange').mockRejectedValue(err);
+    const warn = vi.fn();
+    const client = createConnectionClient({
+      timeoutMs: 30_000,
+      maxResponseBytes: 1_024,
+      signal: new AbortController().signal,
+      log: { warn },
+    });
+    try {
+      expect(await client.probe(origin.baseUrl, apiKey, input.models, 'anthropic')).toBe(false);
+      expect(warn).toHaveBeenCalledWith({ reason, api: 'anthropic' }, 'provider probe failed');
     } finally {
       exchange.mockRestore();
       await client.close();
@@ -349,6 +474,7 @@ describe('provider connections', () => {
       timeoutMs: 1_000,
       maxResponseBytes: 1_024,
       signal: new AbortController().signal,
+      log: { warn: () => undefined },
     });
     complete.mockImplementation(() =>
       provider.complete(
@@ -420,7 +546,7 @@ describe('provider connections', () => {
     expect(requests.rows.at(-1)).toMatchObject({ costMicros: 525n, chargedMicros: 525n });
   });
 
-  it("REQ-411: prompt capture stores a workspace connection call only under that workspace's own switch, so no other workspace can turn it on or read it", async () => {
+  it("REQ-411: a connection call is captured only under its own workspace's switch", async () => {
     const { service } = fixture();
     const connection = await service.register(workspace, input);
     const id = connection?.id ?? '';
@@ -454,6 +580,7 @@ describe('provider connections', () => {
       timeoutMs: 30_000,
       maxResponseBytes: 1_024,
       signal: new AbortController().signal,
+      log: { warn: () => undefined },
     });
     const response = { status: 200, headers: {}, tooLarge: false, unparsedJson: false };
     const completion = {

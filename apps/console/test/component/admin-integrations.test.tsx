@@ -11,7 +11,7 @@ const SECTIONS = [
   {
     page: 'api-keys',
     heading: 'API keys',
-    group: 'Access',
+    group: 'Build and run',
     flag: 'RELAY_API_KEYS',
     path: '/api-keys',
     body: { api_keys: [] },
@@ -20,7 +20,7 @@ const SECTIONS = [
   {
     page: 'secrets',
     heading: 'Secrets',
-    group: 'Automation',
+    group: 'Build and run',
     flag: 'RELAY_SECRETS',
     path: '/secrets',
     body: { secrets: [] },
@@ -29,7 +29,7 @@ const SECTIONS = [
   {
     page: 'outbound-webhooks',
     heading: 'Outbound webhooks',
-    group: 'Automation',
+    group: 'Build and run',
     flag: 'RELAY_WEBHOOKS',
     path: '/webhooks',
     body: { webhooks: [] },
@@ -38,7 +38,7 @@ const SECTIONS = [
   {
     page: 'schedules',
     heading: 'Schedules',
-    group: 'Automation',
+    group: 'Build and run',
     flag: 'RELAY_SCHEDULES',
     path: '/catalog/workflows?limit=50',
     body: { workflows: [], next_cursor: null },
@@ -48,10 +48,12 @@ const SECTIONS = [
 
 function boot({
   disabled,
+  unreported,
   optIn = true,
   profile = 'production',
 }: {
   disabled?: (typeof SECTIONS)[number]['flag'];
+  unreported?: (typeof SECTIONS)[number]['flag'];
   optIn?: boolean;
   profile?: 'production' | 'graded';
 } = {}): Response {
@@ -59,7 +61,10 @@ function boot({
     profile,
     flags: [
       { name: 'RELAY_ADMIN_INTEGRATIONS', value: optIn },
-      ...SECTIONS.map(({ flag }) => ({ name: flag, value: flag !== disabled })),
+      ...SECTIONS.filter(({ flag }) => flag !== unreported).map(({ flag }) => ({
+        name: flag,
+        value: flag !== disabled,
+      })),
     ].map((flag) => ({ ...flag, source: 'env', graded: 'forced_off', description: flag.name })),
   });
 }
@@ -94,6 +99,33 @@ it.each(SECTIONS)(
     const { calls } = renderSignedIn({
       hash: `#/settings/admin/${page}`,
       routes: { 'GET /ops/flags': () => boot({ disabled: flag }) },
+    });
+
+    expect(await screen.findByText(flag)).toBeInTheDocument();
+    expect(calls.some((call) => call.path === path)).toBe(false);
+  },
+);
+
+it.each(SECTIONS)(
+  'REQ-437: $heading shows its off state when its own flag is off, without the integrations opt-in (D-3251)',
+  async ({ page, flag, path }) => {
+    const { calls } = renderSignedIn({
+      hash: `#/settings/admin/${page}`,
+      routes: { 'GET /ops/flags': () => boot({ optIn: false, disabled: flag }) },
+    });
+
+    expect(await screen.findByText(flag)).toBeInTheDocument();
+    expect(screen.getByText(/This section is disabled for this deployment/)).toBeInTheDocument();
+    expect(calls.some((call) => call.path === path)).toBe(false);
+  },
+);
+
+it.each(SECTIONS)(
+  'REQ-437: with the integrations opt-in on, $heading treats an unreported flag as off (D-3251)',
+  async ({ page, flag, path }) => {
+    const { calls } = renderSignedIn({
+      hash: `#/settings/admin/${page}`,
+      routes: { 'GET /ops/flags': () => boot({ unreported: flag }) },
     });
 
     expect(await screen.findByText(flag)).toBeInTheDocument();
@@ -219,11 +251,11 @@ it('REQ-437: an Admin can pause and resume an enabled schedule using the existin
   ]);
 });
 
-it('REQ-437: opting out preserves endpoint-based availability', async () => {
+it('REQ-437: opting out keeps endpoint-based availability for a flag the api does not report (D-3251)', async () => {
   const { calls } = renderSignedIn({
     hash: '#/settings/admin/api-keys',
     routes: {
-      'GET /ops/flags': () => boot({ optIn: false, disabled: 'RELAY_API_KEYS' }),
+      'GET /ops/flags': () => boot({ optIn: false, unreported: 'RELAY_API_KEYS' }),
       'GET /api-keys': () => apiError(404, 'not_found', 'Disabled'),
     },
   });
@@ -242,7 +274,7 @@ it('REQ-437: graded keeps its read-only Admin behavior', async () => {
     },
   });
 
-  expect(await screen.findByText('Admin is read-only in the graded profile.')).toBeInTheDocument();
+  expect(await screen.findByText('Admin is read-only in the core profile.')).toBeInTheDocument();
   expect(screen.queryByText('RELAY_API_KEYS')).not.toBeInTheDocument();
   expect(calls.some(({ path }) => path === '/api-keys')).toBe(false);
 });
@@ -306,6 +338,7 @@ it('REQ-437: the Secrets section sends a write-only value to the existing versio
     },
   });
 
+  await user.click(await screen.findByRole('button', { name: 'Add secret' }));
   await user.type(await screen.findByLabelText('Secret name'), 'DEPLOY');
   const field = screen.getByLabelText('Secret value');
   expect(field).toHaveAttribute('type', 'password');
@@ -379,6 +412,7 @@ it.each([
     heading: 'API keys',
     path: '/api-keys',
     list: { api_keys: [] },
+    opener: 'Create key',
     field: 'Key name',
     input: 'Deploy',
     option: 'runs:read',
@@ -402,6 +436,7 @@ it.each([
     heading: 'Outbound webhooks',
     path: '/webhooks',
     list: { webhooks: [] },
+    opener: 'Add webhook',
     field: 'Endpoint URL',
     input: 'https://example.test/events',
     option: 'run.failed',
@@ -415,7 +450,20 @@ it.each([
   },
 ])(
   'REQ-437: $page guards pending issuance when navigating to another Admin section',
-  async ({ page, heading, path, list, field, input, option, submit, copy, credential, value }) => {
+  async ({
+    page,
+    heading,
+    path,
+    list,
+    opener,
+    field,
+    input,
+    option,
+    submit,
+    copy,
+    credential,
+    value,
+  }) => {
     const user = userEvent.setup();
     let respond: (response: Response) => void = () => undefined;
     const response = new Promise<Response>((resolve) => {
@@ -431,11 +479,17 @@ it.each([
       },
     });
 
+    // D-3302, D-3303: the form opens in a dialog from a panel button and may close mid-request.
+    await user.click(await screen.findByRole('button', { name: opener }));
     await user.type(await screen.findByLabelText(field), input);
     await user.click(screen.getByLabelText(option));
     await user.click(screen.getByRole('button', { name: submit }));
     await waitFor(() => {
       expect(calls).toContainEqual(expect.objectContaining({ method: 'POST', path }));
+    });
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByLabelText(field)).not.toBeInTheDocument();
     });
 
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
@@ -448,13 +502,13 @@ it.each([
 
       confirm.mockReturnValue(true);
       await user.click(secrets);
-      await screen.findByLabelText('Secret name');
+      await screen.findByRole('button', { name: 'Add secret' });
       respond(json(201, credential));
       await waitFor(() => {
         expect(queryClient.isMutating()).toBe(0);
       });
       await user.click(screen.getByRole('link', { name: heading }));
-      await screen.findByLabelText(field);
+      await screen.findByRole('button', { name: opener });
       expect(screen.queryByRole('button', { name: copy })).not.toBeInTheDocument();
       expect(document.body).not.toHaveTextContent(value);
     } finally {

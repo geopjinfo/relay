@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { pino } from 'pino';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ClaimedEvalRun, EvalWorkRepository, ModelPrice, NewEvalResult } from '@relay/db';
 import { loadCatalog, type AiProvider, type AiRequest, type AiResponse } from '@relay/engine';
 import {
@@ -9,6 +9,8 @@ import {
   scoreCase,
   type EvalRunnerDeps,
 } from '../../../src/services/eval-runner.js';
+import { EVAL_FIRES_PER_PASS, EVAL_SCHEDULE_POLL_MS } from '../../../src/compose.js';
+import { startWebhookLoop } from '../../../src/runner/webhook-loop.js';
 
 // REQ-283 part two (D-1673): the worker runs each case through the ai executor with the case's
 // input as the trigger body, scores exact matches on the expected fields, and stores each result
@@ -329,12 +331,55 @@ describe('eval runner', () => {
     expect(repo.calls).toEqual(['claim', 'fire']);
   });
 
-  it('REQ-500: a fire that fails is logged and reported as nothing taken', async () => {
+  it('REQ-500: a fire that fails throws, so the schedule loop backs off instead of polling flat', async () => {
     const repo = fakeRepo([]);
     repo.fireError = new Error('connection reset');
     const { p } = provider(() => reply('{}'));
     const schedules = { max: 10, activeLimit: 3, nextAfter: () => null };
-    expect(await createEvalRunner(deps(repo, p, { schedules })).fireSchedules()).toBe(0);
+    await expect(createEvalRunner(deps(repo, p, { schedules })).fireSchedules()).rejects.toThrow(
+      'connection reset',
+    );
+  });
+
+  it('REQ-500: the schedule loop backs off a failing pass up to 30 s, holds 30 s on the 4th and 5th failure, and polls again after one that works', async () => {
+    vi.useFakeTimers();
+    let fires: { stop: () => Promise<void> } | undefined;
+    try {
+      const repo = fakeRepo([]);
+      const at: number[] = [];
+      const warned: string[] = [];
+      // Fires 1-5 and 7 fail as a whole (the database down); fires 6 and 8 go through.
+      repo.fireDue = () => {
+        at.push(Date.now());
+        return [1, 2, 3, 4, 5, 7].includes(at.length)
+          ? Promise.reject(new Error('connection reset'))
+          : Promise.resolve({ fired: [], failed: [] });
+      };
+      const loopLog = pino({ level: 'warn' }, { write: (line: string) => warned.push(line) });
+      const { p } = provider(() => reply('{}'));
+      const schedules = { max: EVAL_FIRES_PER_PASS, activeLimit: 3, nextAfter: () => null };
+      const runner = createEvalRunner(deps(repo, p, { schedules }));
+      const start = Date.now();
+      // Wired as composeWorker wires the eval schedule loop.
+      fires = startWebhookLoop({
+        pass: () => runner.fireSchedules(),
+        batch: EVAL_FIRES_PER_PASS,
+        pollMs: EVAL_SCHEDULE_POLL_MS,
+        purgeEveryMs: Number.POSITIVE_INFINITY,
+        log: loopLog,
+        label: 'eval schedule',
+      });
+      await vi.advanceTimersByTimeAsync(140_000);
+      // Waits after fires 1-5 are 10, 20, then 30, 30, 30 s (uncapped would be 40, 80, 160).
+      expect(at.map((t) => t - start)).toEqual([
+        5_000, 15_000, 35_000, 65_000, 95_000, 125_000, 130_000, 140_000,
+      ]);
+      expect(warned.filter((l) => l.includes('eval schedule pass failed'))).toHaveLength(6);
+    } finally {
+      // Stop the loop even when an assertion above fails, so no timer outlives the test.
+      await fires?.stop();
+      vi.useRealTimers();
+    }
   });
 
   it('REQ-500: failed fires do not count, so a pass of failing schedules waits for the next poll', async () => {

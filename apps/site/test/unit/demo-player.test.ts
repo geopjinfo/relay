@@ -7,7 +7,7 @@ import type { ShowcaseId } from '../../src/demo/model.js';
 
 // jsdom can't read files by import.meta.url, so find the page from the repo root.
 const site = (path: string): string => join(process.cwd(), 'apps/site', path);
-const html = readFileSync(site('index.html'), 'utf8');
+const html = readFileSync(site('demo.html'), 'utf8');
 const section = /<section class="demo"[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
 
 let stop: () => void = () => undefined;

@@ -1,13 +1,21 @@
 import type { SecretVersion } from '@relay/contract';
-import { useRef, useState, type JSX, type SubmitEvent } from 'react';
+import { useId, useRef, useState, type JSX, type SubmitEvent } from 'react';
 import { Button } from '../components/button.js';
 import { ConfirmDialog } from '../components/confirm-dialog.js';
+import { EmptyState } from '../components/empty-state.js';
 import { ErrorBanner } from '../components/error-banner.js';
+import {
+  DIALOG_ACTIONS,
+  DialogCancel,
+  PanelFormDialog,
+  useDialogBusy,
+} from '../components/form-dialog.js';
+import { ICON, Plus } from '../components/icons.js';
+import { Panel } from '../components/panel.js';
 import { Time } from '../components/time.js';
 import { useSecrets, useSecretVersions } from '../hooks/use-secrets.js';
 import {
   isForbidden,
-  SETTINGS_CARD,
   SETTINGS_INPUT,
   SETTINGS_LABEL,
   SettingsReadState,
@@ -34,9 +42,135 @@ async function readSecretFile(file: File): Promise<string> {
 export function SecretsPage(): JSX.Element {
   const { secrets, save: saveVersion, refresh } = useSecrets();
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [notice, setNotice] = useState('');
+  const formTitleId = useId();
+
+  // A refetch can be forbidden while React Query still holds an earlier successful read.
+  if (isForbidden(secrets.error) || secrets.data === undefined) {
+    return (
+      <SettingsReadState
+        query={secrets}
+        forbidden="Only admins and owners can manage secrets."
+        unavailable="Secrets are unavailable in this environment."
+      />
+    );
+  }
+  return (
+    <>
+      {secrets.isError && <SettingsReadState query={secrets} />}
+      <Panel
+        titleId="secrets-title"
+        title={
+          <>
+            <span aria-hidden="true">Secrets</span>
+            <span className="sr-only">Secrets list</span>
+          </>
+        }
+        actions={
+          <Button
+            onClick={() => {
+              setNotice('');
+              setAdding(true);
+            }}
+          >
+            <Plus {...ICON} />
+            Add secret
+          </Button>
+        }
+        flush
+      >
+        {secrets.data.length === 0 ? (
+          <EmptyState compact title="No secrets yet." />
+        ) : (
+          <div className="table-scroll" role="region" aria-label="Secrets table" tabIndex={0}>
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Value</th>
+                  <th scope="col">Version</th>
+                  <th scope="col">Updated</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {secrets.data.map((secret) => (
+                  <tr key={secret.name} className="border-t border-border">
+                    <th scope="row" className="py-2.5 pr-3 font-mono font-medium">
+                      {secret.name}
+                    </th>
+                    <td className="py-2.5 pr-3 font-mono text-sm text-fg-muted">
+                      <span aria-hidden="true">•••• </span>write-only
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      {secret.current_version === null
+                        ? 'No active version'
+                        : `Current version ${String(secret.current_version)}`}
+                      <span className="block text-sm text-fg-muted">{secret.versions} total</span>
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <Time value={secret.updated_at} />
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <Button
+                        variant="ghost"
+                        className="wrap-anywhere"
+                        aria-expanded={expanded === secret.name}
+                        onClick={() => {
+                          setExpanded(expanded === secret.name ? null : secret.name);
+                        }}
+                      >
+                        Versions for {secret.name}
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+      <p role="status" className="m-0 empty:hidden">
+        {notice}
+      </p>
+      <p className="m-0 flex items-start gap-2 rounded-control border border-border bg-subtle p-3 text-sm text-fg-muted">
+        <span>
+          Values can be replaced but never read back, here or through the API. Runs resolve them at
+          the step that needs them.
+        </span>
+      </p>
+      {expanded !== null && <SecretVersions key={expanded} name={expanded} onChanged={refresh} />}
+      <PanelFormDialog
+        open={adding}
+        titleId={formTitleId}
+        title="Create a secret"
+        onClose={() => {
+          setAdding(false);
+        }}
+      >
+        <SecretForm
+          titleId={formTitleId}
+          saveVersion={saveVersion}
+          onSaved={() => {
+            setAdding(false);
+            setNotice('Secret version saved.');
+          }}
+        />
+      </PanelFormDialog>
+    </>
+  );
+}
+
+function SecretForm(props: {
+  titleId: string;
+  saveVersion: ReturnType<typeof useSecrets>['save'];
+  onSaved: () => void;
+}): JSX.Element {
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
+  useDialogBusy(saving);
 
   async function save(event: SubmitEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -65,8 +199,8 @@ export function SecretsPage(): JSX.Element {
         );
         return;
       }
-      await saveVersion(name, value);
-      setSaveMessage('Secret version saved.');
+      await props.saveVersion(name, value);
+      props.onSaved();
     } catch {
       // A response may echo details about a rejected write.
       setSaveMessage('Could not save the secret version. Check your access and try again.');
@@ -75,107 +209,69 @@ export function SecretsPage(): JSX.Element {
     }
   }
 
-  // A refetch can be forbidden while React Query still holds an earlier successful read.
-  if (isForbidden(secrets.error) || secrets.data === undefined) {
-    return (
-      <SettingsReadState
-        query={secrets}
-        forbidden="Only admins and owners can manage secrets."
-        unavailable="Secrets are unavailable in this environment."
-      />
-    );
-  }
   return (
-    <>
-      <form
-        className={SETTINGS_CARD}
-        onSubmit={(event) => {
-          void save(event);
-        }}
-      >
-        <label className={SETTINGS_LABEL}>
-          Secret name
-          <input
-            className={SETTINGS_INPUT}
-            name="name"
-            pattern="[A-Za-z][A-Za-z0-9_]{0,63}"
-            maxLength={64}
-            required
-            autoComplete="off"
-            aria-describedby="secret-name-help"
-          />
-        </label>
-        <p id="secret-name-help" className="m-0 text-sm">
-          Start with a letter. Use letters, digits or underscores. An existing name gets a new
-          version.
-        </p>
-        <label className={SETTINGS_LABEL}>
-          Secret value
-          <input
-            className={SETTINGS_INPUT}
-            name="value"
-            type="password"
-            maxLength={SECRET_VALUE_MAX}
-            autoComplete="new-password"
-            onPaste={(event) => {
-              if (!/[\r\n]/.test(event.clipboardData.getData('text/plain'))) return;
-              // Password inputs strip line breaks before the form can validate the value.
-              event.preventDefault();
-              event.currentTarget.value = '';
-              setSaveMessage('Choose a UTF-8 file for a multiline secret.');
-            }}
-          />
-        </label>
-        <label className={SETTINGS_LABEL}>
-          Secret file
-          <input
-            className={SETTINGS_INPUT}
-            type="file"
-            ref={fileInput}
-            aria-describedby="secret-file-help"
-          />
-        </label>
-        <p id="secret-file-help" className="m-0 text-sm">
-          For multiline values, choose a UTF-8 file. Its contents replace the typed value.
-        </p>
-        <Button type="submit" className="justify-self-start" disabled={saving}>
+    <form
+      aria-labelledby={props.titleId}
+      className="grid gap-3"
+      onSubmit={(event) => {
+        void save(event);
+      }}
+    >
+      <label className={SETTINGS_LABEL}>
+        Secret name
+        <input
+          className={SETTINGS_INPUT}
+          name="name"
+          pattern="[A-Za-z][A-Za-z0-9_]{0,63}"
+          maxLength={64}
+          required
+          autoComplete="off"
+          aria-describedby="secret-name-help"
+        />
+      </label>
+      <p id="secret-name-help" className="m-0 text-sm text-fg-muted">
+        Start with a letter. Use letters, digits or underscores. An existing name gets a new
+        version.
+      </p>
+      <label className={SETTINGS_LABEL}>
+        Secret value
+        <input
+          className={SETTINGS_INPUT}
+          name="value"
+          type="password"
+          maxLength={SECRET_VALUE_MAX}
+          autoComplete="new-password"
+          onPaste={(event) => {
+            if (!/[\r\n]/.test(event.clipboardData.getData('text/plain'))) return;
+            // Password inputs strip line breaks before the form can validate the value.
+            event.preventDefault();
+            event.currentTarget.value = '';
+            setSaveMessage('Choose a UTF-8 file for a multiline secret.');
+          }}
+        />
+      </label>
+      <label className={SETTINGS_LABEL}>
+        Secret file
+        <input
+          className={SETTINGS_INPUT}
+          type="file"
+          ref={fileInput}
+          aria-describedby="secret-file-help"
+        />
+      </label>
+      <p id="secret-file-help" className="m-0 text-sm text-fg-muted">
+        For multiline values, choose a UTF-8 file. Its contents replace the typed value.
+      </p>
+      <p role="status" className="m-0 empty:hidden">
+        {saveMessage}
+      </p>
+      <div className={DIALOG_ACTIONS}>
+        <DialogCancel disabled={saving} />
+        <Button type="submit" disabled={saving}>
           Save secret version
         </Button>
-        <p role="status" className="m-0 empty:hidden">
-          {saveMessage}
-        </p>
-      </form>
-      {secrets.isError && <SettingsReadState query={secrets} />}
-      {secrets.data.length === 0 && <p>No secrets yet.</p>}
-      <ul className="m-0 grid gap-2 p-0" role="list">
-        {secrets.data.map((secret) => (
-          <li key={secret.name} className={SETTINGS_CARD}>
-            <h2 className="m-0 text-base">{secret.name}</h2>
-            <p className="m-0">
-              {secret.current_version === null
-                ? 'No active version'
-                : `Current version ${String(secret.current_version)}`}
-              {' · '}
-              {secret.versions} total
-            </p>
-            <p className="m-0">
-              Updated <Time value={secret.updated_at} />
-            </p>
-            <Button
-              variant="secondary"
-              className="justify-self-start wrap-anywhere"
-              aria-expanded={expanded === secret.name}
-              onClick={() => {
-                setExpanded(expanded === secret.name ? null : secret.name);
-              }}
-            >
-              Versions for {secret.name}
-            </Button>
-            {expanded === secret.name && <SecretVersions name={secret.name} onChanged={refresh} />}
-          </li>
-        ))}
-      </ul>
-    </>
+      </div>
+    </form>
   );
 }
 
@@ -203,10 +299,15 @@ function SecretVersions({
       />
     );
   return (
-    <>
-      <h3 ref={heading} tabIndex={-1} className="m-0 text-sm">
-        Version history
-      </h3>
+    <Panel
+      titleId={`secret-versions-${name}`}
+      titleRef={heading}
+      title={
+        <>
+          Version history <span className="font-mono font-normal text-fg-muted">{name}</span>
+        </>
+      }
+    >
       {detail.isError && <SettingsReadState query={detail} />}
       {revoke.isError && <ErrorBanner error={revoke.error} />}
       <ul className="m-0 grid gap-2 p-0" role="list">
@@ -267,6 +368,6 @@ function SecretVersions({
           setConfirm(null);
         }}
       />
-    </>
+    </Panel>
   );
 }

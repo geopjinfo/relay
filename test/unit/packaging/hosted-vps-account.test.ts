@@ -156,13 +156,20 @@ describe('REQ-652, REQ-653: the demo account and add-ons on the VPS', () => {
     const edge = service('demo-edge');
     expect(list(edge['volumes']).map((v) => record(v)['source'])).toEqual([
       join(repoRoot, 'deploy/hosted-trial/vps/edge-account.Caddyfile'),
+      join(repoRoot, 'deploy/hosted-trial/vps/edge-site'),
+      join(repoRoot, 'deploy/hosted-trial/vps/edge-try'),
     ]);
     expect(record(edge['environment'])).toMatchObject({
       RELAY_API_HOST: 'api',
       RELAY_ACCOUNT_HOST: 'account-api',
     });
+    // The account stack never closes the trial: its edge imports the open routes (REQ-719).
+    expect(record(edge['environment'])['RELAY_EDGE_TRY']).toBeUndefined();
     const caddy = read('deploy/hosted-trial/vps/edge-account.Caddyfile');
-    expect(caddy).toMatch(/handle \/demo\/\* \{\s+reverse_proxy \{\$RELAY_API_HOST\}:8080/);
+    expect(caddy).toContain('import /etc/caddy/try/{$RELAY_EDGE_TRY:on}.caddy');
+    expect(read('deploy/hosted-trial/vps/edge-try/on.caddy')).toMatch(
+      /handle \/demo\/\* \{\s+reverse_proxy \{\$RELAY_API_HOST\}:8080/,
+    );
     expect(caddy).toMatch(/handle \{\s+reverse_proxy \{\$RELAY_ACCOUNT_HOST\}:8080/);
     expect(caddy).toContain('trusted_proxies_strict');
   });
@@ -238,9 +245,11 @@ describe('REQ-652: deploy.sh with the demo account', () => {
       `${base} exec -T postgres psql -q -v ON_ERROR_STOP=1 -U relay -d relay`,
       `${base} exec -T postgres psql -q -v ON_ERROR_STOP=1 -U relay -d relay`,
       `${base} exec -T postgres psql -q -v ON_ERROR_STOP=1 -U relay -d relay`,
+      `${base} exec -T postgres psql -q -X -U relay -d relay`,
       `${base} up -d --wait --remove-orphans`,
       `${base} exec -T postgres psql -qtA -v ON_ERROR_STOP=1 -v email=demo@trial.example -U relay -d relay_account`,
       `${base} exec -T account-api node dist/user-create.js --email demo@trial.example --name Demo account --org-role member --role editor`,
+      `${base} up -d --wait --no-build --no-deps --force-recreate demo-edge`,
     ]);
     expect(readFileSync(join(dir, 'stdin.3'), 'utf8')).toContain(
       'CREATE DATABASE relay_account OWNER relay',
@@ -253,7 +262,11 @@ describe('REQ-652: deploy.sh with the demo account', () => {
     expect(role).toContain(
       `ALTER ROLE prism_gateway LOGIN CONNECTION LIMIT 10 PASSWORD '${gateway}';`,
     );
-    expect(readFileSync(join(dir, 'stdin.7'), 'utf8')).toBe(`${password}\n`);
+    // Prism-lite's 0027 indexes, prebuilt before prism-migrate refuses them (D-3000).
+    expect(readFileSync(join(dir, 'stdin.5'), 'utf8')).toBe(
+      read('deploy/hosted-trial/vps/prism-prebuild.sql'),
+    );
+    expect(readFileSync(join(dir, 'stdin.8'), 'utf8')).toBe(`${password}\n`);
     expect(log.join('\n')).not.toContain(password);
     expect(log.join('\n')).not.toContain(gateway);
   });

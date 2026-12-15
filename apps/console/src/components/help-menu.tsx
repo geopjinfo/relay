@@ -8,6 +8,7 @@ import { showGettingStarted } from '../getting-started/checklist.js';
 import { useAnnounce } from '../app/announcer.js';
 import { showHintsAgain } from '../help/hints.js';
 import { buttonClass } from './button.js';
+import { TOP_ICON_BUTTON } from './top-bar-buttons.js';
 import { ConceptText } from './concept-help.js';
 import { CircleQuestionMark, ICON } from './icons.js';
 import { DIALOG_BACKDROP, dialogPopup } from './dialog-frame.js';
@@ -15,11 +16,11 @@ import { MENU_POPUP } from './card.js';
 
 const ITEM =
   'block cursor-pointer rounded-control px-2 py-1 text-fg no-underline data-highlighted:bg-hover';
-const README = 'https://github.com/geopjinfo/relay-capstone/blob/main/README.md';
+const WIKI = 'https://github.com/geopjinfo/relay/wiki';
 
 /**
  * The top bar's Help menu (REQ-364): every glossary term on one page, the keyboard shortcuts,
- * the API reference and the README. Loaded after the first paint, like the user menu.
+ * the API reference and the docs wiki. Loaded after the first paint, like the user menu.
  */
 export function HelpMenu(): JSX.Element {
   const [glossary, setGlossary] = useState(false);
@@ -28,14 +29,18 @@ export function HelpMenu(): JSX.Element {
   return (
     <>
       <Menu.Root modal={false}>
-        <Menu.Trigger ref={trigger} className={buttonClass('secondary', 'gap-1.5')}>
+        <Menu.Trigger ref={trigger} className={TOP_ICON_BUTTON} title="Help">
           <CircleQuestionMark {...ICON} size={16} />
-          {/* The word goes to screen readers only on a phone, so the header stays one row. */}
-          <span className="max-sm:sr-only">Help</span>
+          {/* The preview's bar keeps to icons; the word stays the button's name (D-3311). */}
+          <span className="sr-only">Help</span>
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Positioner align="end" sideOffset={4} className="z-20">
             <Menu.Popup className={MENU_POPUP}>
+              {/* The preview's Help page gathers the list, the glossary and the shortcuts (D-3320). */}
+              <Menu.LinkItem className={ITEM} href={hrefFor({ name: 'help' })}>
+                Help page
+              </Menu.LinkItem>
               <Menu.Item
                 className={ITEM}
                 onClick={() => {
@@ -73,8 +78,8 @@ export function HelpMenu(): JSX.Element {
                 API reference
                 <span className="visually-hidden"> (opens in a new tab)</span>
               </Menu.LinkItem>
-              <Menu.LinkItem className={ITEM} href={README} target="_blank" rel="noreferrer">
-                How Relay works (README)
+              <Menu.LinkItem className={ITEM} href={WIKI} target="_blank" rel="noreferrer">
+                Docs
                 <span className="visually-hidden"> (opens in a new tab)</span>
               </Menu.LinkItem>
             </Menu.Popup>

@@ -100,10 +100,25 @@ describe('REQ-451: Settings > Projects', () => {
         name: 'Delete',
       }),
     ).toBeNull();
-    await user.type(screen.getByLabelText('Project name'), 'Invoices');
+    // D-3302: the new project form opens in a dialog from the tree panel's bar.
+    await user.click(screen.getByRole('button', { name: 'New project' }));
+    await user.type(await screen.findByLabelText('Project name'), 'Invoices');
     await user.selectOptions(screen.getByLabelText('Inside'), 'prj_b');
     await user.click(screen.getByRole('button', { name: 'Create project' }));
     expect(await screen.findByText('Created Invoices.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('form', { name: 'New project' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('Created Invoices.')).toHaveFocus();
+    // Cancel closes the next one without a call and returns to its button.
+    const posts = calls.filter(({ method }) => method === 'POST').length;
+    await user.click(screen.getByRole('button', { name: 'New project' }));
+    await user.type(await screen.findByLabelText('Project name'), 'Drafts');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'New project' })).toHaveFocus();
+    });
+    expect(calls.filter(({ method }) => method === 'POST')).toHaveLength(posts);
     expect(calls).toContainEqual(
       expect.objectContaining({
         method: 'POST',
@@ -112,6 +127,21 @@ describe('REQ-451: Settings > Projects', () => {
       }),
     );
     expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it('REQ-451: the tree and the new project form sit in titled panels', async () => {
+    const api = projectsApi([project('default', null, true), project('a', null)]);
+    renderSignedIn({ hash: SETTINGS, routes: api.routes });
+    const tree = await screen.findByRole('list', { name: 'Projects' });
+    const panel = tree.closest<HTMLElement>('[data-panel]');
+    expect(panel).toHaveAccessibleName('All projects');
+    expect(
+      within(panel ?? document.createElement('div')).getByText('2 projects'),
+    ).toBeInTheDocument();
+    expect(
+      within(panel ?? document.createElement('div')).getByRole('button', { name: 'New project' }),
+    ).toBeEnabled();
+    expect(screen.queryByLabelText('Project name')).toBeNull();
   });
 
   it('REQ-451: renames and moves with one save that sends only the changes', async () => {
@@ -221,6 +251,7 @@ describe('REQ-451: Settings > Projects', () => {
     const list = await screen.findByRole('list', { name: 'Projects' });
     expect(within(list).getByText('a')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Create project' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New project' })).toBeNull();
     expect(screen.queryByRole('form')).toBeNull();
   });
 
@@ -254,22 +285,35 @@ describe('REQ-451: the workflows list by project', () => {
       pageOf(['wf_expense_approval', 'wf_support_triage']),
   };
 
-  it('REQ-451: opens a project as a folder, with its projects inside and a path back', async () => {
+  it('REQ-451: the projects rail is the whole tree as folders; opening one marks it and narrows the list (D-3314)', async () => {
     const user = userEvent.setup();
     const { calls, container } = renderSignedIn({ hash: '#/workflows', routes });
-    const here = await screen.findByRole('list', { name: 'Projects here' });
-    expect(
-      within(here)
-        .getAllByRole('link')
-        .map((l) => l.textContent),
-    ).toEqual(['default', 'a']);
-    await user.click(within(here).getByRole('link', { name: 'a' }));
-    expect(await screen.findByRole('link', { name: 'b' })).toHaveAttribute(
+    const rail = await screen.findByRole('navigation', { name: 'Project folders' });
+    // All workflows first with the list's count, then every project in tree order; a nested
+    // folder names its parent, since the indent is only visual.
+    const links = within(rail).getAllByRole('link');
+    await waitFor(() => {
+      expect(links[0]).toHaveAccessibleName('All workflows, 2 workflows');
+    });
+    expect(links.map((l) => l.textContent.replace(/\d*,.*$/, ''))).toEqual([
+      'All workflows',
+      'default',
+      'a',
+      'b',
+    ]);
+    expect(links[3]).toHaveAccessibleName('b, in a');
+    expect(links[0]).toHaveAttribute('aria-current', 'page');
+    expect(within(rail).getByRole('link', { name: 'b, in a' })).toHaveAttribute(
       'href',
       '#/workflows?project=prj_b',
     );
-    const path = screen.getByRole('navigation', { name: 'Project path' });
-    expect(within(path).getByText('a')).toHaveAttribute('aria-current', 'page');
+    await user.click(within(rail).getByRole('link', { name: 'a' }));
+    await waitFor(() => {
+      expect(within(rail).getByRole('link', { name: 'a, 1 workflows' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+    });
     await waitFor(() => {
       expect(screen.queryByText('wf_support_triage')).toBeNull();
     });
@@ -278,12 +322,51 @@ describe('REQ-451: the workflows list by project', () => {
     expect(document.querySelector('[data-eyebrow]')).toHaveTextContent(
       /^Project · a · 1 workflow · \d+ published$/,
     );
+    // Inside one project the row's mono line names it.
+    expect(screen.getByText('wf_expense_approval').parentElement).toHaveTextContent(/ · a$/);
     await user.click(screen.getByRole('link', { name: 'Include nested projects' }));
     expect(await screen.findByText('wf_support_triage')).toBeInTheDocument();
+    // With nested projects a row may sit in a child, so the line claims no project.
+    expect(screen.getByText('wf_support_triage').parentElement).not.toHaveTextContent(/ · a$/);
     expect(calls.map((c) => c.path)).toContain(
       '/workflows?limit=50&project_id=prj_a&include_subprojects=true',
     );
     expect(await axeViolations(container)).toEqual([]);
+  });
+
+  it('REQ-451: the list waits for the projects read, so the projects column never pushes it aside', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { calls } = renderSignedIn({
+      hash: '#/workflows',
+      routes: {
+        ...routes,
+        'GET /projects': async () => {
+          await gate;
+          return json(200, { projects: tree });
+        },
+      },
+    });
+    await waitFor(() => {
+      expect(calls.some((c) => c.path === '/workflows?limit=50')).toBe(true);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The list has answered; while the projects read is out only the skeleton holds the space.
+    expect(screen.queryByText('wf_support_triage')).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Projects' })).toBeNull();
+    release();
+    expect(await screen.findByText('wf_support_triage')).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Projects' })).toBeInTheDocument();
+  });
+
+  it('REQ-451: a failed projects read still shows the list', async () => {
+    renderSignedIn({
+      hash: '#/workflows',
+      routes: { ...routes, 'GET /projects': () => apiError(500, 'internal', 'boom') },
+    });
+    expect(await screen.findByText('wf_support_triage')).toBeInTheDocument();
   });
 
   it('REQ-451: with projects off the list ignores a project in the address and reads none', async () => {
@@ -292,7 +375,7 @@ describe('REQ-451: the workflows list by project', () => {
       routes: { ...routes, 'GET /ops/flags': () => flags('production', false) },
     });
     expect(await screen.findByText('wf_support_triage')).toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: 'Project path' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Project folders' })).toBeNull();
     expect(calls.some((c) => c.path === '/projects' || c.path.includes('project_id'))).toBe(false);
   });
 
@@ -318,7 +401,7 @@ describe('REQ-451: the workflows list by project', () => {
       routes: { ...routes, 'GET /ops/flags': () => flags('graded', true) },
     });
     expect(await screen.findByText('wf_support_triage')).toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: 'Projects here' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Project folders' })).toBeNull();
     expect(calls.some((c) => c.path === '/projects')).toBe(false);
   });
 });

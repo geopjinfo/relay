@@ -75,10 +75,18 @@ function open(routes: Record<string, Responder> = {}) {
 const orgCalls = (calls: { path: string }[]) =>
   calls.map((c) => c.path).filter((p) => p.startsWith('/org/audit-events'));
 
+// The select renders before GET /me/orgs answers, so wait for the org's workspaces to be offered.
+async function workspaceSelect(): Promise<HTMLElement> {
+  const select = await screen.findByRole('combobox', { name: 'Workspace' });
+  await within(select).findByRole('option', { name: 'Staging' });
+  return select;
+}
+
 describe('org audit page (REQ-735)', () => {
   it('REQ-735: lists events newest first with the workspace name, falling back to the id', async () => {
     const view = open({ 'GET /org/audit-events': () => json(200, list([newer, older])) });
-    await pageHeading('Org audit');
+    await pageHeading('Audit');
+    await workspaceSelect();
     const table = await screen.findByRole('table', { name: 'Org audit events, newest first' });
     const [head, first, second] = within(table).getAllByRole('row');
     expect(head).toHaveTextContent('Workspace');
@@ -86,8 +94,9 @@ describe('org audit page (REQ-735)', () => {
     expect(first).toHaveTextContent('workflows archived');
     expect(second).toHaveTextContent('ws_unknown');
     expect(orgCalls(view.calls)).toEqual(['/org/audit-events']);
-    const nav = within(screen.getByRole('navigation', { name: 'Admin' }));
-    expect(nav.getByRole('link', { name: 'Org audit' })).toHaveAttribute('aria-current', 'page');
+    const nav = within(screen.getByRole('navigation', { name: 'Organization' }));
+    // A string name matches the whole accessible name, so "Audit log" can't stand in for it.
+    expect(nav.getByRole('link', { name: 'Audit' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('REQ-735: the workspace filter sends workspaceId and offers only active workspaces', async () => {
@@ -96,7 +105,7 @@ describe('org audit page (REQ-735)', () => {
       'GET /org/audit-events': () => json(200, list([newer, older])),
       'GET /org/audit-events?workspaceId=ws_2': () => json(200, list([newer])),
     });
-    const select = await screen.findByRole('combobox', { name: 'Workspace' });
+    const select = await workspaceSelect();
     expect(within(select).queryByRole('option', { name: 'Old' })).not.toBeInTheDocument();
     await user.selectOptions(select, 'ws_2');
     await waitFor(() => {
@@ -147,7 +156,7 @@ describe('org audit page (REQ-735)', () => {
       'GET /org/audit-events?outcome=denied&targetId=wf_x&workspaceId=ws_2': () =>
         json(200, list([older])),
     });
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Workspace' }), 'ws_2');
+    await user.selectOptions(await workspaceSelect(), 'ws_2');
     const filters = screen.getByRole('complementary', { name: 'Filters' });
     await user.click(within(filters).getByRole('radio', { name: 'denied' }));
     await user.type(screen.getByLabelText('Target id'), 'wf_x');
@@ -172,7 +181,7 @@ describe('org audit page (REQ-735)', () => {
       'GET /org/audit-events?workspaceId=ws_2': () =>
         apiError(403, 'forbidden', 'Owner or admin required'),
     });
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Workspace' }), 'ws_2');
+    await user.selectOptions(await workspaceSelect(), 'ws_2');
     expect(
       await screen.findByText('Only org owners and admins can see the org audit.'),
     ).toBeInTheDocument();
@@ -205,14 +214,14 @@ describe('org audit page (REQ-735)', () => {
 
   it('REQ-735: a single-mode install has no Org audit link and asks nothing', async () => {
     const view = renderSignedIn({ hash: '#/settings/admin/org-audit' });
-    await pageHeading('Org audit');
+    await pageHeading('Audit');
     expect(
       await screen.findByText("The org audit isn't available on this install."),
     ).toBeInTheDocument();
     expect(orgCalls(view.calls)).toEqual([]);
     expect(
-      within(screen.getByRole('navigation', { name: 'Admin' })).queryByRole('link', {
-        name: 'Org audit',
+      within(screen.getByRole('navigation', { name: 'Organization' })).queryByRole('link', {
+        name: 'Audit',
       }),
     ).not.toBeInTheDocument();
   });

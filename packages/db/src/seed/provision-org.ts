@@ -9,6 +9,8 @@ export interface ProvisionOrgInput {
   /** Stored as given; the caller parses them with the plan schema first. */
   readonly limits: Readonly<Record<string, unknown>>;
   readonly limitsOverride: Readonly<Record<string, unknown>> | null;
+  /** Whether members who share the org set TOTP up (REQ-725, D-3235); on when left out. */
+  readonly requireMemberTotp?: boolean;
 }
 
 export interface ProvisionOrgResult {
@@ -29,7 +31,13 @@ export async function provisionOrg(
   return db.transaction().execute(async (trx) => {
     const org = await trx
       .insertInto('organizations')
-      .values({ id: input.orgId, name: input.name })
+      .values({
+        id: input.orgId,
+        name: input.name,
+        ...(input.requireMemberTotp === undefined
+          ? {}
+          : { require_member_totp: input.requireMemberTotp }),
+      })
       .onConflict((oc) => oc.column('id').doNothing())
       .returning('id')
       .executeTakeFirst();
@@ -79,4 +87,17 @@ export async function orgOfWorkspace(
     .where('id', '=', workspaceId)
     .executeTakeFirst();
   return row?.org_id ?? null;
+}
+
+/** Whether the org asks members who share it for two-step (D-3235), or null when it doesn't exist. */
+export async function orgRequiresMemberTotp(
+  db: Kysely<Database>,
+  orgId: string,
+): Promise<boolean | null> {
+  const row = await db
+    .selectFrom('organizations')
+    .select('require_member_totp')
+    .where('id', '=', orgId)
+    .executeTakeFirst();
+  return row?.require_member_totp ?? null;
 }

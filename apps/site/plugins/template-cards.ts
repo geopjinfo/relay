@@ -51,17 +51,33 @@ export function templateCards(dir: string = templatesDir()): TemplateCard[] {
         a.manifest.definition.name.localeCompare(b.manifest.definition.name),
     );
 
-  return shown.map(({ id, manifest, team }) => cardOf(id, team, manifest));
+  return shown.map(({ id, manifest, team }) => cardOf(id, team, manifest, dir));
+}
+
+/** A thumbnail's own width and height, from its viewBox. */
+function thumbnailSize(dir: string, id: string): { width: string; height: string } {
+  const svg = readFileSync(join(dir, id, 'thumbnail.svg'), 'utf8');
+  const box = /viewBox="0 0 (\d+) (\d+)"/.exec(svg);
+  if (box?.[1] === undefined || box[2] === undefined)
+    throw new Error(`template ${id} has a thumbnail with no viewBox`);
+  return { width: box[1], height: box[2] };
 }
 
 /** One card's markup; every manifest string is escaped. */
-export function cardOf(id: string, team: Team, manifest: TemplateManifest): TemplateCard {
+export function cardOf(
+  id: string,
+  team: Team,
+  manifest: TemplateManifest,
+  dir: string = templatesDir(),
+): TemplateCard {
   const { definition } = manifest;
+  // The real size, so the page keeps its height when the lazy thumbnail arrives.
+  const { width, height } = thumbnailSize(dir, id);
   const story = narrate(definition);
   const blurb = manifest.showcase?.story ?? manifest.why ?? definition.description ?? '';
   const html = [
     `<li class="template-card" data-team="${team}">`,
-    `<img src="/templates/${escape(id)}.svg" alt="" width="336" height="268" loading="lazy" />`,
+    `<img src="/templates/${escape(id)}.svg" alt="" width="${width}" height="${height}" loading="lazy" />`,
     `<p class="template-team">${TEAM_LABEL[team]}</p>`,
     `<h3>${escape(definition.name)}</h3>`,
     blurb === '' ? '' : `<p>${escape(blurb)}</p>`,
@@ -81,7 +97,7 @@ export function withTemplates(html: string, cards: readonly TemplateCard[]): str
   if (from < 0 || to < from) throw new Error('index.html has no template-showcase markers');
   const count = (team: Team | null): number =>
     team === null ? cards.length : cards.filter((c) => c.team === team).length;
-  // Hidden until the script wires it: without JavaScript every card shows and nothing is dead.
+  // Hidden until the script wires them: without JavaScript every card shows, with no dead control or empty line.
   const filter = [
     '<div class="template-filter" role="group" aria-label="Show templates for" hidden>',
     `<button type="button" aria-pressed="true" data-team="">All (${String(count(null))})</button>`,
@@ -90,7 +106,7 @@ export function withTemplates(html: string, cards: readonly TemplateCard[]): str
         `<button type="button" aria-pressed="false" data-team="${t}">${TEAM_LABEL[t]} (${String(count(t))})</button>`,
     ),
     '</div>',
-    '<p class="template-status" aria-live="polite"></p>',
+    '<p class="template-status" aria-live="polite" hidden></p>',
   ].join('');
   const body = `${filter}<ul class="template-grid">${cards.map((c) => c.html).join('')}</ul>`;
   return `${html.slice(0, from + START.length)}${body}${html.slice(to)}`;

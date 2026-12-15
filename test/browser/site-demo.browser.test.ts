@@ -51,7 +51,8 @@ async function open(
   page.on('request', (req) => requests.push(req.url()));
   // A paused clock moves only when a test says so, so no beat can slip past a Restart press.
   await page.clock.install();
-  await page.goto(`${site.url}${hash}`);
+  // The demo has its own page since D-3055.
+  await page.goto(`${site.url}demo.html${hash}`);
   await page.clock.pauseAt(Date.now() + 60_000);
   return { page, errors, requests };
 }
@@ -94,8 +95,19 @@ describe('live run demo (REQ-392)', () => {
     );
     expect(await page.getByRole('log', { name: 'Transcript' }).count()).toBe(1);
     // Every animation the demo started ran once and stopped.
+    // The header's cursor blink and the integrations strip's pausable loop (D-3041) aren't the
+    // demo's.
     const iterations = await page.evaluate(() =>
-      document.getAnimations().map((a) => a.effect?.getComputedTiming().iterations ?? 0),
+      document
+        .getAnimations()
+        .filter(
+          (a) =>
+            !(
+              a.effect instanceof KeyframeEffect &&
+              a.effect.target?.closest('.marquee, .cursor') != null
+            ),
+        )
+        .map((a) => a.effect?.getComputedTiming().iterations ?? 0),
     );
     for (const n of iterations) expect(n).toBe(1);
     expect(errors).toEqual([]);
@@ -144,12 +156,13 @@ describe('live run demo (REQ-392)', () => {
     const running = await page.evaluate(() =>
       // A button's hover colour fade is a CSS transition, not motion; the demo's own steps
       // would be script animations.
-      document
-        .getAnimations()
-        .filter(
-          (a) =>
-            !(a instanceof CSSTransition) && a.effect?.getComputedTiming().activeDuration !== 0,
-        ),
+      document.getAnimations().filter(
+        (a) =>
+          !(a instanceof CSSTransition) &&
+          // The scroll progress bar follows the scroll, not the clock (D-3041).
+          a.timeline === document.timeline &&
+          a.effect?.getComputedTiming().activeDuration !== 0,
+      ),
     );
     expect(running).toHaveLength(0);
     await page.getByRole('button', { name: 'Pause' }).click();
@@ -178,7 +191,7 @@ describe('live run demo (REQ-392)', () => {
     expect(demoCalls()).toEqual([demoUrl('refund'), demoUrl('triage')]);
     await page.getByRole('button', { name: 'Restart worker' }).waitFor();
     // Try an injection, reached by a link on the same page: the guard holds the ticket.
-    await page.goto(new URL('/#triage', site?.url).href);
+    await page.goto(new URL('/demo.html#triage', site?.url).href);
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1);
     await page.getByRole('button', { name: 'Try an injection' }).click();
     await playUntil(page, (lines) => lines.at(-1) === 'The run ends cancelled.');

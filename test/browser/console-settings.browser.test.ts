@@ -109,7 +109,7 @@ it('REQ-252, REQ-432: login, the Admin nav, credentials and automation fit 320 p
         ]);
         await page.goto(`${origin}/console/#/settings/appearance`);
         await page.reload();
-        await page.getByLabel('Theme').selectOption(colorScheme);
+        await page.getByRole('main').getByLabel('Theme').selectOption(colorScheme);
         expect(
           await page.locator('html').evaluate((html) => getComputedStyle(html).colorScheme),
         ).toBe(colorScheme);
@@ -121,7 +121,15 @@ it('REQ-252, REQ-432: login, the Admin nav, credentials and automation fit 320 p
         expect(menu.x).toBeGreaterThanOrEqual(0);
         expect(menu.x + menu.width).toBeLessThanOrEqual(320);
         await page.keyboard.press('Escape');
-        await page.getByRole('link', { name: 'Settings', exact: true }).click();
+        // At 320 px the sidebar is the preview's tab bar; Settings sits under More (D-3313).
+        await page
+          .getByRole('navigation', { name: 'Tabs' })
+          .getByRole('button', { name: 'More' })
+          .click();
+        await page
+          .getByRole('dialog', { name: 'More' })
+          .getByRole('link', { name: 'Settings', exact: true })
+          .click();
         const admin = page.getByRole('navigation', { name: 'Admin' });
         for (const name of ['Members and roles', 'API keys']) {
           await admin.getByRole('link', { name, exact: true }).click();
@@ -131,6 +139,7 @@ it('REQ-252, REQ-432: login, the Admin nav, credentials and automation fit 320 p
           ).toBe('page');
           expect(await fits()).toBe(true);
         }
+        await page.getByRole('button', { name: 'Create key' }).click();
         await page.getByLabel('Key name').fill(`Browser ${colorScheme}`);
         await page.getByLabel('runs:read').check();
         await page.getByRole('button', { name: 'Create API key' }).click();
@@ -142,9 +151,9 @@ it('REQ-252, REQ-432: login, the Admin nav, credentials and automation fit 320 p
         await page.getByRole('button', { name: 'Done' }).click();
         await value.waitFor({ state: 'hidden' });
         for (const [name, ready] of [
-          ['Secrets', 'Save secret version'],
+          ['Secrets', 'Add secret'],
           ['Inbound webhooks', 'Copy webhook URL'],
-          ['Outbound webhooks', 'Create webhook'],
+          ['Outbound webhooks', 'Add webhook'],
           ['Schedules', 'Pause schedule'],
         ] as const) {
           await admin.getByRole('link', { name, exact: true }).click();
@@ -153,20 +162,22 @@ it('REQ-252, REQ-432: login, the Admin nav, credentials and automation fit 320 p
           expect(await fits()).toBe(true);
           if (name === 'Secrets') {
             const secretName = `DEPLOY_${colorScheme.toUpperCase()}`.padEnd(64, '_');
+            await page.getByRole('button', { name: ready }).click();
             await page.getByLabel('Secret name').fill(secretName);
             await page.getByLabel('Secret value').fill('write-only-browser-fixture');
-            await page.getByRole('button', { name: ready }).click();
+            await page.getByRole('button', { name: 'Save secret version' }).click();
             await page.getByRole('button', { name: `Versions for ${secretName}` }).click();
             await page
               .getByRole('button', { name: `Revoke ${secretName} version 1` })
               .press('Enter');
           } else if (name === 'Outbound webhooks') {
+            await page.getByRole('button', { name: ready }).click();
             const form = page.getByRole('form', { name: 'Create webhook' });
             await form
               .getByLabel('Endpoint URL')
               .fill(`https://example.com/${colorScheme}/${'path'.repeat(100)}`);
             await form.getByLabel('run.failed').check();
-            await form.getByRole('button', { name: ready }).click();
+            await form.getByRole('button', { name: 'Create webhook' }).click();
             await page.getByRole('heading', { name: 'Webhook created' }).waitFor();
             expect(await fits()).toBe(true);
             await page.getByRole('button', { name: 'Done' }).click();

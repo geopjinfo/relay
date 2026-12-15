@@ -1,4 +1,8 @@
+import { useView } from '../app/view.js';
+import { plainStepName } from '../components/plain-names.js';
+import type { WorkflowDefinition } from '@relay/contract';
 import type { CardPosition } from './card-position.js';
+import { edgeFollowDelta } from './edge-follow.js';
 import {
   useCallback,
   useContext,
@@ -10,6 +14,7 @@ import {
   useState,
   type JSX,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
 } from 'react';
 import {
   applyNodeChanges,
@@ -21,6 +26,7 @@ import {
   type NodeChange,
   type NodeTypes,
   type ReactFlowInstance,
+  useKeyPress,
 } from '@xyflow/react';
 import '@xyflow/react/dist/base.css';
 import './canvas.css';
@@ -29,11 +35,11 @@ import { settleAfter, STILL, linkKey } from './canvas-motion.js';
 import { MOTION } from '../motion/tokens.js';
 import { CategoryContext, categoryLabel, type CategoryLookup } from './categories.js';
 import { IdempotencyContext, idempotencyLabel, type StepBadges } from './idempotency-badge.js';
-import { TEST_STATE_LABELS, type TestRun } from '../simulator/test-run.js';
-import { TestRunContext } from './test-run-overlay.js';
+import { TEST_STATE_LABELS, type TestState } from '../simulator/test-run.js';
+import { useTestStates } from './test-run-overlay.js';
 import { CanvasMap, CanvasToolbar, type ViewKeyHandler } from './canvas-toolbar.js';
-import { FIT_PADDING, viewDuration } from './canvas-view.js';
-import { StepSearch, type FindableStep } from './step-search.js';
+import { FIT_PADDING, openingView, viewDuration, type Rect } from './canvas-view.js';
+import { FindStep, type FindableStep } from './step-search.js';
 import { collapse, foldGroups, groupOfFoldKey, pruneCollapsed } from './collapse.js';
 import { edgeRefOf, InsertEdge } from './insert-edge.js';
 import {
@@ -43,7 +49,7 @@ import {
   type GraphEdge,
   type StepNode,
 } from './graph-model.js';
-import { layoutGraph, withLanes, type FlowDirection } from './layout.js';
+import { CARD, layoutGraph, withLanes, type FlowDirection } from './layout.js';
 import { DraftedContext } from './drafted-steps.js';
 import {
   DirectionContext,
@@ -54,10 +60,25 @@ import {
 } from './step-card.js';
 import { NoteCard } from './note-card.js';
 import { GroupFrame } from './group-frame.js';
+import { ConditionFrame } from './condition-frame.js';
+import {
+  frameDescription,
+  frameLabel,
+  conditionGroupFrames,
+  type Box,
+} from './condition-frames.js';
 import { groupFrames, groupName, type Group } from './groups.js';
 import { movedNotes, noteCardId, noteCards, noteIdOf, type Note } from './notes.js';
 
-const NODE_TYPES: NodeTypes = { step: StepCard, note: NoteCard, frame: GroupFrame };
+// A step id may hold a space, which would split the id list in aria-describedby.
+const spanId = (flowId: string, key: string): string => `${flowId}-cond-${encodeURIComponent(key)}`;
+
+const NODE_TYPES: NodeTypes = {
+  step: StepCard,
+  note: NoteCard,
+  frame: GroupFrame,
+  'condition-frame': ConditionFrame,
+};
 
 const ZOOM_HELP =
   'Equals or plus zooms in and minus zooms out, 0 goes back to actual size and F fits the whole workflow; Ctrl with the mouse wheel zooms too.';
@@ -107,7 +128,8 @@ function ariaLabelOf(
   node: StepNode,
   categoryOf: CategoryLookup | null,
   badges: StepBadges | null,
-  testRun: TestRun | null,
+  tested: ReadonlyMap<string, TestState> | null,
+  simple: boolean,
 ): string {
   const { data } = node;
   const diff = data.diff === undefined ? '' : `, ${data.diff}`;
@@ -120,7 +142,10 @@ function ariaLabelOf(
   if (data.kind === 'collapsed')
     return `${data.branch ?? ''} branch of ${data.after ?? ''}, collapsed: ${data.label}`;
   // A plain name leads, so the words on the card are in its accessible name (WCAG 2.5.3).
-  const named = data.name === undefined ? '' : `${data.name}, `;
+  // The Simple view's card shows an unnamed step's id in words, so its name says them (D-3011).
+  const shownName =
+    data.name ?? (simple && data.kind === 'step' ? plainStepName(data.label) : undefined);
+  const named = shownName === undefined ? '' : `${shownName}, `;
   const category = data.type === null ? null : (categoryOf?.(data.type) ?? null);
   const kind = category === null ? '' : `, ${categoryLabel(category)}`;
   // A call_operation card shows its integration only as a mark, so the name says it (REQ-511).
@@ -131,15 +156,12 @@ function ariaLabelOf(
   const badge = data.kind === 'step' ? badges?.get(node.id) : undefined;
   const repeat = badge === undefined ? '' : `, ${idempotencyLabel(badge.support)}`;
   const onPath = data.onPath === true ? ', on the shown path' : '';
-  const test =
-    data.kind === 'step' && data.duplicate !== true ? testRun?.steps.get(node.id) : undefined;
-  const tested = test === undefined ? '' : `, test run: ${TEST_STATE_LABELS[test.state]}`;
-  return `${data.duplicate === true ? `${name}, duplicate id, publish refuses this` : name}${repeat}${issues}${onPath}${tested}${diff}`;
+  const test = data.kind === 'step' && data.duplicate !== true ? tested?.get(node.id) : undefined;
+  const testLine = test === undefined ? '' : `, test run: ${TEST_STATE_LABELS[test]}`;
+  return `${data.duplicate === true ? `${name}, duplicate id, publish refuses this` : name}${repeat}${issues}${onPath}${testLine}${diff}`;
 }
 
 const OPENING_FIT = { minZoom: 0.85, maxZoom: 1, padding: FIT_PADDING } as const;
-
-export type { CardPosition } from './card-position.js';
 
 /** Cards placed by hand keep their place over the layout; an unknown id is ignored. */
 function pinnedOver(
@@ -167,6 +189,8 @@ export interface CardMove {
 
 export interface CanvasProps {
   readonly graph: Graph;
+  /** The definition behind the graph; with it, each AND/OR condition group is framed (REQ-320). */
+  readonly definition?: WorkflowDefinition;
   /** The region's accessible name. */
   readonly label: string;
   /** On a run: links each reached card to its step; the link is then the card's tab stop. */
@@ -207,6 +231,10 @@ export interface CanvasProps {
   readonly onGroupFold?: (group: string, folded: boolean) => void;
   /** Filled with the canvas's "bring this card into view and focus it", for lists beside it. */
   readonly showRef?: { current: ((id: string) => void) | null };
+  /** Filled with the canvas's Tidy, for the builder's tools row; the canvas then draws no button. */
+  readonly tidyRef?: { current: (() => void) | null };
+  /** A first-visit tip, drawn as a callout in the canvas's bottom left (D-3211). */
+  readonly tip?: ReactNode;
 }
 
 function placed(
@@ -215,7 +243,8 @@ function placed(
   editing: boolean,
   categoryOf: CategoryLookup | null,
   badges: StepBadges | null,
-  testRun: TestRun | null,
+  tested: ReadonlyMap<string, TestState> | null,
+  simple: boolean,
 ): StepNode[] {
   return laid.map((n) => {
     const linked = stepHref !== undefined && n.data.visit != null;
@@ -227,13 +256,13 @@ function placed(
       draggable: editing && !marker,
       connectable: false,
       deletable: false,
-      // A chip stays selectable only so React Flow lets the pointer reach its Expand button.
-      selectable: editing && n.data.kind !== 'end' && n.data.kind !== 'stop',
+      // A marker is no card to select; a chip's Expand takes the pointer back itself (step-card).
+      selectable: editing && !marker,
       // A linked card's tab stop is its link.
       focusable: !linked && !marker,
       // React Flow drops the group role with focus; the card still needs its name read.
       ariaRole: 'group' as const,
-      ariaLabel: ariaLabelOf(n, categoryOf, badges, testRun),
+      ariaLabel: ariaLabelOf(n, categoryOf, badges, tested, simple),
       // React Flow describes every node with the move help; a marker can't be moved.
       ...(marker ? { domAttributes: { 'aria-describedby': undefined } } : {}),
     };
@@ -512,11 +541,12 @@ export function Canvas(props: CanvasProps): JSX.Element {
   const laid = useMemo(() => layoutGraph(shown, direction), [shown, direction]);
   const categoryOf = useContext(CategoryContext);
   const badges = useContext(IdempotencyContext);
-  const testRun = useContext(TestRunContext);
+  const tested = useTestStates();
   const drafted = useContext(DraftedContext);
+  const simple = useView() === 'simple';
   const laidOut = useMemo(
-    () => placed(laid.nodes, stepHref, editing, categoryOf, badges, testRun),
-    [laid, stepHref, editing, categoryOf, badges, testRun],
+    () => placed(laid.nodes, stepHref, editing, categoryOf, badges, tested, simple),
+    [laid, stepHref, editing, categoryOf, badges, tested, simple],
   );
   const pinned = editing ? props.pinned : undefined;
   const notes = editing ? props.notes : undefined;
@@ -582,9 +612,33 @@ export function Canvas(props: CanvasProps): JSX.Element {
   // One card holds the canvas's tab stop (roving tabindex, REQ-326): the last one focused while
   // it's still drawn, else the first selected step, else the trigger.
   const [focusedCard, setFocusedCard] = useState<string | null>(null);
-  // Counted on the whole graph, so folding near the line doesn't switch the drawing mode.
-  const visibleOnly = editing && graph.nodes.length >= VISIBLE_ONLY_FROM;
+  // Counted on the whole graph, so folding near the line doesn't switch the drawing mode. A run's
+  // read-only graph of a large flow draws only its cards in view too (D-3027).
+  const visibleOnly = graph.nodes.length >= VISIBLE_ONLY_FROM;
   const box = useRef<HTMLDivElement>(null);
+  // The pane's size when the canvas first drew, to choose the opening view (D-3023).
+  const [pane, setPane] = useState<{ width: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const root = box.current;
+    if (root === null) return;
+    setPane((was) => was ?? { width: root.clientWidth, height: root.clientHeight });
+  }, []);
+  const opening = useMemo(() => {
+    const trigger = laidOut.find((n) => n.id === TRIGGER_ID);
+    if (!editing || pane === null || trigger === undefined) return { kind: 'fit' } as const;
+    const boxOf = (n: StepNode): Rect => ({
+      x: n.position.x,
+      y: n.position.y,
+      width: n.width ?? CARD.width,
+      height: n.height ?? CARD.height,
+    });
+    const left = Math.min(...laidOut.map((n) => n.position.x));
+    const top = Math.min(...laidOut.map((n) => n.position.y));
+    const right = Math.max(...laidOut.map((n) => boxOf(n).x + boxOf(n).width));
+    const bottom = Math.max(...laidOut.map((n) => boxOf(n).y + boxOf(n).height));
+    const bounds = { x: left, y: top, width: right - left, height: bottom - top };
+    return openingView(bounds, boxOf(trigger), pane);
+  }, [editing, pane, laidOut]);
   // The card the arrow keys are moving. With visible-only drawing React Flow can drop it from the
   // page for a frame while the view catches up; the page takes focus then, with no blur event,
   // and the next presses would go nowhere (#1129). It gets focus back as soon as it is drawn.
@@ -597,6 +651,9 @@ export function Canvas(props: CanvasProps): JSX.Element {
       setRendered(null);
       return;
     }
+    // Before the canvas draws (it waits for the pane's size, D-3023) nothing has been culled yet:
+    // an empty set would read as "no card in view" and start the group frames out of step.
+    if (root.querySelector('.react-flow') === null) return;
     const read = (): void => {
       const ids = new Set(
         [...root.querySelectorAll<HTMLElement>('.react-flow__node')].flatMap((el) =>
@@ -620,7 +677,7 @@ export function Canvas(props: CanvasProps): JSX.Element {
     return () => {
       watch.disconnect();
     };
-  }, [visibleOnly]);
+  }, [visibleOnly, pane]);
   const drawnIds = useMemo(
     () =>
       new Set(
@@ -687,10 +744,74 @@ export function Canvas(props: CanvasProps): JSX.Element {
         : groupFrames(nodes, groups, groupOf),
     [editing, groups, groupOf, nodes],
   );
-  const flowNodes = useMemo(
-    () => (frames.length === 0 ? shownNodes : [...frames, ...shownNodes]),
-    [frames, shownNodes],
-  );
+  // REQ-320: a frame around each AND/OR group, from the cards drawn. Under visible-only drawing a
+  // card React Flow dropped has no box, so a group with none in view has no frame.
+  const definition = props.definition;
+  const condFrames = useMemo(() => {
+    if (definition === undefined) return [];
+    const boxes = new Map<string, Box>();
+    for (const n of nodes) {
+      if (n.data.kind !== 'step' || (rendered !== null && !rendered.has(n.id))) continue;
+      boxes.set(n.id, {
+        x: n.position.x,
+        y: n.position.y,
+        width: n.measured?.width ?? n.width ?? CARD.width,
+        height: n.measured?.height ?? n.height ?? CARD.height,
+      });
+    }
+    return conditionGroupFrames(definition, boxes);
+  }, [definition, nodes, rendered]);
+  const joinNodes = useMemo(() => {
+    const described = new Map<string, string>();
+    for (const f of condFrames) {
+      for (const id of f.ids) described.set(id, spanId(flowId, f.key));
+    }
+    const frameNodes: StepNode[] = condFrames.map((f) => ({
+      id: `\u0000cond-group:${f.key}`,
+      type: 'condition-frame',
+      position: { x: f.x, y: f.y },
+      width: f.width,
+      height: f.height,
+      zIndex: -1,
+      data: { kind: 'group', label: frameLabel(f), type: null, goesTo: '', current: false },
+      draggable: false,
+      selectable: false,
+      focusable: false,
+      connectable: false,
+      deletable: false,
+      // The drawing is decoration; the cards carry the group in their description.
+      domAttributes: { 'aria-hidden': true, 'aria-describedby': undefined },
+    }));
+    return { described, frameNodes };
+  }, [condFrames, flowId]);
+  // React Flow's own move help, read off the page it drew; our group text is added after it.
+  // Read again once the pane is measured: the editing canvas draws only then (D-3023).
+  const [moveHelpId, setMoveHelpId] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    const id = box.current?.querySelector('[id^="react-flow__node-desc"]')?.id;
+    if (id !== undefined && id !== '') setMoveHelpId(id);
+  }, [pane]);
+  const flowNodes = useMemo(() => {
+    const { described, frameNodes } = joinNodes;
+    const cards =
+      described.size === 0 || moveHelpId === null
+        ? shownNodes
+        : shownNodes.map((n) => {
+            const desc = described.get(n.id);
+            return desc === undefined
+              ? n
+              : {
+                  ...n,
+                  domAttributes: {
+                    ...n.domAttributes,
+                    'aria-describedby': `${moveHelpId} ${desc}`,
+                  },
+                };
+          });
+    return frames.length === 0 && frameNodes.length === 0
+      ? cards
+      : [...frameNodes, ...frames, ...cards];
+  }, [frames, joinNodes, shownNodes, moveHelpId]);
   const cardOf = (target: EventTarget): HTMLElement | null =>
     target instanceof HTMLElement ? target.closest<HTMLElement>('.react-flow__node') : null;
 
@@ -722,6 +843,11 @@ export function Canvas(props: CanvasProps): JSX.Element {
   useLayoutEffect(() => {
     chosen.current = { ids: selectedIds, cards: nodes };
   }, [selectedIds, nodes]);
+  const multiPressed = useKeyPress(MULTI_SELECT);
+  const multiHeld = useRef(false);
+  useLayoutEffect(() => {
+    multiHeld.current = multiPressed;
+  }, [multiPressed]);
   // React Flow re-subscribes whenever this changes, and a fresh one each render loops.
   const onSelect = useCallback(
     ({ nodes: picked }: { nodes: StepNode[] }): void => {
@@ -735,12 +861,22 @@ export function Canvas(props: CanvasProps): JSX.Element {
       if (wanted !== undefined) {
         const drawn = new Set(cards.filter((n) => n.data.kind === 'step').map((n) => n.id));
         const shown = [...wanted].filter((w) => drawn.has(w));
-        if (shown.length === ids.length && shown.every((w) => ids.includes(w))) return;
+        const reported = new Set(ids);
+        if (shown.length === ids.length && shown.every((w) => reported.has(w))) return;
+        // With the multi-select key held, a click adds to the selection, hidden steps included.
+        if (multiHeld.current && shown.every((w) => reported.has(w))) {
+          const hidden = [...wanted].filter((w) => !drawn.has(w));
+          onSelectionChange?.([...hidden, ...ids]);
+          return;
+        }
       }
       onSelectionChange?.(ids);
     },
     [onSelectionChange],
   );
+  const onPaneClick = useCallback((): void => {
+    onSelectionChange?.([]);
+  }, [onSelectionChange]);
 
   const flow = useRef<ReactFlowInstance<StepNode, GraphEdge> | null>(null);
   // A card to bring into view and focus once it is laid out (after an unfold) and drawn.
@@ -801,11 +937,21 @@ export function Canvas(props: CanvasProps): JSX.Element {
         top >= 0 &&
         left + w * zoom <= root.clientWidth &&
         top + h * zoom <= root.clientHeight;
-      // A focus that isn't focus-visible (after a click) doesn't make React Flow pan, so pan here.
-      if (!inView) {
+      if (goingNow.current) {
+        // An arrow-key move follows the card by the least pan that clears the edge margin, so a
+        // held key leaves it at the same screen spot (#756, D-2972).
+        const { dx, dy } = edgeFollowDelta(
+          { left: 0, top: 0, width: root.clientWidth, height: root.clientHeight },
+          { left, top, width: w * zoom, height: h * zoom },
+        );
+        if (dx !== 0 || dy !== 0) {
+          void instance.setViewport({ x: x - dx, y: y - dy, zoom }, { duration: 0 });
+        }
+      } else if (!inView) {
+        // A focus that isn't focus-visible (after a click) doesn't make React Flow pan, so pan here.
         void instance.setCenter(card.position.x + w / 2, card.position.y + h / 2, {
           zoom,
-          duration: goingNow.current ? 0 : viewDuration(),
+          duration: viewDuration(),
         });
       }
     }
@@ -973,76 +1119,92 @@ export function Canvas(props: CanvasProps): JSX.Element {
                 : undefined
             }
           >
-            <ReactFlow
-              id={flowId}
-              nodes={flowNodes}
-              edges={drawnEdges}
-              nodeTypes={NODE_TYPES}
-              edgeTypes={EDGE_TYPES}
-              onNodesChange={onNodesChange}
-              nodesDraggable={editing}
-              nodesConnectable={false}
-              elementsSelectable={editing}
-              selectionKeyCode={null}
-              multiSelectionKeyCode={editing ? MULTI_SELECT : null}
-              deleteKeyCode={null}
-              {...(editing && onSelectionChange !== undefined
-                ? { onSelectionChange: onSelect }
-                : {})}
-              edgesFocusable={false}
-              onlyRenderVisibleElements={visibleOnly}
-              onInit={(instance) => {
-                flow.current = instance;
-              }}
-              zoomOnScroll={false}
-              zoomOnPinch
-              preventScrolling={false}
-              ariaLabelConfig={editing ? EDIT_HELP : READ_ONLY_HELP}
-              fitView
-              // The builder opens readable: a fit below 0.85 shrinks card text under 10 px, so a large flow opens
-              // part-shown instead and the map or Fit shows the rest. Never above 100%, as in the mock.
-              {...(editing ? { fitViewOptions: OPENING_FIT } : {})}
-              attributionPosition="bottom-left"
-              minZoom={0.2}
-              maxZoom={1.5}
-            >
-              {developer && (
-                <Background
-                  className="developer-grid"
-                  variant={BackgroundVariant.Dots}
-                  gap={16}
-                  size={1}
-                />
-              )}
-              <CanvasToolbar
-                keysRef={viewKeys}
-                {...(editing
-                  ? {
-                      onTidy: () => {
-                        // Notes aren't steps, so the layout has no place for them: they stay put.
-                        const tidied = noteNodes === null ? laidOut : [...laidOut, ...noteNodes];
-                        setState((s) => ({
-                          from: tidied,
-                          nodes: tidied,
-                          sel: selectedIds,
-                          links: laid.edges,
-                          settle: settleAfter(
-                            s.settle,
-                            { nodes: s.nodes, edges: laid.edges },
-                            { nodes: tidied, edges: laid.edges },
-                          ),
-                        }));
-                        if (pinned !== undefined && Object.keys(pinned).length > 0) {
-                          onMove?.({ pinned: {} });
-                        }
-                      },
-                    }
+            {condFrames.map((f) => (
+              <span key={f.key} id={spanId(flowId, f.key)} hidden>
+                {frameDescription(f)}
+              </span>
+            ))}
+            {/* The opening view needs the pane's size, so the editing canvas draws after it is measured. */}
+            {(!editing || pane !== null) && (
+              <ReactFlow
+                id={flowId}
+                nodes={flowNodes}
+                edges={drawnEdges}
+                nodeTypes={NODE_TYPES}
+                edgeTypes={EDGE_TYPES}
+                onNodesChange={onNodesChange}
+                nodesDraggable={editing}
+                nodesConnectable={false}
+                elementsSelectable={editing}
+                selectionKeyCode={null}
+                multiSelectionKeyCode={editing ? MULTI_SELECT : null}
+                deleteKeyCode={null}
+                {...(editing && onSelectionChange !== undefined
+                  ? { onPaneClick, onSelectionChange: onSelect }
                   : {})}
-              />
-              {(editing || props.onFailure !== undefined) && (
-                <Panel position="top-left" className="grid max-w-[calc(100%-2rem)] gap-2">
-                  {editing && <StepSearch steps={findable} onGo={goTo} developer={developer} />}
-                  {props.onFailure !== undefined && (
+                edgesFocusable={false}
+                onlyRenderVisibleElements={visibleOnly}
+                onInit={(instance) => {
+                  flow.current = instance;
+                }}
+                zoomOnScroll={false}
+                zoomOnPinch
+                preventScrolling={false}
+                ariaLabelConfig={editing ? EDIT_HELP : READ_ONLY_HELP}
+                {...(opening.kind === 'viewport'
+                  ? { defaultViewport: { x: opening.x, y: opening.y, zoom: opening.zoom } }
+                  : { fitView: true })}
+                // The builder opens readable: a fit below 0.85 shrinks card text under 10 px, so a large flow opens
+                // part-shown instead and the map or Fit shows the rest. Never above 100%, as in the mock.
+                {...(editing ? { fitViewOptions: OPENING_FIT } : {})}
+                // React Flow is MIT-licensed and credited in THIRD_PARTY_NOTICES.md (D-3210).
+                proOptions={{ hideAttribution: true }}
+                minZoom={0.2}
+                maxZoom={1.5}
+              >
+                {developer && (
+                  <Background
+                    className="developer-grid"
+                    variant={BackgroundVariant.Dots}
+                    gap={16}
+                    size={1}
+                  />
+                )}
+                <CanvasToolbar
+                  corner={editing ? 'top-left' : 'top-right'}
+                  keysRef={viewKeys}
+                  tidyRef={props.tidyRef}
+                  {...(editing
+                    ? {
+                        onTidy: () => {
+                          // Notes aren't steps, so the layout has no place for them: they stay put.
+                          const tidied = noteNodes === null ? laidOut : [...laidOut, ...noteNodes];
+                          setState((s) => ({
+                            from: tidied,
+                            nodes: tidied,
+                            sel: selectedIds,
+                            links: laid.edges,
+                            settle: settleAfter(
+                              s.settle,
+                              { nodes: s.nodes, edges: laid.edges },
+                              { nodes: tidied, edges: laid.edges },
+                            ),
+                          }));
+                          if (pinned !== undefined && Object.keys(pinned).length > 0) {
+                            onMove?.({ pinned: {} });
+                          }
+                        },
+                      }
+                    : {})}
+                >
+                  {editing && <FindStep steps={findable} onGo={goTo} developer={developer} />}
+                </CanvasToolbar>
+                {props.onFailure !== undefined && (
+                  // Opposite the zoom: top right in the builder (D-3210).
+                  <Panel
+                    position={editing ? 'top-right' : 'top-left'}
+                    className="grid max-w-[calc(100%-2rem)] gap-2"
+                  >
                     <div
                       role="note"
                       aria-label="If the run fails"
@@ -1051,11 +1213,16 @@ export function Canvas(props: CanvasProps): JSX.Element {
                       <p className="font-medium">If the run fails</p>
                       <p>Starts {props.onFailure}</p>
                     </div>
-                  )}
-                </Panel>
-              )}
-              {editing && <CanvasMap />}
-            </ReactFlow>
+                  </Panel>
+                )}
+                {props.tip !== undefined && (
+                  <Panel position="bottom-left" className="graph-tip">
+                    {props.tip}
+                  </Panel>
+                )}
+                {editing && <CanvasMap />}
+              </ReactFlow>
+            )}
           </div>
         </FoldContext.Provider>
       </StepHrefContext.Provider>

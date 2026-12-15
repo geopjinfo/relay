@@ -31,8 +31,8 @@ describe('list skeletons (D-2278)', () => {
   });
 
   it.each([
-    ['#/runs', ['Status', 'Run', 'Workflow', 'Created', 'Duration', 'Trigger', 'Steps']],
-    ['#/workflows', ['Workflow', 'Status', 'Trigger', 'Runs, 24 h', 'Success', 'p50', 'Last run']],
+    ['#/runs', ['Status', 'Run', 'Workflow', 'Started', 'Duration', 'Trigger', 'Steps']],
+    ['#/workflows', ['Workflow', 'Status', 'Runs, 24 h', 'Success', 'p95', 'Last run']],
   ])('REQ-242: %s loads in the shape of its table', async (hash, columns) => {
     const never = new Promise<Response>(() => undefined);
     renderSignedIn({

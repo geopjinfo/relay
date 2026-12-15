@@ -1,17 +1,24 @@
 import { randomUUID } from 'node:crypto';
 import * as clients from '@relay/clients';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { z } from 'zod';
 import { pino } from 'pino';
 import { flagOn, resolveProfile } from '@relay/contract';
+import { UpstreamError } from '@relay/engine';
 import { buildApi } from '../../../src/app.js';
 import { loadApiConfig } from '../../../src/config.js';
 import { can } from '../../../src/lib/permissions.js';
 import { createGatewayAdmin } from '../../../src/adapters/gateway-admin-client.js';
-import { providerConnectionRoutes } from '../../../src/routes/provider-connection-routes.js';
+import {
+  connectionLogReason,
+  providerConnectionRoutes,
+  type ConnectionLogReason,
+} from '../../../src/routes/provider-connection-routes.js';
 import { permissionFor } from '../../../src/routes/route-scopes.js';
 import type {
   ConnectionAnswer,
   ConnectionRequest,
+  ConnectionUnavailableReason,
 } from '../../../src/adapters/gateway-admin-client.js';
 import type { AccessResolver } from '../../../src/lib/permissions.js';
 import { hashSessionToken, type SessionVerifier } from '../../../src/lib/session-token.js';
@@ -118,6 +125,7 @@ describe('provider connection permission', () => {
         gateway.connection(workspace, { operation: 'register', input }),
       ).resolves.toEqual({
         kind: 'unavailable',
+        reason: 'insecure_admin_transport',
       });
       await expect(gateway.listRequests({})).resolves.toMatchObject({ kind: 'unavailable' });
       expect(exchange).not.toHaveBeenCalled();
@@ -141,6 +149,38 @@ describe('provider connection permission', () => {
       ).resolves.toEqual({
         kind: 'connection_limit',
       });
+    } finally {
+      exchange.mockRestore();
+    }
+  });
+
+  it('REQ-411: a connection call the gateway cannot answer carries a reason code (#464)', async () => {
+    const adminUrl = 'https://gateway.example.com';
+    const gateway = createGatewayAdmin({ adminUrl, adminToken: randomUUID(), timeoutMs: 300 });
+    const exchange = vi.spyOn(clients, 'exchange');
+    const response = { headers: {}, tooLarge: false, unparsedJson: false, body: {} };
+    const list = () => gateway.connection('ws_default', { operation: 'list' });
+    try {
+      exchange.mockRejectedValueOnce(
+        new UpstreamError('upstream_timeout', 'transient', 'upstream call timed out'),
+      );
+      await expect(list()).resolves.toEqual({ kind: 'unavailable', reason: 'upstream_timeout' });
+      exchange.mockResolvedValueOnce({ ...response, status: 502 });
+      await expect(list()).resolves.toEqual({ kind: 'unavailable', reason: 'status_502' });
+      exchange.mockResolvedValueOnce({ ...response, status: 200, tooLarge: true });
+      await expect(list()).resolves.toEqual({ kind: 'unavailable', reason: 'response_too_large' });
+      exchange.mockResolvedValueOnce({ ...response, status: 200, unparsedJson: true });
+      await expect(list()).resolves.toEqual({ kind: 'unavailable', reason: 'unparsed_json' });
+      // Anything but a transport failure is a bug, so it fails loudly instead of reading as down.
+      exchange.mockRejectedValueOnce(new TypeError('bug'));
+      await expect(list()).rejects.toThrow('provider connection request failed');
+      // The error handler logs causes in full, so the thrown error keeps only the class name.
+      exchange.mockRejectedValueOnce(new TypeError('connect ECONNREFUSED 10.0.3.7:8090'));
+      const thrown: unknown = await list().catch((err: unknown) => err);
+      expect(thrown).toBeInstanceOf(Error);
+      expect(thrown).not.toHaveProperty('cause');
+      expect(String(thrown)).toContain('TypeError');
+      expect(String(thrown)).not.toContain('10.0.3.7');
     } finally {
       exchange.mockRestore();
     }
@@ -226,6 +266,7 @@ describe('provider connection permission', () => {
       });
       expect(await gateway.connection(workspaceId, { operation: 'health' })).toEqual({
         kind: 'unavailable',
+        reason: 'status_404',
       });
       // The read takes no input, so a 400 is the gateway's fault too, never the caller's.
       exchange.mockResolvedValueOnce({
@@ -235,6 +276,7 @@ describe('provider connection permission', () => {
       });
       expect(await gateway.connection(workspaceId, { operation: 'health' })).toEqual({
         kind: 'unavailable',
+        reason: 'status_400',
       });
     } finally {
       exchange.mockRestore();
@@ -288,9 +330,12 @@ describe('provider connection permission', () => {
     };
     const healthy = { breaker: false, windowMs: 300_000, connections: [] };
     const answers: ConnectionAnswer[] = [];
+    const lines: string[] = [];
     const connection = vi.fn<
       (workspaceId: string, request: ConnectionRequest) => Promise<ConnectionAnswer>
-    >(() => Promise.resolve(answers.shift() ?? { kind: 'unavailable' }));
+    >(() =>
+      Promise.resolve(answers.shift() ?? { kind: 'unavailable', reason: 'upstream_timeout' }),
+    );
     const app = buildApi(
       loadApiConfig({
         NODE_ENV: 'test',
@@ -302,7 +347,7 @@ describe('provider connection permission', () => {
         RELAY_DEMO_TOKEN: demoToken,
       }),
       {
-        logger: pino({ level: 'silent' }),
+        logger: pino({ level: 'trace' }, { write: (line: string) => void lines.push(line) }),
         platformRoutes: [
           providerConnectionRoutes({ connection }, { record: vi.fn(), outcomeUnknown: vi.fn() }),
         ],
@@ -321,8 +366,10 @@ describe('provider connection permission', () => {
       expect(connection).toHaveBeenLastCalledWith('ws_health', { operation: 'health' });
 
       const bad: ConnectionAnswer[] = [
-        { kind: 'unavailable' },
+        { kind: 'unavailable', reason: 'upstream_network' },
         { kind: 'ok', body: { breaker: 'yes', leaked: 'gateway detail' } },
+        // Any other answer kind is logged as itself, not as a bad shape (#1279).
+        { kind: 'rotation_in_progress' },
       ];
       for (const answer of bad) {
         answers.push(answer);
@@ -331,6 +378,13 @@ describe('provider connection permission', () => {
         expect(JSON.parse(failed.body)).toMatchObject({ error: { code: 'internal_error' } });
         expect(failed.body).not.toContain('gateway detail');
       }
+      // REQ-411: each failed read is logged with why the gateway's answer was unusable (#464).
+      const unavailable = lines.filter((l) =>
+        l.includes('provider connection request unavailable'),
+      );
+      expect(
+        unavailable.map((l) => z.object({ reason: z.string() }).parse(JSON.parse(l)).reason),
+      ).toEqual(['upstream_network', 'unexpected_shape', 'rotation_in_progress']);
 
       const calls = connection.mock.calls.length;
       const demo = await read({ authorization: `Bearer ${demoToken}` });
@@ -339,5 +393,48 @@ describe('provider connection permission', () => {
     } finally {
       await app.close();
     }
+  });
+});
+
+describe('provider connection log reason', () => {
+  it('REQ-411: logs every unusable gateway answer as a reason code from a closed set (#1290)', () => {
+    // A reason added to the admin client fails this type check until it gets a line here.
+    const literal = [
+      'upstream_timeout',
+      'upstream_network',
+      'upstream_http',
+      'response_too_large',
+      'upstream_invalid_response',
+      'invalid_request',
+      'destination_blocked',
+      'insecure_admin_transport',
+      'unparsed_json',
+    ] as const;
+    expectTypeOf<ConnectionUnavailableReason>().toEqualTypeOf<
+      (typeof literal)[number] | `status_${number}`
+    >();
+    expectTypeOf<ConnectionLogReason>().toEqualTypeOf<
+      | ConnectionUnavailableReason
+      | 'unexpected_shape'
+      | 'refused'
+      | 'not_found'
+      | 'connection_limit'
+      | 'rotation_in_progress'
+      | 'key_limit'
+    >();
+    for (const reason of [...literal, 'status_503'] as const) {
+      expect(connectionLogReason({ kind: 'unavailable', reason })).toBe(reason);
+    }
+    expect(connectionLogReason({ kind: 'ok', body: { leaked: 'gateway detail' } })).toBe(
+      'unexpected_shape',
+    );
+    const kinds = [
+      'refused',
+      'not_found',
+      'connection_limit',
+      'rotation_in_progress',
+      'key_limit',
+    ] as const;
+    for (const kind of kinds) expect(connectionLogReason({ kind })).toBe(kind);
   });
 });

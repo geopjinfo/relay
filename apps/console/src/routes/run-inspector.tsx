@@ -6,8 +6,10 @@ import { runStepHref } from '../app/run-step.js';
 import { formatDuration } from '../components/time.js';
 import { FactStrip, FactTile } from '../components/fact-strip.js';
 import { PageHeader } from '../components/page-header.js';
-import { middleTruncate } from '../components/id-cell.js';
-import { Panel, PANEL_PAD } from '../components/panel.js';
+import { CopyButton } from '../components/copy-button.js';
+import { shortRunId } from '../components/short-id.js';
+import { Panel } from '../components/panel.js';
+import { EmptyState } from '../components/empty-state.js';
 import { ErrorBanner } from '../components/error-banner.js';
 import { FieldsView } from '../components/fields-view.js';
 import { FieldsWithJson } from '../components/fields-with-json.js';
@@ -29,6 +31,7 @@ import { TechnicalDetails } from '../components/technical-details.js';
 import { useView } from '../app/view.js';
 import { useRun, useRunVersion } from '../hooks/use-runs.js';
 import {
+  useAiRequestLogNav,
   useAiUsageNav,
   useApprovalReceiptsOn,
   useBootFlagsQuery,
@@ -36,7 +39,7 @@ import {
 } from '../hooks/use-profile.js';
 import { useRunAiCost } from '../hooks/use-run-ai-cost.js';
 import { useSignedIn } from '../app/use-signed-in.js';
-import { formatMicros } from '../app/ai-request-filter.js';
+import { formatMicros, stepAiRequestsHref } from '../app/ai-request-filter.js';
 import { runSpendCapped } from '../app/ai-usage.js';
 
 /** The [status, newest line] pair the announcer keys on. */
@@ -95,8 +98,9 @@ function RunAiCost(props: { run: Run }): JSX.Element | null {
 }
 
 /**
- * "Ran on v7 (current v9)" (REQ-374): the version a run executes, and a link to the workflow's
- * comparison when another version serves now. Nothing while it loads, fails or has no version.
+ * " · v7 (current v9)" (REQ-374): the version a run executes, as the preview's eyebrow writes it,
+ * and a link to the workflow's comparison when another version serves now (D-3203). Nothing
+ * while it loads, fails or has no version.
  */
 function RunVersionNote(props: { runId: string }): JSX.Element | null {
   const read = useRunVersion(props.runId);
@@ -112,8 +116,9 @@ function RunVersionNote(props: { runId: string }): JSX.Element | null {
           to: String(current),
         }).toString()}`;
   return (
-    <span className="text-sm">
-      Ran on v{ran}
+    <span>
+      <span aria-hidden="true">· </span>
+      <span className="visually-hidden">ran on </span>v{ran}
       {compare !== null && current !== ran && (
         <>
           {' '}
@@ -184,20 +189,52 @@ function TenantFact(props: { run: Run & RunSecretBinding; simple: boolean }): JS
   );
 }
 
-/** The workflow the run belongs to and the version it ran, as the page's eyebrow (D-2352). */
+/**
+ * The workflow the run belongs to and the version it ran, as the preview's accent caps eyebrow
+ * "REFUND WITH NO DOUBLE CHARGE · V4" (D-2352, D-3203). The workflow id moves to Technical details.
+ */
 function Eyebrow(props: { run: Run }): JSX.Element {
   const { run } = props;
-  const simple = useView() === 'simple';
   return (
-    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 normal-case">
-      <a href={hrefFor({ name: 'workflow', workflowId: run.workflow_id })}>{run.workflow_name}</a>
-      {!simple && <span className="font-mono text-xs">{run.workflow_id}</span>}
+    <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-accent-text">
+      <a
+        href={hrefFor({ name: 'workflow', workflowId: run.workflow_id })}
+        className="text-accent-text underline underline-offset-2"
+      >
+        {run.workflow_name}
+      </a>
       <RunVersionNote runId={run.run_id} />
     </span>
   );
 }
 
-/** The run's numbers as a fact strip, then where it came from (REQ-245, D-2167). */
+const CLOCK = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' });
+const FULL = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
+
+/** When the run started as a clock time, as the preview's STARTED fact; the date on hover (REQ-081). */
+function StartedAt(props: { value: string }): JSX.Element {
+  const date = new Date(props.value);
+  if (Number.isNaN(date.getTime())) return <>{props.value}</>;
+  return (
+    <time dateTime={props.value} title={`${FULL.format(date)} (${date.toISOString()})`}>
+      {CLOCK.format(date)}
+    </time>
+  );
+}
+
+/** A finished run's duration, or how long a live one has gone so far by the last poll. */
+function durationText(run: Run, now: number): string {
+  if (run.duration_ms !== null) return formatDuration(run.duration_ms);
+  if (run.started_at === null || run.finished_at !== null) return formatDuration(null);
+  const ms = Math.max(0, Math.round(now - Date.parse(run.started_at)));
+  return Number.isNaN(ms) ? formatDuration(null) : `${formatDuration(ms)} so far`;
+}
+
+/**
+ * The run's numbers as the preview's fact strip, in its order (REQ-245, D-2167, D-3204):
+ * Started, Duration, Steps, Trigger, then AI tokens, a console fact the preview lacks. The
+ * preview's Workers and Duplicate effects have no field in the run read, so they are left out.
+ */
 function Summary(props: { run: Run; now: number }): JSX.Element {
   const { run, now } = props;
   const simple = useView() === 'simple';
@@ -205,14 +242,26 @@ function Summary(props: { run: Run; now: number }): JSX.Element {
     <div className="grid gap-2">
       <FactStrip
         facts={[
-          { term: 'Trigger', value: run.trigger_type },
-          { term: 'Created', value: <RelativeTime value={run.created_at} now={now} /> },
-          { term: 'Duration', value: formatDuration(run.duration_ms), mono: true },
           {
-            term: 'Steps',
-            value: `${String(run.steps_executed)} of ${String(run.max_steps)}`,
+            term: 'Started',
+            // A queued run hasn't started; when it was asked for stands in until it does.
+            value:
+              run.started_at === null ? (
+                <>
+                  queued <RelativeTime value={run.created_at} now={now} />
+                </>
+              ) : (
+                <StartedAt value={run.started_at} />
+              ),
             mono: true,
           },
+          { term: 'Duration', value: durationText(run, now), mono: true },
+          {
+            term: 'Steps',
+            value: `${String(run.steps_executed)} / ${String(run.max_steps)}`,
+            mono: true,
+          },
+          { term: 'Trigger', value: run.trigger_type },
           { term: 'AI tokens', value: run.ai_tokens_used, mono: true },
         ]}
       >
@@ -243,6 +292,7 @@ export function RunInspector(props: { runId: string; step: number | null }): JSX
   const signedIn = useSignedIn();
   const receiptsOn = useApprovalReceiptsOn(signedIn);
   const waitReasonOn = useWaitReasonOn(signedIn);
+  const aiRequestLogOn = useAiRequestLogNav(signedIn);
   // Said through the shared announcer, at most once per 5 s for this run (REQ-253a).
   const data = run.data;
   const story = useMemo(
@@ -289,7 +339,7 @@ export function RunInspector(props: { runId: string; step: number | null }): JSX
 
   const timelineHint = (
     <span className="text-xs text-fg-muted">
-      Bars to scale.
+      Bars to scale. Hatched means waiting on a person.
       {props.step === null && run.data !== undefined && run.data.steps.length > 0 && (
         <>
           {' '}
@@ -305,26 +355,18 @@ export function RunInspector(props: { runId: string; step: number | null }): JSX
         titleId="run-title"
         eyebrow={run.data === undefined ? undefined : <Eyebrow run={run.data} />}
         title={
-          <span className="flex flex-wrap items-baseline gap-2">
-            Run
-            {!simple && (
-              <>
-                {' '}
-                {/*
-                  Short on screen, as the preview titles a run; whole for screen readers and in
-                  the title, and the Details list shows it in full.
-                */}
-                <span className="font-mono text-[0.8em] font-medium" title={runId}>
-                  <span aria-hidden={middleTruncate(runId) !== runId ? true : undefined}>
-                    {middleTruncate(runId)}
-                  </span>
-                  {middleTruncate(runId) !== runId && (
-                    <span className="visually-hidden">{runId}</span>
-                  )}
-                </span>
-              </>
-            )}
-          </span>
+          simple ? (
+            'Run'
+          ) : (
+            // "run b73e0c21" as the preview titles a run; an id with its own prefix shows alone (D-3203).
+            <span className="font-mono font-medium" title={runId}>
+              <span aria-hidden="true">
+                {shortRunId(runId).startsWith('run_') ? '' : 'run '}
+                {shortRunId(runId)}
+              </span>
+              <span className="visually-hidden">Run {runId}</span>
+            </span>
+          )
         }
         help={
           run.data === undefined ? undefined : (
@@ -335,7 +377,14 @@ export function RunInspector(props: { runId: string; step: number | null }): JSX
             </span>
           )
         }
-        actions={run.data === undefined ? undefined : <RunActions run={run.data} />}
+        actions={
+          run.data === undefined ? undefined : (
+            <>
+              <RunActions run={run.data} />
+              {!simple && <CopyButton value={runId} label="Copy run id" />}
+            </>
+          )
+        }
       />
       {run.isPending && <Loading />}
       {run.isError && <ErrorBanner error={run.error} />}
@@ -343,10 +392,9 @@ export function RunInspector(props: { runId: string; step: number | null }): JSX
         <>
           <Summary run={run.data} now={now} />
           <RunCallouts run={run.data} now={now} stepHref={stepHref} />
-          <RunStory lines={story} stepHref={stepHref} />
           <Panel titleId="run-timeline-title" title="Timeline" actions={timelineHint} flush>
             {run.data.steps.length === 0 ? (
-              <p className={`m-0 text-fg-muted ${PANEL_PAD}`}>No steps yet.</p>
+              <EmptyState compact title="No steps yet." />
             ) : (
               <RunWaterfall
                 steps={run.data.steps}
@@ -358,42 +406,74 @@ export function RunInspector(props: { runId: string; step: number | null }): JSX
               />
             )}
           </Panel>
-          {/* The open step beside what started the run, as the preview pairs them (D-2352). */}
-          <div
-            className={`grid gap-4 ${
-              props.step === null ? '' : 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start'
-            }`}
-          >
-            {props.step !== null &&
-              (step === undefined ? (
-                <Panel
-                  titleId="step-title"
-                  title={`Step ${String(props.step)}`}
-                  actions={
-                    <a href={runStepHref(runId, null)} className="text-sm">
-                      Close
-                    </a>
+          {/* The plain-words story reads after the bars it explains (D-3206). */}
+          <RunStory lines={story} stepHref={stepHref} />
+          {/*
+            The step beside what started the run, as the preview pairs them (D-2352, D-3206):
+            side by side from 80rem in its proportions, stacked below that.
+          */}
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] xl:items-start">
+            {props.step === null ? (
+              <Panel titleId="step-title" title="Step details">
+                <EmptyState
+                  compact
+                  title={
+                    // The timeline above already says "No steps yet.", so this says what comes next.
+                    run.data.steps.length === 0
+                      ? 'A step’s output, input and attempts show here once it runs.'
+                      : 'Pick a step in the timeline to see its output, input and attempts.'
                   }
-                >
-                  <p className="m-0 text-sm text-fg-muted">
-                    Step {props.step} isn&apos;t in this run yet.
-                  </p>
-                </Panel>
-              ) : (
-                <StepInspector
-                  key={step.step_seq}
-                  step={step}
-                  definition={run.data.definition}
-                  steps={run.data.steps}
-                  {...(retries ? { runId } : {})}
-                  actions={
+                />
+              </Panel>
+            ) : step === undefined ? (
+              <Panel
+                titleId="step-title"
+                title={`Step ${String(props.step)}`}
+                actions={
+                  <a href={runStepHref(runId, null)} className="text-sm">
+                    Close
+                  </a>
+                }
+              >
+                <p className="m-0 text-sm text-fg-muted">
+                  Step {props.step} isn&apos;t in this run yet.
+                </p>
+              </Panel>
+            ) : (
+              <StepInspector
+                key={step.step_seq}
+                step={step}
+                definition={run.data.definition}
+                steps={run.data.steps}
+                {...(retries ? { runId } : {})}
+                actions={
+                  <>
+                    {/* Only where the log opens, so the link never lands on a page that is off. */}
+                    {step.type === 'ai' && aiRequestLogOn && (
+                      <a href={stepAiRequestsHref(runId, step.step_seq)} className="text-sm">
+                        Gateway calls
+                      </a>
+                    )}
                     <a href={runStepHref(runId, null)} className="text-sm">
                       Close step {step.step_seq}
                     </a>
-                  }
-                />
-              ))}
-            <Panel titleId="trigger-input-title" title="Trigger input">
+                  </>
+                }
+              />
+            )}
+            <Panel
+              titleId="trigger-input-title"
+              title="Trigger payload"
+              actions={
+                // The Simple view shows no JSON (REQ-360), so it has nothing to copy as JSON.
+                simple ? undefined : (
+                  <CopyButton
+                    value={JSON.stringify(run.data.input, null, 2)}
+                    label="Copy trigger payload"
+                  />
+                )
+              }
+            >
               {simple ? (
                 // The Simple view's readers come for what was sent, so it has no JSON (REQ-360).
                 <FieldsView
@@ -421,14 +501,13 @@ export function RunInspector(props: { runId: string; step: number | null }): JSX
             <ApprovalReceipts run={run.data} enabled={receiptsOn} />
           </SectionBoundary>
           <TechnicalDetails about="run">
-            {simple && (
-              <dl className="m-0 grid grid-cols-[9rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-                <dt className={TERM}>Run id</dt>
-                <dd className={`${VALUE} font-mono text-xs break-all`}>{runId}</dd>
-                <dt className={TERM}>Workflow id</dt>
-                <dd className={`${VALUE} font-mono text-xs break-all`}>{run.data.workflow_id}</dd>
-              </dl>
-            )}
+            {/* The header shows only the short id and the eyebrow only the name, so both ids live here. */}
+            <dl className="m-0 grid grid-cols-[9rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+              <dt className={TERM}>Run id</dt>
+              <dd className={`${VALUE} font-mono text-xs break-all`}>{runId}</dd>
+              <dt className={TERM}>Workflow id</dt>
+              <dd className={`${VALUE} font-mono text-xs break-all`}>{run.data.workflow_id}</dd>
+            </dl>
             {/* The version this run executes, which can differ from the workflow's current one (REQ-004). */}
             <details>
               <summary>Definition snapshot</summary>

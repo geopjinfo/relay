@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { InvitePreview, OrgInvite, OrgInviteCreate } from '@relay/contract';
+import type { EmailTemplateSet, InvitePreview, OrgInvite, OrgInviteCreate } from '@relay/contract';
 import type {
   AccountTokenRepository,
   EmailOutboxRepository,
@@ -11,7 +11,7 @@ import type {
   UnitOfWork,
 } from '@relay/db';
 import type { Logger } from '../observability/logger.js';
-import { renderAccountEmail } from './account-email-templates.js';
+import { renderAccountEmail, type RenderOptions } from '../lib/account-email-templates.js';
 import {
   ACCOUNT_TOKEN_TTL_SECONDS,
   accountTokens,
@@ -76,6 +76,8 @@ export function createOrgInviteService(deps: {
   readonly uow: UnitOfWork<OrgInviteRepositories>;
   readonly publicUrl: string;
   readonly product?: string;
+  /** The email templates and the brand, loaded once by wiring (D-3080). */
+  readonly emailTemplates: EmailTemplateSet;
   readonly newInviteId?: () => string;
   /** Per invited address, across orgs: the account links' limits (D-2050). */
   readonly resendPolicy?: ResendPolicy;
@@ -88,7 +90,11 @@ export function createOrgInviteService(deps: {
   readonly planLimits?: { readonly log: Logger };
 }): OrgInviteService {
   const now = deps.now ?? Date.now;
-  const links = { publicUrl: deps.publicUrl, product: deps.product ?? 'Relay' };
+  const links: RenderOptions = {
+    publicUrl: deps.publicUrl,
+    product: deps.product ?? 'Relay',
+    templates: deps.emailTemplates,
+  };
   const newInviteId = deps.newInviteId ?? (() => `inv_${randomUUID().replaceAll('-', '')}`);
 
   /** The live link's invite and how it shows; not found for anything else, which says nothing. */

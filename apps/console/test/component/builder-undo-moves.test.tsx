@@ -224,7 +224,7 @@ describe('moves are edits: undo and redo take them back (REQ-518 part one)', () 
     await waitFor(() => {
       expect(placeOf(canvas, 'notify_support').x).toBe(at('notify_support').x + 300);
     });
-    await user.click(within(canvas).getByRole('button', { name: 'Tidy' }));
+    await user.click(screen.getByRole('button', { name: 'Tidy up' }));
     await waitFor(() => {
       expect(placeOf(canvas, 'notify_support')).toEqual(at('notify_support'));
     });
@@ -373,5 +373,103 @@ describe('moves are edits: undo and redo take them back (REQ-518 part one)', () 
     await waitFor(() => {
       expect(screen.queryByRole('textbox', { name: /note 2/i })).toBeNull();
     });
+  });
+
+  it('REQ-518: a step name typed in one go is one undo step, and it ends a run of arrow presses', async () => {
+    const { canvas } = await openBuilder();
+    const user = userEvent.setup();
+    const home = await placed(canvas, 'route');
+    focusAndSelect(canvas, 'route');
+    fireEvent.keyDown(cardOf(canvas, 'route'), { key: 'ArrowRight' });
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Triage');
+    await within(canvas).findByText('Triage');
+    act(() => {
+      cardOf(canvas, 'route').focus();
+    });
+    fireEvent.keyDown(cardOf(canvas, 'route'), { key: 'ArrowRight' });
+    await waitFor(() => {
+      expect(placeOf(canvas, 'route')).toEqual({ x: home.x + 32, y: home.y });
+    });
+
+    await user.click(undoButton());
+    await waitFor(() => {
+      expect(placeOf(canvas, 'route')).toEqual({ x: home.x + 16, y: home.y });
+    });
+    expect(within(canvas).getByText('Triage')).toBeInTheDocument();
+    await user.click(undoButton());
+    await waitFor(() => {
+      expect(within(canvas).queryByText('Triage')).toBeNull();
+    });
+    expect(placeOf(canvas, 'route')).toEqual({ x: home.x + 16, y: home.y });
+    await user.click(redoButton());
+    expect(await within(canvas).findByText('Triage')).toBeInTheDocument();
+  });
+
+  it('REQ-518: grouping, naming a group and ungrouping are undo steps, and grouping ends a run of presses', async () => {
+    const { canvas } = await openBuilder();
+    const user = userEvent.setup();
+    const home = await placed(canvas, 'route');
+    focusAndSelect(canvas, 'route');
+    fireEvent.keyDown(cardOf(canvas, 'route'), { key: 'ArrowRight' });
+    await user.click(screen.getByRole('button', { name: 'Group' }));
+    await within(canvas).findByRole('group', { name: 'Group: Group 1, 1 step' });
+    act(() => {
+      cardOf(canvas, 'route').focus();
+    });
+    fireEvent.keyDown(cardOf(canvas, 'route'), { key: 'ArrowRight' });
+    const panel = screen.getByRole('region', { name: 'Groups' });
+    const name = within(panel).getByRole('textbox', { name: 'Group 1 name' });
+    await user.clear(name);
+    await user.type(name, 'Sorting');
+    await user.click(within(panel).getByRole('button', { name: 'Ungroup Sorting' }));
+    await waitFor(() => {
+      expect(within(canvas).queryByRole('group', { name: /^Group: / })).toBeNull();
+    });
+
+    await user.click(undoButton());
+    expect(
+      await within(canvas).findByRole('group', { name: 'Group: Sorting, 1 step' }),
+    ).toBeInTheDocument();
+    await user.click(undoButton());
+    expect(
+      await within(canvas).findByRole('group', { name: 'Group: Group 1, 1 step' }),
+    ).toBeInTheDocument();
+    await user.click(undoButton());
+    await waitFor(() => {
+      expect(placeOf(canvas, 'route')).toEqual({ x: home.x + 16, y: home.y });
+    });
+    await user.click(undoButton());
+    await waitFor(() => {
+      expect(within(canvas).queryByRole('group', { name: /^Group: / })).toBeNull();
+    });
+    expect(placeOf(canvas, 'route')).toEqual({ x: home.x + 16, y: home.y });
+    await user.click(undoButton());
+    await waitFor(() => {
+      expect(placeOf(canvas, 'route')).toEqual(home);
+    });
+  });
+
+  it('REQ-518: naming a group twice with a step between is two undo steps, not one', async () => {
+    const { canvas } = await openBuilder();
+    const user = userEvent.setup();
+    focusAndSelect(canvas, 'route');
+    await user.click(screen.getByRole('button', { name: 'Group' }));
+    const panel = screen.getByRole('region', { name: 'Groups' });
+    const name = within(panel).getByRole('textbox', { name: 'Group 1 name' });
+    await user.clear(name);
+    await user.type(name, 'Sorting');
+    // Leaving the field ends the typing round, as it does for a step name.
+    await user.click(screen.getByRole('textbox', { name: 'Name' }));
+    await user.type(name, ' desk');
+    await within(canvas).findByRole('group', { name: 'Group: Sorting desk, 1 step' });
+
+    await user.click(undoButton());
+    expect(
+      await within(canvas).findByRole('group', { name: 'Group: Sorting, 1 step' }),
+    ).toBeInTheDocument();
+    await user.click(undoButton());
+    expect(
+      await within(canvas).findByRole('group', { name: 'Group: Group 1, 1 step' }),
+    ).toBeInTheDocument();
   });
 });

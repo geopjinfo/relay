@@ -8,7 +8,10 @@ const read = (path: string): string =>
   readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 
 const html = read('../../index.html');
-const measured = /<section class="measured"[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
+// The measured figures on the site are the hero's and the band's (the proof page left in D-3162).
+const measured =
+  (/<ul class="hero-figures">[\s\S]*?<\/ul>/.exec(html)?.[0] ?? '') +
+  (/<ul class="band-list">[\s\S]*?<\/ul>/.exec(html)?.[0] ?? '');
 
 /** A host whose viewport and frames the test drives by hand. */
 function fakeHost(reduced: boolean) {
@@ -56,9 +59,7 @@ afterEach(() => {
 
 describe('measured numbers count up (REQ-399)', () => {
   it('REQ-399: every whole number of 10 or more in a measured figure counts, and only those', () => {
-    const figures = [...measured.matchAll(/<p class="measured-figure">([\s\S]*?)<\/p>/g)].map(
-      (m) => m[1] ?? '',
-    );
+    const figures = [...measured.matchAll(/<b>([\s\S]*?)<\/b\s*>/g)].map((m) => m[1] ?? '');
     expect(figures.length).toBeGreaterThan(0);
     for (const figure of figures) {
       for (const m of figure.matchAll(/<span class="count" data-count="(\d+)">([\d,]+)<\/span>/g)) {
@@ -70,6 +71,7 @@ describe('measured numbers count up (REQ-399)', () => {
         expect(Number(n.replace(/,/g, '')), figure).toBeLessThan(10);
       }
     }
+    // Only the hero's figures and the band count (D-3041, D-3045).
     expect(html.match(/data-count=/g)?.length).toBe(measured.match(/data-count=/g)?.length);
   });
 

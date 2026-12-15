@@ -59,6 +59,9 @@ export function routeOf(
     case '/link/teams/$code':
       if (signedIn) return { name: 'teams_link', code: params['code'] ?? '' };
       break;
+    case '/two-step':
+      if (signedIn) return { name: 'two_step', from: text(search['from']) ?? null };
+      break;
     case '/settings/admin':
       return { name: 'settings', page: 'admin' };
     case '/settings/admin/$page':
@@ -82,6 +85,10 @@ export function routeOf(
     case '/integrations':
       if (signedIn) return { name: 'integrations' };
       break;
+    case '/integrations/import':
+      if (signedIn)
+        return { name: 'integration_import', integration: text(search['name']) ?? null };
+      break;
     case '/integrations/$integration/changes':
       if (signedIn)
         return {
@@ -96,6 +103,9 @@ export function routeOf(
       break;
     case '/templates':
       if (signedIn) return { name: 'templates' };
+      break;
+    case '/help':
+      if (signedIn) return { name: 'help' };
       break;
     case '/templates/$templateId/use':
       if (signedIn) return { name: 'template_use', templateId: params['templateId'] ?? '' };

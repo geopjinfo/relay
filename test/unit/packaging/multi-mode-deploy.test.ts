@@ -59,6 +59,7 @@ describe('REQ-782: multi-mode compose override', () => {
   it('REQ-782: the api and worker connect as roles row-level security holds', () => {
     expect(envOf(svc['api'])['DATABASE_URL']).toMatch(/options=-c%20role%3Drelay_api$/);
     expect(envOf(svc['worker'])['DATABASE_URL']).toMatch(/options=-c%20role%3Drelay_worker$/);
+    expect(envOf(svc['api'])['DATABASE_PURGE_URL']).toMatch(/options=-c%20role%3Drelay_purge$/);
   });
 
   it('REQ-782: no shared tokens on the api', () => {
@@ -81,6 +82,18 @@ describe('REQ-782: multi-mode compose override', () => {
     expect(worker['RELAY_EMAIL_TRANSPORT']).toBe('smtp');
     expect(worker['RELAY_SMTP_URL']).toBe(MULTI_ENV.RELAY_SMTP_URL);
     expect(worker['RELAY_EMAIL_FROM']).toBe(MULTI_ENV.RELAY_EMAIL_FROM);
+  });
+
+  it('REQ-782: the worker keeps STARTTLS required unless the env file turns it off for a plain sink', () => {
+    expect(envOf(svc['worker'])['RELAY_SMTP_REQUIRE_TLS']).toBe('true');
+    const sink = composeConfig({
+      ...MULTI_ENV,
+      RELAY_SMTP_URL: 'smtp://mailpit:1025',
+      RELAY_SMTP_REQUIRE_TLS: 'false',
+    });
+    if (sink.status !== 0) throw new Error(sink.stderr);
+    const worker = envOf(record(record(record(JSON.parse(sink.stdout)).services)['worker']));
+    expect(worker['RELAY_SMTP_REQUIRE_TLS']).toBe('false');
   });
 
   it('REQ-782: secrets are required placeholders, never values in the file', () => {
@@ -177,6 +190,13 @@ describe('REQ-782: backups cover every tenant', () => {
     const pkg = record(JSON.parse(read('package.json')));
     expect(record(pkg['scripts'])['drill:two-org-restore']).toBe(
       'vitest run --mode drills --project root:drills test/drills/two-org-restore.drill.ts',
+    );
+  });
+
+  it('REQ-782: the one-org restore drill has a pnpm script', () => {
+    const pkg = record(JSON.parse(read('package.json')));
+    expect(record(pkg['scripts'])['drill:one-org-restore']).toBe(
+      'vitest run --mode drills --project root:drills test/drills/one-org-restore.drill.ts',
     );
   });
 });

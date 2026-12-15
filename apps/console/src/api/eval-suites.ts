@@ -6,6 +6,7 @@ import type {
   EvalSchedule,
   EvalSuite,
   EvalSuiteList,
+  EvalSuiteSave,
 } from '@relay/contract';
 import { ApiError, type ApiClient } from './api-fetch.js';
 
@@ -32,9 +33,12 @@ export async function getEvalSuite(
 export async function listEvalRuns(
   client: ApiClient,
   suite: string,
+  cursor: string | null,
   signal: AbortSignal,
 ): Promise<EvalRunList> {
-  const path = `/ai/eval-runs?${new URLSearchParams({ suite }).toString()}`;
+  const query = new URLSearchParams({ suite });
+  if (cursor !== null) query.set('cursor', cursor);
+  const path = `/ai/eval-runs?${query.toString()}`;
   return (await client.request<EvalRunList>(path, { ...SESSION, signal })).body;
 }
 
@@ -45,6 +49,16 @@ export async function getEvalRun(
 ): Promise<EvalRunDetail> {
   const path = `/ai/eval-runs/${encodeURIComponent(id)}`;
   return (await client.request<EvalRunDetail>(path, { ...SESSION, signal })).body;
+}
+
+/** Saves the suite's next version (201), or answers the newest when nothing changed (200). */
+export async function saveEvalSuite(
+  client: ApiClient,
+  name: string,
+  body: EvalSuiteSave,
+): Promise<EvalSuite> {
+  const path = `/ai/eval-suites/${encodeURIComponent(name)}`;
+  return (await client.request<EvalSuite>(path, { ...SESSION, method: 'POST', body })).body;
 }
 
 /** Queues a run of the suite's newest version. */

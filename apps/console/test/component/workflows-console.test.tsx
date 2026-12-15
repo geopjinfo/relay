@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axeViolations } from '../support/axe.js';
 import { apiError, json, type Recorded, type Responder } from '../support/fake-api.js';
 import { SEEDS, summaryFor, workflowFor } from '../support/fixtures.js';
-import { renderConsole, renderSignedIn } from '../support/render.js';
+import { NAV_COUNT_READ, renderConsole, renderSignedIn } from '../support/render.js';
 
 const NOW = new Date('2026-12-01T12:00:00.000Z');
 beforeEach(() => {
@@ -67,7 +67,7 @@ const paths = (calls: Recorded[]) => calls.map((c) => `${c.method} ${c.path}`);
 describe('v2 workflows list (signed in)', () => {
   const seedIds = SEEDS.map((s) => s.id);
 
-  it('REQ-250: lists workflows with their last 24 hours: runs, failed, success, p50 and last run', async () => {
+  it('REQ-250: lists workflows with their last 24 hours: runs, failed, success, p95 and last run', async () => {
     allowRunEventStream();
     const { calls } = renderSignedIn({
       hash: '#/workflows',
@@ -93,7 +93,12 @@ describe('v2 workflows list (signed in)', () => {
       `#/runs?workflowId=${WF}&range=24h&status=failed`,
     );
     expect(row).toHaveTextContent('77.8%');
-    expect(row).toHaveTextContent('1.5 s');
+    // Below 90% the rate takes the danger ink, and the mono line names the trigger (D-3314).
+    expect(within(row).getByText('77.8%')).toHaveClass('text-danger-text');
+    expect(within(row).getByText(WF).parentElement).toHaveTextContent(
+      `${WF} · ${summaryFor(WF).trigger_type}`,
+    );
+    expect(row).toHaveTextContent('4.2 s');
     expect(within(row).getByRole('time')).toHaveAttribute('dateTime', '2026-12-01T11:55:00.000Z');
 
     // A workflow with no run in the window: zero runs, dashes and "none in 24 h".
@@ -107,7 +112,12 @@ describe('v2 workflows list (signed in)', () => {
 
     const sent = paths(calls).filter((p) => !p.includes('/auth/') && !p.includes('/ops/'));
     expect(sent.filter((p) => p === 'GET /events')).toEqual(['GET /events']);
-    expect(sent.filter((p) => p !== 'GET /events')).toEqual([`GET ${LIST}`, `GET ${ALL_STATS}`]);
+    // The shell's Approvals count (D-3130) reads first: the page's reads wait for its chunk.
+    expect(sent.filter((p) => p !== 'GET /events')).toEqual([
+      NAV_COUNT_READ,
+      `GET ${LIST}`,
+      `GET ${ALL_STATS}`,
+    ]);
   });
 
   it('REQ-250: a row with runs per hour draws 24 bars, an hour with a failure in the danger ink', async () => {
@@ -260,11 +270,14 @@ describe('v2 workflows list (signed in)', () => {
       'href',
       '/docs',
     );
-    const learn = within(empty).getByRole('link', { name: /See the demo workflows/ });
+    const learn = within(empty).getByRole('link', { name: /See the example workflows/ });
     expect(learn).toHaveAccessibleName(/opens in a new tab/);
     expect(learn).toHaveAttribute('target', '_blank');
     expect(learn).toHaveAttribute('rel', 'noreferrer');
-    expect(learn.getAttribute('href')).toMatch(/README\.md#demo-workflows$/);
+    expect(learn).toHaveAttribute(
+      'href',
+      'https://github.com/geopjinfo/relay/wiki/Setup#demo-workflows',
+    );
     expect(await axeViolations(empty)).toEqual([]);
   });
 

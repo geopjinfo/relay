@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   AuditEventList,
@@ -34,13 +34,14 @@ const PRODUCTION = {
 
 /** The admin sections every profile has, with their headings, in the nav's order. */
 const SECTIONS = [
-  ['', 'Admin'],
+  ['', 'System health'],
   ['/members', 'Members and roles'],
-  ['/security', 'Security'],
+  ['/security', 'Sign-in and security'],
   ['/data', 'Data and retention'],
-  ['/limits', 'Runtime limits'],
+  ['/limits', 'Limits'],
   ['/system', 'System'],
   ['/features', 'Features'],
+  ['/addons', 'Add-ons'],
 ] as const;
 
 /** The sections the production flags above add; axe covers them as well. */
@@ -73,9 +74,38 @@ let browser: Browser | undefined;
 let production: Served | undefined;
 let adminToken = '';
 let editorToken = '';
+const ADMIN = 'admin-suite@example.com';
 const MOVER = 'mover-suite@example.com';
 const LEAVER = 'leaver-suite@example.com';
 const SCHEDULED = 'suite-nightly';
+
+type SectionTitle = (typeof SECTIONS)[number][1] | (typeof FLAGGED_SECTIONS)[number][1];
+
+/**
+ * What each section renders only once its own reads succeed (REQ-447). Waiting for "Loading..." to
+ * go is not enough: a section that hasn't started loading has no skeleton yet either.
+ */
+const LOADED: Record<SectionTitle, (page: Page) => Locator> = {
+  // The landing is System health (D-3220): its tiles come from /ops/health.
+  'System health': (page) => page.getByRole('list', { name: 'At a glance' }),
+  'Members and roles': (page) =>
+    page
+      .getByRole('region', { name: 'Workspace roster' })
+      .getByRole('row')
+      .filter({ hasText: ADMIN }),
+  'Sign-in and security': (page) =>
+    page.getByRole('article', { name: 'Require TOTP for admins and owners' }),
+  'Data and retention': (page) => page.getByLabel('Retention days'),
+  Limits: (page) => page.getByRole('article', { name: 'Hooks per workflow' }),
+  System: (page) => page.getByText('RELAY_PROFILE', { exact: true }),
+  Features: (page) => page.getByRole('article', { name: 'RELAY_RETENTION' }),
+  'Add-ons': (page) => page.getByRole('region', { name: 'TrustDesk support triage' }),
+  'API keys': (page) => page.getByRole('heading', { name: 'API keys list' }),
+  Secrets: (page) => page.getByRole('heading', { name: 'Secrets list' }),
+  'Inbound webhooks': (page) => page.getByRole('region', { name: 'Inbound', exact: true }),
+  'Outbound webhooks': (page) => page.getByRole('region', { name: 'Outbound', exact: true }),
+  Schedules: (page) => page.getByRole('button', { name: /^(Pause|Resume) schedule$/ }),
+};
 
 function prod(): Served {
   if (production === undefined) throw new Error('api not started');
@@ -84,7 +114,7 @@ function prod(): Served {
 
 beforeAll(async () => {
   production = await serve(PRODUCTION);
-  adminToken = await adminSession(prod().harness, 'admin-suite@example.com');
+  adminToken = await adminSession(prod().harness, ADMIN);
   editorToken = await memberSession(prod().harness, 'editor-suite@example.com', 'editor');
   await memberSession(prod().harness, MOVER, 'editor');
   await memberSession(prod().harness, LEAVER, 'editor');
@@ -192,13 +222,15 @@ describe('admin area in a real browser (REQ-447)', () => {
       try {
         const name = page.getByRole('textbox', { name: 'Workspace name' });
         await name.fill('Operations');
-        await page.getByRole('button', { name: 'Save and continue' }).click();
-        await page.getByRole('button', { name: 'Confirm sign-in' }).click();
+        await page.getByRole('button', { name: 'Continue' }).click();
+        await page.getByRole('heading', { name: 'How will people sign in?' }).waitFor();
+        await page.getByRole('button', { name: 'Continue' }).click();
         await page.getByRole('heading', { name: 'Invite teammates' }).waitFor();
         // Invitations need OIDC sign-in, which this deployment doesn't run (REQ-435).
         await page.getByText('Teammate invitations require OIDC sign-in.').waitFor();
         await page.getByRole('button', { name: 'Continue' }).click();
-        await page.getByRole('button', { name: 'Start with a blank workflow' }).click();
+        await page.getByRole('radio', { name: /Start with a blank workflow/ }).check();
+        await page.getByRole('button', { name: 'Finish setup' }).click();
         await page.waitForURL(/#\/workflows\/[^/]+\/builder$/);
         const setup = await wizard.harness.app.inject({
           method: 'GET',
@@ -218,10 +250,10 @@ describe('admin area in a real browser (REQ-447)', () => {
         );
         await page.reload();
         await read;
-        await heading(page, 'Admin');
+        await heading(page, 'System health');
         // The name comes from the setup read, so the wizard has had its chance to take over.
         await page.getByText('Operations').waitFor();
-        expect(await page.getByRole('heading', { name: 'Set up your workspace' }).count()).toBe(0);
+        expect(await page.getByRole('region', { name: 'Set up your workspace' }).count()).toBe(0);
       } finally {
         await page.close();
       }
@@ -247,12 +279,12 @@ describe('admin area in a real browser (REQ-447)', () => {
       });
 
       for (const [path, title, setting, value] of [
-        ['/limits', 'Runtime limits', 'Requests per API key', '450'],
-        ['/security', 'Security', 'Session idle timeout (minutes)', '45'],
+        ['/limits', 'Limits', 'Requests per API key', '450'],
+        ['/security', 'Sign-in and security', 'Session idle timeout (minutes)', '45'],
       ] as const) {
         await page
           .getByRole('navigation', { name: 'Admin' })
-          .getByRole('link', { name: title })
+          .getByRole('link', { name: title, exact: true })
           .click();
         await page.waitForURL(new RegExp(`#/settings/admin${path}$`));
         await heading(page, title);
@@ -281,10 +313,10 @@ describe('admin area in a real browser (REQ-447)', () => {
   it('REQ-447: an editor sees every writable section refused, and the api refuses the change', async () => {
     const page = await open(prod(), editorToken, '/settings/admin');
     try {
-      await heading(page, 'Admin');
+      await heading(page, 'System health');
       await page.getByText('Your workspace access is read-only here.').waitFor();
       const nav = page.getByRole('navigation', { name: 'Admin' });
-      for (const hidden of ['API keys', 'Secrets', 'Outbound webhooks', 'Security'])
+      for (const hidden of ['API keys', 'Secrets', 'Outbound webhooks', 'Sign-in and security'])
         expect(await nav.getByRole('link', { name: hidden, exact: true }).count()).toBe(0);
       for (const [path, title, refusal] of [
         ['/members', 'Members and roles', 'Only admins and owners can manage members.'],
@@ -293,9 +325,10 @@ describe('admin area in a real browser (REQ-447)', () => {
           'Data and retention',
           'Only admins and owners can view or manage run retention and erasure.',
         ],
-        ['/limits', 'Runtime limits', 'Only admins and owners can view runtime settings.'],
-        ['/security', 'Security', 'Only admins and owners can view security settings.'],
-        ['/system', 'System', 'Only admins and owners can see system health.'],
+        ['/limits', 'Limits', 'Only admins and owners can view runtime settings.'],
+        ['/security', 'Sign-in and security', 'Only admins and owners can view security settings.'],
+        // Health moved to the landing (D-3220); System keeps the profile and flags.
+        ['', 'System health', 'Only admins and owners can see system health.'],
       ] as const) {
         await page.goto(`${prod().origin}/console/#/settings/admin${path}`);
         await heading(page, title);
@@ -371,6 +404,37 @@ describe('admin area in a real browser (REQ-447)', () => {
     }
   }, 90_000);
 
+  it('REQ-798: Add-ons shows each add-on from the live flags, with env-only names and no inputs', async () => {
+    const page = await open(prod(), adminToken, '/settings/admin/addons');
+    try {
+      await heading(page, 'Add-ons');
+      for (const [name, flag] of [
+        ['Prism AI gateway', 'RELAY_AI_GATEWAY'],
+        ['NL workflow compiler', 'NL_COMPILER_ENABLED'],
+        ['TrustDesk support triage', 'RELAY_SUPPORT_DESK'],
+      ] as const) {
+        const card = page.getByRole('region', { name });
+        await card.waitFor();
+        // The suite's api runs without the add-ons, so each reads off from its profile default.
+        expect(await card.locator('dd').first().textContent()).toBe('Off');
+        expect(await card.locator('dd').nth(1).textContent()).toBe(`Profile default ${flag}`);
+      }
+      const prism = page.getByRole('region', { name: 'Prism AI gateway' });
+      await prism.getByText('AI_GATEWAY_ADMIN_TOKEN', { exact: true }).waitFor();
+      const section = page.getByRole('region', { name: 'Add-ons' });
+      expect(await section.locator('input, select, textarea, button').count()).toBe(0);
+      await page
+        .getByRole('region', { name: 'TrustDesk support triage' })
+        .getByRole('link', { name: 'Open the Support desk' })
+        .click();
+      await expect
+        .poll(() => page.evaluate(() => window.location.hash))
+        .toBe('#/showcases/support');
+    } finally {
+      await page.close();
+    }
+  }, 90_000);
+
   it('REQ-447: an admin changes a member role and removes a member, each with one audit row', async () => {
     const listed = await prod().harness.app.inject({
       method: 'GET',
@@ -378,8 +442,15 @@ describe('admin area in a real browser (REQ-447)', () => {
       cookies: { [SESSION_COOKIE]: adminToken },
     });
     expect(listed.statusCode, listed.body).toBe(200);
-    const idOf = (email: string) =>
-      WorkspaceMembers.parse(listed.json()).members.find((m) => m.email === email)?.user_id;
+    const members = WorkspaceMembers.parse(listed.json()).members;
+    const idOf = (email: string): string => {
+      const id = members.find((m) => m.email === email)?.user_id;
+      // Fail here, naming the member, rather than later on a target_id of undefined.
+      if (id === undefined) throw new Error(`${email} is not in the workspace roster`);
+      return id;
+    };
+    const moverId = idOf(MOVER);
+    const leaverId = idOf(LEAVER);
     const page = await open(prod(), adminToken, '/settings/admin/members');
     try {
       await heading(page, 'Members and roles');
@@ -399,7 +470,7 @@ describe('admin area in a real browser (REQ-447)', () => {
       expect(roles).toHaveLength(1);
       expect(roles[0]).toMatchObject({
         target_type: 'user',
-        target_id: idOf(MOVER),
+        target_id: moverId,
         outcome: 'success',
       });
       expect(roles[0]?.summary).toMatchObject({
@@ -410,7 +481,7 @@ describe('admin area in a real browser (REQ-447)', () => {
       expect(removed).toHaveLength(1);
       expect(removed[0]).toMatchObject({
         target_type: 'user',
-        target_id: idOf(LEAVER),
+        target_id: leaverId,
         outcome: 'success',
       });
     } finally {
@@ -422,6 +493,7 @@ describe('admin area in a real browser (REQ-447)', () => {
     const page = await open(prod(), adminToken, '/settings/admin/api-keys');
     try {
       await heading(page, 'API keys');
+      await page.getByRole('button', { name: 'Create key' }).click();
       await page.getByLabel('Key name').fill('Suite key');
       await page.getByLabel('runs:read').check();
       await page.getByRole('button', { name: 'Create API key' }).click();
@@ -470,6 +542,7 @@ describe('admin area in a real browser (REQ-447)', () => {
     const value = 'suite-write-only-value';
     try {
       await heading(page, 'Secrets');
+      await page.getByRole('button', { name: 'Add secret' }).click();
       await page.getByLabel('Secret name').fill('SUITE_TOKEN');
       await page.getByLabel('Secret value').fill(value);
       await page.getByRole('button', { name: 'Save secret version' }).click();
@@ -490,6 +563,7 @@ describe('admin area in a real browser (REQ-447)', () => {
       const admin = page.getByRole('navigation', { name: 'Admin' });
       await admin.getByRole('link', { name: 'Outbound webhooks', exact: true }).click();
       await heading(page, 'Outbound webhooks');
+      await page.getByRole('button', { name: 'Add webhook' }).click();
       const form = page.getByRole('form', { name: 'Create webhook' });
       await form.getByLabel('Endpoint URL').fill('https://example.com/suite-hook');
       await form.getByLabel('run.failed').check();
@@ -532,7 +606,7 @@ describe('admin area in a real browser (REQ-447)', () => {
 
     const page = await open(prod(), adminToken, '/settings/admin/limits');
     try {
-      await heading(page, 'Runtime limits');
+      await heading(page, 'Limits');
       const card = page.getByRole('article', { name: 'Hooks per workflow' });
       await card.getByLabel('New value').fill('77');
       await card.getByRole('button', { name: 'Save' }).click();
@@ -557,13 +631,13 @@ describe('admin area in a real browser (REQ-447)', () => {
       // A dry run writes nothing: the trail and the stored value are as the console left them.
       expect(await auditRows('setting_changed')).toHaveLength(changed);
       await page.reload();
-      await heading(page, 'Runtime limits');
+      await heading(page, 'Limits');
       await card.getByText('77', { exact: true }).waitFor();
       const applied = await importDoc({ document, apply: true, versions: plan.versions });
       expect(applied.statusCode, applied.body).toBe(200);
 
       await page.reload();
-      await heading(page, 'Runtime limits');
+      await heading(page, 'Limits');
       // Wait for the card's own read, so the check sees the stored value and not the loading state.
       await card.getByText(String(before ?? 600), { exact: true }).waitFor();
       expect(await card.getByText('77', { exact: true }).count()).toBe(0);
@@ -584,7 +658,8 @@ describe('admin area in a real browser (REQ-447)', () => {
         for (const [path, title] of [...SECTIONS, ...FLAGGED_SECTIONS]) {
           await page.goto(`${prod().origin}/console/#/settings/admin${path}`);
           await heading(page, title);
-          // Each section's own reads settle before axe runs: no skeleton left on the page.
+          // The section's own content first, then no skeleton left from a nested read.
+          await LOADED[title](page).waitFor();
           await expect.poll(() => page.getByText('Loading...', { exact: true }).count()).toBe(0);
           await page.evaluate(() => document.fonts.ready);
           found[title] = await axeViolations(page);
@@ -641,29 +716,39 @@ describe('admin area in a real browser (REQ-447)', () => {
     }
   }, 60_000);
 
-  it('REQ-241: on a 390 px phone the header is one row and the nav one scrolling row, everyday sections first', async () => {
+  it('REQ-241: on a 390 px phone the header is one row and the preview tab bar holds the everyday sections, the rest under More', async () => {
     const page = await open(prod(), adminToken, '/runs', 'light', { width: 390, height: 844 });
     try {
       await heading(page, 'Runs');
       await page.getByRole('button', { name: 'Live updates' }).waitFor();
       const banner = await page.getByRole('banner').boundingBox();
       expect(banner?.height ?? 0, 'header height').toBeLessThanOrEqual(56);
-      const nav = page.getByRole('navigation', { name: 'Main' });
-      const box = await nav.boundingBox();
-      expect(box?.height ?? 0, 'nav height').toBeLessThanOrEqual(52);
-      // The row scrolls inside itself; the page never scrolls sideways.
+      // Below md the sidebar gives way to the preview's tab bar on the bottom edge (D-3313).
+      expect(await page.getByRole('navigation', { name: 'Main' }).isVisible()).toBe(false);
+      const tabs = page.getByRole('navigation', { name: 'Tabs' });
+      const bar = await tabs.boundingBox();
+      expect(bar?.height ?? 0, 'tab bar height').toBeLessThanOrEqual(64);
+      expect((bar?.y ?? 0) + (bar?.height ?? 0), 'tab bar on the bottom edge').toBe(844);
+      // The page never scrolls sideways.
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         390,
       );
-      // The four everyday sections are on screen without scrolling the row.
-      for (const name of ['Overview', 'Workflows', 'Runs', 'Approvals']) {
-        const link = await nav.getByRole('link', { name, exact: true }).boundingBox();
+      // The four everyday sections and More sit on screen, the current one marked.
+      for (const name of ['Home', 'Runs', 'Approvals', 'Workflows']) {
+        const link = await tabs.getByRole('link', { name, exact: true }).boundingBox();
         expect(link, name).not.toBeNull();
         expect((link?.x ?? 0) + (link?.width ?? 0), name).toBeLessThanOrEqual(390);
       }
-      // A link past the edge scrolls into view when it takes focus.
-      const settings = nav.getByRole('link', { name: 'Settings', exact: true });
-      await settings.focus();
+      await expect
+        .poll(() =>
+          tabs.getByRole('link', { name: 'Runs', exact: true }).getAttribute('aria-current'),
+        )
+        .toBe('page');
+      // Everything else is one tap away under More.
+      await tabs.getByRole('button', { name: 'More' }).click();
+      const sheet = page.getByRole('dialog', { name: 'More' });
+      const settings = sheet.getByRole('link', { name: 'Settings', exact: true });
+      await settings.waitFor();
       const shown = await settings.boundingBox();
       expect((shown?.x ?? 0) + (shown?.width ?? 0)).toBeLessThanOrEqual(390);
     } finally {

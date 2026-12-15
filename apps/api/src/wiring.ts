@@ -3,19 +3,12 @@ import { readdirSync } from 'node:fs';
 import {
   createGuardedFetch,
   createSsrfGuardedAgent,
-  exchange,
-  exchangeAuthorizationCode,
-  fetchClientCredentialsToken,
-  listMcpTools,
-  verifyApprovalLink,
-  type ExchangeOptions,
   type KekSealer,
   type ErrorReporter,
   createStripeClient,
+  loadEmailTemplates,
 } from '@relay/clients';
-import { failoverBuckets } from '@relay/adapters-redis';
 import type { EventBus, RateLimitBuckets } from '@relay/platform';
-import { UpstreamError } from '@relay/engine';
 import { createTotpVault } from './lib/totp-vault.js';
 import { newToken } from './lib/tokens.js';
 import type { Kysely } from 'kysely';
@@ -35,15 +28,11 @@ import {
   createSimulationSpendRepository,
   createKnowledgeBaseRepository,
   createApprovalPolicyRepository,
-  createApprovalRepository,
   createAiRunKeyRepository,
   createSecretReader,
   createSecretRepository,
-  createConnectionGrantRepository,
   createConnectionRepository,
-  createSlackLinkRepository,
   createDemoRepository,
-  createTeamsLinkRepository,
   createTeamsConversationRepository,
   createIntegrationRepository,
   createHierarchyRepository,
@@ -63,17 +52,16 @@ import {
   setWorkspace,
   DEFAULT_SCOPE,
   type Repositories,
-  type ConnectionRepository,
   type UnitOfWork,
   type UnitOfWorkHooks,
   createUnitOfWork,
-  type UnitOfWorkOptions,
   createSettingsRepository,
   createEvalRunRepository,
   createEvalSuiteRepository,
   isDatabaseFailure,
   pingDatabase,
   toApprovalPageKey,
+  toEvalRunPageKey,
   toAuditPageKey,
   toRunPageKey,
   toWorkflowPageKey,
@@ -85,7 +73,6 @@ import {
   createAccountRepository,
   createAccountExportRepository,
   createLoginThrottleRepository,
-  createRateLimitRepository,
   createPurgeRepository,
   createOrgPlanRepository,
   createOrgRepository,
@@ -103,9 +90,6 @@ import {
   createOrgSsoSignInRepository,
   createOperatorUsageRepository,
   createSamlReplayRepository,
-  createUsageRepository,
-  createMeterReportRepository,
-  type StripeUsageMeter,
   createBillingAccountRepository,
   createBillingHoldRepository,
   createBillingRepository,
@@ -125,11 +109,9 @@ import {
   flagOn,
   MAX_PREVIEW_PEOPLE,
   MAX_WAIT_EVENT_DELIVERIES,
-  mcpToolNames,
   resolveProfile,
   REVIEW_COMMENTS_MAX,
   STATS_MAX_WINDOW_DAYS,
-  teamsBotUrl,
   type AccessPolicyWrite,
   type ApiKeyEnv,
   type Environment,
@@ -146,7 +128,6 @@ import {
   type Catalog,
   type Embedder,
   type ExtensionCatalog,
-  type McpConnectionView,
   type SecretCipher,
 } from '@relay/engine';
 import { checkCode } from '@relay/code-sandbox';
@@ -157,6 +138,7 @@ import { validateSessionLimits, type DemoSettings } from './config.js';
 import { createEventController } from './controllers/event-controller.js';
 import { eventRoutes } from './routes/event-routes.js';
 import { createEventStreams } from './services/event-stream-service.js';
+import { workerFeaturesRead } from './services/worker-ceiling-service.js';
 import { createApprovalController } from './controllers/approval-controller.js';
 import { createCatalogController, type CatalogFiles } from './controllers/catalog-controller.js';
 import type { TemplateStore } from './lib/template-store.js';
@@ -210,7 +192,8 @@ import {
   DEFAULT_RATE_LIMITS,
   type RateLimitPolicy,
 } from './lib/rate-limiter.js';
-import { mapDatabaseFailures } from './adapters/rate-limit-buckets.js';
+import { personalOrgSeeder, type PersonalOrgSeedWiring } from './wiring/personal-org-seeds.js';
+import { rateLimitBucketsFor } from './wiring/rate-limit-buckets.js';
 import { approvalRoutes } from './routes/approval-routes.js';
 import { cancelRoutes } from './routes/cancel-routes.js';
 import { compileRoutes } from './routes/compile-routes.js';
@@ -240,52 +223,22 @@ import { workflowRoutes, workflowValidateRoutes } from './routes/workflow-routes
 import { createApiKeyAuth } from './services/api-key-auth-service.js';
 import { createApiKeyService } from './services/api-key-service.js';
 import { createSecretService } from './services/secret-service.js';
-import {
-  createConnectionService,
-  type ConnectionProbe,
-  type ConnectionTokenProbe,
-  type McpToolsProbe,
+import type {
+  ConnectionProbe,
+  ConnectionTokenProbe,
+  McpToolsProbe,
 } from './services/connection-service.js';
 import { createSecretController } from './controllers/secret-controller.js';
-import { createConnectionController } from './controllers/connection-controller.js';
-import { createConnectionConsentController } from './controllers/connection-consent-controller.js';
-import {
-  createConnectionConsentService,
-  type CodeExchange,
-} from './services/connection-consent-service.js';
+import type { CodeExchange } from './services/connection-consent-service.js';
 import { secretRoutes } from './routes/secret-routes.js';
-import { connectionRoutes } from './routes/connection-routes.js';
-import { createSlackLinkService } from './services/slack-link-service.js';
-import { createSlackInteractionController } from './controllers/slack-interaction-controller.js';
-import { createSlackLinkController } from './controllers/slack-link-controller.js';
-import { slackLinkRoutes } from './routes/slack-link-routes.js';
-import { emailApprovalLinkRoutes } from './routes/email-approval-link-routes.js';
-import { createEmailApprovalLinkController } from './controllers/email-approval-link-controller.js';
-import { createEmailApprovalLinkService } from './services/email-approval-link-service.js';
-import { slackInteractionRoutes, type SlackResponder } from './routes/slack-interaction-routes.js';
+import type { SlackResponder } from './routes/slack-interaction-routes.js';
 import { billingWebhookRoutes } from './routes/billing-webhook-routes.js';
 import { createBillingWebhookController } from './controllers/billing-webhook-controller.js';
 import { createStripeWebhookService } from './services/stripe-webhook-service.js';
-import {
-  createSlackInteractionService,
-  type SlackClick,
-} from './services/slack-interaction-service.js';
-import { createTeamsActivityService } from './services/teams-activity-service.js';
-import { createTeamsPressService, type TeamsPress } from './services/teams-press-service.js';
-import { inDefaultWorkspace, inWorkspaceOf } from './tenancy/inbound.js';
-import { fail } from './services/result.js';
-import type { AuthTrail } from './lib/audit-source.js';
-import { createTeamsLinkService } from './services/teams-link-service.js';
+import { inboundInvites } from './tenancy/inbound-invites.js';
 import { createDemoController } from './controllers/demo-controller.js';
-import { createTeamsLinkController } from './controllers/teams-link-controller.js';
 import { demoRoutes } from './routes/demo-routes.js';
-import { teamsLinkRoutes } from './routes/teams-link-routes.js';
-import { teamsConversationRoutes } from './routes/teams-conversation-routes.js';
-import { createTeamsConversationController } from './controllers/teams-conversation-controller.js';
-import { createTeamsConversationService } from './services/teams-conversation-service.js';
-import { createTeamsActivityController } from './controllers/teams-activity-controller.js';
-import { teamsActivityRoutes, type TeamsTokenVerifier } from './routes/teams-activity-routes.js';
-import { createBotFrameworkVerifier } from './lib/bot-framework-token.js';
+import type { TeamsTokenVerifier } from './routes/teams-activity-routes.js';
 import { integrationRoutes } from './routes/integration-routes.js';
 import { createIntegrationController } from './controllers/integration-controller.js';
 import { createIntegrationService, type SpecFetcher } from './services/integration-service.js';
@@ -336,8 +289,8 @@ import {
   DEFAULT_SESSION_LIFETIMES,
   type SessionLifetimes,
 } from './services/login-service.js';
-import { roleAllows, type AccessResolver } from './lib/permissions.js';
-import { createSessionAuth } from './services/session-auth-service.js';
+import { roleAllows } from './lib/permissions.js';
+import { createSessionAuth, signInRole } from './services/session-auth-service.js';
 import { createAccessService } from './services/access-service.js';
 import { createApprovalService, type ApprovalService } from './services/approval-service.js';
 import { createApprovalReceiptService } from './services/approval-receipt-service.js';
@@ -374,8 +327,6 @@ import { createPromotionService } from './services/promotion-service.js';
 import { createPromotionController } from './controllers/promotion-controller.js';
 import { promotionRoutes } from './routes/promotion-routes.js';
 import { createCancelService } from './services/cancel-service.js';
-import { createLimitsSweeper, type LimitsSweeper } from './services/limits-sweeper-service.js';
-import { createDemoSweep, type DemoSweep } from './services/demo-sweep-service.js';
 import {
   createApprovalExpirySweeper,
   type ApprovalExpirySweeper,
@@ -459,7 +410,7 @@ import { createMembersController } from './controllers/members-controller.js';
 import { createOrgController } from './controllers/org-controller.js';
 import { createOrgSsoController } from './controllers/org-sso-controller.js';
 import { inviteAcceptanceRoute, membersRoutes } from './routes/members-routes.js';
-import { createMembersService, type MembersService } from './services/members-service.js';
+import { createMembersService } from './services/members-service.js';
 import { createOrgService } from './services/org-service.js';
 import { createOrgSsoService } from './services/org-sso-service.js';
 import { createTxtResolver, type TxtLookup } from './lib/dns-txt.js';
@@ -481,7 +432,11 @@ import { settingsRoutes } from './routes/settings-routes.js';
 import { setupRoutes } from './routes/setup-routes.js';
 import { createSetupService } from './services/setup-service.js';
 import { createSetupController } from './controllers/setup-controller.js';
-import { createSettingsService, type SettingsEnv } from './services/settings-service.js';
+import {
+  createSettingsService,
+  startupSweepLimits,
+  type SettingsEnv,
+} from './services/settings-service.js';
 import { retentionRoutes } from './routes/retention-routes.js';
 import { billingRoutes } from './routes/billing-routes.js';
 import { operatorRoutes } from './routes/operator-routes.js';
@@ -494,13 +449,7 @@ import { createErasureController } from './controllers/erasure-controller.js';
 import { erasureRoutes } from './routes/erasure-routes.js';
 import { createErasureService } from './services/erasure-service.js';
 import { createBillingService, type BillingGateway } from './services/billing-service.js';
-import { createUsageRollupJob, type UsageRollupJob } from './services/usage-rollup-service.js';
-import { createMeterReporter } from './services/meter-report-service.js';
-import {
-  createRetentionJob,
-  createRetentionService,
-  type RetentionJob,
-} from './services/retention-service.js';
+import { createRetentionService } from './services/retention-service.js';
 import { createBulkActionController } from './controllers/bulk-action-controller.js';
 import {
   createBulkActionService,
@@ -521,7 +470,6 @@ import { createAiDefaultRouteService } from './services/ai-default-route-service
 import { aiRouteGateRoutes } from './routes/ai-route-gate-routes.js';
 import { createAiRouteGateController } from './controllers/ai-route-gate-controller.js';
 import { createAiRouteGateService } from './services/ai-route-gate-service.js';
-import { gatewayKeyRoutes } from './routes/gateway-key-routes.js';
 import { createAiRunKeyController } from './controllers/ai-run-key-controller.js';
 import {
   createAiRunKeyService,
@@ -557,14 +505,12 @@ import { createAiDriftSweeper, type AiDriftSweeper } from './services/ai-drift-s
 import type { GroupRoles } from './lib/oidc-presets.js';
 import { aiRequestRoutes } from './routes/ai-request-routes.js';
 import { createProviderKeyController } from './controllers/provider-key-controller.js';
-import { createGatewayKeyController } from './controllers/gateway-key-controller.js';
 import { createAiRequestController } from './controllers/ai-request-controller.js';
 import { createAiRequestService } from './services/ai-request-service.js';
 import { createAiCaptureService } from './services/ai-capture-service.js';
 import type { ProviderConnectionAudit } from './lib/provider-connection-audit.js';
 import { createProviderConnectionAudit } from './services/provider-connection-audit.js';
 import { createProviderKeyService } from './services/provider-key-service.js';
-import { createGatewayKeyService } from './services/gateway-key-service.js';
 import type { GatewayAdmin } from './adapters/gateway-admin-client.js';
 import { createAuditController } from './controllers/audit-controller.js';
 import { createAuditReadService } from './services/audit-read-service.js';
@@ -576,6 +522,30 @@ import {
   tenancyMode,
   tenantOrDefault,
 } from './tenancy/request-tenant.js';
+import {
+  emailApprovalRoutesFor,
+  slackRoutesFor,
+  teamsRoutesFor,
+} from './wiring/approval-channels.js';
+import { connectionRoutesFor, mcpConnectionViews } from './wiring/connections.js';
+import { gatewayKeyRoutesFor } from './wiring/gateway-keys.js';
+
+// Re-exported so callers keep importing the api's composition helpers from one place.
+export { createBotFrameworkFetch, createSlackResponder } from './wiring/approval-channels.js';
+export {
+  createConnectionCodeExchange,
+  createConnectionProbe,
+  createConnectionTokenProbe,
+  createMcpToolsProbe,
+  mcpConnectionViews,
+} from './wiring/connections.js';
+import { apiHooks, metricsDep, STRIPE_TIMEOUT_MS } from './wiring/unit-of-work.js';
+export {
+  wireDemoSweep,
+  wireLimitsSweeper,
+  wireRetentionJob,
+  wireUsageRollupJob,
+} from './wiring/jobs.js';
 
 /** How often the api looks for expired gates; expiry is minutes at the least, so 15 s is close. */
 export const APPROVAL_EXPIRY_SWEEP_MS = 15_000;
@@ -588,17 +558,8 @@ export const SPEND_ANOMALY_SWEEP_MS = 3_600_000;
 export const AI_DRIFT_SWEEP_MS = 3_600_000;
 // A week to update a card before new runs stop (REQ-773, D-2076).
 const BILLING_GRACE_DAYS = 7;
-// Checkout and Portal sessions answer in well under a second; a hung call shouldn't hold a request.
-const STRIPE_TIMEOUT_MS = 10_000;
 // The digest covers the week that ended on Monday; hourly checks catch it within the hour (REQ-599).
 export const INSIGHT_DIGEST_SWEEP_MS = 3_600_000;
-
-// exactOptionalPropertyTypes: pass the key only when there's a value.
-function metricsDep(metrics: Pick<ApiMetrics, 'runCancelled'> | undefined): {
-  metrics?: Pick<ApiMetrics, 'runCancelled'>;
-} {
-  return metrics === undefined ? {} : { metrics };
-}
 
 /** Publish's compile check for a code step: the sandbox's own parser, in its own thread. */
 async function compileCodeStep(
@@ -614,7 +575,7 @@ export const READY_PING_TIMEOUT_MS = 1_000;
 /** The worker's env defaults for HTTP_MAX_RETRIES, RETRY_BASE_MS and RETRY_CAP_MS (D-012). */
 const WORKER_RETRY_DEFAULTS = { httpMaxRetries: 5, retryBaseMs: 2_000, retryCapMs: 30_000 };
 
-export interface Wiring {
+export interface Wiring extends PersonalOrgSeedWiring {
   readonly db: Kysely<Database>;
   readonly catalog: Catalog;
   /** Loaded with RELAY_EXT_CATALOG; publish accepts its node types (REQ-207, REQ-497). */
@@ -885,178 +846,6 @@ function gradedDefaults(): FlagsResponse {
 }
 
 /**
- * The request's workspace (REQ-710), ws_default in single mode (D1, D-282, D-291). Every api transaction also
- * sets relay.workspace_id, which the RLS policies hold the api's database role to (REQ-219,
- * D-287); the repositories filter by the same scope.
- */
-function apiHooks(
-  logger: Logger,
-  holdCap?: Wiring['holdCap'],
-): UnitOfWorkOptions & { readonly workspaceId: () => string } {
-  return {
-    // Read per transaction: the request's own workspace, or ws_default in single mode (REQ-712).
-    workspaceId: currentWorkspaceId,
-    onRollbackError: (err: unknown) => {
-      logger.warn({ err }, 'rollback failed');
-    },
-    onDeadlockRetry: (err: unknown) => {
-      logger.warn({ err }, 'deadlock, retrying the transaction once');
-    },
-    ...(holdCap === undefined
-      ? {}
-      : {
-          holdCapMs: holdCap.ms,
-          holdCapCancelDb: holdCap.cancelDb,
-          onHoldCapCancelError: (err: unknown) => {
-            logger.warn({ err }, 'hold cap cancel failed; the transaction still rolls back');
-          },
-        }),
-  };
-}
-
-/**
- * The limits sweeper (REQ-234, D-381), over the same scoped unit of work and cancel service as
- * POST /runs/{id}/cancel. main.ts starts it only when `config.limits` is set.
- */
-export function wireLimitsSweeper(w: {
-  readonly db: Kysely<Database>;
-  readonly logger: Logger;
-  readonly metrics?: Pick<ApiMetrics, 'runCancelled'>;
-  readonly limits: { readonly queueTtlSeconds: number; readonly sweepMs: number };
-  /** RELAY_INTAKE_HOLD on (REQ-385): the queue TTL skips held runs. */
-  readonly intakeHold?: boolean;
-}): LimitsSweeper {
-  const uow = createUnitOfWork(
-    w.db,
-    (ex) => createRepositories(ex, currentScope()),
-    apiHooks(w.logger),
-  );
-  return createLimitsSweeper({
-    uow,
-    cancel: createCancelService({ uow, ...metricsDep(w.metrics) }),
-    queueTtlSeconds: w.limits.queueTtlSeconds,
-    ...(w.intakeHold === true ? { intakeHold: true } : {}),
-    everyMs: w.limits.sweepMs,
-    batch: 100,
-    log: w.logger,
-  });
-}
-
-/**
- * The daily usage rollup (REQ-751, D-2072): unscoped, since an org's counters span its
- * workspaces; the database functions it calls run as owner. main.ts starts it only when
- * `config.usageMetering` is set.
- */
-export function wireUsageRollupJob(w: {
-  readonly db: Kysely<Database>;
-  readonly logger: Logger;
-  readonly everyMs: number;
-  /** Stripe metering (REQ-772): the key and each meter's Stripe event name. */
-  readonly meters?: {
-    readonly secretKey: string;
-    readonly events: Readonly<Partial<Record<StripeUsageMeter, string>>>;
-  };
-}): UsageRollupJob {
-  return createUsageRollupJob({
-    usage: createUsageRepository(w.db),
-    everyMs: w.everyMs,
-    log: w.logger,
-    ...(w.meters === undefined
-      ? {}
-      : {
-          reporter: createMeterReporter({
-            reports: createMeterReportRepository(w.db),
-            gateway: createStripeClient({
-              secretKey: w.meters.secretKey,
-              timeoutMs: STRIPE_TIMEOUT_MS,
-              signal: shutdownSignal,
-            }),
-            events: w.meters.events,
-            log: w.logger,
-          }),
-        }),
-  });
-}
-
-/**
- * The retention job (REQ-267, D-328): reads the setting and audits through the api's own scoped
- * unit of work, and deletes through the purge role's pool. main.ts starts it only when
- * `config.retention` is set, which needs the production profile and RELAY_RETENTION on.
- */
-export function wireRetentionJob(w: {
-  readonly db: Kysely<Database>;
-  readonly purgeDb: Kysely<Database>;
-  readonly logger: Logger;
-  readonly metrics?: Pick<ApiMetrics, 'runsPurged'>;
-  readonly retention: { readonly batch: number; readonly everyMs: number };
-}): RetentionJob {
-  // The purge repository scopes its own batches because the purge role crosses workspaces.
-  const purgeUow = createUnitOfWork(w.purgeDb, (ex) => ({
-    purge: createPurgeRepository(ex, currentScope()),
-  }));
-  return createRetentionJob({
-    apiUow: createUnitOfWork(
-      w.db,
-      (ex) => ({
-        ...createRepositories(ex, currentScope()),
-        plans: createOrgPlanRepository(ex, currentScope()),
-      }),
-      apiHooks(w.logger),
-    ),
-    purgeUow,
-    purgePrismBatch: async (days, limit) => {
-      const result = await purgeUow.transaction(async ({ purge }) => ({
-        ok: true,
-        full: await purge.purgePrismBatch(days, limit),
-      }));
-      return result.full;
-    },
-    workspaceId: currentWorkspaceId,
-    batch: w.retention.batch,
-    everyMs: w.retention.everyMs,
-    log: w.logger,
-    ...(w.metrics === undefined ? {} : { metrics: w.metrics }),
-  });
-}
-
-/**
- * The hosted trial's sweep (REQ-486 part three, D-1457): reads the trial's tables and audits
- * through the api's scoped unit of work, cancels through the run cancel path, and erases through
- * the purge role's pool. main.ts starts it only with the trial on and a purge login set.
- */
-export function wireDemoSweep(w: {
-  readonly db: Kysely<Database>;
-  readonly purgeDb: Kysely<Database>;
-  readonly logger: Logger;
-  readonly metrics?: Pick<ApiMetrics, 'runCancelled'>;
-  readonly everyMs: number;
-}): DemoSweep {
-  const uow = createUnitOfWork(
-    w.db,
-    (ex) => createRepositories(ex, currentScope()),
-    apiHooks(w.logger),
-  );
-  return createDemoSweep({
-    apiUow: createUnitOfWork(
-      w.db,
-      (ex) => ({
-        demo: createDemoRepository(ex, currentScope()),
-        audit: createAuditRepository(ex, currentScope()),
-      }),
-      apiHooks(w.logger),
-    ),
-    purgeUow: createUnitOfWork(w.purgeDb, (ex) => ({
-      purge: createPurgeRepository(ex, currentScope()),
-    })),
-    cancel: createCancelService({ uow, ...metricsDep(w.metrics) }),
-    workspaceId: DEFAULT_SCOPE.workspaceId,
-    batch: 100,
-    everyMs: w.everyMs,
-    log: w.logger,
-  });
-}
-
-/**
  * The change feed relay's repositories (REQ-235): unscoped, since the relay reads every
  * workspace's events, plus what each consumer needs. main.ts and the tests both build them here.
  */
@@ -1125,116 +914,6 @@ export type WiredApi = ApiDeps & {
   readonly insightDigests?: InsightDigestSweeper;
 };
 
-/**
- * Services, controllers and routes over one data source. main.ts and the in-process test
- * harness (D-018) both build the api through this, so tests run the production wiring.
- */
-/** A connection check's whole budget: connect, send and read the status (REQ-460). */
-const CONNECTION_CHECK_TIMEOUT_MS = 5_000;
-// A check reads the status only; the body is drained up to this and dropped.
-const CONNECTION_CHECK_MAX_BYTES = 65_536;
-// A server's tool list carries every input schema, so it gets more room than a check's GET.
-const MCP_CHECK_MAX_BYTES = 1_048_576;
-
-/**
- * A connection check's GET (REQ-460, D-1274): through `dispatcher` (the SSRF guard), no
- * redirects, a 5 s budget, and the body read only to be dropped.
- */
-export function createConnectionProbe(
-  dispatcher: ExchangeOptions['dispatcher'],
-  timeoutMs = CONNECTION_CHECK_TIMEOUT_MS,
-): ConnectionProbe {
-  return async ({ url, headers }) => {
-    try {
-      const res = await exchange(
-        { method: 'GET', url, headers },
-        {
-          timeoutMs,
-          maxResponseBytes: CONNECTION_CHECK_MAX_BYTES,
-          signal: shutdownSignal,
-          dispatcher,
-        },
-      );
-      return { kind: 'response', status: res.status };
-    } catch (err) {
-      if (err instanceof UpstreamError) return { kind: 'failed', code: err.code };
-      throw err;
-    }
-  };
-}
-
-/** A check's tools/list on an MCP server (REQ-470): the same guard and budget as the GET. */
-export function createMcpToolsProbe(
-  dispatcher: ExchangeOptions['dispatcher'],
-  timeoutMs = CONNECTION_CHECK_TIMEOUT_MS,
-): McpToolsProbe {
-  return async (server) => {
-    try {
-      const tools = await listMcpTools(server, {
-        timeoutMs,
-        maxResponseBytes: MCP_CHECK_MAX_BYTES,
-        signal: shutdownSignal,
-        dispatcher,
-      });
-      return { kind: 'tools', names: tools.map((t) => t.name) };
-    } catch (err) {
-      if (!(err instanceof UpstreamError)) throw err;
-      return err.code === 'upstream_http' && err.status !== undefined
-        ? { kind: 'failed', error: `HTTP ${String(err.status)}`, status: err.status }
-        : { kind: 'failed', error: err.code };
-    }
-  };
-}
-
-/**
- * What publish needs of each connection an agent's MCP tools name (REQ-470): its type and tool
- * allowlist now, or null when it's missing or disabled. Never its credentials.
- */
-export function mcpConnectionViews(
-  uow: UnitOfWork<{ connections: Pick<ConnectionRepository, 'current'> }>,
-): (names: readonly string[]) => Promise<Record<string, McpConnectionView | null>> {
-  return async (names) => {
-    const res = await uow.transaction(async ({ connections }) => {
-      const views: Record<string, McpConnectionView | null> = {};
-      for (const name of names) {
-        const c = await connections.current(name);
-        views[name] =
-          c === null || c.status === 'disabled'
-            ? null
-            : { type: c.type, tools: mcpToolNames(c.config['tools']) };
-      }
-      return { ok: true, views };
-    });
-    return res.views;
-  };
-}
-
-/** A check's token call (REQ-466): the same guard and budget as the check's own GET. */
-export function createConnectionTokenProbe(
-  dispatcher: ExchangeOptions['dispatcher'],
-  timeoutMs = CONNECTION_CHECK_TIMEOUT_MS,
-): ConnectionTokenProbe {
-  return async (config, clientSecret) => {
-    try {
-      const issued = await fetchClientCredentialsToken(config, clientSecret, {
-        timeoutMs,
-        signal: shutdownSignal,
-        dispatcher,
-      });
-      return { kind: 'token', token: issued.accessToken };
-    } catch (err) {
-      if (!(err instanceof UpstreamError)) throw err;
-      return {
-        kind: 'failed',
-        error:
-          err.code === 'upstream_http' && err.status !== undefined
-            ? `HTTP ${String(err.status)}`
-            : err.code,
-      };
-    }
-  };
-}
-
 function routeService(
   w: Wiring,
   gateway: GatewayAdmin,
@@ -1274,78 +953,6 @@ function runKeyService(
     newOwner: randomUUID,
     logger: w.logger,
   });
-}
-
-function connectionRoutesFor(
-  w: Wiring,
-  cipher: SecretCipher,
-  hooks: ReturnType<typeof apiHooks>,
-  mcp: boolean,
-): RouteRegistrar {
-  const uow = createUnitOfWork(
-    w.db,
-    (ex) => ({
-      connections: createConnectionRepository(ex, currentScope()),
-      secrets: createSecretRepository(ex, currentScope()),
-      audit: createAuditRepository(ex, currentScope()),
-      grants: createConnectionGrantRepository(ex),
-    }),
-    hooks,
-  );
-  const service = createConnectionService({
-    uow,
-    cipher,
-    workspaceId: currentWorkspaceId,
-    probe: w.connectionProbe ?? createConnectionProbe(createSsrfGuardedAgent({ allow: [] })),
-    tokenProbe:
-      w.connectionTokenProbe ?? createConnectionTokenProbe(createSsrfGuardedAgent({ allow: [] })),
-    mcp,
-    mcpProbe: w.mcpToolsProbe ?? createMcpToolsProbe(createSsrfGuardedAgent({ allow: [] })),
-  });
-  const consent = createConnectionConsentService({
-    uow,
-    cipher,
-    workspaceId: currentWorkspaceId,
-    publicUrl: w.publicUrl ?? null,
-    exchange:
-      w.connectionCodeExchange ??
-      createConnectionCodeExchange(createSsrfGuardedAgent({ allow: [] })),
-  });
-  return connectionRoutes(
-    createConnectionController(service),
-    createConnectionConsentController(consent, service, w.publicUrl ?? null),
-  );
-}
-
-/** The consent callback's code exchange, through the SSRF guard with the check's budget. */
-export function createConnectionCodeExchange(
-  dispatcher: ExchangeOptions['dispatcher'],
-  timeoutMs = CONNECTION_CHECK_TIMEOUT_MS,
-): CodeExchange {
-  return async (config, clientSecret, grant) => {
-    try {
-      const issued = await exchangeAuthorizationCode(config, clientSecret, grant, {
-        timeoutMs,
-        signal: shutdownSignal,
-        dispatcher,
-      });
-      return {
-        kind: 'tokens',
-        accessToken: issued.accessToken,
-        expiresInSeconds: issued.expiresInSeconds,
-        refreshToken: issued.refreshToken ?? null,
-      };
-    } catch (err) {
-      if (!(err instanceof UpstreamError)) throw err;
-      return {
-        kind: 'failed',
-        error:
-          err.code === 'upstream_http' && err.status !== undefined
-            ? `HTTP ${String(err.status)}`
-            : err.code,
-      };
-    }
-  };
 }
 
 /** The request's org plan grant and its operator-key booking (REQ-754 part two). */
@@ -1407,6 +1014,10 @@ function knowledgeBaseServiceOf(
   });
 }
 
+/**
+ * Services, controllers and routes over one data source. main.ts and the in-process test
+ * harness (D-018) both build the api through this, so tests run the production wiring.
+ */
 export function wireApi(w: Wiring): WiredApi {
   // REQ-746: only request transactions carry the hold cap. Background work (the bulk processor,
   // the scheduler, the child-run and failure routers, the approval and AI sweepers) gets bgHooks
@@ -1649,8 +1260,8 @@ export function wireApi(w: Wiring): WiredApi {
         audit: createAuditRepository(ex, currentScope()),
         auditRead: createAuditReadRepository(ex, currentScope()),
         sessions: {
-          deleteExpiredForPolicy: (orgId, idle, absolute) =>
-            deleteExpiredSessionsForPolicy(ex, orgId, idle, absolute),
+          deleteExpiredForPolicy: (scope, idle, absolute) =>
+            deleteExpiredSessionsForPolicy(ex, scope, idle, absolute),
         },
       }),
       hooks,
@@ -1824,7 +1435,14 @@ export function wireApi(w: Wiring): WiredApi {
             }),
       })
     : undefined;
-  const ops = createOpsController(readiness, flags);
+  // A worker set below the api's ceiling lowers what /ops/flags reports (D-2982).
+  const presence = createUnitOfWork(w.db, (ex) => ({ health: createHealthRepository(ex) }), hooks);
+  const ops = createOpsController(
+    readiness,
+    flags,
+    w.stepCeiling ?? DEFAULT_STEP_CEILING,
+    workerFeaturesRead(presence, PRESENCE_FRESH_SECONDS, w.logger),
+  );
   const apiKeyEnv = w.apiKeyEnv ?? 'test';
   // Key management exists only with keys on, so the graded route set stays the v1 one.
   const keyRoutes = flagOn(flags.flags, 'RELAY_API_KEYS')
@@ -1885,22 +1503,7 @@ export function wireApi(w: Wiring): WiredApi {
                 ),
                 // Keys for apps outside Relay (REQ-423): their own flag, on top of connections.
                 ...(flagOn(flags.flags, 'RELAY_GATEWAY_KEYS')
-                  ? [
-                      gatewayKeyRoutes(
-                        createGatewayKeyController(
-                          createGatewayKeyService({
-                            gateway: w.aiGateway,
-                            uow: (workspaceId) =>
-                              createUnitOfWork(
-                                w.db,
-                                (ex) => ({ audit: createAuditRepository(ex, { workspaceId }) }),
-                                { ...hooks, workspaceId },
-                              ),
-                            logger: w.logger,
-                          }),
-                        ),
-                      ),
-                    ]
+                  ? [gatewayKeyRoutesFor(w, w.aiGateway, hooks)]
                   : []),
                 // The run key is sealed under the workspace key, so it needs the secrets store.
                 ...(w.secretCipher === undefined || !flagOn(flags.flags, 'RELAY_SECRETS')
@@ -2165,6 +1768,7 @@ export function wireApi(w: Wiring): WiredApi {
             store: (userId: string, workspaceId: string) =>
               orgStore.touchWorkspace(userId, workspaceId),
             last: createMemoryCache<string>({ clearAtCapacity: 10_000 }),
+            orgs: (userId: string) => orgStore.myOrgs(userId),
           },
         }
       : {}),
@@ -2317,7 +1921,7 @@ export function wireApi(w: Wiring): WiredApi {
               {
                 ...eventsDep,
                 log: w.logger,
-                roleOf: async (userId) => (await access.accessOf(userId))?.role ?? null,
+                roleOf: (userId) => signInRole(sessions, access, userId),
               },
             ),
             {
@@ -2326,11 +1930,26 @@ export function wireApi(w: Wiring): WiredApi {
                 w.validateSessionPolicy ??
                 // At boot there's no request: check tenant one; every workspace's own limits are
                 // validated when they are written (REQ-436).
-                (() =>
-                  runAsTenant(DEFAULT_TENANT, async () => {
+                (async () => {
+                  await runAsTenant(DEFAULT_TENANT, async () => {
                     const { idleSeconds, absoluteSeconds } = await lifetimesFor();
                     validateSessionLimits(idleSeconds, absoluteSeconds);
-                  })),
+                  });
+                  // An environment limit binds every workspace, so a session past it is ended
+                  // now and a later, looser limit can't revive it (REQ-436, D-2666).
+                  const sweep =
+                    production && w.settingsEnv !== undefined
+                      ? startupSweepLimits(w.settingsEnv)
+                      : null;
+                  if (sweep !== null) {
+                    await deleteExpiredSessionsForPolicy(
+                      w.db,
+                      { level: 'install' },
+                      sweep.idleSeconds,
+                      sweep.absoluteSeconds,
+                    );
+                  }
+                }),
               onClose: () => refusals.drain(),
               local: localOn,
               oidc:
@@ -2364,6 +1983,8 @@ export function wireApi(w: Wiring): WiredApi {
     tenancy: tenancyMode(),
     log: w.logger,
   });
+  // Every account email's files and brand, from the repo root the image keeps (D-3080).
+  const emailTemplates = loadEmailTemplates(new URL('../../../', import.meta.url));
   // Org invites (REQ-732): multi mode with a public URL to build the emailed link from.
   const orgInvites =
     production && tenancyMode() === 'multi' && (w.publicUrl ?? null) !== null
@@ -2379,6 +2000,7 @@ export function wireApi(w: Wiring): WiredApi {
             { ...hooks, workspaceId: () => tenantOrDefault().workspaceId },
           ),
           publicUrl: w.publicUrl ?? '',
+          emailTemplates,
           // Invite and accept act in one of the org's workspaces, so its plan can be read
           // (REQ-752's members gate, D-2185).
           acceptUow: (workspaceId: string) =>
@@ -2396,6 +2018,7 @@ export function wireApi(w: Wiring): WiredApi {
           ...(plansOn ? { planLimits: { log: w.logger } } : {}),
         })
       : undefined;
+  const seedPersonalOrg = personalOrgSeeder(w, hooks);
   // Google and GitHub sign-in (REQ-722): production, multi mode, each provider set up in env.
   const providerSignIn =
     production && tenancyMode() === 'multi' && (w.signInProviders?.length ?? 0) > 0
@@ -2412,6 +2035,7 @@ export function wireApi(w: Wiring): WiredApi {
               buckets: rateLimitBucketsFor(w),
               disposableDomains: loadDisposableDomains(),
             }),
+            ...(seedPersonalOrg === undefined ? {} : { seedPersonalOrg }),
           },
           ...ssoEnforcement,
           ...(orgInvites === undefined
@@ -2444,7 +2068,7 @@ export function wireApi(w: Wiring): WiredApi {
     // The ready notice goes where account email does: multi mode with a public URL.
     mail:
       tenancyMode() === 'multi' && (w.publicUrl ?? null) !== null
-        ? { publicUrl: w.publicUrl ?? '', product: 'Relay' }
+        ? { publicUrl: w.publicUrl ?? '', product: 'Relay', templates: emailTemplates }
         : null,
   });
   const accountRouteList =
@@ -2496,6 +2120,7 @@ export function wireApi(w: Wiring): WiredApi {
           ),
           hasher: w.passwords ?? createArgon2Hasher(),
           publicUrl: w.publicUrl ?? '',
+          emailTemplates,
           ...ssoEnforcement,
         })
       : null;
@@ -2505,6 +2130,7 @@ export function wireApi(w: Wiring): WiredApi {
     accountEmail !== null && localOn && w.publicUrl !== undefined && w.publicUrl !== null
       ? createSignupService({
           newTenantId,
+          ...(seedPersonalOrg === undefined ? {} : { seedPersonalOrg }),
           uow: createUnitOfWork(
             w.db,
             (ex) => ({
@@ -2527,6 +2153,7 @@ export function wireApi(w: Wiring): WiredApi {
           }),
           termsVersion: w.termsVersion ?? DEFAULT_TERMS_VERSION,
           publicUrl: w.publicUrl,
+          emailTemplates,
           ...ssoEnforcement,
           ...(orgInvites === undefined
             ? {}
@@ -2568,6 +2195,8 @@ export function wireApi(w: Wiring): WiredApi {
     ? createMembersService({
         workspaceId: currentWorkspaceId,
         lifetimesFor,
+        // Multi mode's org SSO and provider sign-in verify emails too, set up per org at runtime.
+        verifiedSignIn: oidcOn || samlOn || tenancyMode() === 'multi',
         uow: createUnitOfWork(
           w.db,
           (ex) => ({
@@ -2997,6 +2626,7 @@ export function wireApi(w: Wiring): WiredApi {
                   createEvalRunController(
                     createEvalRunService({
                       uow,
+                      pageKey: toEvalRunPageKey,
                       // A run calls a route only where the gateway serves them (REQ-500 part three).
                       ...(w.aiGateway !== undefined &&
                       flagOn(flags.flags, 'RELAY_AI_GATEWAY') &&
@@ -3546,7 +3176,9 @@ export function wireApi(w: Wiring): WiredApi {
             ),
           ]
         : []),
-      ...(membersController === undefined ? [] : [inviteAcceptanceRoute(membersController)]),
+      ...(membersController === undefined
+        ? []
+        : [inviteAcceptanceRoute(membersController, eventsDep)]),
       ...slack.open,
       ...teams.open,
       // Stripe's webhook (REQ-771): the database function owns every write it makes.
@@ -3872,188 +3504,6 @@ export function wireApi(w: Wiring): WiredApi {
   };
 }
 
-const SLACK_REPLY_TIMEOUT_MS = 5_000;
-
-/**
- * Posts a reply to a Slack press's `response_url` through the SSRF guard (REQ-461). The route has
- * already held the URL to https://hooks.slack.com.
- */
-export function createSlackResponder(dispatcher: ExchangeOptions['dispatcher']): SlackResponder {
-  return async (url, reply) => {
-    const json =
-      reply.kind === 'private'
-        ? { response_type: 'ephemeral', replace_original: false, text: reply.text }
-        : { replace_original: true, text: reply.text };
-    const res = await exchange(
-      { method: 'POST', url, headers: {}, json },
-      {
-        timeoutMs: SLACK_REPLY_TIMEOUT_MS,
-        maxResponseBytes: CONNECTION_CHECK_MAX_BYTES,
-        signal: shutdownSignal,
-        dispatcher,
-      },
-    );
-    if (res.status >= 300) throw new Error(`Slack answered ${String(res.status)} to a reply`);
-  };
-}
-
-/** Microsoft's key documents are a few KB; a cap keeps a bad answer from filling memory. */
-const BOT_FRAMEWORK_KEYS_MAX_BYTES = 256 * 1024;
-const BOT_FRAMEWORK_FETCH_TIMEOUT_MS = 5_000;
-
-/** GETs Microsoft's Bot Framework key documents (REQ-462) through the shared, capped exchange. */
-export function createBotFrameworkFetch(
-  dispatcher: ExchangeOptions['dispatcher'],
-): (url: string, signal: AbortSignal) => Promise<unknown> {
-  return async (url, signal) => {
-    const res = await exchange(
-      { method: 'GET', url, headers: { accept: 'application/json' } },
-      {
-        timeoutMs: BOT_FRAMEWORK_FETCH_TIMEOUT_MS,
-        maxResponseBytes: BOT_FRAMEWORK_KEYS_MAX_BYTES,
-        signal,
-        dispatcher,
-      },
-    );
-    if (res.status !== 200 || res.tooLarge || res.unparsedJson || typeof res.body !== 'object') {
-      throw new Error(`GET ${url} gave no usable JSON (status ${String(res.status)})`);
-    }
-    return res.body;
-  };
-}
-
-/**
- * The Teams bot's messaging endpoint (REQ-462 part one), only with RELAY_TEAMS_APPROVALS on. Its
- * tokens are checked against Microsoft's published Bot Framework keys.
- */
-function teamsRoutesFor(
-  w: Wiring,
-  hooks: UnitOfWorkHooks,
-  deps: {
-    readonly on: boolean;
-    readonly approvals: ApprovalService;
-    readonly access: AccessResolver;
-    readonly mustEnrolTotp?: (userId: string, role: WorkspaceRole) => Promise<boolean>;
-  },
-): { readonly platform: RouteRegistrar[]; readonly open: RouteRegistrar[] } {
-  if (!deps.on) return { platform: [], open: [] };
-  if (w.teams === undefined) {
-    throw new Error('RELAY_TEAMS_APPROVALS is on but the api was wired without its Teams settings');
-  }
-  const service = createTeamsActivityService({
-    uow: createUnitOfWork(
-      w.db,
-      (ex) => ({
-        teamsConversations: createTeamsConversationRepository(ex, currentScope()),
-        audit: createAuditRepository(ex, currentScope()),
-      }),
-      hooks,
-    ),
-  });
-  const links = createTeamsLinkService({
-    uow: createUnitOfWork(
-      w.db,
-      (ex) => ({
-        teamsLinks: createTeamsLinkRepository(ex, currentScope()),
-        audit: createAuditRepository(ex, currentScope()),
-      }),
-      hooks,
-    ),
-  });
-  const presses = createTeamsPressService({
-    uow: createUnitOfWork(
-      w.db,
-      (ex) => ({
-        teamsLinks: createTeamsLinkRepository(ex, currentScope()),
-        approvals: createApprovalRepository(ex, currentScope()),
-      }),
-      hooks,
-    ),
-    links,
-    approvals: deps.approvals,
-    access: deps.access,
-    publicUrl: w.teams.publicUrl,
-    ...(deps.mustEnrolTotp === undefined ? {} : { mustEnrolTotp: deps.mustEnrolTotp }),
-  });
-  const logger = w.logger;
-  // Multi mode (REQ-713 part two): a press acts in its run's workspace. Installs and removals
-  // name no workspace yet, so they act in the default one until bots are bound per workspace.
-  const multi = tenancyMode() === 'multi';
-  const lookup = createTenantLookupRepository(w.db);
-  const open = [
-    teamsActivityRoutes({
-      controller: createTeamsActivityController(
-        multi
-          ? { receive: inDefaultWorkspace((e, log, source) => service.receive(e, log, source)) }
-          : service,
-        w.teams.tenantId,
-        multi
-          ? {
-              press: inWorkspaceOf(
-                ([p]) => lookup.workspaceOfRun(p.runId),
-                (p: TeamsPress, log: Logger) => presses.press(p, log),
-              ),
-            }
-          : presses,
-      ),
-      verifier:
-        w.teams.verifier ??
-        createBotFrameworkVerifier({
-          appId: w.teams.appId,
-          fetchJson: createBotFrameworkFetch(createSsrfGuardedAgent({ allow: [] })),
-          onReload: (outcome, err) => {
-            if (outcome === 'failed') logger.error({ err }, 'bot framework keys reload failed');
-          },
-        }),
-    }),
-  ];
-  const conversations = createTeamsConversationService({
-    uow: createUnitOfWork(
-      w.db,
-      (ex) => ({ teamsConversations: createTeamsConversationRepository(ex, currentScope()) }),
-      hooks,
-    ),
-  });
-  return {
-    platform: [
-      teamsLinkRoutes(createTeamsLinkController(links)),
-      teamsConversationRoutes(createTeamsConversationController(conversations, teamsBotUrl)),
-    ],
-    open,
-  };
-}
-
-/** Approval email links (REQ-464), only with RELAY_EMAIL_APPROVALS on: session-only preview and confirm. */
-function emailApprovalRoutesFor(
-  w: Wiring,
-  hooks: UnitOfWorkHooks,
-  deps: {
-    readonly on: boolean;
-    readonly approvals: ApprovalService;
-    readonly access: AccessResolver;
-  },
-): RouteRegistrar[] {
-  if (!deps.on) return [];
-  if (w.emailApprovals === undefined) {
-    throw new Error('RELAY_EMAIL_APPROVALS is on but the api was wired without its link secret');
-  }
-  const secret = w.emailApprovals.linkSecret;
-  const service = createEmailApprovalLinkService({
-    uow: createUnitOfWork(
-      w.db,
-      (ex) => ({
-        approvals: createApprovalRepository(ex, currentScope()),
-        users: createUserRepository(ex),
-      }),
-      hooks,
-    ),
-    approvals: deps.approvals,
-    access: deps.access,
-    verify: (token, nowSeconds) => verifyApprovalLink(secret, token, nowSeconds),
-  });
-  return [emailApprovalLinkRoutes(createEmailApprovalLinkController(service))];
-}
-
 /**
  * The hosted trial (REQ-486), only with RELAY_HOSTED_DEMO on: the open /demo api, which takes a
  * visitor token and nothing else.
@@ -4106,72 +3556,6 @@ function demoRoutesFor(
       ...(deps.addons === undefined ? {} : { addons: deps.addons }),
     }),
   ];
-}
-
-/**
- * Slack approvals (REQ-461), only with RELAY_SLACK_APPROVALS on: a signed-in user's links, and
- * the public interactions endpoint Slack signs.
- */
-function slackRoutesFor(
-  w: Wiring,
-  hooks: UnitOfWorkHooks,
-  deps: {
-    readonly on: boolean;
-    readonly approvals: ApprovalService;
-    readonly access: AccessResolver;
-    readonly mustEnrolTotp?: (userId: string, role: WorkspaceRole) => Promise<boolean>;
-  },
-): { readonly platform: RouteRegistrar[]; readonly open: RouteRegistrar[] } {
-  if (!deps.on) return { platform: [], open: [] };
-  if (w.slack === undefined) {
-    throw new Error('RELAY_SLACK_APPROVALS is on but the api was wired without its Slack settings');
-  }
-  const links = createSlackLinkService({
-    uow: createUnitOfWork(
-      w.db,
-      (ex) => ({
-        slackLinks: createSlackLinkRepository(ex, currentScope()),
-        audit: createAuditRepository(ex, currentScope()),
-      }),
-      hooks,
-    ),
-  });
-  const service = createSlackInteractionService({
-    uow: createUnitOfWork(
-      w.db,
-      (ex) => ({
-        slackLinks: createSlackLinkRepository(ex, currentScope()),
-        approvals: createApprovalRepository(ex, currentScope()),
-      }),
-      hooks,
-    ),
-    links,
-    approvals: deps.approvals,
-    access: deps.access,
-    publicUrl: w.slack.publicUrl,
-    ...(deps.mustEnrolTotp === undefined ? {} : { mustEnrolTotp: deps.mustEnrolTotp }),
-  });
-  const runLookup = createTenantLookupRepository(w.db);
-  return {
-    platform: [slackLinkRoutes(createSlackLinkController(links))],
-    open: [
-      slackInteractionRoutes({
-        // Multi mode (REQ-713 part two): a press acts in its run's workspace.
-        controller: createSlackInteractionController(
-          tenancyMode() === 'multi'
-            ? {
-                press: inWorkspaceOf(
-                  ([c]) => runLookup.workspaceOfRun(c.runId),
-                  (c: SlackClick, log: Logger) => service.press(c, log),
-                ),
-              }
-            : service,
-        ),
-        signingSecret: w.slack.signingSecret,
-        respond: w.slack.respond ?? createSlackResponder(createSsrfGuardedAgent({ allow: [] })),
-      }),
-    ],
-  };
 }
 
 /**
@@ -4229,17 +3613,6 @@ function eventRoutesFor(w: Wiring, uow: UnitOfWork<Repositories>, on: boolean): 
   ];
 }
 
-function rateLimitBucketsFor(w: Wiring): RateLimitBuckets {
-  const postgres = mapDatabaseFailures(createRateLimitRepository(w.db));
-  if (w.redisRateLimitBuckets === undefined) return postgres;
-  return failoverBuckets(w.redisRateLimitBuckets, postgres, {
-    onFallback: (err) => {
-      w.logger.warn({ err }, 'rate limit check fell back to Postgres: Redis did not answer');
-      w.metrics?.adapterFallback('rate_limit');
-    },
-  });
-}
-
 /** Wraps each method so a database failure surfaces as the api's 503, not a bare 500. */
 function guardDatabase<T extends object>(target: T, message: string): T {
   return new Proxy(target, {
@@ -4259,23 +3632,5 @@ function guardDatabase<T extends object>(target: T, message: string): T {
 }
 
 const sha256 = (token: string): Buffer => createHash('sha256').update(token).digest();
-
-/**
- * Multi mode (REQ-713 part two): an invitation's token names its workspace. The person accepting
- * isn't a member yet, so the route can't take the workspace from their session.
- */
-function inboundInvites(service: MembersService, db: Kysely<Database>): MembersService {
-  if (tenancyMode() !== 'multi') return service;
-  const lookup = createTenantLookupRepository(db);
-  return {
-    ...service,
-    accept: inWorkspaceOf(
-      ([, token]) => lookup.workspaceOfInvite(sha256(token)),
-      (session: string, token: string, trail: AuthTrail) => service.accept(session, token, trail),
-      // A token found in no workspace, or in two, names neither: refuse it rather than guess.
-      () => fail('not_found', 'Invitation is invalid or expired'),
-    ),
-  };
-}
 
 type SignupCaptcha = NonNullable<SignupGuardDeps['captcha']>;

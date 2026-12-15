@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type JSX, type RefObject } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode, type RefObject } from 'react';
 import { MiniMap, Panel, useReactFlow, useStore } from '@xyflow/react';
 import { Button } from '../components/button.js';
 import { ICON, Maximize, Minus, Plus } from '../components/icons.js';
@@ -25,9 +25,15 @@ export type ViewKeyHandler = (event: KeyboardEvent) => boolean;
 export function CanvasToolbar(props: {
   onTidy?: () => void;
   keysRef: RefObject<ViewKeyHandler | null>;
+  /** Given, Tidy moves to the builder's tools row, which calls it through here (D-3208). */
+  tidyRef?: { current: (() => void) | null } | undefined;
+  /** After the zoom group, such as Find a step. */
+  children?: ReactNode;
+  /** The builder's is top left, as the app preview puts it (D-3210); read-only graphs keep top right. */
+  corner: 'top-left' | 'top-right';
 }): JSX.Element {
   const flow = useReactFlow();
-  const { onTidy, keysRef } = props;
+  const { onTidy, keysRef, tidyRef } = props;
   const [said, setSaid] = useState('');
   const zoom = useStore((s) => s.transform[2]);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -46,6 +52,29 @@ export function CanvasToolbar(props: {
       setSaid((before) => (before === text ? `${text}\u00a0` : text));
     }, duration + 20);
   };
+  const tidy = (): void => {
+    onTidy?.();
+    // After the tidy positions render, so the fit sees them.
+    requestAnimationFrame(
+      () => void flow.fitView({ duration: viewDuration(), padding: FIT_PADDING }),
+    );
+  };
+  const tidyNow = useRef(tidy);
+  useEffect(() => {
+    tidyNow.current = tidy;
+  });
+  const canTidy = onTidy !== undefined;
+  useEffect(() => {
+    if (tidyRef === undefined) return;
+    tidyRef.current = canTidy
+      ? () => {
+          tidyNow.current();
+        }
+      : null;
+    return () => {
+      tidyRef.current = null;
+    };
+  }, [tidyRef, canTidy]);
   const actRef = useRef(act);
   useEffect(() => {
     actRef.current = act;
@@ -65,22 +94,16 @@ export function CanvasToolbar(props: {
 
   return (
     <Panel
-      position="top-right"
+      position={props.corner}
       role="toolbar"
       aria-label="Canvas"
-      className="flex max-w-[calc(100%-2rem)] flex-wrap items-center justify-end gap-1.5"
+      className={`flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-1.5 ${props.corner === 'top-right' ? 'justify-end' : ''}`}
     >
-      {onTidy !== undefined && (
+      {canTidy && tidyRef === undefined && (
         <Button
           variant="secondary"
           className="min-h-8 px-2.5! py-0! text-xs shadow-card"
-          onClick={() => {
-            onTidy();
-            // After the tidy positions render, so the fit sees them.
-            requestAnimationFrame(
-              () => void flow.fitView({ duration: viewDuration(), padding: FIT_PADDING }),
-            );
-          }}
+          onClick={tidy}
         >
           Tidy
         </Button>
@@ -127,6 +150,7 @@ export function CanvasToolbar(props: {
           <Maximize {...ICON} />
         </Button>
       </div>
+      {props.children}
       <span className="sr-only" aria-live="polite" aria-atomic="true">
         {said}
       </span>
@@ -137,7 +161,7 @@ export function CanvasToolbar(props: {
 /**
  * The builder's map of the whole workflow. Drag inside it to pan, or click a spot to centre
  * the canvas there at the same zoom (REQ-515). It hides on a narrow canvas (canvas.css) so it
- * never sits over the toolbar or the attribution link.
+ * never sits over the zoom or the tip.
  */
 export function CanvasMap(): JSX.Element {
   const flow = useReactFlow();

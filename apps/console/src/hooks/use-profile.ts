@@ -138,6 +138,14 @@ export function nlCompilerEnabled(boot: FlagsResponse | undefined): boolean {
   );
 }
 
+/** The api serves the Support desk only in production with `RELAY_SUPPORT_DESK` on (REQ-548). */
+export function supportDeskEnabled(boot: FlagsResponse | undefined): boolean {
+  return (
+    boot?.profile === 'production' &&
+    boot.flags.some(({ name, value }) => name === 'RELAY_SUPPORT_DESK' && value)
+  );
+}
+
 /** A step credential can be a stored secret reference only with `RELAY_SECRETS` on (REQ-223). */
 export function secretsEnabled(boot: FlagsResponse | undefined): boolean {
   return (
@@ -211,6 +219,12 @@ export function workspaceProjectsEnabled(boot: FlagsResponse | undefined): boole
 export function useAiUsageNav(signedIn: boolean): boolean {
   const boot = useCachedBootFlags();
   return signedIn && costLedgerEnabled(boot);
+}
+
+/** Whether the AI request log (REQ-419) opens here: a signed-in session with the gateway on. */
+export function useAiRequestLogNav(signedIn: boolean): boolean {
+  const boot = useCachedBootFlags();
+  return signedIn && aiGatewayEnabled(boot);
 }
 
 /**

@@ -1,10 +1,13 @@
 import type { Webhook, WebhookKind } from '@relay/contract';
-import { useEffect, useRef, useState, type JSX } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type JSX } from 'react';
 import { useAnnounce } from '../app/announcer.js';
 import { confirmLeavingDuringWebhookIssuance, WEBHOOK_SECRET_ISSUANCE } from '../app/settings.js';
 import { Button } from '../components/button.js';
 import { ConfirmDialog, type ConfirmCopy } from '../components/confirm-dialog.js';
+import { EmptyState } from '../components/empty-state.js';
 import { ErrorBanner } from '../components/error-banner.js';
+import { PanelFormDialog } from '../components/form-dialog.js';
+import { ICON, Plus } from '../components/icons.js';
 import { useUndoToast } from '../components/undo-toast.js';
 import { VERBS } from '../copy/copy.js';
 import { useCredentialNavigationGuard } from '../hooks/use-credential-navigation-guard.js';
@@ -14,9 +17,10 @@ import {
   type WebhookChange,
   type WebhookIssue,
 } from '../hooks/use-webhooks.js';
+import { Time } from '../components/time.js';
+import { Panel } from '../components/panel.js';
 import {
   isForbidden,
-  SETTINGS_CARD,
   SETTINGS_INPUT,
   SETTINGS_LABEL,
   SettingsReadState,
@@ -40,6 +44,21 @@ type Confirmation = {
     Exclude<WebhookChange, { kind: 'edit' | 'test' }> | Extract<WebhookIssue, { kind: 'rotate' }>;
   copy: ConfirmCopy;
 };
+
+function WebhookStateChip({ webhook }: { webhook: Webhook }): JSX.Element {
+  const label = webhook.enabled
+    ? 'Enabled'
+    : webhook.disabled_reason === 'failing'
+      ? 'Disabled after repeated failures'
+      : 'Disabled';
+  const dot = webhook.enabled ? 'bg-success-solid' : 'bg-warning-solid';
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-control border border-border bg-subtle px-1.5 text-xs">
+      <span className={`size-1.5 rounded-control ${dot}`} aria-hidden="true" />
+      {label}
+    </span>
+  );
+}
 
 export function OutboundWebhooksPage(): JSX.Element {
   const webhooks = useWebhooks();
@@ -67,14 +86,16 @@ function WebhookManagement({
   webhooks: Webhook[];
   readError: JSX.Element | false;
 }): JSX.Element {
+  const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const createTitleId = useId();
+  const editTitleId = useId();
   const [expanded, setExpanded] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirmation | null>(null);
   const [tested, setTested] = useState<string | null>(null);
   const announce = useAnnounce();
   const trigger = useRef<HTMLButtonElement>(null);
   const createButton = useRef<HTMLButtonElement>(null);
-  const editButton = useRef<HTMLButtonElement>(null);
   const deliveriesButton = useRef<HTMLButtonElement>(null);
   const visit = useRef<symbol | null>(null);
   const credential = useRef<string | null>(null);
@@ -126,7 +147,7 @@ function WebhookManagement({
     issued: (command, secret, startedDuring) => {
       // Keep the value out of the mutation result and available only for this visit.
       if (startedDuring !== null && startedDuring === visit.current) {
-        if (command.kind === 'create') createButton.current?.form?.reset();
+        if (command.kind === 'create') setCreating(false);
         credential.current = secret;
         setCopyState('ready');
         setNotice(command.kind === 'create' ? 'Webhook created' : 'Signing secret rotated');
@@ -136,12 +157,8 @@ function WebhookManagement({
       setTested(null);
     },
     succeeded: (command) => {
-      if (command.kind === 'edit' && editing === command.id) {
-        if (editButton.current?.closest('li')?.contains(document.activeElement) === true) {
-          editButton.current.focus();
-        }
-        setEditing(null);
-      }
+      // The dialog hands focus back to its Edit button as it closes.
+      if (command.kind === 'edit' && editing === command.id) setEditing(null);
       if (command.kind === 'delete' && expanded === command.id) setExpanded(null);
       setTested(command.kind === 'test' ? command.id : null);
       // A fresh key per send, so a second test on the same row is said again at once.
@@ -223,11 +240,17 @@ function WebhookManagement({
     });
   }
 
-  const busy = issue.isPending || change.isPending || notice !== null;
+  const pending = issue.isPending || change.isPending;
+  const busy = pending || notice !== null;
+  // A webhook deleted elsewhere while its edit is open closes the dialog with the row.
+  const editingWebhook = webhooks.find((w) => w.id === editing);
   return (
     <>
       {notice !== null && (
-        <section className={SETTINGS_CARD} aria-labelledby="issued-webhook">
+        <section
+          className="grid gap-2 rounded-control border border-border-strong bg-subtle p-4"
+          aria-labelledby="issued-webhook"
+        >
           <h2
             id="issued-webhook"
             ref={noticeHeading}
@@ -295,158 +318,254 @@ function WebhookManagement({
           )}
         </section>
       )}
-      <WebhookForm
-        busy={busy}
-        submitRef={createButton}
-        onSave={(body) => {
-          trigger.current = null;
-          issue.mutate({ kind: 'create', body });
-        }}
-      />
       {readError}
-      {issue.isError && (
+      {/* A refusal of a create is read in its dialog; this one is a rotate's. */}
+      {issue.isError && !creating && (
         <p role="alert">
           Could not issue a signing secret. Check the webhook settings and try again.
         </p>
       )}
-      {change.isError && <ErrorBanner error={change.error} />}
-      {webhooks.length === 0 && <p>No outbound webhooks yet.</p>}
-      <ul className="m-0 grid gap-2 p-0" role="list">
-        {webhooks.map((webhook) => (
-          <li key={webhook.id} className={SETTINGS_CARD}>
-            <h2 className="m-0 text-base">{webhook.description || 'Webhook endpoint'}</h2>
-            <p className="m-0">{KIND_LABELS[webhook.kind]}</p>
-            <p className="m-0 break-all">{webhook.url}</p>
-            <p className="m-0">{webhook.event_types.join(', ')}</p>
-            <p className="m-0">
-              {webhook.workflow_id === null ? 'All workflows' : `Workflow ${webhook.workflow_id}`}
-            </p>
-            <p className="m-0">
-              {webhook.enabled
-                ? 'Enabled'
-                : webhook.disabled_reason === 'failing'
-                  ? 'Disabled after repeated failures'
-                  : 'Disabled'}
-              {' · '}Signing secret version {webhook.secret_version}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="secondary"
-                aria-expanded={editing === webhook.id}
-                onClick={(event) => {
-                  editButton.current = event.currentTarget;
-                  setEditing(editing === webhook.id ? null : webhook.id);
-                }}
-              >
-                Edit webhook
-              </Button>
-              <Button
-                variant="secondary"
-                aria-disabled={busy}
-                onClick={(event) => {
-                  if (busy) return;
-                  if (webhook.enabled)
-                    ask(
-                      { kind: 'disable', id: webhook.id },
-                      'Disable webhook?',
-                      'This endpoint will stop receiving deliveries until it is enabled again.',
-                      'Disable',
-                      event.currentTarget,
-                    );
-                  else toggle({ kind: 'enable', id: webhook.id });
-                }}
-              >
-                {webhook.enabled ? 'Disable webhook' : 'Enable webhook'}
-              </Button>
-              <Button
-                variant="secondary"
-                aria-disabled={busy}
-                onClick={(event) => {
-                  if (!busy)
-                    ask(
-                      { kind: 'rotate', id: webhook.id },
-                      'Rotate signing secret?',
-                      'New deliveries will use a new signing secret. Update the receiver to verify them.',
-                      'Rotate',
-                      event.currentTarget,
-                    );
-                }}
-              >
-                Rotate signing secret
-              </Button>
-              <Button
-                variant="secondary"
-                aria-disabled={busy}
-                onClick={(event) => {
-                  if (!busy)
-                    ask(
-                      { kind: 'delete', id: webhook.id },
-                      'Delete webhook?',
-                      'This removes the endpoint and its delivery history.',
-                      'Delete',
-                      event.currentTarget,
-                    );
-                }}
-              >
-                Delete webhook
-              </Button>
-              {webhook.enabled && (
-                <Button
-                  variant="secondary"
-                  aria-disabled={busy}
-                  onClick={() => {
-                    if (!busy) change.mutate({ kind: 'test', id: webhook.id });
-                  }}
-                >
-                  Send test
-                </Button>
-              )}
-              <Button
-                ref={expanded === webhook.id ? deliveriesButton : undefined}
-                variant="secondary"
-                aria-expanded={expanded === webhook.id}
-                onClick={() => {
-                  setExpanded(expanded === webhook.id ? null : webhook.id);
-                }}
-              >
-                {expanded === webhook.id ? 'Hide deliveries' : 'View deliveries'}
-              </Button>
-            </div>
-            {tested === webhook.id && webhook.enabled && <p className="m-0">{TEST_QUEUED}</p>}
-            {editing === webhook.id && (
-              <WebhookForm
-                webhook={webhook}
-                busy={busy}
-                onCancel={() => {
-                  editButton.current?.focus();
-                  setEditing(null);
-                }}
-                onSave={({ url, ...rest }) => {
-                  undo.withdraw();
-                  // A chat channel reads back masked, so resending it would replace the real URL.
-                  const body = url === webhook.url ? rest : { url, ...rest };
-                  change.mutate({ kind: 'edit', id: webhook.id, body });
-                }}
-              />
-            )}
-            {expanded === webhook.id && (
-              <WebhookDeliveries
-                id={webhook.id}
-                busy={busy}
-                onRedeliver={(deliveryId, button) => {
-                  ask(
-                    { kind: 'redeliver', id: webhook.id, deliveryId },
-                    'Redeliver event?',
-                    'This queues another delivery attempt. The receiver may have processed the event already.',
-                    'Redeliver',
-                    button,
-                  );
-                }}
-              />
-            )}
-          </li>
-        ))}
-      </ul>
+      {change.isError && editingWebhook === undefined && <ErrorBanner error={change.error} />}
+      <Panel
+        titleId="outbound-webhooks-title"
+        title="Outbound"
+        actions={
+          // Marked, not disabled, while busy: Done on a new signing secret returns focus here.
+          <Button
+            ref={createButton}
+            aria-disabled={busy}
+            onClick={() => {
+              if (busy) return;
+              issue.reset();
+              setCreating(true);
+            }}
+          >
+            <Plus {...ICON} />
+            Add webhook
+          </Button>
+        }
+        flush
+      >
+        {webhooks.length === 0 ? (
+          <EmptyState compact title="No outbound webhooks yet." />
+        ) : (
+          <div className="table-scroll" role="region" aria-label="Outbound table" tabIndex={0}>
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr>
+                  <th scope="col">Endpoint</th>
+                  <th scope="col">Events</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Updated</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {webhooks.map((webhook) => (
+                  <Fragment key={webhook.id}>
+                    <tr className="border-t border-border">
+                      <th scope="row" className="py-2.5 pr-3 font-normal">
+                        <span className="block font-medium">
+                          {webhook.description || 'Webhook endpoint'}
+                        </span>
+                        <span className="block font-mono text-sm wrap-anywhere">{webhook.url}</span>
+                        <span className="block text-sm text-fg-muted">
+                          {KIND_LABELS[webhook.kind]} ·{' '}
+                          <span>
+                            {webhook.workflow_id === null
+                              ? 'All workflows'
+                              : `Workflow ${webhook.workflow_id}`}
+                          </span>
+                        </span>
+                      </th>
+                      <td className="py-2.5 pr-3">{webhook.event_types.join(', ')}</td>
+                      <td className="py-2.5 pr-3">
+                        <WebhookStateChip webhook={webhook} />
+                        <span className="block text-sm text-fg-muted">
+                          Signing secret version {webhook.secret_version}
+                        </span>
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <span className="text-sm text-fg-muted">Updated</span>{' '}
+                        <span className="whitespace-nowrap">
+                          <Time value={webhook.updated_at} />
+                        </span>
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <Button
+                            variant="ghost"
+                            // Like the other row actions: an edit can't open over a request in
+                            // flight or an unread signing secret.
+                            aria-disabled={busy}
+                            onClick={() => {
+                              if (busy) return;
+                              change.reset();
+                              setEditing(webhook.id);
+                            }}
+                          >
+                            Edit webhook
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            aria-disabled={busy}
+                            onClick={(event) => {
+                              if (busy) return;
+                              if (webhook.enabled)
+                                ask(
+                                  { kind: 'disable', id: webhook.id },
+                                  'Disable webhook?',
+                                  'This endpoint will stop receiving deliveries until it is enabled again.',
+                                  'Disable',
+                                  event.currentTarget,
+                                );
+                              else toggle({ kind: 'enable', id: webhook.id });
+                            }}
+                          >
+                            {webhook.enabled ? 'Disable webhook' : 'Enable webhook'}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            aria-disabled={busy}
+                            onClick={(event) => {
+                              if (!busy)
+                                ask(
+                                  { kind: 'rotate', id: webhook.id },
+                                  'Rotate signing secret?',
+                                  'New deliveries will use a new signing secret. Update the receiver to verify them.',
+                                  'Rotate',
+                                  event.currentTarget,
+                                );
+                            }}
+                          >
+                            Rotate signing secret
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            aria-disabled={busy}
+                            onClick={(event) => {
+                              if (!busy)
+                                ask(
+                                  { kind: 'delete', id: webhook.id },
+                                  'Delete webhook?',
+                                  'This removes the endpoint and its delivery history.',
+                                  'Delete',
+                                  event.currentTarget,
+                                );
+                            }}
+                          >
+                            Delete webhook
+                          </Button>
+                          {webhook.enabled && (
+                            <Button
+                              variant="ghost"
+                              aria-disabled={busy}
+                              onClick={() => {
+                                if (!busy) change.mutate({ kind: 'test', id: webhook.id });
+                              }}
+                            >
+                              Send test
+                            </Button>
+                          )}
+                          <Button
+                            ref={expanded === webhook.id ? deliveriesButton : undefined}
+                            variant="ghost"
+                            aria-expanded={expanded === webhook.id}
+                            onClick={() => {
+                              setExpanded(expanded === webhook.id ? null : webhook.id);
+                            }}
+                          >
+                            {expanded === webhook.id ? 'Hide deliveries' : 'View deliveries'}
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                    {tested === webhook.id && webhook.enabled && (
+                      <tr className="border-t border-border">
+                        <td colSpan={5} className="py-2.5 pr-3">
+                          {TEST_QUEUED}
+                        </td>
+                      </tr>
+                    )}
+                    {expanded === webhook.id && (
+                      <tr className="border-t border-border">
+                        <td colSpan={5} className="py-2.5 pr-3">
+                          <WebhookDeliveries
+                            id={webhook.id}
+                            busy={busy}
+                            onRedeliver={(deliveryId, button) => {
+                              ask(
+                                { kind: 'redeliver', id: webhook.id, deliveryId },
+                                'Redeliver event?',
+                                'This queues another delivery attempt. The receiver may have processed the event already.',
+                                'Redeliver',
+                                button,
+                              );
+                            }}
+                          />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+      <PanelFormDialog
+        open={creating}
+        titleId={createTitleId}
+        title="Create webhook endpoint"
+        // A new signing secret takes focus itself, in its notice above the list.
+        returnFocus={notice === null}
+        onClose={() => {
+          // A refusal already read here goes with the dialog; one still to come shows above.
+          if (!issue.isPending) issue.reset();
+          setCreating(false);
+        }}
+      >
+        {/* Like Create key (D-3302), it may close mid-request: the secret or a refusal then
+            shows on the page. */}
+        <WebhookForm
+          holdOpen={false}
+          busy={pending}
+          problem={
+            issue.isError && (
+              <p role="alert" className="m-0">
+                Could not issue a signing secret. Check the webhook settings and try again.
+              </p>
+            )
+          }
+          onSave={(body) => {
+            trigger.current = null;
+            issue.mutate({ kind: 'create', body });
+          }}
+        />
+      </PanelFormDialog>
+      <PanelFormDialog
+        open={editingWebhook !== undefined}
+        titleId={editTitleId}
+        title="Edit webhook"
+        onClose={() => {
+          change.reset();
+          setEditing(null);
+        }}
+      >
+        {editingWebhook !== undefined && (
+          <WebhookForm
+            webhook={editingWebhook}
+            busy={pending}
+            problem={change.isError && <ErrorBanner error={change.error} />}
+            onSave={({ url, ...rest }) => {
+              undo.withdraw();
+              // A chat channel reads back masked, so resending it would replace the real URL.
+              const body = url === editingWebhook.url ? rest : { url, ...rest };
+              change.mutate({ kind: 'edit', id: editingWebhook.id, body });
+            }}
+          />
+        )}
+      </PanelFormDialog>
       <ConfirmDialog
         copy={confirm?.copy ?? null}
         onCancel={() => {

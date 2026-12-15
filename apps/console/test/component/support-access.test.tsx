@@ -37,7 +37,7 @@ describe('org support access (REQ-781)', () => {
     expect(
       await screen.findByText(/never inputs, outputs, definitions, secrets or members/),
     ).toBeVisible();
-    const admin = within(screen.getByRole('navigation', { name: 'Admin' }));
+    const admin = within(screen.getByRole('navigation', { name: 'Organization' }));
     expect(admin.getByRole('link', { name: 'Support access' })).toHaveAttribute(
       'aria-current',
       'page',
@@ -63,6 +63,15 @@ describe('org support access (REQ-781)', () => {
       expect(screen.queryByRole('alertdialog')).toBeNull();
     }
     expect(view.calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  it('REQ-781: the grant form and the active grants each sit in a titled panel', async () => {
+    open();
+    const form = await screen.findByRole('form', { name: 'Grant support access' });
+    expect(form.closest('[data-panel]')).toHaveAccessibleName('Grant support access');
+    const grants = await screen.findByRole('region', { name: 'Active grants' });
+    expect(grants).toHaveAttribute('data-panel');
+    expect(within(grants).getByRole('region', { name: 'Active grants table' })).toBeInTheDocument();
   });
 
   it('REQ-781: granting asks first, then sends the hours and lists the new grant', async () => {
@@ -127,8 +136,8 @@ describe('org support access (REQ-781)', () => {
   });
 
   it('REQ-781: single mode has no Support access page in Admin', async () => {
-    renderSignedIn({ hash: '#/settings/admin' });
-    const admin = within(await screen.findByRole('navigation', { name: 'Admin' }));
+    renderSignedIn({ hash: '#/settings/admin/org-members' });
+    const admin = within(await screen.findByRole('navigation', { name: 'Organization' }));
     expect(await admin.findByRole('link', { name: 'Sign-in and access' })).toBeInTheDocument();
     expect(admin.queryByRole('link', { name: 'Support access' })).toBeNull();
   });

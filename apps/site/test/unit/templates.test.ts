@@ -12,9 +12,10 @@ import {
   TEAM_OF,
   TEAMS,
   templatesDir,
+  thumbnailRoute,
 } from '../../plugins/templates.js';
 
-const indexPath = fileURLToPath(new URL('../../index.html', import.meta.url));
+const indexPath = fileURLToPath(new URL('../../templates.html', import.meta.url));
 const html = readFileSync(indexPath, 'utf8');
 const cards = templateCards();
 
@@ -34,6 +35,14 @@ describe('template showcase (REQ-395)', () => {
     const fresh = await recorded();
     if (process.env['RELAY_RECORD_TEMPLATES'] === '1') writeFileSync(indexPath, fresh);
     else expect(html).toBe(fresh);
+  });
+
+  it('REQ-399: each thumbnail reserves its own size, so a lazy load moves nothing below it', () => {
+    for (const { id, html: card } of cards) {
+      const svg = readFileSync(join(templatesDir(), id, 'thumbnail.svg'), 'utf8');
+      const [, w, h] = /viewBox="0 0 (\d+) (\d+)"/.exec(svg) ?? [];
+      expect(card, id).toContain(`width="${String(w)}" height="${String(h)}"`);
+    }
   });
 
   it('REQ-395: every template but the two demo flows gets one card, placed in a team', () => {
@@ -126,5 +135,53 @@ describe('template showcase (REQ-395)', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  describe('dev thumbnail route', () => {
+    // A templates folder where every shown template has a thumbnail that names it.
+    function devRoute(dir: string): (url: string) => { body?: string; type?: string } {
+      for (const id of [...Object.keys(TEAM_OF), ...NOT_SHOWN]) {
+        mkdirSync(join(dir, id));
+        writeFileSync(join(dir, id, 'thumbnail.svg'), `<svg>${id}</svg>`);
+      }
+      const route = thumbnailRoute(dir, new Set(shownTemplateIds(dir)));
+      return (url) => {
+        const out: { body?: string; type?: string } = {};
+        const res = {
+          setHeader: (name: string, value: string) => {
+            if (name === 'content-type') out.type = value;
+          },
+          end: (body: string) => (out.body = body),
+        };
+        route({ url }, res, () => undefined);
+        return out;
+      };
+    }
+
+    it('REQ-395: the dev server serves an edited thumbnail without a restart', () => {
+      const dir = mkdtempSync(join(tmpdir(), 'relay-templates-'));
+      try {
+        const get = devRoute(dir);
+        expect(get('/templates/invoice_approval.svg').body).toBe('<svg>invoice_approval</svg>');
+        writeFileSync(join(dir, 'invoice_approval', 'thumbnail.svg'), '<svg>edited</svg>');
+        expect(get('/templates/invoice_approval.svg').body).toBe('<svg>edited</svg>');
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it('REQ-395: the dev server serves a thumbnail asked for with a query string', () => {
+      const dir = mkdtempSync(join(tmpdir(), 'relay-templates-'));
+      try {
+        const get = devRoute(dir);
+        expect(get('/templates/invoice_approval.svg?v=2')).toEqual({
+          body: '<svg>invoice_approval</svg>',
+          type: 'image/svg+xml',
+        });
+        expect(get('/templates/wf_runaway.svg?v=2').body).toBeUndefined();
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
   });
 });

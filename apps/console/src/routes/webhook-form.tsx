@@ -12,11 +12,12 @@ import {
   SPEND_DIGEST_EVENT_TYPE,
   WebhookEventType,
 } from '@relay/contract/webhook-events';
-import { useId, useState, type JSX, type Ref, type SubmitEvent } from 'react';
+import { useId, useState, type JSX, type ReactNode, type SubmitEvent } from 'react';
 import { Button } from '../components/button.js';
+import { DIALOG_ACTIONS, DialogBusy, DialogCancel } from '../components/form-dialog.js';
 import { useBootFlags } from '../hooks/use-profile.js';
 import { useTeamsConversations } from '../hooks/use-webhooks.js';
-import { SETTINGS_CARD, SETTINGS_INPUT, SETTINGS_LABEL } from './settings-controls.js';
+import { SETTINGS_INPUT, SETTINGS_LABEL } from './settings-controls.js';
 
 const KIND_OPTIONS = [
   ['standard', 'Signed webhook (JSON)'],
@@ -53,15 +54,17 @@ function isEndpointUrl(value: string): boolean {
 export function WebhookForm({
   webhook,
   busy,
-  submitRef,
+  problem,
+  holdOpen = true,
   onSave,
-  onCancel,
 }: {
   webhook?: Webhook;
   busy: boolean;
-  submitRef?: Ref<HTMLButtonElement>;
+  /** A refusal from the api, read in the dialog beside the submit. */
+  problem?: ReactNode;
+  /** False lets the dialog close mid-request, when the page shows the answer itself. */
+  holdOpen?: boolean;
   onSave: (body: CreateWebhookRequest) => void;
-  onCancel?: () => void;
 }): JSX.Element {
   const [invalid, setInvalid] = useState('');
   // The kind can't change on an edit; on a create it decides what the destination field asks for.
@@ -69,9 +72,13 @@ export function WebhookForm({
   const email = chosenKind === 'email';
   // Only a create picks a conversation; the bot kind is offered once the api lists where it is.
   const conversations = useTeamsConversations(webhook === undefined);
-  // Kept once loaded, so a failed refetch can't swap the picker back to a free URL mid-form.
-  const botOffered = webhook === undefined && conversations.data !== undefined;
-  const picking = botOffered && chosenKind === 'teams_bot';
+  // Kept once loaded, so a failed refetch can't swap the picker back to a free URL mid-form; a
+  // 404 (Teams approvals turned off since) replaces it with null and stops offering the kind.
+  const listed = webhook === undefined ? conversations.data : undefined;
+  const botOffered = listed !== undefined && listed !== null;
+  // A bot kind picked before the list went away falls back to a plain endpoint.
+  const kindShown = chosenKind === 'teams_bot' && !botOffered ? 'standard' : chosenKind;
+  const picking = botOffered && kindShown === 'teams_bot';
   // The api refuses ai.spend_anomaly, ai.spend_digest and ai.health_drift without the job that
   // sends them (REQ-598, REQ-599, REQ-376); an edit keeps one already set.
   const boot = useBootFlags();
@@ -95,7 +102,7 @@ export function WebhookForm({
     const url = fields.get('url');
     const description = fields.get('description');
     const workflow = fields.get('workflow');
-    const kind = webhook?.kind ?? chosenKind;
+    const kind = webhook?.kind ?? kindShown;
     const event_types = fields
       .getAll('events')
       .filter((value): value is WebhookEventType => WebhookEventType.safeParse(value).success);
@@ -134,7 +141,7 @@ export function WebhookForm({
 
   return (
     <form
-      className={SETTINGS_CARD}
+      className="grid min-w-0 gap-3 wrap-anywhere"
       onSubmit={submit}
       aria-label={webhook === undefined ? 'Create webhook' : 'Edit webhook'}
     >
@@ -144,7 +151,7 @@ export function WebhookForm({
           <select
             className={SETTINGS_INPUT}
             name="kind"
-            value={chosenKind}
+            value={kindShown}
             onChange={(e) => {
               const next = e.currentTarget.value;
               if (isKind(next)) setChosenKind(next);
@@ -167,17 +174,17 @@ export function WebhookForm({
               className={SETTINGS_INPUT}
               name="url"
               defaultValue=""
-              aria-describedby={conversations.data.length === 0 ? hintId : undefined}
+              aria-describedby={listed.length === 0 ? hintId : undefined}
             >
               <option value="">Choose a conversation</option>
-              {conversations.data.map((c) => (
+              {listed.map((c) => (
                 <option key={c.conversation_id} value={c.bot_url}>
                   {c.name} ({CONVERSATION_TYPES[c.conversation_type]})
                 </option>
               ))}
             </select>
           </label>
-          {conversations.data.length === 0 && (
+          {listed.length === 0 && (
             <p id={hintId} className="m-0 text-sm">
               The Relay bot isn’t in any Teams conversation yet. Add its app to a team or chat in
               Teams, then come back.
@@ -245,15 +252,14 @@ export function WebhookForm({
           {invalid}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
-        <Button ref={submitRef} type="submit" aria-disabled={busy}>
+      {problem}
+      {/* Held open while the request is in flight, so its answer is read here. */}
+      <DialogBusy busy={holdOpen && busy} />
+      <div className={DIALOG_ACTIONS}>
+        <DialogCancel disabled={holdOpen && busy} />
+        <Button type="submit" aria-disabled={busy}>
           {webhook === undefined ? 'Create webhook' : 'Save webhook'}
         </Button>
-        {onCancel !== undefined && (
-          <Button variant="secondary" onClick={onCancel}>
-            Cancel edit
-          </Button>
-        )}
       </div>
     </form>
   );

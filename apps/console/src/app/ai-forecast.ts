@@ -59,7 +59,10 @@ export function budgetsByUrgency(budgets: readonly ForecastBudget[]): ForecastBu
 /** "$1.20 to $1.50", or null when there is no projection. */
 export function bandText(f: AiSpendForecast['total']): string | null {
   if (f.low_micros === null || f.high_micros === null) return null;
-  return `${formatMicros(f.low_micros)} to ${formatMicros(f.high_micros)}`;
+  // Clamped like the projection, so the range never sits below the spend it is printed beside.
+  const floor = BigInt(f.month_to_date_micros);
+  const clamp = (v: string): string => (BigInt(v) < floor ? f.month_to_date_micros : v);
+  return `${formatMicros(clamp(f.low_micros))} to ${formatMicros(clamp(f.high_micros))}`;
 }
 
 /** How the projection was made, from the days of history the api says it learned from. */
@@ -67,4 +70,75 @@ export function methodText(historyDays: number): string {
   return historyDays < 7
     ? `A projection needs 7 days of history; there are ${String(historyDays)} so far.`
     : `Each day left is expected to cost what that weekday averaged over the last ${String(historyDays)} days.`;
+}
+
+/** The month-end projection, never below what the month has already spent (D-3214). */
+export function projectedTotal(t: AiSpendForecast['total']): string | null {
+  if (t.projected_micros === null) return null;
+  return BigInt(t.projected_micros) < BigInt(t.month_to_date_micros)
+    ? t.month_to_date_micros
+    : t.projected_micros;
+}
+
+/** "$792": a projection is an estimate, so the headline rounds it to whole dollars. */
+function aboutDollars(micros: string): string {
+  return `$${((BigInt(micros) + 500_000n) / 1_000_000n).toLocaleString('en-US')}`;
+}
+
+export interface LeadText {
+  /** The verdict, set in the tone's colour. */
+  verdict: string;
+  /** The rest of the sentence after it, punctuation included. */
+  rest: string;
+  tone: 'ok' | 'warn' | 'over' | 'none';
+}
+
+/**
+ * The usage page's headline (D-2490), as in the app preview: the month so far, where it is
+ * heading and how that sits against the workspace budget, in one sentence. The colour repeats
+ * what the words say.
+ */
+export function leadText(f: AiSpendForecast): LeadText {
+  const t = f.total;
+  const spent = formatMicros(t.month_to_date_micros);
+  const ws = f.budgets.find((b) => b.scope === 'workspace');
+  const projected = projectedTotal(t);
+  const heading =
+    projected === null ? null : `about ${aboutDollars(projected)} by ${formatDay(f.month_end)}`;
+  if (ws === undefined) {
+    return {
+      verdict: `${spent} spent on AI this month`,
+      rest: heading === null ? '.' : `, ${heading}.`,
+      tone: 'none',
+    };
+  }
+  const limit = BigInt(ws.limit_micros);
+  const budget = formatMicros(ws.limit_micros);
+  // The budget's own status counts too, so the sentence never disagrees with its bar.
+  if (ws.status === 'hit' || BigInt(t.month_to_date_micros) >= limit) {
+    return {
+      verdict: 'AI spend has reached the budget',
+      rest: `: ${spent} so far against ${budget}.`,
+      tone: 'over',
+    };
+  }
+  if (heading === null || projected === null) {
+    return {
+      verdict: `${spent} spent on AI this month`,
+      rest: ` of the ${budget} budget.`,
+      tone: 'none',
+    };
+  }
+  if (BigInt(projected) >= limit) {
+    return {
+      verdict: 'AI spend is heading past the budget',
+      rest: `: ${spent} so far, ${heading}, against ${budget}.`,
+      tone: 'warn',
+    };
+  }
+  return {
+    verdict: 'AI spend is on track',
+    rest: `: ${spent} so far, ${heading}, under the ${budget} budget.`,
+    tone: 'ok',
+  };
 }

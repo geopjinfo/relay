@@ -18,7 +18,7 @@ afterAll(async () => {
   await site?.close();
 });
 
-async function open(reducedMotion: 'reduce' | 'no-preference'): Promise<Page> {
+async function open(reducedMotion: 'reduce' | 'no-preference', path = '/'): Promise<Page> {
   if (browser === undefined || site === undefined) throw new Error('not started');
   const context = await browser.newContext({
     javaScriptEnabled: false,
@@ -26,7 +26,7 @@ async function open(reducedMotion: 'reduce' | 'no-preference'): Promise<Page> {
     viewport: { width: 1280, height: 800 },
   });
   const page = await context.newPage();
-  await page.goto(site.url);
+  await page.goto(new URL(path, site.url).href);
   return page;
 }
 
@@ -39,9 +39,11 @@ function unreadable(page: Page): Promise<string[]> {
       .filter((el) => el.closest('[hidden], [data-demo="controls"], [aria-live]') === null)
       .filter((el) => {
         el.scrollIntoView({ block: 'center' });
+        // The pinned story dims the steps it isn't on to 60 %, still above 4.5:1 (D-3044).
+        const floor = el.closest('.story-steps') === null ? 0.99 : 0.6;
         let faded = false;
         for (let at: Element | null = el; at !== null; at = at.parentElement) {
-          if (Number.parseFloat(getComputedStyle(at).opacity) < 0.99) faded = true;
+          if (Number.parseFloat(getComputedStyle(at).opacity) < floor) faded = true;
         }
         const box = el.getBoundingClientRect();
         return faded || box.width === 0 || box.height === 0;
@@ -54,11 +56,14 @@ describe('landing page without JavaScript (G7h)', () => {
   it.each(['reduce', 'no-preference'] as const)(
     'REQ-390: with JavaScript off and motion %s, every section reads fully',
     async (motion) => {
+      // The demo and the templates have their own pages since D-3055; all three read fully.
       const page = await open(motion);
+      const home = await page.getByRole('heading', { level: 2 }).allTextContents();
+      await expect.poll(() => unreadable(page), { timeout: 20_000 }).toEqual([]);
+      await page.goto(new URL('/demo.html', site?.url).href);
       // The demo script unhides its tabs, so hidden tabs show it never ran.
       expect(await page.locator('[data-demo="tabs"]').isVisible()).toBe(false);
-      const headings = await page.getByRole('heading', { level: 2 }).allTextContents();
-      expect(headings.length).toBeGreaterThanOrEqual(8);
+      const demo = await page.getByRole('heading', { level: 2 }).allTextContents();
       // The demo says it needs the script and leaves its transcript to read.
       // Playwright's text locators skip <noscript>, so the box is read directly.
       const hint = await page.evaluate(() => {
@@ -71,6 +76,10 @@ describe('landing page without JavaScript (G7h)', () => {
         tall: true,
       });
       expect(await page.locator('[data-demo="controls"]').isVisible()).toBe(false);
+      await expect.poll(() => unreadable(page), { timeout: 20_000 }).toEqual([]);
+      await page.goto(new URL('/templates.html', site?.url).href);
+      const templates = await page.getByRole('heading', { level: 2 }).allTextContents();
+      expect(home.length + demo.length + templates.length).toBeGreaterThanOrEqual(8);
       // Every template card shows; only the filter that needs the script is hidden.
       const cards = page.locator('.template-card');
       const count = await cards.count();

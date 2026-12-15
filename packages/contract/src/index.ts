@@ -28,6 +28,7 @@ export {
   AI_REQUEST_PAGE_MAX,
   AiCapture,
   AiCaptureChange,
+  AiCaptureRemoved,
   AiCaptureUpdate,
   AiRequestContent,
   AiRequestEntry,
@@ -288,6 +289,13 @@ export {
   teamsServiceUrl,
 } from './teams.js';
 export {
+  placeholdersOf,
+  readableUtc,
+  renderEmailTemplate,
+  type EmailTemplateSet,
+  type RenderedTemplate,
+} from './email-templates.js';
+export {
   ApprovalAnswer,
   ApprovalPolicy,
   ApprovalPolicyList,
@@ -375,7 +383,11 @@ export {
   CompileRefusalResponse,
   CompileRequest,
 } from './compile.js';
-export { FeatureFlagsResponse } from './feature-flags.js';
+export {
+  FeatureFlagsResponse,
+  GradedFlagsResponse,
+  ProductionFlagsResponse,
+} from './feature-flags.js';
 export {
   IDEMPOTENCY_SOURCES,
   IDEMPOTENCY_SUPPORT,
@@ -457,7 +469,13 @@ export {
   EvalSchedule,
   EvalScheduleSave,
 } from './eval-suites.js';
-export { AiDefaultRoute, AiDefaultRouteWrite, AiRunKey, RUN_KEY_SEAL_NAME } from './ai-run-keys.js';
+export {
+  AiDefaultRoute,
+  AiDefaultRouteWrite,
+  AiRunKey,
+  GatewayRunKeyMint,
+  RUN_KEY_SEAL_NAME,
+} from './ai-run-keys.js';
 export {
   AiRouteGate,
   AiRouteGates,
@@ -633,7 +651,7 @@ export {
   ExampleRemoveResponse,
   ExampleWorkflow,
 } from './examples.js';
-export { TemplateManifest, flagsNeeded } from './template-manifest.js';
+export { TEMPLATE_FLAGS, TemplateManifest, flagsNeeded } from './template-manifest.js';
 export {
   SaveWorkspaceTemplateRequest,
   TemplateChange,
@@ -949,6 +967,8 @@ export {
   JOIN_MODES,
   JoinMode,
   LinkedIdentity,
+  OrgTwoStep,
+  OrgTwoStepWrite,
   PasswordChange,
   PasswordResetConfirm,
   PasswordResetRequest,
@@ -1058,6 +1078,7 @@ export {
   SUPPORT_GRANT_SCOPE,
   SupportGrantHistory,
   SupportGrantHistoryItem,
+  SupportGrantHistoryPage,
   SupportGrantHistoryQuery,
   SupportGrantState,
 } from './operator.js';

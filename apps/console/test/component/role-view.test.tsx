@@ -9,6 +9,7 @@ import { axeViolations } from '../support/axe.js';
 import { json } from '../support/fake-api.js';
 import { runOf, stepOf } from '../support/fixtures.js';
 import { renderConsole, renderSignedIn, TEST_SESSION } from '../support/render.js';
+import { signInWithCode } from '../support/sign-in.js';
 
 const html = document.documentElement;
 
@@ -91,10 +92,11 @@ describe('role default view (REQ-359)', () => {
     expect(html).toHaveAttribute('data-view', 'developer');
     await user.click(await screen.findByRole('button', { name: 'Ops' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
-    await user.type(await screen.findByLabelText('Email'), 'ops@example.com');
-    await user.type(screen.getByLabelText('Password'), 'correct horse battery staple');
-    await user.type(screen.getByLabelText('Authenticator code'), '123456');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await signInWithCode(user, {
+      email: 'ops@example.com',
+      password: 'correct horse battery staple',
+      code: '123456',
+    });
     // The role comes from the sign-in answer itself: signed out, the default is Developer.
     await screen.findByRole('heading', { level: 1, name: 'Run' });
     expect(html).toHaveAttribute('data-view', 'simple');
@@ -159,7 +161,7 @@ describe('approvals pane in the Simple view (REQ-359)', () => {
     expect(input).toHaveTextContent('ana@example.com');
     expect(input).not.toHaveTextContent('"amount"');
     expect(
-      await within(pane).findByRole('group', { name: 'Output of step 1, classify' }),
+      await within(pane).findByRole('group', { name: 'Output of step 1, Classify' }),
     ).not.toHaveTextContent('"category"');
     expect(within(pane).getByRole('button', { name: 'Approve' })).toBeVisible();
     expect(await axeViolations(document.body)).toEqual([]);
@@ -171,11 +173,13 @@ describe('approvals pane in the Simple view (REQ-359)', () => {
       routes: { ...sessionAs('admin'), ...approvalRoutes },
     });
     const pane = await screen.findByRole('complementary', { name: 'Approval apr_1' });
-    // The gate stays in the main list, straight after the run, as before the Simple view.
+    // The gate stays in the main list; the run sits in the head beside the chips (D-3318).
     const gate = within(pane).getByText('finance_gate, step 2');
     expect(gate).toBeVisible();
     expect(gate.previousElementSibling).toHaveTextContent('Gate');
-    expect(gate.previousElementSibling?.previousElementSibling).toHaveTextContent('run_apr_1');
+    const run = pane.querySelector('[data-run-link]');
+    expect(run).toHaveTextContent(/^run .+ · step 2/);
+    expect(run).toHaveAccessibleName(/run_apr_1/);
     expect(within(pane).queryByText(/^Technical details/)).toBeNull();
     expect(within(pane).queryByRole('link', { name: 'Open the run' })).toBeNull();
     expect(await within(pane).findByRole('group', { name: 'Trigger input' })).toHaveTextContent(

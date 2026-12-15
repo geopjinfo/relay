@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { parseTeamsBotUrl } from '@relay/contract';
+import { parseTeamsBotUrl, type EmailTemplateSet } from '@relay/contract';
 import type { ClaimedDelivery, SecretReader, UnitOfWork, WebhookSendRepository } from '@relay/db';
 import {
+  isJsonObject,
   plainEmailAddress,
   SecretIntegrityError,
   SecretsUnavailableError,
@@ -11,7 +12,14 @@ import {
   type SecretCipher,
 } from '@relay/engine';
 import type { Logger } from '../observability/logger.js';
-import { approvalGateOf, notificationText, renderBody } from './notification-format.js';
+import {
+  approvalGateOf,
+  notificationEmail,
+  notificationText,
+  renderBody,
+  type ApprovalEmailLinks,
+  type RunEmailFacts,
+} from './notification-format.js';
 import type { WebhookAttemptOutcome } from '../observability/metrics.js';
 import type { TeamsBotTokens } from './teams-bot-token.js';
 
@@ -50,6 +58,8 @@ export interface WebhookEmail {
   readonly allowedDomains: readonly string[];
   /** One send's budget: the transport's own deadline, kept inside the delivery's lease. */
   readonly timeoutMs: number;
+  /** The email templates and the brand, loaded once by compose (D-3080). */
+  readonly templates: EmailTemplateSet;
   /** Shutdown: an email cut short is given back, not counted, like an HTTP post. */
   readonly shutdown?: AbortSignal;
 }
@@ -285,9 +295,9 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
         error: 'recipient_not_allowed: the domain is not in RELAY_EMAIL_ALLOWED_DOMAINS',
       };
     const text = notificationText(d.payload);
-    let links: string;
+    let links: ApprovalEmailLinks | null;
     try {
-      links = await approvalLinkLines(d, to);
+      links = await approvalLinksFor(d, to);
     } catch (err) {
       // A failed gate read is retried on the delivery's backoff like any failed send, so a lasting
       // database fault dead-letters the delivery instead of failing the pass forever.
@@ -301,10 +311,43 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
         error: 'approval_links_unavailable: gate read failed',
       };
     }
-    const body = text + links;
+    const consoleUrl = deps.approvalLinks?.publicUrl ?? null;
+    let facts: RunEmailFacts | null;
+    try {
+      facts = await runFactsFor(d, consoleUrl, links);
+    } catch (err) {
+      // Retried on the delivery's backoff like a failed gate read, so a lasting fault dead-letters.
+      deps.log.warn(
+        { webhook_id: d.endpointId, delivery_id: d.id, err },
+        'run details read failed',
+      );
+      return {
+        kind: 'failed',
+        status: null,
+        error: `run_details_unavailable: ${err instanceof Error ? err.message : 'run read failed'}`,
+      };
+    }
+    let body: ReturnType<typeof notificationEmail>;
+    try {
+      body = notificationEmail(d.payload, {
+        templates: email.templates,
+        consoleUrl,
+        links,
+        facts,
+      });
+    } catch (err) {
+      // A template that fails to render is a failed attempt, so it backs off and dead-letters like
+      // any send. The send's catch below rethrows anything that is not an upstream answer.
+      deps.log.warn({ webhook_id: d.endpointId, delivery_id: d.id, err }, 'email render failed');
+      return {
+        kind: 'failed',
+        status: null,
+        error: `template_failed: ${err instanceof Error ? err.message : 'render failed'}`,
+      };
+    }
     try {
       const receipt = await email.transport.send(
-        { from: email.from, to, subject: `Relay: ${text}`.slice(0, 200), text: body },
+        { from: email.from, to, subject: `Relay: ${text}`.slice(0, 200), ...body },
         {
           idempotencyKey: emailKey(d, to),
           credential: email.credential,
@@ -323,6 +366,28 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
   }
 
   /**
+   * The run row's facts for the two emails that show them (REQ-728, D-3078): a failed run's and
+   * an approval's with links, both only with a console URL. A run that is gone is an error.
+   */
+  async function runFactsFor(
+    d: ClaimedDelivery,
+    consoleUrl: string | null,
+    links: ApprovalEmailLinks | null,
+  ): Promise<RunEmailFacts | null> {
+    const data = isJsonObject(d.payload) && isJsonObject(d.payload.data) ? d.payload.data : {};
+    if (consoleUrl === null || typeof data.run_id !== 'string') return null;
+    if (links === null && data.to_status !== 'failed') return null;
+    const runId = data.run_id;
+    const node = typeof data.current_node_id === 'string' ? data.current_node_id : null;
+    const { facts } = await deps.uow.transaction(async ({ webhookSends }) => ({
+      ok: true,
+      facts: await webhookSends.runFacts(d.workspaceId, runId, node),
+    }));
+    if (facts === null) throw new Error('the run is gone');
+    return facts;
+  }
+
+  /**
    * Approve and Reject links for a pending approval's email (REQ-464, D-1497), signed for this
    * channel's address and the gate's exact step. A gate decided before the send gets none: the
    * links would only answer "already decided". The expiry counts from when the gate opened, so
@@ -330,15 +395,18 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
    * idempotency key. A first attempt for a gate older than the link lifetime gets none; a retry
    * keeps its expired links, which the verifier refuses, so its body still matches the first.
    */
-  async function approvalLinkLines(d: ClaimedDelivery, to: string): Promise<string> {
+  async function approvalLinksFor(
+    d: ClaimedDelivery,
+    to: string,
+  ): Promise<ApprovalEmailLinks | null> {
     const links = deps.approvalLinks;
     const gate = links === undefined ? null : approvalGateOf(d.payload);
-    if (links === undefined || gate === null) return '';
+    if (links === undefined || gate === null) return null;
     const open = await links.pendingGate(d.workspaceId, gate.runId, gate.nodeId);
-    if (open === null) return '';
+    if (open === null) return null;
     const { stepSeq } = open;
     const expiresAt = Math.floor(open.openedAt.getTime() / 1_000) + links.ttlSeconds;
-    if (d.attempts === 0 && expiresAt <= Math.floor(now() / 1_000)) return '';
+    if (d.attempts === 0 && expiresAt <= Math.floor(now() / 1_000)) return null;
     const url = (decision: 'approve' | 'reject') =>
       `${links.publicUrl}/console/#/approvals/confirm?t=${links.sign({
         ...gate,
@@ -347,11 +415,12 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
         email: to,
         expiresAt,
       })}`;
-    return (
-      '\n\nOpen a link, sign in and confirm; opening it alone decides nothing.' +
-      `\nApprove: ${url('approve')}\nReject: ${url('reject')}` +
-      `\nThe links work only for ${to} and expire ${new Date(expiresAt * 1_000).toISOString()}.`
-    );
+    return {
+      approve: url('approve'),
+      reject: url('reject'),
+      to,
+      expiresAt: new Date(expiresAt * 1_000).toISOString(),
+    };
   }
 
   /**

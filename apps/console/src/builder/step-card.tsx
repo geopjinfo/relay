@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useRef, type JSX } from 'react';
 import { Handle, Position, useReactFlow, useStoreApi, type NodeProps } from '@xyflow/react';
+import { Badge } from '../components/badge.js';
 import { Button } from '../components/button.js';
+import { Info, TriangleAlert } from '../components/icons.js';
 import { StatusChip } from '../components/status-chip.js';
 import { plainText } from '@relay/contract/narrate';
 import { nudge } from '../motion/nudge.js';
@@ -8,6 +10,8 @@ import { TestCardLine, TestRunContext } from './test-run-overlay.js';
 import { IntegrationMark } from '../components/integration-mark.js';
 import { useStepMarkFiles } from './imported-marks.js';
 import { CardHead, CategoryContext, CategoryMark } from './categories.js';
+import { plainStepName } from '../components/plain-names.js';
+import { useView } from '../app/view.js';
 import { branchKey, groupFoldKey, type Branch } from './collapse.js';
 import { BACK_IN, BACK_OUT, countLabel, type StepNode } from './graph-model.js';
 import { DraftedContext } from './drafted-steps.js';
@@ -41,6 +45,14 @@ export const RestoreContext = createContext<((id: string) => void) | null>(null)
 
 // `nodrag` and `nopan` so pressing one neither drags the card nor pans the canvas.
 const FOLD_BUTTON = 'nodrag nopan px-1.5! py-0! text-xs';
+// Folding a branch is the console's own; it stays, quiet beside the preview's chips (D-3210).
+const FOLD_QUIET = `${FOLD_BUTTON} border-border! text-fg-muted! hover:text-fg!`;
+
+// React Flow turns the pointer off on a card it can't select or drag (a chip, a read-only card);
+// its button takes it back through CSSOM, as the graph's other styles do, so CSP needs no inline style.
+const takePointer = (button: HTMLButtonElement | null): void => {
+  button?.style.setProperty('pointer-events', 'all');
+};
 
 // The node acts on Enter, Space, the arrows and Escape (select, move, deselect); a button inside
 // it shouldn't trigger those. Only the builder's Ctrl+K and ? go on to the editor (REQ-514).
@@ -60,6 +72,10 @@ const BASE =
 // The card is a fixed size, so it shows the first few and counts the rest.
 const SHOWN_ANSWERS = 3;
 const DIFF_WORDS = { added: 'Added', removed: 'Removed', changed: 'Changed' } as const;
+// A card's status chip: the app preview's small square pill with its icon.
+const CHIP = 'inline-flex shrink-0 items-center gap-1 font-medium';
+// Before a count chip, so a screen reader says "Sent once, 1 to fix", not the two run together.
+const SEP = <span className="sr-only">, </span>;
 
 function AnswerChips(props: { answers: readonly string[] }): JSX.Element {
   const shown = props.answers.slice(0, SHOWN_ANSWERS);
@@ -71,7 +87,7 @@ function AnswerChips(props: { answers: readonly string[] }): JSX.Element {
       title={plainText(props.answers.join(', '))}
     >
       {shown.map((key) => (
-        <li key={key} className="truncate rounded-full border px-1.5 font-mono">
+        <li key={key} className="truncate rounded-control border px-1.5 font-mono">
           {plainText(key)}
         </li>
       ))}
@@ -92,6 +108,10 @@ export function StepCard(props: NodeProps<StepNode>): JSX.Element {
   const testRun = useContext(TestRunContext);
   const restore = useContext(RestoreContext);
   const markFiles = useStepMarkFiles(data.type, data.vendor);
+  // The Simple view never shows a step's id: a step with no name reads as its id in words.
+  const simple = useView() === 'simple';
+  const name =
+    data.name ?? (simple && data.kind === 'step' ? plainStepName(data.label) : undefined);
   const visit = data.visit;
   const status = visit?.status;
   const card = useRef<HTMLDivElement>(null);
@@ -140,10 +160,11 @@ export function StepCard(props: NodeProps<StepNode>): JSX.Element {
       <Button
         key={key}
         ref={(button) => {
+          takePointer(button);
           fold?.restoreFocus(key, action, button);
         }}
-        variant="secondary"
-        className={FOLD_BUTTON}
+        variant="ghost"
+        className={FOLD_QUIET}
         aria-label={`${action} ${branch} branch of ${name}${count}`}
         // Only the card holding the canvas's tab stop puts its buttons in the Tab order (REQ-326).
         {...(data.inTabOrder === false ? { tabIndex: -1 } : {})}
@@ -184,6 +205,7 @@ export function StepCard(props: NodeProps<StepNode>): JSX.Element {
         <span className="min-w-0 truncate">{`${data.group}, folded: ${data.label}`}</span>
         {fold !== null && (
           <Button
+            ref={takePointer}
             variant="secondary"
             className={FOLD_BUTTON}
             aria-label={`Expand group ${data.group}, ${data.label}`}
@@ -254,19 +276,19 @@ export function StepCard(props: NodeProps<StepNode>): JSX.Element {
         <CardHead
           category={data.kind === 'trigger' ? 'trigger' : category}
           kicker={
-            data.kind === 'trigger'
+            data.kind === 'trigger' || simple
               ? null
-              : data.name === undefined
+              : name === undefined
                 ? data.type
                 : `${data.label} · ${data.type ?? ''}`
           }
-          title={data.name ?? data.label}
-          mono={data.kind === 'step' && data.name === undefined}
+          title={name ?? data.label}
+          mono={data.kind === 'step' && name === undefined}
           {...(data.vendor === undefined
             ? {}
             : { mark: <IntegrationMark name={data.vendor} files={markFiles} /> })}
         />
-      ) : data.name === undefined ? (
+      ) : name === undefined ? (
         <>
           <span className="flex min-w-0 items-center justify-between gap-2">
             <span className="truncate font-mono text-sm font-medium" title={data.label}>
@@ -289,16 +311,19 @@ export function StepCard(props: NodeProps<StepNode>): JSX.Element {
       ) : (
         <>
           <span className="flex min-w-0 items-center justify-between gap-2">
-            <span className="truncate font-medium" title={data.name}>
-              {data.name}
+            <span className="truncate font-medium" title={name}>
+              {name}
             </span>
             {category !== null && <CategoryMark category={category} />}
           </span>
           <span className="flex min-w-0 items-center gap-1">
             {data.vendor !== undefined && <IntegrationMark name={data.vendor} files={markFiles} />}
-            <span className="truncate font-mono text-xs text-fg-muted" title={data.label}>
-              {`${data.label} · ${data.type ?? ''}`}
-            </span>
+            {/* The Simple view leaves the id and type out; the name above says the step. */}
+            {!simple && (
+              <span className="truncate font-mono text-xs text-fg-muted" title={data.label}>
+                {`${data.label} · ${data.type ?? ''}`}
+              </span>
+            )}
           </span>
         </>
       )}
@@ -310,11 +335,8 @@ export function StepCard(props: NodeProps<StepNode>): JSX.Element {
             <Button
               variant="secondary"
               className={FOLD_BUTTON}
-              // A read-only card ignores the pointer; its Restore must not. Set through CSSOM,
-              // like the rest of the graph's styles (REQ-249), so CSP needs no inline style.
-              ref={(button) => {
-                button?.style.setProperty('pointer-events', 'all');
-              }}
+              // A read-only card ignores the pointer; its Restore must not.
+              ref={takePointer}
               aria-label={`Restore ${data.label}`}
               {...(data.inTabOrder === false ? { tabIndex: -1 } : {})}
               onFocus={(event) => {
@@ -335,21 +357,30 @@ export function StepCard(props: NodeProps<StepNode>): JSX.Element {
       )}
       {(data.issues !== undefined || badge !== undefined || drafted) && (
         <span className="flex min-w-0 gap-1">
-          {data.issues !== undefined && (
-            <span
-              className={`justify-self-start rounded-full border px-1.5 text-xs ${data.issues.fix > 0 ? 'border-danger-solid text-danger-text' : 'border-warning-solid text-warning-text'}`}
-            >
-              {countLabel(data.issues)}
-            </span>
-          )}
           {badge !== undefined && <IdempotencyBadge badge={badge} />}
           {drafted && (
-            <span
-              className="justify-self-start rounded-full border border-primary px-1.5 text-xs text-fg"
+            <Badge
+              tone="none"
+              className="justify-self-start border-primary text-fg"
               data-drafted="true"
             >
               AI drafted
-            </span>
+            </Badge>
+          )}
+          {/* One chip per count, red to fix and amber to check, as on the app preview's cards. */}
+          {data.issues !== undefined && data.issues.fix > 0 && SEP}
+          {data.issues !== undefined && data.issues.fix > 0 && (
+            <Badge tone="danger" look="soft" className={CHIP}>
+              <TriangleAlert size={12} strokeWidth={1.5} aria-hidden />
+              {countLabel({ fix: data.issues.fix, check: 0 })}
+            </Badge>
+          )}
+          {data.issues !== undefined && data.issues.check > 0 && SEP}
+          {data.issues !== undefined && data.issues.check > 0 && (
+            <Badge tone="warn" look="soft" className={CHIP}>
+              <Info size={12} strokeWidth={1.5} aria-hidden />
+              {countLabel({ fix: 0, check: data.issues.check })}
+            </Badge>
           )}
         </span>
       )}

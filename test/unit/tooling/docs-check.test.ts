@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,7 @@ import {
   docsCheck,
   summarize,
   unreleased,
+  vettedToday,
 } from '../../../scripts/docs-check.mjs';
 
 const repo = fileURLToPath(new URL('../../..', import.meta.url));
@@ -34,8 +35,16 @@ function tree(files: Record<string, string>): string {
   return root;
 }
 
+const rowWithSource = (
+  id: string,
+  source: string,
+  tests: string,
+  evidence: string,
+  status: string,
+): string =>
+  `| ${id} | t | v2 Must | A | ${source} | SAD 6 | m | unit | ${tests} | ${evidence} | ${status} |`;
 const row = (id: string, tests: string, evidence: string, status: string): string =>
-  `| ${id} | t | v2 Must | A | v2 G0 | SAD 6 | m | unit | ${tests} | ${evidence} | ${status} |`;
+  rowWithSource(id, 'v2 G0', tests, evidence, status);
 
 describe('docs:check on this repo', () => {
   it('REQ-577: the repo passes every check except the CHANGELOG one, which needs a base', () => {
@@ -59,6 +68,43 @@ describe('docs:check on this repo', () => {
     expect(readFileSync(join(repo, '.github/workflows/ci.yml'), 'utf8')).not.toContain(
       'docs-check',
     );
+  });
+
+  it('REQ-577: run as node from its own path, a dead link fails it on every OS, Windows included', () => {
+    const root = tree({
+      'README.md': '# R\n\nSee [gone](gone.md).\n',
+      'specs/requirements.md': '# Requirements\n',
+      'docs/traceability.md': '# Traceability\n',
+    });
+    const g = (...args: string[]) =>
+      execFileSync('git', [
+        '-C',
+        root,
+        '-c',
+        'user.name=t',
+        '-c',
+        'user.email=t@example.invalid',
+        ...args,
+      ]);
+    g('init', '-q');
+    g('add', 'README.md', 'specs/requirements.md', 'docs/traceability.md');
+    g('commit', '-q', '-m', 'docs');
+    const run = spawnSync(
+      process.execPath,
+      [join(repo, 'scripts/docs-check.mjs'), '--base', 'HEAD'],
+      { cwd: root, encoding: 'utf8' },
+    );
+    expect(run.stdout).toContain('FAIL  links');
+    expect(run.stdout).toContain('README.md:3: gone.md does not exist');
+    expect(run.status).toBe(1);
+  });
+
+  it('REQ-577: no script builds its main-guard URL by hand, which never matches a Windows path', () => {
+    const scripts = readdirSync(join(repo, 'scripts')).filter((f) => /\.[cm]?[jt]s$/.test(f));
+    const handBuilt = scripts.filter((f) =>
+      readFileSync(join(repo, 'scripts', f), 'utf8').includes('`file://${process.argv[1]}`'),
+    );
+    expect(handBuilt).toEqual([]);
   });
 });
 
@@ -104,6 +150,28 @@ describe('traceability', () => {
       'REQ-301: done, but lists no test file',
       'REQ-301: manual, but names no drill or check',
     ]);
+  });
+
+  it('REQ-577: a deferred row with a decision id passes', () => {
+    const root = tree({
+      'specs/requirements.md': spec,
+      'docs/traceability.md': [
+        rowWithSource('REQ-300', 'v2 G0, D-2195', 'none', 'none', 'deferred'),
+        row('REQ-301', 'none', 'none', 'not built'),
+      ].join('\n'),
+    });
+    expect(checkTraceability(root)).toEqual([]);
+  });
+
+  it('REQ-577: a deferred row without a decision id is reported', () => {
+    const root = tree({
+      'specs/requirements.md': spec,
+      'docs/traceability.md': [
+        rowWithSource('REQ-300', 'v2 G0', 'none', 'none', 'deferred'),
+        row('REQ-301', 'none', 'none', 'not built'),
+      ].join('\n'),
+    });
+    expect(checkTraceability(root)).toEqual(['REQ-300: deferred, but cites no D-entry']);
   });
 });
 
@@ -190,20 +258,42 @@ describe('CHANGELOG', () => {
     expect(checkVetted(root, 'main')).toEqual([]);
   });
 
-  it('REQ-577: a stale vetted date is a note that passes, while any other problem fails', () => {
-    expect(summarize({ changelog: [], vetted: ['docs/a.md is stale'] })).toEqual({
-      lines: ['pass  changelog', 'note  vetted', '      docs/a.md is stale'],
-      failed: false,
-    });
-    expect(summarize({ links: ['x.md: dead link'], vetted: [] }).failed).toBe(true);
+  it('REQ-577: a second edit on the day the base was vetted may keep that date (#1315)', () => {
+    const root = gitRepo();
+    const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args]);
+    git('checkout', '-q', 'main');
+    commit(root, { 'docs/guide.md': '<!-- doc: vetted 2026-12-12 -->\n# Guide\n' });
+    git('checkout', '-q', '-B', 'feature/x');
+    commit(root, { 'docs/guide.md': '<!-- doc: vetted 2026-12-12 -->\n# Guide\nMore.\n' });
+    expect(checkVetted(root, 'main', '2026-12-12')).toEqual([]);
+    // The next day the same date is stale again.
+    expect(checkVetted(root, 'main', '2026-12-13')).toEqual([
+      'docs/guide.md changed since main but is still vetted 2026-12-12',
+    ]);
   });
 
-  it('REQ-577: a base it cannot read is noted per file instead of crashing the check', () => {
+  it('REQ-577: today for the vetted check is the Gulf date the headers are written in', () => {
+    expect(vettedToday(new Date('2026-12-11T20:29:19Z'))).toBe('2026-12-12');
+    expect(vettedToday(new Date('2026-12-11T19:59:59Z'))).toBe('2026-12-11');
+  });
+
+  it('REQ-577: a stale vetted date fails docs:check like any other problem (D-2730)', () => {
+    expect(summarize({ changelog: [], vetted: ['docs/a.md is stale'] })).toEqual({
+      lines: ['pass  changelog', 'FAIL  vetted', '      docs/a.md is stale'],
+      failed: true,
+    });
+    expect(summarize({ links: ['x.md: dead link'], vetted: [] }).failed).toBe(true);
+    expect(summarize({ links: [], vetted: [] }).failed).toBe(false);
+  });
+
+  it('REQ-577: a base it cannot read fails the vetted check instead of crashing it', () => {
     const root = gitRepo();
     commit(root, { 'docs/x.md': '<!-- doc: vetted 2026-12-01 -->\nchanged\n' });
-    expect(checkVetted(root, 'no-such-ref')).toEqual([
+    const vetted = checkVetted(root, 'no-such-ref');
+    expect(vetted).toEqual([
       "can't diff against no-such-ref (128), so no vetted date was compared",
     ]);
+    expect(summarize({ vetted }).failed).toBe(true);
   });
 
   it('REQ-577: [Unreleased] runs to the next release heading, or the end of the file', () => {
@@ -229,6 +319,17 @@ describe('internal links', () => {
     expect(checkLinks(root, ['README.md', 'docs/a.md'])).toEqual([
       'README.md:3: docs/gone.md does not exist',
       'README.md:3: docs/a.md has no heading #nope',
+    ]);
+  });
+
+  it('REQ-577: a resolved link is reported repo-relative with / on every platform', () => {
+    const root = tree({
+      'docs/a.md': '# A\n',
+      'docs/guides/b.md': '[ok](../a.md#a) [bad](../a.md#nope) [up](./../../docs/a.md#nope)\n',
+    });
+    expect(checkLinks(root, ['docs/guides/b.md'])).toEqual([
+      'docs/guides/b.md:1: docs/a.md has no heading #nope',
+      'docs/guides/b.md:1: docs/a.md has no heading #nope',
     ]);
   });
 

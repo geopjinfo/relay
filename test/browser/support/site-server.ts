@@ -1,12 +1,14 @@
 import { createServer, type Server } from 'node:http';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { CONSOLE_CSP_STRICT } from '../../../apps/api/src/console.js';
 import { analytics } from '../../../apps/site/plugins/analytics.js';
 import { seo } from '../../../apps/site/plugins/seo.js';
+import { siteChrome } from '../../../apps/site/plugins/site-chrome.js';
+import { templateShowcase } from '../../../apps/site/plugins/templates.js';
 import { siteConfig } from '../../../apps/site/vite.config.js';
 
 const SITE = fileURLToPath(new URL('../../../apps/site/', import.meta.url));
@@ -19,6 +21,7 @@ const TYPES: Record<string, string> = {
   '.png': 'image/png',
   '.avif': 'image/avif',
   '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
 };
 
 export interface SiteServer {
@@ -33,7 +36,14 @@ export async function serveSite(options: { analytics?: boolean } = {}): Promise<
   const outDir = mkdtempSync(join(tmpdir(), 'relay-site-'));
   await build({
     ...siteConfig,
-    plugins: [seo('http://127.0.0.1'), analytics(options.analytics ?? false)],
+    // The template thumbnails ship as files, as in the real build, so nothing 404s.
+    // The shared header and footer go in first, as in vite.config.ts (D-3150).
+    plugins: [
+      siteChrome(),
+      templateShowcase(),
+      seo('http://127.0.0.1'),
+      analytics(options.analytics ?? false),
+    ],
     root: SITE,
     configFile: false,
     logLevel: 'silent',
@@ -46,7 +56,8 @@ export async function serveSite(options: { analytics?: boolean } = {}): Promise<
       res.writeHead(204).end();
       return;
     }
-    const path = normalize(new URL(req.url ?? '/', 'http://x').pathname).replace(/^\/+/, '');
+    // URL paths are POSIX, so they normalise with forward slashes on every OS, Windows included.
+    const path = posix.normalize(new URL(req.url ?? '/', 'http://x').pathname).replace(/^\/+/, '');
     const file = join(outDir, path === '' ? 'index.html' : path);
     try {
       const body = readFileSync(file);

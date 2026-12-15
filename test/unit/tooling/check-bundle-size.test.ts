@@ -109,7 +109,12 @@ describe('check:bundle', () => {
     expect(lazyGroupOf('/w/apps/console/src/api/operator.ts')).toBe('operator');
     expect(lazyGroupOf('/w/apps/console/src/api/operator-probe.ts')).toBeNull();
     expect(lazyGroupOf('/w/apps/console/src/hooks/use-operator-nav.ts')).toBeNull();
+    // D-3029: the graph group takes what the read-only graph reaches out of the builder group,
+    // so a path alone never names it; its built chunk does.
+    expect(LAZY_GROUPS.find((g) => g.name === 'graph')?.carvedFrom?.group).toBe('builder');
+    expect(groupOfFile('assets/graph-Ab12cd34.js')).toBe('graph');
     expect(LAZY_GROUPS.map((g) => g.name)).toEqual([
+      'graph',
       'builder',
       'support-desk',
       'try',

@@ -2,11 +2,12 @@ import { useEffect, useRef, type JSX } from 'react';
 import type { Approval, RedactedDefinition } from '@relay/contract';
 import { hrefFor } from '../app/router.js';
 import { useView } from '../app/view.js';
+import { plainStepName } from './plain-names.js';
 import type { Decision } from '../api/endpoints.js';
 import { useRunStep, useRunSummary } from '../hooks/use-approval-inbox.js';
 import { useApprovalSla, useDecisionMedians } from '../hooks/use-approval-sla.js';
 import { DueChip, PolicyLine } from './approval-sla.js';
-import { Button } from './button.js';
+import { Button, buttonClass, dangerOutlineClass } from './button.js';
 import { FactStrip } from './fact-strip.js';
 import { Check, Hand, ICON, X } from './icons.js';
 import { ErrorBanner } from './error-banner.js';
@@ -14,6 +15,7 @@ import { FieldsView } from './fields-view.js';
 import { IdCell } from './id-cell.js';
 import { JsonView } from './json-view.js';
 import { RelativeTime } from './relative-time.js';
+import { shortRunId } from './short-id.js';
 import { Skeleton } from './skeleton.js';
 import { StatusChip } from './status-chip.js';
 import { TechnicalDetails } from './technical-details.js';
@@ -23,6 +25,7 @@ const TERM = 'text-fg-muted';
 const VALUE = 'm-0 min-w-0';
 // The preview's large decision buttons: 44 px, a size up from the page's own.
 const DECIDE = 'min-h-11 text-base max-md:flex-1';
+const GHOST_SMALL = 'min-h-7 px-2 text-xs no-underline';
 
 /** How a decision was made (REQ-214); a demo-token decision carries none of these fields. */
 function decidedBy(approval: Approval): string {
@@ -33,10 +36,18 @@ function decidedBy(approval: Approval): string {
   return parts.length === 0 ? who : `${who} (${parts.join(', ')})`;
 }
 
+// A condition step's output is `{ result: boolean }`; "Result: Yes" said nothing to reviewers (#786).
+const CONDITION_OUTPUT = { type: 'object', properties: { result: { title: 'Condition met' } } };
+
 /** Fields in the Simple view, the escaped JSON in the Developer view; both are text only. */
-function Context(props: { value: unknown; label: string; simple: boolean }): JSX.Element {
+function Context(props: {
+  value: unknown;
+  label: string;
+  simple: boolean;
+  schema?: unknown;
+}): JSX.Element {
   return props.simple ? (
-    <FieldsView value={props.value} label={props.label} />
+    <FieldsView value={props.value} schema={props.schema} label={props.label} />
   ) : (
     <JsonView value={props.value} label={props.label} />
   );
@@ -66,7 +77,7 @@ function ApprovalContext(props: { approval: Approval }): JSX.Element {
           <p className="m-0 flex flex-wrap items-center gap-2 text-sm">
             <span className="label-caps text-fg-muted">What came in</span>
             <span className="ml-auto flex items-center gap-2">
-              <span className={TERM}>Run is</span> <StatusChip status={run.data.status} />
+              <span className={TERM}>Run is</span> <StatusChip status={run.data.status} labelled />
             </span>
           </p>
           <Context value={run.data.input} label="Trigger input" simple={simple} />
@@ -85,8 +96,9 @@ function ApprovalContext(props: { approval: Approval }): JSX.Element {
               </p>
               <Context
                 simple={simple}
+                {...(previous.data.type === 'condition' ? { schema: CONDITION_OUTPUT } : {})}
                 value={previous.data.output}
-                label={`Output of step ${String(previous.data.step_seq)}, ${previous.data.node_id}`}
+                label={`Output of step ${String(previous.data.step_seq)}, ${simple ? plainStepName(previous.data.node_id) : previous.data.node_id}`}
               />
             </div>
           )}
@@ -147,7 +159,7 @@ export function nextStepText(
   if (nextId === null) return `Approve and the run finishes here. ${reject}`;
   const next = definition.nodes.find((n) => n.id === nextId);
   if (simple || next === undefined) {
-    return `Approve and the run goes on to the step ${nextId}. ${reject}`;
+    return `Approve and the run goes on to the step ${simple ? plainStepName(nextId) : nextId}. ${reject}`;
   }
   const seq = String(approval.step_seq + 1);
   return `Approve and the run goes on to ${nextId} (${next.type}) as step ${seq}. ${reject}`;
@@ -161,15 +173,19 @@ export function nextStepText(
 export function ApprovalDetail(props: {
   approval: Approval;
   now: number;
-  closeHref: string;
+  /** Null on Pending, where the oldest opens by itself and closing would only reopen it. */
+  closeHref: string | null;
+  /** False when the pane opened by itself on arrival: focus stays where the route put it. */
+  takeFocus?: boolean;
   /** Opens the confirm; offered only while the approval is pending. */
   onDecide: (decision: Decision) => void;
 }): JSX.Element {
   const { approval, now, onDecide } = props;
   const title = useRef<HTMLHeadingElement>(null);
+  const takeFocus = props.takeFocus !== false;
   useEffect(() => {
-    title.current?.focus();
-  }, [approval.id]);
+    if (takeFocus) title.current?.focus();
+  }, [approval.id, takeFocus]);
   const pending = approval.status === 'pending';
   const simple = useView() === 'simple';
   const runHref = hrefFor({ name: 'run', runId: approval.run_id });
@@ -192,19 +208,30 @@ export function ApprovalDetail(props: {
           >
             {simple ? 'Approval' : `Approval ${approval.id}`}
           </h2>
-          <span className="ml-auto flex gap-3 text-sm">
-            <a href={hrefFor({ name: 'approval_card', approvalId: approval.id })}>Card view</a>
-            <a href={props.closeHref}>Close</a>
+          <span className="ml-auto flex gap-1">
+            <a
+              href={hrefFor({ name: 'approval_card', approvalId: approval.id })}
+              className={buttonClass('ghost', GHOST_SMALL)}
+            >
+              Phone view
+            </a>
+            {props.closeHref !== null && (
+              <a href={props.closeHref} className={buttonClass('ghost', GHOST_SMALL)}>
+                Close
+              </a>
+            )}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span
+          {/* The preview's workflow chip, and the way to the workflow now the rows are gone. */}
+          <a
+            href={hrefFor({ name: 'workflow', workflowId: approval.workflow_id })}
             data-workflow-chip=""
-            className="inline-flex items-center gap-1.5 rounded-control bg-cat-approval-bg px-2 py-0.5 text-sm text-cat-approval-fg"
+            className="inline-flex items-center gap-1.5 rounded-control bg-cat-approval-bg px-2 py-0.5 text-sm text-cat-approval-fg no-underline hover:underline"
           >
             <Hand {...ICON} />
-            {run.data?.workflow_name ?? 'Approval'}
-          </span>
+            {run.data?.workflow_name ?? approval.workflow_id}
+          </a>
           {pending && (
             <span
               data-wait=""
@@ -215,6 +242,23 @@ export function ApprovalDetail(props: {
           )}
           {pending && gate !== null && gate.due_at !== null && (
             <DueChip dueAt={gate.due_at} now={sla?.at ?? now} />
+          )}
+          {/* The preview's "run 8a1e4457 · step 4" beside the chips, so pending needs no rows. */}
+          {pending && (
+            <a
+              href={runHref}
+              data-run-link=""
+              className="font-mono text-xs text-accent-text no-underline hover:underline"
+            >
+              {simple ? (
+                'Open the run'
+              ) : (
+                <>
+                  {`run ${shortRunId(approval.run_id)} · step ${String(approval.step_seq)}`}
+                  <span className="visually-hidden">{`, ${approval.run_id}`}</span>
+                </>
+              )}
+            </a>
           )}
         </div>
         <div className="grid gap-1.5">
@@ -235,27 +279,9 @@ export function ApprovalDetail(props: {
           </div>
         )}
         {pending && <PolicyLine sla={gate} medianSeconds={median} now={sla?.at ?? now} />}
-        <dl className="m-0 grid gap-x-4 gap-y-1.5 text-sm min-[360px]:grid-cols-[7rem_minmax(0,1fr)]">
-          <dt className={TERM}>Status</dt>
-          <dd className={VALUE}>
-            <StatusChip status={approval.status} />
-          </dd>
-          <dt className={TERM}>Workflow</dt>
-          <dd className={VALUE}>
-            <a href={hrefFor({ name: 'workflow', workflowId: approval.workflow_id })}>
-              {approval.workflow_id}
-            </a>
-          </dd>
-          <dt className={TERM}>Run</dt>
-          <dd className={VALUE}>
-            {simple ? (
-              <a href={runHref}>Open the run</a>
-            ) : (
-              <IdCell id={approval.run_id} href={runHref} />
-            )}
-          </dd>
-          {!simple && (
-            <>
+        {pending ? (
+          !simple && (
+            <dl className="m-0 grid gap-x-4 gap-y-1.5 text-sm min-[360px]:grid-cols-[7rem_minmax(0,1fr)]">
               <dt className={TERM}>Gate</dt>
               <dd className={`${VALUE} font-mono text-xs`}>
                 {approval.node_id}, step {approval.step_seq}
@@ -268,39 +294,78 @@ export function ApprovalDetail(props: {
                   </dd>
                 </>
               )}
-            </>
-          )}
-          <dt className={TERM}>{pending ? 'Waiting since' : 'Created'}</dt>
-          <dd className={VALUE}>
-            <RelativeTime value={approval.created_at} now={now} />
-          </dd>
-          {approval.status === 'closed' && (
-            <>
-              <dt className={TERM}>Closed</dt>
-              <dd className={VALUE}>
-                <Time value={approval.decided_at} /> with its run, undecided
-              </dd>
-            </>
-          )}
-          {(approval.status === 'approved' || approval.status === 'rejected') && (
-            <>
-              <dt className={TERM}>Decided</dt>
-              <dd className={VALUE}>
-                <Time value={approval.decided_at} />
-              </dd>
-              <dt className={TERM}>Decided by</dt>
-              <dd className={simple ? VALUE : `${VALUE} font-mono text-xs`}>
-                {decidedBy(approval)}
-              </dd>
-              {approval.comment !== undefined && (
-                <>
-                  <dt className={TERM}>Comment</dt>
-                  <dd className={`${VALUE} break-words whitespace-pre-wrap`}>{approval.comment}</dd>
-                </>
+            </dl>
+          )
+        ) : (
+          <dl className="m-0 grid gap-x-4 gap-y-1.5 text-sm min-[360px]:grid-cols-[7rem_minmax(0,1fr)]">
+            <dt className={TERM}>Status</dt>
+            <dd className={VALUE}>
+              <StatusChip status={approval.status} />
+            </dd>
+            <dt className={TERM}>Workflow</dt>
+            <dd className={VALUE}>
+              <a href={hrefFor({ name: 'workflow', workflowId: approval.workflow_id })}>
+                {approval.workflow_id}
+              </a>
+            </dd>
+            <dt className={TERM}>Run</dt>
+            <dd className={VALUE}>
+              {simple ? (
+                <a href={runHref}>Open the run</a>
+              ) : (
+                <IdCell id={approval.run_id} href={runHref} />
               )}
-            </>
-          )}
-        </dl>
+            </dd>
+            {!simple && (
+              <>
+                <dt className={TERM}>Gate</dt>
+                <dd className={`${VALUE} font-mono text-xs`}>
+                  {approval.node_id}, step {approval.step_seq}
+                </dd>
+                {approval.context_sha256 !== undefined && (
+                  <>
+                    <dt className={TERM}>Context hash</dt>
+                    <dd className={`${VALUE} text-xs`}>
+                      <IdCell id={approval.context_sha256} copyLabel="Copy context hash" />
+                    </dd>
+                  </>
+                )}
+              </>
+            )}
+            <dt className={TERM}>Created</dt>
+            <dd className={VALUE}>
+              <RelativeTime value={approval.created_at} now={now} />
+            </dd>
+            {approval.status === 'closed' && (
+              <>
+                <dt className={TERM}>Closed</dt>
+                <dd className={VALUE}>
+                  <Time value={approval.decided_at} /> with its run, undecided
+                </dd>
+              </>
+            )}
+            {(approval.status === 'approved' || approval.status === 'rejected') && (
+              <>
+                <dt className={TERM}>Decided</dt>
+                <dd className={VALUE}>
+                  <Time value={approval.decided_at} />
+                </dd>
+                <dt className={TERM}>Decided by</dt>
+                <dd className={simple ? VALUE : `${VALUE} font-mono text-xs`}>
+                  {decidedBy(approval)}
+                </dd>
+                {approval.comment !== undefined && (
+                  <>
+                    <dt className={TERM}>Comment</dt>
+                    <dd className={`${VALUE} break-words whitespace-pre-wrap`}>
+                      {approval.comment}
+                    </dd>
+                  </>
+                )}
+              </>
+            )}
+          </dl>
+        )}
         {simple && (
           // Simple only: the Developer view shows these in the list above (REQ-359).
           <TechnicalDetails about="approval">
@@ -343,9 +408,9 @@ export function ApprovalDetail(props: {
               <Check {...ICON} />
               Approve
             </Button>
-            <Button
-              variant="destructive"
-              className={DECIDE}
+            <button
+              type="button"
+              className={dangerOutlineClass(DECIDE)}
               aria-describedby={next === null ? undefined : 'approval-next-step'}
               onClick={() => {
                 onDecide('reject');
@@ -353,7 +418,7 @@ export function ApprovalDetail(props: {
             >
               <X {...ICON} />
               Reject
-            </Button>
+            </button>
             <span className="ml-auto text-xs text-fg-subtle max-md:ml-0 max-md:basis-full">
               {simple
                 ? 'One decision only.'

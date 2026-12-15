@@ -48,7 +48,36 @@ const TEST_RUN_EVENT_SESSION = 'a'.repeat(64);
  * reads the newest runs and the approvals waiting. The overview's own `GET /stats` carries a
  * window from the clock, so a test that needs its numbers mocks it with a fixed time.
  */
+/** The Approvals nav count's read (D-3130): every signed-in page makes it, so a pinned list names it. */
+export const NAV_COUNT_READ = 'GET /approvals?status=pending&limit=50';
+
+/**
+ * The sidebar's queue footer (D-3131, D-3132): the default session is single mode's member on
+ * production, so every signed-in page reads `/ops/health` once; a pinned call list names it.
+ */
+export const QUEUE_FOOTER_READ = 'GET /ops/health';
+
 export const LANDING_ROUTES: Record<string, Responder> = {
+  [QUEUE_FOOTER_READ]: () =>
+    json(200, {
+      status: 'ok',
+      checked_at: '2026-11-29T10:00:00Z',
+      checks: [
+        {
+          name: 'queue',
+          status: 'ok',
+          summary: 'Nothing due',
+          details: { due: 0, live_workers: 1 },
+        },
+        { name: 'workers', status: 'ok', summary: '1 live worker', details: { live: 1 } },
+        {
+          name: 'leases',
+          status: 'ok',
+          summary: 'No leases',
+          details: { leased: 0, expired: 0, oldest_expired_seconds: null, reclaimed: 0 },
+        },
+      ],
+    }),
   'GET /runs': () => json(200, { runs: [], next_cursor: null }),
   'GET /approvals?status=pending&limit=50': () => json(200, { approvals: [], next_cursor: null }),
   'GET /workflows?limit=50': () => json(200, { workflows: [], next_cursor: null }),
@@ -69,6 +98,9 @@ export function renderSignedIn(
     'GET /auth/session': () =>
       json(200, TEST_SESSION, { 'x-relay-event-session': TEST_RUN_EVENT_SESSION }),
     'GET /ops/flags': () => json(200, { profile: 'production', flags: [] }),
+    // The settings landing reads health in production (D-3220): a quiet report unless a test sets one.
+    'GET /ops/health': () =>
+      json(200, { status: 'ok', checked_at: '2026-12-05T12:00:00.000Z', checks: [] }),
     'GET /audit-events?limit=1': () => json(200, { events: [], next_cursor: null }),
     'GET /workspace/members': () =>
       json(200, {
@@ -95,6 +127,9 @@ export function renderSignedIn(
   return { ...view, tokens, client, queryClient, calls: fake.calls };
 }
 
+/** The overview's h1: "Overview" while its numbers load, then the sentence (D-3195). */
+export const OVERVIEW_HEADING = /^Overview$|for a decision\./;
+
 /**
  * Waits for a signed-in page's h1 before a test looks for a control on it. The page is a lazy
  * route chunk, a control such as Re-run or Run now often sits in a second one, and React holds
@@ -103,6 +138,15 @@ export function renderSignedIn(
  */
 export function pageHeading(name: string | RegExp): Promise<HTMLElement> {
   return screen.findByRole('heading', { level: 1, name });
+}
+
+/**
+ * Waits for the toast region, a portal on body that the shell loads in its own chunk after first
+ * paint. Axe matches headings by their CSS path, and a body child added mid-run moves those
+ * paths, so a whole-page axe check waits for it first (issue #1358).
+ */
+export function shellSettled(): Promise<HTMLElement> {
+  return screen.findByRole('region', { name: 'Notifications' }, { timeout: 3_000 });
 }
 
 /** The signed-in run page at `#/runs/{id}` has shown its heading. */

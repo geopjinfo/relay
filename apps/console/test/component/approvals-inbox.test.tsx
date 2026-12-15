@@ -8,7 +8,7 @@ import { savePreference } from '../../src/app/settings.js';
 import { axeViolations } from '../support/axe.js';
 import { apiError, json, type Recorded } from '../support/fake-api.js';
 import { runOf, stepOf } from '../support/fixtures.js';
-import { pageHeading, renderConsole, renderSignedIn } from '../support/render.js';
+import { NAV_COUNT_READ, pageHeading, renderConsole, renderSignedIn } from '../support/render.js';
 
 const NOW = new Date('2026-11-30T12:00:00.000Z');
 beforeEach(() => {
@@ -123,11 +123,12 @@ describe('approvals inbox', () => {
     expect(rows[0]).toHaveTextContent('finance_gate');
     expect(rows[0]).toHaveAttribute('href', '#/approvals?approval=apr_1');
     const tabs = screen.getByRole('navigation', { name: 'Approval lists' });
-    expect(within(tabs).getByRole('link', { name: 'Pending' })).toHaveAttribute(
+    expect(within(tabs).getByRole('link', { name: 'Waiting' })).toHaveAttribute(
       'aria-current',
       'page',
     );
-    expect(screen.getByText('Pick an approval to see its message and context.')).toBeVisible();
+    // The oldest opens by itself (D-3190); its context reads go to /runs, not /approvals.
+    expect(await screen.findByRole('complementary', { name: 'Approval apr_1' })).toBeVisible();
     expect(approvalCalls(calls)).toEqual([`GET ${PENDING}`]);
   });
 
@@ -145,7 +146,8 @@ describe('approvals inbox', () => {
     expect(
       within(pane).getByText('Expense of $250 needs approval (apr_1)'),
     ).toHaveAccessibleDescription(/can say anything the sender wrote/);
-    expect(within(pane).getByRole('link', { name: 'wf_expense_approval' })).toHaveAttribute(
+    // The workflow chip in the head links to the workflow (D-3318).
+    expect(pane.querySelector('[data-workflow-chip]')).toHaveAttribute(
       'href',
       '#/workflows/wf_expense_approval',
     );
@@ -293,6 +295,10 @@ describe('approvals inbox', () => {
     const pane = await screen.findByRole('complementary', { name: 'Approval apr_3' });
     expect(within(pane).getByText('usr_2 (session, approver)')).toBeInTheDocument();
     expect(within(pane).getByText('Within budget')).toBeInTheDocument();
+    // A decided approval keeps its full rows; only a pending one moves them to the head (D-3318).
+    for (const term of ['Status', 'Workflow', 'Run', 'Created', 'Decided', 'Decided by'])
+      expect(within(pane).getByText(term, { selector: 'dt' })).toBeInTheDocument();
+    expect(pane.querySelector('[data-run-link]')).toBeNull();
     expect(within(pane).queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: 'rejected' }));
     await waitFor(() => {
@@ -300,6 +306,8 @@ describe('approvals inbox', () => {
     });
     expect(approvalCalls(calls)).toEqual([
       'GET /approvals?limit=50',
+      // The page's read starts first: React runs a child's effects before the shell's.
+      NAV_COUNT_READ,
       'GET /approvals?status=rejected&limit=50',
     ]);
   });
@@ -334,6 +342,57 @@ describe('approvals inbox', () => {
       expect(within(list()).getAllByRole('link')).toHaveLength(2);
     });
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+  });
+
+  it('REQ-247: deciding the approval Pending opened by itself, with none left, focuses the page heading', async () => {
+    const user = userEvent.setup();
+    renderSignedIn({ hash: '#/approvals', routes: inbox([a1]) });
+    const pane = await screen.findByRole('complementary', { name: 'Approval apr_1' });
+    await user.click(within(pane).getByRole('button', { name: 'Approve' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Approve apr_1?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Approve' }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: 'Approvals' })).toHaveFocus();
+    });
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+  });
+
+  it('REQ-247: picking the row Pending opened by itself moves focus into it', async () => {
+    const user = userEvent.setup();
+    renderSignedIn({ hash: '#/approvals', routes: inbox([a1, a2]) });
+    await screen.findByRole('complementary', { name: 'Approval apr_1' });
+    expect(screen.getByRole('heading', { name: 'Approval apr_1' })).not.toHaveFocus();
+    const row = list().querySelector<HTMLElement>('[data-approval-link="apr_1"]');
+    if (row === null) throw new Error('no row');
+    await user.click(row);
+    expect(await screen.findByRole('heading', { name: 'Approval apr_1' })).toHaveFocus();
+    expect(window.location.hash).toBe('#/approvals?approval=apr_1');
+  });
+
+  it('REQ-247: a poll that drops the approval Pending opened by itself reads it, not the next one', async () => {
+    let rows = [a1, a2];
+    const taken = approval('apr_1', {
+      status: 'approved',
+      decided_by: 'usr_9',
+      decided_at: '2026-11-30T11:59:00.000Z',
+    });
+    const { queryClient, calls } = renderSignedIn({
+      hash: '#/approvals',
+      routes: {
+        ...inbox([a1, a2]),
+        [`GET ${PENDING}`]: () => json(200, page(rows)),
+        'GET /approvals/apr_1': () => json(200, taken),
+      },
+    });
+    await screen.findByRole('complementary', { name: 'Approval apr_1' });
+    rows = [a2];
+    await queryClient.refetchQueries({ queryKey: ['approvals', 'inbox', 'pending'] });
+    const pane = await screen.findByRole('complementary', { name: 'Approval apr_1' });
+    await waitFor(() => {
+      expect(within(pane).queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    });
+    expect(screen.queryByRole('complementary', { name: 'Approval apr_2' })).not.toBeInTheDocument();
+    expect(approvalCalls(calls)).toContain('GET /approvals/apr_1');
   });
 
   it('REQ-247: a poll that lands before the answer does not bring the row back', async () => {
@@ -439,7 +498,7 @@ describe('approvals inbox', () => {
       within(pending)
         .getByRole('link', { name: /How approvals work/ })
         .getAttribute('href'),
-    ).toMatch(/README\.md#run-state-machine$/);
+    ).toBe('https://github.com/geopjinfo/relay/wiki/Run-state-machine-and-recovery');
     expect(await axeViolations(pending)).toEqual([]);
 
     await user.click(screen.getByRole('link', { name: 'Decided' }));
@@ -498,6 +557,15 @@ describe('approval confirm in the Simple view (REQ-359)', () => {
   afterEach(() => {
     window.localStorage.clear();
     delete document.documentElement.dataset.view;
+  });
+
+  it('REQ-359: a list row names the gate in words, without its id or the run id', async () => {
+    savePreference('view', 'simple');
+    renderSignedIn({ hash: '#/approvals', routes: inbox([a1, a2]) });
+    await screen.findAllByRole('link', { name: /Expense of \$250/ });
+    const link = within(list()).getAllByRole('link')[0];
+    expect(link).toHaveTextContent('Finance gate');
+    expect(link).not.toHaveTextContent(/finance_gate|run_apr_1/);
   });
 
   it('REQ-359: the confirm names the request, not its ids, and the status line says when', async () => {

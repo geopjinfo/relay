@@ -1,5 +1,6 @@
 import { animate } from 'motion/mini';
 import { mountCounters } from '../counters/count-up.js';
+import { mountHero } from '../hero/hero.js';
 import { mountTemplateFilter } from '../templates/filter.js';
 import { CAPTIONS, HINTS } from './copy.js';
 import { drawGraph } from './graph.js';
@@ -24,6 +25,55 @@ import {
 
 /** How long a visitor reads each beat. */
 export const BEAT_MS = 1_400;
+
+/** Where the footer's Reduce motion choice is kept between visits (D-3054). */
+export const MOTION_KEY = 'relay-motion';
+
+/** The part of `localStorage` the toggle uses, so a test can hand it a stand-in. */
+export type MotionStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+/**
+ * Applies a saved Reduce motion choice, then marks the page ready so the stylesheet's entrances
+ * may start; both happen in one task, so a saved choice never shows a frame of motion. Then it
+ * shows the footer's toggle, which sets or clears `data-motion="reduce"` on the root and saves it.
+ */
+export function mountMotion(doc: Document, store: MotionStore | null): void {
+  const root = doc.documentElement;
+  if (store?.getItem(MOTION_KEY) === 'reduce') root.dataset['motion'] = 'reduce';
+  root.classList.add('motion-ready');
+  const toggle = doc.querySelector<HTMLButtonElement>('[data-motion-toggle]');
+  if (toggle === null) return;
+  const show = (): void => {
+    toggle.setAttribute('aria-pressed', String(root.dataset['motion'] === 'reduce'));
+  };
+  toggle.addEventListener('click', () => {
+    if (root.dataset['motion'] === 'reduce') {
+      delete root.dataset['motion'];
+      store?.removeItem(MOTION_KEY);
+    } else {
+      root.dataset['motion'] = 'reduce';
+      store?.setItem(MOTION_KEY, 'reduce');
+    }
+    show();
+  });
+  show();
+  toggle.hidden = false;
+}
+
+/** The page's storage, or null where the browser blocks it; the toggle then lasts one visit. */
+function motionStore(): MotionStore | null {
+  try {
+    return window.localStorage;
+  } catch (error) {
+    console.warn('Reduce motion will not be remembered: storage is blocked', error);
+    return null;
+  }
+}
+
+/** Reduced motion from the system or the page's own setting. */
+const motionReduced = (): boolean =>
+  document.documentElement.dataset['motion'] === 'reduce' ||
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Reads a tab's recording, shipped next to the page; only opened tabs are fetched. */
 export type LoadShowcase = (id: ShowcaseId) => Promise<unknown>;
@@ -65,7 +115,6 @@ export function mountDemo(root: HTMLElement, load: LoadShowcase = fetchShowcase)
   )
     return () => undefined;
   const tabs = [...tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   // The promise is kept, so a tab picked again mid-load waits on the same request. A failed one
   // is dropped, so picking the tab again retries.
   const cache = new Map<ShowcaseId, Promise<Showcase>>();
@@ -115,7 +164,7 @@ export function mountDemo(root: HTMLElement, load: LoadShowcase = fetchShowcase)
       const next = stateOf(el.dataset['node'] ?? '');
       if (el.dataset['state'] === next) continue;
       el.dataset['state'] = next;
-      if (!reduced.matches && (next === 'running' || next === 'done'))
+      if (!motionReduced() && (next === 'running' || next === 'done'))
         animate(
           el,
           { opacity: [0.4, 1], transform: ['translateY(4px)', 'none'] },
@@ -292,11 +341,17 @@ export function mountDemo(root: HTMLElement, load: LoadShowcase = fetchShowcase)
   };
 }
 
+// First, so a saved Reduce motion is in place before anything below starts to move.
+mountMotion(document, motionStore());
 const root = document.getElementById('demo');
 if (root !== null) mountDemo(root);
 // The page's one script also wires the template filter, so the site still ships one file.
 const templates = document.getElementById('templates');
 if (templates !== null) mountTemplateFilter(templates);
-// And the measured numbers' count-up (D-2160).
-const measured = document.querySelector('.measured');
-if (measured !== null) mountCounters(measured);
+// And the hero: header hairline, pointer parallax and the integrations loop (D-3041).
+mountHero(document);
+const hero = document.querySelector('.hero');
+if (hero !== null) mountCounters(hero);
+// And the measured band under the feature grid (D-3045).
+const band = document.querySelector('.band');
+if (band !== null) mountCounters(band);

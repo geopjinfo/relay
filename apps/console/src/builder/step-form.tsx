@@ -20,6 +20,7 @@ import {
   type AuthOperation,
   type OperationField,
 } from './call-operation.js';
+import { withHttpRequestChecks, withHttpRequestExtras } from './http-request-params.js';
 import { OperationPicker, PIN_PARAMS } from './operation-picker.js';
 import { useConnectionCatalog } from './use-idempotency.js';
 import { usePinnedOperation } from './use-operations.js';
@@ -35,7 +36,8 @@ import {
 } from './param-form.js';
 import { plainText } from '@relay/contract/narrate';
 import { TemplateChips } from './template-chips.js';
-import { insertRef, removeRef, type TemplatePart } from './template-parts.js';
+import { insertRef, removeRef, templateParts, type TemplatePart } from './template-parts.js';
+import { useView } from '../app/view.js';
 import { FIELD_INPUT } from '../components/field.js';
 
 type RefPart = Extract<TemplatePart, { kind: 'ref' }>;
@@ -182,6 +184,14 @@ export function Field(props: {
     props.onLeave();
     setCaret((c) => ({ at, n: (c?.n ?? 0) + 1 }));
   };
+  // The Simple view shows a field that only reads data as that data in words (D-3012); text
+  // mixed with data, data a step can't read, and JSON stay the field to type in.
+  const simple = useView() === 'simple';
+  const [typing, setTyping] = useState(false);
+  const parts = data === undefined || field.kind === 'json' ? [] : templateParts(shown.text);
+  const first = parts.length === 1 ? parts[0] : undefined;
+  const lone = first?.kind === 'ref' ? first : null;
+  const asData = simple && !typing && lone !== null && data?.state(lone) === 'ok';
   const common = {
     id,
     'aria-invalid': !parsed.ok || issues.some((i) => i.severity === 'error'),
@@ -302,19 +312,52 @@ export function Field(props: {
           </span>
         )}
       </label>
-      {input}
+      {asData ? (
+        <>
+          <output id={id} aria-describedby={describedBy} className={`${FIELD_INPUT} bg-subtle`}>
+            {data.label(lone)}
+          </output>
+          <div className="flex flex-wrap gap-1">
+            <Button
+              variant="secondary"
+              className="px-2! py-0.5! text-xs"
+              onClick={() => {
+                setBack(true);
+                data.onOpen?.();
+                setPicking({ start: 0, end: shown.text.length });
+              }}
+            >
+              Change the data <span className="sr-only">{`in ${field.label}`}</span>…
+            </Button>
+            <Button
+              variant="secondary"
+              className="px-2! py-0.5! text-xs"
+              onClick={() => {
+                setTyping(true);
+                setCaret((c) => ({ at: shown.text.length, n: (c?.n ?? 0) + 1 }));
+              }}
+            >
+              Type a value <span className="sr-only">{`for ${field.label}`}</span>
+            </Button>
+          </div>
+        </>
+      ) : (
+        input
+      )}
       {data !== undefined && (
         <>
-          <TemplateChips
-            field={field.label}
-            text={shown.text}
-            label={data.label}
-            state={data.state}
-            onRemove={(part) => {
-              replace(removeRef(shown.text, part), part.start);
-            }}
-          />
-          {field.kind !== 'json' && (
+          {!asData && (
+            <TemplateChips
+              field={field.label}
+              text={shown.text}
+              label={data.label}
+              state={data.state}
+              onRemove={(part) => {
+                replace(removeRef(shown.text, part), part.start);
+              }}
+            />
+          )}
+          {field.kind !== 'json' && !asData && (
             <Button
               variant="secondary"
               className="justify-self-start px-2! py-0.5! text-xs"
@@ -406,8 +449,13 @@ export function StepForm(props: {
 }): JSX.Element {
   const { node, catalog } = props;
   const nameId = useId();
-  const entry = catalog.state === 'ready' ? catalog.node : undefined;
-  const fields = entry === undefined ? [] : formFields(entry);
+  // Production with connections on only; elsewhere the api refuses these params (REQ-465).
+  const connections = useConnectionCatalog();
+  const entry =
+    catalog.state === 'ready' && catalog.node !== undefined
+      ? withHttpRequestExtras(catalog.node, connections.on)
+      : undefined;
+  const fields = entry === undefined ? [] : withHttpRequestChecks(entry, formFields(entry));
   const unlisted = entry === undefined ? [] : unlistedParams(entry, node.params);
   // Read defensively, like the rest of the catalog: an older api may not send the list.
   const listed: unknown = entry?.templatable;
@@ -439,7 +487,6 @@ export function StepForm(props: {
     [...CONDITION_PARAMS].every((k) => fields.some((f) => f.key === k));
   // An imported operation's pin is chosen in the picker, never typed (REQ-494).
   const pinned = usePinnedOperation(node.type === 'call_operation' ? pinIn(node.params) : null);
-  const connections = useConnectionCatalog();
   const picked =
     node.type === 'call_operation' && props.onParams !== undefined && entry !== undefined;
   // Until the operation loads, or when it can't, the plain JSON fields stay.

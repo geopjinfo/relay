@@ -1,53 +1,9 @@
-import type { Account, TotpEnrolment } from '@relay/contract';
+import type { Account } from '@relay/contract';
 import { useEffect, useId, useRef, useState, type JSX } from 'react';
-import { ApiError } from '../api/api-fetch.js';
 import { Button } from '../components/button.js';
-import { QrCode } from '../components/qr-code.js';
-import { Time } from '../components/time.js';
 import { useTotp } from '../hooks/use-account.js';
-import { SETTINGS_CARD, SETTINGS_INPUT, SETTINGS_LABEL } from './settings-controls.js';
-
-const CODE = /^[0-9]{6}$/;
-
-/** Codes as typed, spaces and dashes dropped, so "123 456" from an app's display still works. */
-const digits = (typed: string): string => typed.replace(/[\s-]/g, '');
-
-/** The secret in groups of four, the way authenticator apps show what to type. */
-const grouped = (secret: string): string => secret.replace(/(.{4})(?=.)/g, '$1 ');
-
-/** The api's own words, except for the throttle, which gets a plain wait. */
-function why(error: unknown): string {
-  if (!(error instanceof ApiError))
-    return "Couldn't reach Relay. Check your connection and try again.";
-  // The lock lasts minutes, longer than the client's capped Retry-After can say (REQ-725).
-  if (error.code === 'rate_limited')
-    return 'Too many tries. Wait a few minutes, then try again. Sign-in isn’t affected.';
-  return error.code !== null
-    ? error.message
-    : `Relay couldn't answer (HTTP ${String(error.status)}).`;
-}
-
-function CodeField(props: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-}): JSX.Element {
-  return (
-    <label className={SETTINGS_LABEL}>
-      {props.label}
-      <input
-        className={`${SETTINGS_INPUT} max-w-40 font-mono`}
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        maxLength={9}
-        value={props.value}
-        onChange={(event) => {
-          props.onChange(event.target.value);
-        }}
-      />
-    </label>
-  );
-}
+import { SETTINGS_INPUT, SETTINGS_LABEL } from './settings-controls.js';
+import { CODE, CodeField, digits, EnrolmentKey, useTwoStepSetup, why } from './two-step-flow.js';
 
 function TurnOff(): JSX.Element {
   const { disable } = useTotp();
@@ -82,14 +38,9 @@ function TurnOff(): JSX.Element {
 }
 
 function TurnOn(): JSX.Element {
-  const { begin, confirm, refresh } = useTotp();
+  const flow = useTwoStepSetup();
+  const { enrolment, code, setCode } = flow;
   const [password, setPassword] = useState('');
-  const [code, setCode] = useState('');
-  // The secret lives here only: no query or mutation cache holds it (REQ-725).
-  const [enrolment, setEnrolment] = useState<TotpEnrolment | null>(null);
-  const [starting, setStarting] = useState(false);
-  const [startError, setStartError] = useState<unknown>(null);
-  const [lapsed, setLapsed] = useState(false);
   const steps = useId();
   const stepsLead = useRef<HTMLParagraphElement>(null);
   const passwordField = useRef<HTMLInputElement>(null);
@@ -104,13 +55,6 @@ function TurnOn(): JSX.Element {
     shown.current = now;
   }, [enrolment]);
 
-  const startAgain = (): void => {
-    setEnrolment(null);
-    setLapsed(false);
-    setCode('');
-    confirm.reset();
-  };
-
   if (enrolment === null) {
     return (
       <form
@@ -118,24 +62,9 @@ function TurnOn(): JSX.Element {
         className="grid gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          if (password === '' || starting) return;
-          setStarting(true);
-          setStartError(null);
-          begin(password)
-            .then((made) => {
-              setPassword('');
-              setEnrolment(made);
-            })
-            .catch((error: unknown) => {
-              setStartError(error);
-              // Turned on in another tab: re-read, and the card shows Turn off instead.
-              if (error instanceof ApiError && error.code === 'totp_already_enabled') {
-                void refresh();
-              }
-            })
-            .finally(() => {
-              setStarting(false);
-            });
+          void flow.start(password).then((started) => {
+            if (started) setPassword('');
+          });
         }}
       >
         <p className="m-0">
@@ -154,12 +83,13 @@ function TurnOn(): JSX.Element {
             }}
           />
         </label>
-        <div>
-          <Button type="submit" variant="primary" disabled={password === '' || starting}>
-            {starting ? 'Starting...' : 'Set up two-step'}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" variant="primary" disabled={password === '' || flow.starting}>
+            {flow.starting ? 'Starting...' : 'Set up two-step'}
           </Button>
+          <a href="#/two-step">Use the guided set-up</a>
         </div>
-        {startError !== null && <p role="alert">{why(startError)}</p>}
+        {flow.startError !== null && <p role="alert">{why(flow.startError)}</p>}
       </form>
     );
   }
@@ -171,18 +101,7 @@ function TurnOn(): JSX.Element {
       className="grid gap-2"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!CODE.test(digits(code)) || confirm.isPending) return;
-        // A lapsed set-up refuses every code, so say so instead of sending one.
-        if (Date.now() >= Date.parse(enrolment.expires_at)) {
-          setLapsed(true);
-          return;
-        }
-        confirm.mutate(digits(code), {
-          onError: () => {
-            // A code is good once; the next try needs the next one.
-            setCode('');
-          },
-        });
+        flow.finish();
       }}
     >
       <p ref={stepsLead} tabIndex={-1} className="m-0 font-semibold outline-none">
@@ -195,31 +114,20 @@ function TurnOn(): JSX.Element {
         </li>
         <li>Enter the 6-digit code the app shows.</li>
       </ol>
-      <QrCode value={enrolment.otpauth_uri} label="QR code to add Relay to an authenticator app" />
-      <p className="m-0">
-        <span className="block text-sm text-fg-muted">Setup key (shown once)</span>
-        <code className="font-mono text-base break-all">{grouped(enrolment.secret)}</code>
-      </p>
-      <p className="m-0 text-sm text-fg-muted">
-        Finish by <Time value={enrolment.expires_at} />, or set up again.
-      </p>
+      <EnrolmentKey enrolment={enrolment} />
       <CodeField label="Code from the app" value={code} onChange={setCode} />
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="submit"
-          variant="primary"
-          disabled={!CODE.test(digits(code)) || confirm.isPending || lapsed}
-        >
-          {confirm.isPending ? 'Checking...' : 'Turn on two-step'}
+        <Button type="submit" variant="primary" disabled={!flow.ready}>
+          {flow.confirm.isPending ? 'Checking...' : 'Turn on two-step'}
         </Button>
-        <Button variant="ghost" onClick={startAgain}>
-          {lapsed ? 'Start again' : 'Cancel'}
+        <Button variant="ghost" onClick={flow.startAgain}>
+          {flow.lapsed ? 'Start again' : 'Cancel'}
         </Button>
       </div>
-      {lapsed ? (
+      {flow.lapsed ? (
         <p role="alert">This set-up has expired. Start again with your password for a new key.</p>
       ) : (
-        confirm.error !== null && <p role="alert">{why(confirm.error)}</p>
+        flow.error !== null && <p role="alert">{why(flow.error)}</p>
       )}
     </form>
   );
@@ -235,11 +143,29 @@ export function TwoStepCard({ account }: { account: Account }): JSX.Element {
     if (was.current !== account.totp_enabled) heading.current?.focus();
     was.current = account.totp_enabled;
   }, [account.totp_enabled]);
+  // Drawn inside the account page's "Password and two-step sign-in" panel (D-2485).
   return (
-    <section aria-labelledby={`${id}-h`} className={SETTINGS_CARD}>
-      <h2 id={`${id}-h`} ref={heading} tabIndex={-1} className="m-0 text-base outline-none">
-        Two-step sign-in
-      </h2>
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
+        <div className="min-w-0">
+          <h3
+            id={`${id}-h`}
+            ref={heading}
+            tabIndex={-1}
+            className="m-0 text-sm font-semibold outline-none"
+          >
+            Two-step sign-in
+          </h3>
+          <p className="m-0 text-sm text-fg-muted">Authenticator app (TOTP)</p>
+        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-control border border-border bg-subtle px-1.5 text-xs">
+          <span
+            aria-hidden="true"
+            className={`size-1.5 rounded-control ${account.totp_enabled ? 'bg-success-solid' : 'bg-fg-subtle'}`}
+          />
+          {account.totp_enabled ? 'On' : 'Off'}
+        </span>
+      </div>
       {account.totp_enabled && account.totp_required ? (
         // Single mode, or an org shared with others: the api refuses to turn it off.
         <p className="m-0">
@@ -263,6 +189,6 @@ export function TwoStepCard({ account }: { account: Account }): JSX.Element {
           set a password above first.
         </p>
       )}
-    </section>
+    </div>
   );
 }

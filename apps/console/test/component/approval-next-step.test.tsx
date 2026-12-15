@@ -57,13 +57,13 @@ describe('approval next step (REQ-247)', () => {
     expect(await axeViolations(document.body)).toEqual([]);
   });
 
-  it('REQ-247: the Simple view names the step without its type or number', async () => {
+  it('REQ-247: the Simple view names the step in words, without its type or number (REQ-359)', async () => {
     savePreference('view', 'simple');
     renderSignedIn({ hash: '#/approvals?approval=apr_1', routes: routes(gate) });
     const pane = await screen.findByRole('complementary', { name: 'Approval' });
     expect(
       await within(pane).findByText(
-        'Approve and the run goes on to the step approved_notice. Reject and the run ends as cancelled.',
+        'Approve and the run goes on to the step Approved notice. Reject and the run ends as cancelled.',
       ),
     ).toBeVisible();
   });

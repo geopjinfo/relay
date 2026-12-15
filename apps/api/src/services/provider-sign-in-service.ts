@@ -150,6 +150,8 @@ export function createProviderSignInService(deps: {
     readonly newUserId?: () => string;
     /** `org_` or `ws_` plus a ULID (REQ-730); wiring passes @relay/db's newTenantId. */
     readonly newTenantId: (prefix: 'org' | 'ws') => string;
+    /** The demo workflows for a new personal org, after commit (REQ-719 part four). */
+    readonly seedPersonalOrg?: (workspaceId: string) => Promise<void>;
   };
   /**
    * True when an org enforces its own provider for the address (REQ-736, D-2204): such an address
@@ -178,6 +180,10 @@ export function createProviderSignInService(deps: {
   const newUserId = deps.signup?.newUserId ?? (() => `usr_${randomUUID()}`);
 
   type Refusal = ProviderOutcome & { ok: false };
+  // The sign-up page's flow, or the sign-in page's when it showed the terms beside the provider
+  // buttons (D-2989): either may make an account for an address nobody has.
+  const mayCreate = (flow: ProviderFlow): boolean =>
+    flow.intent === 'signup' || (flow.intent === 'signin' && flow.terms !== null);
   /**
    * The checks a provider sign-up passes before anything is written, outside any transaction:
    * the REQ-724 limits first, so every attempt counts as `POST /signup`'s do, then the terms
@@ -239,8 +245,9 @@ export function createProviderSignInService(deps: {
 
   /**
    * A new account from a provider (REQ-720, D-2202): verified at once, no password, linked, and
-   * a personal org unless it comes from an invite. Only on the sign-up page, where the terms
-   * were accepted, and only while the provider vouches for the address today.
+   * a personal org unless it comes from an invite. Only from a page that showed the terms
+   * (sign-up, or sign-in while sign-up is open, D-2989), and only while the provider vouches
+   * for the address today.
    */
   async function signUp(
     repos: Pick<ProviderSignInRepositories, 'account' | 'users' | 'terms' | 'audit'>,
@@ -249,10 +256,13 @@ export function createProviderSignInService(deps: {
     flow: ProviderFlow,
     vetted: boolean,
     trail: AuthTrail,
-  ): Promise<{ readonly ok: true; readonly user: Found } | (ProviderOutcome & { ok: false })> {
+  ): Promise<
+    | { readonly ok: true; readonly user: Found; readonly workspaceId: string | null }
+    | (ProviderOutcome & { ok: false })
+  > {
     const signup = deps.signup;
     // Only an attempt `vet` passed outside the transaction gets here.
-    if (!vetted || flow.intent !== 'signup' || signup === undefined) {
+    if (!vetted || !mayCreate(flow) || signup === undefined) {
       return { ok: false, reason: 'no_account', detail: 'no user with that email', flow };
     }
     const userId = newUserId();
@@ -264,8 +274,10 @@ export function createProviderSignInService(deps: {
     const fromInvite = flow.invite !== null;
     let outcome: Awaited<ReturnType<typeof repos.account.signUpWithProvider>> = 'slug_taken';
     let orgId: string | null = null;
+    let workspaceId: string | null = null;
     for (let i = 0; i < SLUG_TRIES && outcome === 'slug_taken'; i++) {
       orgId = fromInvite ? null : signup.newTenantId('org');
+      workspaceId = fromInvite ? null : signup.newTenantId('ws');
       outcome = await repos.account.signUpWithProvider({
         userId,
         email,
@@ -279,7 +291,7 @@ export function createProviderSignInService(deps: {
                 id: orgId,
                 name: displayName,
                 slug: personalOrgSlug(displayName, email),
-                workspaceId: signup.newTenantId('ws'),
+                workspaceId: workspaceId ?? signup.newTenantId('ws'),
               },
       });
     }
@@ -304,7 +316,7 @@ export function createProviderSignInService(deps: {
     });
     const user = await repos.users.findByIdentity(account.issuer, account.subject);
     if (user?.id !== userId) throw new Error('the new account is not linked');
-    return { ok: true, user };
+    return { ok: true, user, workspaceId };
   }
 
   return {
@@ -326,7 +338,7 @@ export function createProviderSignInService(deps: {
         intent,
         invite,
         lifetimes.absoluteSeconds,
-        intent === 'signup' ? terms : null,
+        intent === 'link' ? null : terms,
       );
       try {
         return { ok: true, url: await client.begin(flow), flow };
@@ -367,7 +379,7 @@ export function createProviderSignInService(deps: {
       // limits use their own connection, which a transaction must not wait on.
       let vetted = false;
       const email = account.verifiedEmail;
-      const signingUp = flow.intent === 'signup' && deps.signup !== undefined;
+      const signingUp = mayCreate(flow) && deps.signup !== undefined;
       if (email !== null && (signingUp || deps.ssoRequired !== undefined)) {
         const known = await deps.uow.transaction(async ({ users }) =>
           ok({
@@ -391,7 +403,10 @@ export function createProviderSignInService(deps: {
           vetted = true;
         }
       }
-      return deps.uow.transaction(async ({ users, sessions, audit, terms, account: account_ }) => {
+      const seeded: { workspaceId: string | null } = { workspaceId: null };
+      const finished = await deps.uow.transaction(async (repos): Promise<ProviderOutcome> => {
+        const { users, sessions, audit, terms, account: account_ } = repos;
+        seeded.workspaceId = null;
         let user = await users.findByIdentity(account.issuer, account.subject);
         let linked = false;
         if (user === null) {
@@ -410,6 +425,7 @@ export function createProviderSignInService(deps: {
             );
             if (!made.ok) return made;
             user = made.user;
+            seeded.workspaceId = made.workspaceId;
             linked = true;
           } else {
             if (candidate.disabledAt !== null)
@@ -466,6 +482,10 @@ export function createProviderSignInService(deps: {
         });
         return { ok: true, kind: 'signed_in', signedIn, linked, flow };
       });
+      // After commit and not awaited, as the email sign-up does; the seeder logs its faults.
+      if (finished.ok && seeded.workspaceId !== null)
+        void deps.signup?.seedPersonalOrg?.(seeded.workspaceId);
+      return finished;
     },
 
     recent,

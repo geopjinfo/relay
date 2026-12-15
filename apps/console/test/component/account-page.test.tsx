@@ -47,13 +47,34 @@ describe('v3 account settings (REQ-726)', () => {
   it('REQ-726: shows the email, sign-in methods and a two-step requirement', async () => {
     open();
     await pageHeading('Account');
-    expect(await screen.findByText(/ops@example.com/)).toBeInTheDocument();
+    expect(await screen.findByText('Account · ops@example.com')).toBeInTheDocument();
+    expect(screen.getByText(/^ops@example.com/, { selector: 'span' })).toBeInTheDocument();
     expect(screen.getByText('(verified)')).toBeInTheDocument();
     expect(screen.getByText('GitHub: ops@users.example.com')).toBeInTheDocument();
     expect(
       screen.getByText(/an organization you share with others, asks for it/),
     ).toBeInTheDocument();
     expect(await axeViolations(document.body)).toEqual([]);
+  });
+
+  it('REQ-726: frames account settings in preview panels', async () => {
+    open();
+    await pageHeading('Account');
+    expect(await screen.findByText('Account · ops@example.com')).toBeInTheDocument();
+    expect(screen.getByText('Applies everywhere you sign in.')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Profile' })).toHaveAttribute('data-panel', '');
+    expect(screen.getByRole('region', { name: 'Password and two-step sign-in' })).toHaveAttribute(
+      'data-panel',
+      '',
+    );
+    expect(screen.getByRole('region', { name: 'Sign-in methods' })).toHaveAttribute(
+      'data-panel',
+      '',
+    );
+    expect(screen.getByRole('region', { name: 'Delete account' })).toHaveAttribute(
+      'data-panel',
+      '',
+    );
   });
 
   it('REQ-726: the user menu opens Account', async () => {
@@ -112,7 +133,7 @@ describe('v3 account settings (REQ-726)', () => {
   it('REQ-726: deletion waits while the user is an org’s only owner', async () => {
     open({ ...ACCOUNT, sole_owner_of: [{ org_id: 'org_1', name: 'Acme' }] });
     expect(await screen.findByText('Acme')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Organization members' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Members and invites' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Delete account' })).toBeDisabled();
   });
 
@@ -134,7 +155,7 @@ describe('v3 account settings (REQ-726)', () => {
     expect(confirm).toBeDisabled();
     await user.type(dialog.getByLabelText('Authenticator code'), '12345a6');
     await user.click(confirm);
-    expect(await screen.findByRole('button', { name: /Sign in/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Sign in to Relay' })).toBeInTheDocument();
     expect(sent(view.calls, 'DELETE', '/account')).toEqual({
       confirm_email: 'OPS@example.com',
       code: '123456',
@@ -159,7 +180,7 @@ describe('v3 account settings (REQ-726)', () => {
     await user.type(dialog.getByLabelText('Email'), 'ops@example.com');
     await user.click(dialog.getByRole('button', { name: 'Delete account' }));
     expect(await dialog.findByText(/The email does not match/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Sign in/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Sign in to Relay' })).toBeNull();
   });
 
   it('REQ-726: an ownership that appeared since the page loaded points to Organization members', async () => {
@@ -185,7 +206,7 @@ describe('v3 account settings (REQ-726)', () => {
     await user.type(dialog.getByLabelText('Email'), 'ops@example.com');
     await user.click(dialog.getByRole('button', { name: 'Delete account' }));
     expect(await dialog.findByRole('alert')).toHaveTextContent(/still the only owner/);
-    expect(dialog.getByRole('link', { name: 'Organization members' })).toHaveAttribute(
+    expect(dialog.getByRole('link', { name: 'Members and invites' })).toHaveAttribute(
       'href',
       '/#/settings/admin/org-members',
     );
@@ -424,13 +445,13 @@ describe('v3 two-step sign-in on Account (REQ-725)', () => {
     expect(screen.queryByRole('form', { name: 'Turn off two-step' })).toBeNull();
   });
 
-  it('REQ-725: a plain 403 gets no account link', async () => {
+  it('REQ-799: a plain 403 gets no two-step link', async () => {
     renderSignedIn({
       hash: '#/runs',
       routes: { 'GET /runs': () => apiError(403, 'forbidden', 'Viewers cannot list runs') },
     });
     expect(await screen.findByText('Viewers cannot list runs')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Open your account page' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Set up two-step sign-in' })).toBeNull();
   });
 
   it('REQ-725: a provider-only account is asked to set a password first', async () => {
@@ -439,7 +460,7 @@ describe('v3 two-step sign-in on Account (REQ-725)', () => {
     expect(screen.queryByRole('form', { name: 'Set up two-step' })).toBeNull();
   });
 
-  it('REQ-725: a page refused for a missing authenticator links to the account page', async () => {
+  it('REQ-799: a page refused for a missing authenticator links to the guided set-up', async () => {
     renderSignedIn({
       hash: '#/runs',
       routes: {
@@ -451,13 +472,13 @@ describe('v3 two-step sign-in on Account (REQ-725)', () => {
           ),
       },
     });
-    expect(await screen.findByRole('link', { name: 'Open your account page' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Set up two-step sign-in' })).toHaveAttribute(
       'href',
-      '#/settings/account',
+      '#/two-step?from=%2Fruns',
     );
   });
 
-  it('REQ-725: Admin refused for a missing authenticator links to the account page too', async () => {
+  it('REQ-799: Admin refused for a missing authenticator links to the guided set-up too', async () => {
     renderSignedIn({
       hash: '#/settings/admin',
       routes: {
@@ -465,9 +486,9 @@ describe('v3 two-step sign-in on Account (REQ-725)', () => {
           apiError(403, 'totp_enrolment_required', 'Turn on TOTP on your account page first.'),
       },
     });
-    expect(await screen.findByRole('link', { name: 'Open your account page' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Set up two-step sign-in' })).toHaveAttribute(
       'href',
-      '#/settings/account',
+      '#/two-step?from=%2Fsettings%2Fadmin',
     );
   });
 });

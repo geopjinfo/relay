@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import type { ProxyOptions } from 'vite';
 import * as z from '@relay/contract/browser-zod';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -59,6 +60,28 @@ describe('console build', () => {
     expect(html).toMatch(/<script type="module"[^>]+src="\/console\/assets\/[^"]+\.js"/);
     expect(existsSync(join(outDir, 'assets'))).toBe(true);
   }, 60_000);
+
+  it('REQ-244: every text asset of 1 KB or more has br and gzip siblings that decompress to it, smaller ones none', () => {
+    const files = readdirSync(outDir, { recursive: true, encoding: 'utf8' });
+    const text = files.filter((f) => /\.(js|css|svg|html|json)$/.test(f));
+    const big = text.filter((f) => readFileSync(join(outDir, f)).length >= 1024);
+    expect(big.some((f) => f.endsWith('.js'))).toBe(true);
+    expect(big.some((f) => f.endsWith('.css'))).toBe(true);
+    expect(big).toContain('index.html');
+    for (const f of big) {
+      const original = readFileSync(join(outDir, f));
+      const br = readFileSync(join(outDir, `${f}.br`));
+      expect(brotliDecompressSync(br).equals(original), f).toBe(true);
+      const gz = readFileSync(join(outDir, `${f}.gz`));
+      expect(gunzipSync(gz).equals(original), f).toBe(true);
+    }
+    for (const f of text.filter((name) => !big.includes(name))) {
+      expect(existsSync(join(outDir, `${f}.br`)), f).toBe(false);
+    }
+    expect(files.filter((f) => /\.(map|woff2|png|jpe?g|webp)\.(br|gz)$/.test(f))).toEqual([]);
+    // The budget counts .js files only, so the siblings leave its numbers as they were.
+    expect(checkBundle(outDir).failures).toEqual([]);
+  });
 
   it('REQ-548: the support desk production chunk is absent from the initial load', () => {
     const files = readdirSync(join(outDir, 'assets'));
@@ -394,6 +417,41 @@ describe('console build', () => {
       .map((f) => readFileSync(join(outDir, 'assets', f), 'utf8'))
       .join('\n');
     expect(js).not.toMatch(/tailwindcss|@tailwind/);
+  });
+
+  it('REQ-249: the run page and workflow page draw their graph without the builder chunk', () => {
+    const manifest = z
+      .record(
+        z.string(),
+        z.object({
+          file: z.string(),
+          imports: z.optional(z.array(z.string())),
+          dynamicImports: z.optional(z.array(z.string())),
+        }),
+      )
+      .parse(JSON.parse(readFileSync(join(outDir, '.vite', 'manifest.json'), 'utf8')));
+    const groupChunk = /(^|\/)(builder|graph)-[A-Za-z0-9_-]{8}\.js$/;
+    for (const page of [
+      'src/routes/run-inspector.tsx',
+      'src/routes/workflow-detail-page.tsx',
+      'src/components/workflow-operations.tsx',
+    ]) {
+      expect(manifest[page], page).toBeDefined();
+      // The page, the chunks it imports lazily (the graph among them), and all their imports.
+      const loaded = new Set<string>();
+      const pending = [page, ...(manifest[page]?.dynamicImports ?? [])];
+      while (pending.length > 0) {
+        const name = pending.pop();
+        if (name === undefined || loaded.has(name)) continue;
+        loaded.add(name);
+        pending.push(...(manifest[name]?.imports ?? []));
+      }
+      const groups = [...loaded]
+        .map((name) => manifest[name]?.file.split('/').at(-1) ?? '')
+        .filter((f) => groupChunk.test(f))
+        .map((f) => f.split('-')[0]);
+      expect(groups, page).toEqual(['graph']);
+    }
   });
 
   it('REQ-329: the cron library sits in the builder chunk, never in the first load', () => {

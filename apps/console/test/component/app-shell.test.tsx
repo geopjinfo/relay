@@ -14,6 +14,8 @@ import { createQueryClient } from '../../src/app/query-client.js';
 import { axeViolations } from '../support/axe.js';
 import { apiError, fakeFetch, json, type Responder } from '../support/fake-api.js';
 import { LANDING_ROUTES, renderConsole } from '../support/render.js';
+import { workflowFor } from '../support/fixtures.js';
+import { signInWithCode } from '../support/sign-in.js';
 
 const SESSION: SessionView = {
   user: { id: 'usr_1', email: 'ops@example.com', display_name: 'Ops' },
@@ -158,7 +160,7 @@ describe('app shell', () => {
   it('REQ-241: a signed-in session shows who and the environment the api runs as', async () => {
     const { calls } = renderSignedIn({ 'GET /ops/flags': () => json(200, FLAGS) });
     const banner = await screen.findByRole('banner');
-    expect(await within(banner).findByText('production')).toBeInTheDocument();
+    expect(await within(banner).findByText('prod')).toBeInTheDocument();
     expect(banner).toHaveTextContent('Environment: production');
     expect(banner).toHaveTextContent('Ops');
     // The user menu is a lazy chunk; its fallback shows the name as text first.
@@ -189,7 +191,7 @@ describe('app shell', () => {
     await screen.findByRole('heading', { level: 1, name: 'Workflows' });
     // Another reader of the flags mounts only now, after the failure is cached.
     window.location.hash = '#/new';
-    await screen.findByRole('heading', { level: 1, name: 'New workflow' });
+    await screen.findByRole('heading', { level: 1, name: 'How do you want to start?' });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(flagCalls()).toHaveLength(1);
     // The page shows the failure and leaves the next read to its own Try again.
@@ -203,7 +205,7 @@ describe('app shell', () => {
 
   it('REQ-241, REQ-084: the shell has no axe violations when signed in', async () => {
     renderSignedIn({ 'GET /ops/flags': () => json(200, FLAGS) });
-    await screen.findByText('production');
+    await screen.findByText('prod');
     expect(await axeViolations(document.body)).toEqual([]);
   });
 
@@ -226,18 +228,19 @@ describe('app shell', () => {
       },
       'POST /auth/login': () => json(200, SESSION),
     });
-    await screen.findByText('production');
+    await screen.findByText('prod');
     await user.click(screen.getByRole('button', { name: 'Ops' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
     expect(await screen.findByRole('heading', { name: 'Sign in to Relay' })).toBeInTheDocument();
     await waitFor(() => {
       expect(document.title).toBe('Sign in · Relay');
     });
-    await user.type(screen.getByLabelText('Email'), 'ops@example.com');
-    await user.type(screen.getByLabelText('Password'), 'correct horse battery staple');
-    await user.type(screen.getByLabelText('Authenticator code'), '123456');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByText('production')).toBeInTheDocument();
+    await signInWithCode(user, {
+      email: 'ops@example.com',
+      password: 'correct horse battery staple',
+      code: '123456',
+    });
+    expect(await screen.findByText('prod')).toBeInTheDocument();
     expect(calls.filter((c) => c.path === '/ops/flags')).toHaveLength(2);
   });
 
@@ -289,6 +292,7 @@ describe('app shell', () => {
     expect(screen.getByRole('main')).toHaveFocus();
   });
 
+  // D-2990, D-3313: the sidebar column and the phone tab bar are the exemptions; the title stays pinned (REQ-702).
   it('REQ-241: nothing in the console source is sticky or fixed (D-390)', () => {
     // jsdom's import.meta.url isn't a file URL, so find the source from the working directory.
     const src = join(process.cwd().replace(/\/apps\/console$/, ''), 'apps/console/src');
@@ -304,7 +308,14 @@ describe('app shell', () => {
       if (/<(Alert)?Dialog\.Popup\b/.test(file)) continue;
       // The toast stack sits in one corner while a toast is up, and each can be dismissed
       // (D-589): only the viewport's own class list is exempt, not the rest of its file.
-      const source = file.replace(/(<Toast\.Viewport\b[^>]*?)className="[^"]*"/, '$1');
+      // The sidebar column stays in view beside the page, never over it (D-2990): only its own
+      // class list is exempt, so the top bar and everything else still scroll with the page.
+      const source = file
+        .replace(/(<Toast\.Viewport\b[^>]*?)className="[^"]*"/, '$1')
+        .replace(/const SIDEBAR_COLUMN =\s*'[^']*'/, '')
+        // The phone tab bar sits on the bottom edge as the preview's tabs do (D-3313); the page pads
+        // itself clear, and only the bar's own class list is exempt.
+        .replace(/const TAB_BAR =\s*'[^']*'/, '');
       // Every class list, whether written in className or kept in a constant.
       for (const [, classes] of source.matchAll(/["'`]([^"'`\n]*)["'`]/g)) {
         expect(classes?.split(/\s+/) ?? []).not.toEqual(
@@ -339,7 +350,8 @@ describe('app shell', () => {
       'AI add-ons, Off',
       '[Admin]',
       'Settings',
-      'Organization, Off',
+      // The organization's own pages run in production without the projects flag (D-3221).
+      'Organization',
       'Audit log',
     ]);
     // A label is mono caps and only shows where the nav is a column (md and up).
@@ -354,6 +366,17 @@ describe('app shell', () => {
     // Rows are 32px, muted until current (brand C nav).
     const workflows = within(main).getByRole('link', { name: 'Workflows' });
     expect(workflows).toHaveClass('min-h-8', 'text-fg-muted', 'aria-[current=page]:text-fg');
+  });
+
+  it("REQ-241: the Off mark is the app preview's neutral badge: mono 11/18, at least 20 px wide, on the subtle fill", async () => {
+    renderSignedIn({ 'GET /ops/flags': () => json(200, FLAGS) });
+    const main = await screen.findByRole('navigation', { name: 'Main' });
+    const templates = await within(main).findByRole('link', { name: 'Templates, Off' });
+    const off = templates.querySelector('[data-nav-off]');
+    expect(off).toHaveTextContent(/^Off$/);
+    expect(off).toHaveClass('ml-auto', 'min-w-5', 'font-mono', 'text-2xs', 'leading-4.5');
+    expect(off).toHaveClass('bg-subtle', 'text-fg-muted');
+    expect(off).not.toHaveClass('label-caps', 'border');
   });
 
   it('REQ-241: a viewer gets no Builder or Audit log, and Tab walks the nav in the order shown', async () => {
@@ -376,6 +399,22 @@ describe('app shell', () => {
     expect(reached).toEqual(links);
   });
 
+  it('REQ-241: on a workflow page the top bar crumbs name the workflow once it loads, the section muted before it (D-3323)', async () => {
+    const wf = workflowFor('wf_expense_approval');
+    renderSignedIn({ [`GET /workflows/${wf.id}`]: () => json(200, wf) }, `#/workflows/${wf.id}`);
+    const banner = await screen.findByRole('banner');
+    await waitFor(() => {
+      expect(banner.querySelector('[data-page-title]')).toHaveTextContent(`Workflows / ${wf.name}`);
+    });
+    const crumbs = banner.querySelector('[data-page-title]');
+    if (crumbs === null) throw new Error('no crumbs');
+    const parts = [...crumbs.children];
+    // The parent and its slash hide on a phone; the page itself stays, in bold.
+    expect(parts[0]).toHaveClass('max-md:hidden');
+    expect(parts.at(-1)).toHaveTextContent(wf.name);
+    expect(parts.at(-1)).toHaveClass('font-semibold');
+  });
+
   it('REQ-241: a session gets the sidebar layout, the page title in the top bar, and a search box that opens the palette', async () => {
     const user = userEvent.setup();
     renderSignedIn({ 'GET /runs': () => json(200, { runs: [], next_cursor: null }) }, '#/runs');
@@ -383,8 +422,8 @@ describe('app shell', () => {
     const banner = screen.getByRole('banner');
     expect(banner.querySelector('[data-page-title]')).toHaveTextContent('Runs');
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    // The nav and its product row share one full-height column from md up.
-    expect(nav.parentElement).toHaveClass('md:flex', 'md:flex-col', 'md:min-h-screen');
+    // The nav and its product row share one viewport-tall column from md up (D-2990).
+    expect(nav.parentElement).toHaveClass('md:flex', 'md:flex-col', 'md:h-dvh');
     expect(nav.querySelector('[data-nav-mark]')).toHaveClass('bg-accent');
     await user.click(within(banner).getByRole('button', { name: /Search or jump to/ }));
     expect(await screen.findByRole('dialog', { name: 'Command palette' })).toBeVisible();

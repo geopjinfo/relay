@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  cpSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -271,6 +280,7 @@ describe('REQ-486: deploy.sh', () => {
   it('REQ-486: up builds one image at a time, starts and waits, then checks the edge', () => {
     const envFile = join(dir, 'up.env');
     rmSync(join(dir, 'docker.log'), { force: true });
+    rmSync(join(dir, 'edge-snippets'), { force: true });
     fake(
       'docker',
       `if [ "$2" = version ]; then echo 2.29.1; exit 0; fi\necho "PARALLEL=$COMPOSE_PARALLEL_LIMIT $*" >> "${dir}/docker.log"`,
@@ -282,6 +292,9 @@ describe('REQ-486: deploy.sh', () => {
       `PARALLEL= ${base} up -d --wait postgres`,
       `PARALLEL= ${base} exec -T postgres psql -q -v ON_ERROR_STOP=1 -U relay -d relay`,
       `PARALLEL= ${base} up -d --wait --remove-orphans`,
+      // The old account's Prism-lite sits in an unused profile, so --remove-orphans keeps it.
+      `PARALLEL= ${base} rm -sf prism-lite prism-migrate`,
+      `PARALLEL= ${base} up -d --wait --no-build --no-deps --force-recreate demo-edge`,
     ]);
     expect(out).toContain('Trial is up: http://127.0.0.1:18088/ready answers 200');
     // The env file names every setting the operator may change.
@@ -297,6 +310,178 @@ describe('REQ-486: deploy.sh', () => {
       'RELAY_VPS_TRAEFIK_RESOLVER',
     ])
       expect(env, key).toMatch(new RegExp(`^${key}=`, 'm'));
+  });
+
+  it('REQ-486: up recreates the edge when its Caddy snippets change, and leaves it alone when they do not', () => {
+    // Its own folder, so the stored snippet hash is this test's alone.
+    const envFile = join(dir, 'snippets', 'trial.env');
+    const stored = join(dir, 'snippets', 'edge-snippets');
+    // The snippets are edited in a copy, so a run cut short leaves no stray snippet in the checkout.
+    const vps = join(repoRoot, 'deploy/hosted-trial/vps');
+    const copy = join(dir, 'snippet-copy');
+    for (const folder of ['edge-site', 'edge-try', 'edge-monitor'])
+      cpSync(join(vps, folder), join(copy, folder), { recursive: true });
+    const tracked = () => ({
+      site: readdirSync(join(vps, 'edge-site')),
+      try: readdirSync(join(vps, 'edge-try')),
+      status: execFileSync('git', ['status', '--porcelain', '--', 'deploy/hosted-trial/vps'], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+      }),
+    });
+    const before = tracked();
+    // The build runs ${dir}/on-build once when it is there; ${dir}/fail-recreate fails the recreate.
+    fake(
+      'docker',
+      [
+        'if [ "$2" = version ]; then echo 2.29.1; exit 0; fi',
+        `echo "$*" >> "${dir}/docker.log"`,
+        'case "$*" in',
+        `  *" build") if [ -f "${dir}/on-build" ]; then sh "${dir}/on-build"; rm -f "${dir}/on-build"; fi ;;`,
+        `  *--force-recreate*) if [ -f "${dir}/fail-recreate" ]; then exit 1; fi ;;`,
+        'esac',
+        'exit 0',
+      ].join('\n'),
+    );
+    const recreate = `compose -p relay-trial -f compose.yaml -f compose.demo.yaml -f ${VPS} --profile demo up -d --wait --no-build --no-deps --force-recreate demo-edge`;
+    const up = () => {
+      rmSync(join(dir, 'docker.log'), { force: true });
+      run(['up', '--build'], { RELAY_VPS_ENV: envFile, RELAY_VPS_SNIPPETS_DIR: copy });
+      return readFileSync(join(dir, 'docker.log'), 'utf8').trim().split('\n');
+    };
+    // deploy.sh's own snippets_hash, cut out of the script and run through bash, so the test
+    // compares against the very hash the script stores.
+    const hash = () =>
+      execFileSync(
+        'bash',
+        [
+          '-c',
+          `eval "$(sed -n '/^snippets_hash() {$/,/^}$/p' deploy/hosted-trial/vps/deploy.sh)" && snippets_hash`,
+        ],
+        {
+          cwd: repoRoot,
+          encoding: 'utf8',
+          env: { PATH: String(process.env.PATH), RELAY_VPS_SNIPPETS_DIR: copy },
+        },
+      ).trim();
+    expect(readdirSync(join(copy, 'edge-try'))).toContain('off.caddy');
+    const unchanged = hash();
+    expect(unchanged).toMatch(/^[0-9a-f]{64}$/);
+    // The hash follows every snippet's name and content: a new snippet changes it.
+    const added = join(copy, 'edge-try', 'zz-added.caddy');
+    try {
+      writeFileSync(added, '# added\n');
+      expect(hash()).not.toBe(unchanged);
+      expect(tracked()).toEqual(before);
+    } finally {
+      rmSync(added, { force: true });
+    }
+    expect(hash()).toBe(unchanged);
+
+    // The first up has nothing stored, so it recreates once and keeps the hash beside the env file.
+    expect(up().at(-1)).toBe(recreate);
+    expect(readFileSync(stored, 'utf8')).toBe(`${hash()}\n`);
+    // Owner-only, like everything else beside the env file.
+    expect(statSync(stored).mode & 0o777).toBe(0o600);
+    // Unchanged snippets: the edge stays as it is.
+    expect(up()).not.toContain(recreate);
+    // A file an older deploy.sh left group-readable is made owner-only even when the hash is unchanged.
+    chmodSync(stored, 0o664);
+    expect(up()).not.toContain(recreate);
+    expect(statSync(stored).mode & 0o777).toBe(0o600);
+    // A snippet edited since the last up: the stored hash no longer matches, so the edge restarts.
+    // A file left readable by others is made owner-only again when it is rewritten.
+    writeFileSync(stored, `${'0'.repeat(64)}\n`);
+    chmodSync(stored, 0o644);
+    expect(up().at(-1)).toBe(recreate);
+    expect(readFileSync(stored, 'utf8')).toBe(`${hash()}\n`);
+    expect(statSync(stored).mode & 0o777).toBe(0o600);
+    expect(up()).not.toContain(recreate);
+
+    // A snippet edited while the images build: the edge loads it and the hash stored is its.
+    const during = join(copy, 'edge-try', 'zz-during-build.caddy');
+    try {
+      writeFileSync(join(dir, 'on-build'), `printf '# during\\n' > '${during}'\n`);
+      expect(up().at(-1)).toBe(recreate);
+      expect(readFileSync(stored, 'utf8')).toBe(`${hash()}\n`);
+      expect(hash()).not.toBe(unchanged);
+      expect(tracked()).toEqual(before);
+    } finally {
+      rmSync(during, { force: true });
+    }
+    expect(up().at(-1)).toBe(recreate);
+    expect(readFileSync(stored, 'utf8')).toBe(`${unchanged}\n`);
+
+    // A failed recreate and a failed hash both stop up before storing, so the next up retries.
+    const stale = `${'0'.repeat(64)}\n`;
+    writeFileSync(stored, stale);
+    try {
+      writeFileSync(join(dir, 'fail-recreate'), '');
+      expect(() => up()).toThrow(/couldn't recreate the edge/);
+    } finally {
+      rmSync(join(dir, 'fail-recreate'), { force: true });
+    }
+    expect(readFileSync(stored, 'utf8')).toBe(stale);
+    const sha256sum = execFileSync('bash', ['-c', 'command -v sha256sum'], {
+      encoding: 'utf8',
+      env: { PATH: String(process.env.PATH) },
+    }).trim();
+    try {
+      // A sha256sum that logs to the call log, so its order against the build shows, and that
+      // starts failing once the build has run, so only the hash after it fails.
+      fake(
+        'sha256sum',
+        `echo sha256sum >> "${dir}/docker.log"\nif [ -f "${dir}/fail-hash" ]; then exit 1; fi\nexec "${sha256sum}" "$@"`,
+      );
+      writeFileSync(join(dir, 'on-build'), `touch '${dir}/fail-hash'\n`);
+      expect(() => up()).toThrow(/couldn't hash the edge's snippets/);
+      const calls = readFileSync(join(dir, 'docker.log'), 'utf8').trim().split('\n');
+      const build = calls.findIndex((c) => c.endsWith(' build'));
+      expect(build).toBeGreaterThan(-1);
+      // The early hash ran through the stand-in before the build, and the late one after it.
+      expect(calls.slice(0, build)).toContain('sha256sum');
+      expect(calls.slice(build + 1)).toContain('sha256sum');
+      expect(calls).not.toContain(recreate);
+    } finally {
+      rmSync(join(dir, 'sha256sum'), { force: true });
+      rmSync(join(dir, 'fail-hash'), { force: true });
+    }
+    expect(readFileSync(stored, 'utf8')).toBe(stale);
+    expect(up().at(-1)).toBe(recreate);
+    expect(readFileSync(stored, 'utf8')).toBe(`${unchanged}\n`);
+
+    // The env file's folder gone by the time the hash is written: it is made again.
+    writeFileSync(join(dir, 'on-build'), `rm -rf '${join(dir, 'snippets')}'\n`);
+    expect(up().at(-1)).toBe(recreate);
+    expect(readFileSync(stored, 'utf8')).toBe(`${unchanged}\n`);
+
+    // Owner-only from the first write: with a chmod that does nothing, an older file left readable
+    // by others still ends up 600.
+    writeFileSync(stored, stale);
+    chmodSync(stored, 0o644);
+    try {
+      fake('chmod', 'exit 0');
+      expect(up().at(-1)).toBe(recreate);
+    } finally {
+      rmSync(join(dir, 'chmod'), { force: true });
+    }
+    expect(readFileSync(stored, 'utf8')).toBe(`${unchanged}\n`);
+    expect(statSync(stored).mode & 0o777).toBe(0o600);
+    // A failed write stops up with a message, keeps the old hash and leaves no half-written file.
+    writeFileSync(stored, stale);
+    try {
+      fake('chmod', 'exit 1');
+      expect(() => up()).toThrow(/couldn't store the edge's snippet hash/);
+    } finally {
+      rmSync(join(dir, 'chmod'), { force: true });
+    }
+    expect(readFileSync(stored, 'utf8')).toBe(stale);
+    expect(
+      readdirSync(join(dir, 'snippets')).filter((f) => f.startsWith('edge-snippets.')),
+    ).toEqual([]);
+
+    // Nothing in the checkout's snippet folders changed.
+    expect(tracked()).toEqual(before);
   });
 
   it('REQ-486: sets the Postgres password on every up through stdin, adds one to an older env file, and refuses a weak one', () => {
@@ -383,6 +568,7 @@ describe('REQ-486: deploy.sh', () => {
     it('REQ-486: up pulls the trial images from GHCR, checks they match the checkout, and never builds', () => {
       pullingDocker();
       rmSync(join(dir, 'docker.log'), { force: true });
+      rmSync(join(dir, 'edge-snippets'), { force: true });
       const env = { RELAY_VPS_ENV: join(dir, 'pull.env'), FAKE_REV: head };
       run(['up'], env);
       const g = 'ghcr.io/geopjinfo/relay-trial';
@@ -395,6 +581,8 @@ describe('REQ-486: deploy.sh', () => {
         `${g}:sha-${head} compose -p relay-trial -f compose.yaml -f compose.demo.yaml -f ${VPS} --profile demo up -d --wait postgres`,
         `${g}:sha-${head} compose -p relay-trial -f compose.yaml -f compose.demo.yaml -f ${VPS} --profile demo exec -T postgres psql -q -v ON_ERROR_STOP=1 -U relay -d relay`,
         `${g}:sha-${head} compose -p relay-trial -f compose.yaml -f compose.demo.yaml -f ${VPS} --profile demo up -d --wait --remove-orphans --no-build`,
+        `${g}:sha-${head} compose -p relay-trial -f compose.yaml -f compose.demo.yaml -f ${VPS} --profile demo rm -sf prism-lite prism-migrate`,
+        `${g}:sha-${head} compose -p relay-trial -f compose.yaml -f compose.demo.yaml -f ${VPS} --profile demo up -d --wait --no-build --no-deps --force-recreate demo-edge`,
       ]);
     });
 
@@ -460,7 +648,11 @@ describe('REQ-486: deploy.sh', () => {
       run(['up'], { RELAY_VPS_ENV: envFile, FAKE_REV: head });
       expect(calls().filter((c) => c.includes(' pull '))).toHaveLength(5);
       expect(calls()[4]).toBe(`: pull ghcr.io/geopjinfo/relay-trial-site:sha-${head}`);
-      expect(calls().at(-1)).toContain('--profile demo --profile site up -d');
+      expect(
+        calls().some((c) =>
+          c.includes('--profile demo --profile site up -d --wait --remove-orphans'),
+        ),
+      ).toBe(true);
     });
 
     it('REQ-486: the image names follow RELAY_TRIAL_IMAGES and RELAY_TRIAL_TAG, and stay local without them', () => {
@@ -520,5 +712,14 @@ describe('REQ-486: the trial-images workflow (D-1845)', () => {
       'GITHUB_TOKEN',
       'GITHUB_TOKEN',
     ]);
+  });
+
+  it('REQ-486: builds the site from RELAY_TRIAL_SITE_URL alone, with the console at its /console/ (D-3043)', () => {
+    expect(workflow).not.toContain('RELAY_TRIAL_TRY_URL');
+    expect(workflow).not.toContain('RELAY_SITE_TRY_URL');
+    expect(workflow).toMatch(/if \[ "\$\{APP\}" = site \] && \[ -z "\$\{SITE_URL\}" \]; then/);
+    expect(workflow).toContain('echo "console=${SITE_URL%/}/console/" >> "$GITHUB_OUTPUT"');
+    expect(workflow).toContain("format('RELAY_SITE_CONSOLE_URL={0}', steps.want.outputs.console)");
+    expect(workflow).toContain("SITE: ${{ vars.RELAY_TRIAL_SITE_URL != '' }}");
   });
 });

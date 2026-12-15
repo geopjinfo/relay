@@ -23,7 +23,7 @@ describe('graph view on pages', () => {
       hash: `#/workflows/${WF}`,
       routes: { [`GET /workflows/${WF}`]: () => json(200, workflowFor(WF)) },
     });
-    const section = await screen.findByRole('region', { name: 'Graph' });
+    const section = await screen.findByRole('region', { name: 'How it runs' });
     const graph = await within(section).findByRole('group', { name: 'Workflow graph' });
     expect(await within(graph).findByText('finance_gate')).toBeInTheDocument();
     // The nodes table stays as the text alternative.
@@ -70,7 +70,7 @@ describe('graph view on pages', () => {
       routes: { [`GET /workflows/${WF}`]: () => json(200, workflowFor(WF)) },
     });
     await screen.findByRole('heading', { level: 2, name: 'Nodes' });
-    expect(screen.queryByRole('heading', { name: 'Graph' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'How it runs' })).toBeNull();
     expect(document.querySelector('.react-flow')).toBeNull();
   });
 
@@ -89,7 +89,7 @@ describe('graph view on pages', () => {
       hash: '#/runs/run_1',
       routes: { 'GET /runs/run_1': () => json(200, run) },
     });
-    const toolbar = await screen.findByRole('toolbar', { name: 'Playback' });
+    const toolbar = await screen.findByRole('group', { name: 'Playback' });
     expect(within(toolbar).getByRole('button', { name: 'Live' })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -104,7 +104,7 @@ describe('graph view on pages', () => {
       routes: { 'GET /runs/run_1': () => json(200, run) },
     });
     await screen.findByRole('table', { name: 'Step trace' });
-    expect(screen.queryByRole('toolbar', { name: 'Playback' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Playback' })).toBeNull();
   });
 
   it('REQ-249: a graph that fails to draw leaves one line and the rest of the page', () => {

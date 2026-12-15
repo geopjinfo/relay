@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { isSlug, slugify } from '@relay/contract';
+import { isSlug, slugify, type EmailTemplateSet } from '@relay/contract';
+import type { RenderOptions } from '../lib/account-email-templates.js';
 import type {
   AccountRepository,
   AuditRepository,
@@ -68,6 +69,8 @@ export function createSignupService(deps: {
   readonly termsVersion: string;
   readonly publicUrl: string;
   readonly product?: string;
+  /** The email templates and the brand, loaded once by wiring (D-3080). */
+  readonly emailTemplates: EmailTemplateSet;
   readonly resendPolicy?: ResendPolicy;
   readonly newUserId?: () => string;
   /** `org_` or `ws_` plus a ULID (REQ-730); wiring passes @relay/db's newTenantId. */
@@ -82,8 +85,17 @@ export function createSignupService(deps: {
    * unchecked one would skip the personal org and leave the account in no org at all.
    */
   readonly invitedAddress?: (token: string) => Promise<string | null>;
+  /**
+   * Publishes the demo workflows in a new personal org's workspace once the account has
+   * committed (REQ-719 part four); wiring passes it only with RELAY_SEED_DEMO=showcase.
+   */
+  readonly seedPersonalOrg?: (workspaceId: string) => Promise<void>;
 }): SignupService {
-  const links = { publicUrl: deps.publicUrl, product: deps.product ?? 'Relay' };
+  const links: RenderOptions = {
+    publicUrl: deps.publicUrl,
+    product: deps.product ?? 'Relay',
+    templates: deps.emailTemplates,
+  };
   const newUserId = deps.newUserId ?? (() => `usr_${randomUUID()}`);
 
   return {
@@ -142,7 +154,10 @@ export function createSignupService(deps: {
       // Hashed for every request past the checks, so a known address takes as long as a new one.
       const passwordHash = await deps.hasher.hash(request.password);
       const displayName = request.displayName.trim();
-      return deps.uow.transaction(async ({ account, users, tokens, outbox, terms, audit }) => {
+      const seeded: { workspaceId: string | null } = { workspaceId: null };
+      const result = await deps.uow.transaction(async (repos) => {
+        const { account, users, tokens, outbox, terms, audit } = repos;
+        seeded.workspaceId = null;
         // Never a verify link for an account that exists: its password may be someone else's,
         // typed when they signed this address up first (D-2200).
         const followUpExisting = async (): Promise<Result<null>> => {
@@ -165,8 +180,10 @@ export function createSignupService(deps: {
         const fromInvite = request.inviteToken !== null;
         let outcome: Awaited<ReturnType<typeof account.signUp>> = 'slug_taken';
         let orgId: string | null = null;
+        let workspaceId: string | null = null;
         for (let i = 0; i < SLUG_TRIES && outcome === 'slug_taken'; i++) {
           orgId = fromInvite ? null : deps.newTenantId('org');
+          workspaceId = fromInvite ? null : deps.newTenantId('ws');
           outcome = await account.signUp({
             userId,
             email,
@@ -179,7 +196,7 @@ export function createSignupService(deps: {
                     id: orgId,
                     name: displayName,
                     slug: personalOrgSlug(displayName, email),
-                    workspaceId: deps.newTenantId('ws'),
+                    workspaceId: workspaceId ?? deps.newTenantId('ws'),
                   },
           });
         }
@@ -210,8 +227,12 @@ export function createSignupService(deps: {
           targetId: userId,
           summary: { personal_org: orgId, from_invite: fromInvite },
         });
+        seeded.workspaceId = workspaceId;
         return ok(null);
       });
+      // Not awaited: a new address answers as fast as a known one (D-2200).
+      if (seeded.workspaceId !== null) void deps.seedPersonalOrg?.(seeded.workspaceId);
+      return result;
     },
   };
 }
