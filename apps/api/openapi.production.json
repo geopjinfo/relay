@@ -27567,6 +27567,16 @@
             "in": "path",
             "name": "workflowId",
             "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:\"(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z)\"|(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z))$"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": false,
+            "description": "The workflow's `updated_at` from the last read or write. When it is no longer current the write is a 409 `revision_conflict`; without it the write goes ahead as before."
           }
         ],
         "security": [{ "bearer": [] }],
@@ -27658,6 +27668,16 @@
             "in": "path",
             "name": "workflowId",
             "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:\"(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z)\"|(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z))$"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": false,
+            "description": "The workflow's `updated_at` from the last read or write. When it is no longer current the write is a 409 `revision_conflict`; without it the write goes ahead as before."
           }
         ],
         "security": [{ "bearer": [] }],

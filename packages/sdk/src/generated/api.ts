@@ -1,6 +1,6 @@
 // Generated from apps/api/openapi.production.json by openapi-typescript. Do not edit:
 // run `pnpm openapi:update` after a route change (REQ-228).
-// Stamp: source 5007fa2d2637c2ff2fe53ef6c7beca5c8daf3898a1406aa64d881baf5eb59d8d, body 07b3af232743085303a04a719ec8b565660be85d0feb5000297dbc5474eebd18.
+// Stamp: source 2a0392df941a9175538ae52fc89242ffad49cfc0167924a37ffdebf25116f81f, body 4d2ad7a7942741c189994c223a9a36f8184cb02668792d6e39d7c25b2c79137e.
 
 export interface paths {
   '/account': {
@@ -24240,7 +24240,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** @description Starts a finished run again as a new run with its own id: new step keys, fresh approvals, and the original never reopens. Input is reused unless `input` is given; `version` is the original run's (default) or the current one. Side effects the original made may happen again. Input that doesn't match the `usage.input_schema` of the version the re-run serves, the replacement or the original, is refused with 422 `input_invalid`, naming the first field that fails as `trigger.body.<field>`, and starts nothing. */
+    /** @description Starts a finished run again as a new run with its own id: new step keys, fresh approvals, and the original never reopens. Input is reused unless `input` is given; `version` is the original run's (default) or the current one. Side effects the original made may happen again. */
     post: {
       parameters: {
         query?: never;
@@ -31724,7 +31724,10 @@ export interface paths {
     put: {
       parameters: {
         query?: never;
-        header?: never;
+        header?: {
+          /** @description The workflow's `updated_at` from the last read or write. When it is no longer current the write is a 409 `revision_conflict`; without it the write goes ahead as before. */
+          'if-match'?: string;
+        };
         path: {
           workflowId: string;
         };
@@ -35169,7 +35172,10 @@ export interface paths {
     post: {
       parameters: {
         query?: never;
-        header?: never;
+        header?: {
+          /** @description The workflow's `updated_at` from the last read or write. When it is no longer current the write is a 409 `revision_conflict`; without it the write goes ahead as before. */
+          'if-match'?: string;
+        };
         path: {
           workflowId: string;
         };
