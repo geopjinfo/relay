@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- A worker claiming in batches with concurrency keys or the fair claim no longer strands the runs it already leased when a later claim in the batch fails (REQ-645, REQ-264, D-3426, #1550). It logs the error, renews those leases and starts them, instead of leaving them to stall for a full lease and come back as reclaims.
+
 ## [v2.0.1] - 2026-12-15
 
 ### Fixed
