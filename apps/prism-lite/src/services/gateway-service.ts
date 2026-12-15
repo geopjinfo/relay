@@ -456,7 +456,7 @@ export function createGatewayService(config: GatewayConfig, deps: GatewayDeps) {
 
   /** Only an authenticated caller's call, after its log row: like the row, a loss is logged. */
   async function capture(row: RequestRow, req: ChatRequest, answer: string | null): Promise<void> {
-    // Each workspace's own switch decides, so one workspace can't turn on another's capture.
+    // Opt-in: each workspace's own switch decides, so one workspace can't turn on another's capture.
     if (row.keyId === null) return;
     // A row with no workspace is the default's only in single mode (REQ-596); in multi mode it
     // could be any tenant's, so it is nobody's to read (REQ-754).
