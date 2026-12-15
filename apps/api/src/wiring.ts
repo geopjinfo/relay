@@ -527,7 +527,11 @@ import {
   slackRoutesFor,
   teamsRoutesFor,
 } from './wiring/approval-channels.js';
-import { connectionRoutesFor, mcpConnectionViews } from './wiring/connections.js';
+import {
+  connectionRoutesFor,
+  mcpConnectionViews,
+  orgConnectionRoutesFor,
+} from './wiring/connections.js';
 import { gatewayKeyRoutesFor } from './wiring/gateway-keys.js';
 
 // Re-exported so callers keep importing the api's composition helpers from one place.
@@ -1607,7 +1611,11 @@ export function wireApi(w: Wiring): WiredApi {
   }
   const connectionsRoutes =
     flagOn(flags.flags, 'RELAY_CONNECTIONS') && w.secretCipher !== undefined
-      ? [connectionRoutesFor(w, w.secretCipher, hooks, flagOn(flags.flags, 'RELAY_MCP_CLIENT'))]
+      ? [
+          connectionRoutesFor(w, w.secretCipher, hooks, flagOn(flags.flags, 'RELAY_MCP_CLIENT')),
+          // The org's own connections (REQ-460 part four), sealed under the org key.
+          orgConnectionRoutesFor(w, w.secretCipher, hooks),
+        ]
       : [];
   // Integrations imported from OpenAPI specs (REQ-493 part two).
   const integrationsRoutes = flagOn(flags.flags, 'RELAY_OPENAPI_IMPORT')
