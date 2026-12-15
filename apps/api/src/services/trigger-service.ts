@@ -48,7 +48,7 @@ import { startRunTrace, type RunTrace } from '../observability/tracing.js';
 import { recordAudit } from './audit.js';
 import { undoContext } from '../lib/undo-context.js';
 import { fail, ok, type Result, type ServiceFailure } from './result.js';
-import { connectionPinFields, pinConnections } from './connection-pins.js';
+import { connectionPinFields, pinConnections } from './connection-pin-service.js';
 import {
   orgQueueAdmits,
   planAdmits,
