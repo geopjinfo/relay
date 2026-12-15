@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-05 -->
+<!-- doc: vetted 2026-12-16 -->
 # Integrating with Relay
 
 How another system starts Relay workflows: a chat backend, a website form, a script or a CI job. It covers finding the right workflow, sending it input it accepts, routing on the input's shape, and retrying safely.
