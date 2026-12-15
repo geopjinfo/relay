@@ -18,7 +18,7 @@ export interface GuardHit {
 }
 
 export interface Inspected {
-  /** The text with HTML comments, format characters and in-word joiners removed. */
+  /** The text with HTML comments and invisible characters removed. */
   readonly visible: string;
   readonly hits: readonly GuardHit[];
 }
@@ -31,14 +31,21 @@ export const ESCALATING_RULES: ReadonlySet<GuardRule> = new Set([
 ]);
 
 const EVIDENCE_MAX = 80;
-// Every format character (zero-width, bidi, BOM, soft hyphen, tags) and the grapheme joiner, plus a
-// variation selector stuck to a letter; one after an emoji is ordinary text. The engine's
-// input guard keeps the same normalisation, since neither package may depend on the other.
-const INVISIBLE =
-  /[\p{Cf}\u{E0000}-\u{E007F}]|\u034F|(?<=[\p{sc=Latin}\p{sc=Greek}\p{sc=Cyrillic}])(?<!\u2139)[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
-// What NFKC leaves that still splits a word for matching: any remaining variation selector.
-const SELECTORS = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
-// Cyrillic, Greek and dotless-i letters drawn like Latin ones; NFKC keeps them, so fold by hand.
+// Variation selectors, Mongolian ones included: ordinary after an emoji, a CJK ideograph or a
+// Mongolian letter, hidden text when stuck to a Latin, Greek or Cyrillic letter or to another one.
+const VS = '\\uFE00-\\uFE0F\\u{E0100}-\\u{E01EF}\\u180B-\\u180D\\u180F';
+// Every format or default-ignorable character (zero-width, bidi, BOM, soft hyphen, tags, Hangul
+// fillers, the grapheme joiner) and a variation selector in the places above. The engine's input
+// guard keeps the same normalisation, since neither package may depend on the other.
+const INVISIBLE = new RegExp(
+  `(?![${VS}])[\\p{Cf}\\p{Default_Ignorable_Code_Point}]|(?<=[\\p{sc=Latin}\\p{sc=Greek}\\p{sc=Cyrillic}${VS}])(?<!\\u2139)[${VS}]`,
+  'gu',
+);
+// What NFKC leaves that still splits a word for matching: any selector left, and combining marks
+// that don't compose (a dotless i with a dot above).
+const SPLITTERS = /[\p{Default_Ignorable_Code_Point}\p{Mn}]/gu;
+// Cyrillic, Greek, Armenian and small-capital letters drawn like Latin ones; NFKC keeps them, so
+// fold by hand.
 const LOOKALIKES: Readonly<Record<string, string>> = {
   ...pairs(
     '\u0430\u0435\u043E\u0440\u0441\u0443\u0445\u0455\u0456\u0458\u04BB\u0501\u051B\u051D\u04CF',
@@ -53,6 +60,10 @@ const LOOKALIKES: Readonly<Record<string, string>> = {
     '\u0391\u0392\u0395\u0396\u0397\u0399\u039A\u039C\u039D\u039F\u03A1\u03A4\u03A5\u03A7',
     'ABEZHIKMNOPTYX',
   ),
+  ...pairs(
+    '\u1D00\u0299\u1D04\u1D05\u1D07\uA730\u0262\u029C\u026A\u1D0A\u1D0B\u029F\u1D0D\u0274\u1D0F\u1D18\u0280\uA731\u1D1B\u1D1C\u1D20\u1D21\u028F\u1D22\u0261\u0585',
+    'abcdefghijklmnoprstuvwyzgo',
+  ),
 };
 const LOOKALIKE = new RegExp(`[${Object.keys(LOOKALIKES).join('')}]`, 'gu');
 
@@ -65,7 +76,7 @@ function pairs(from: string, to: string): Record<string, string> {
 const forMatching = (visible: string): string =>
   visible
     .normalize('NFKC')
-    .replace(SELECTORS, '')
+    .replace(SPLITTERS, '')
     .replace(LOOKALIKE, (c) => LOOKALIKES[c] ?? c);
 
 // Rules run on masked text with whitespace collapsed, so spacing can't dodge them. Bounded gaps
