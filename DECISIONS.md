@@ -10369,3 +10369,32 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** when the org picker closes, the switcher records that its button owes focus and spends it on the first button placed after any switch settles, in place of the 3 s wall-clock window it had. The debt is kept per app, keyed by its query client, rather than in module variables. The default route select (REQ-416) now waits for the route list as well as the saved default.
 - **Why:** a switch drops every cached read, so the menu remounts only once the org list is read again; on a busy machine that took longer than 3 s and the button never got focus. Module variables also carried a half-spent debt from one rendered app into the next.
 - **Trade-off:** if a switch never remounts the menu, the debt stays until the next placement of the button, which then takes focus once.
+
+## D-3400 A cookie 401 ends only the session that sent the request (REQ-435, #275)
+- **Date:** 2026-12-15
+- **Context:** the api client ended the cookie session on any 401 from a data call. A slow call started before a sign-out could answer 401 after the next sign-in and send the new session back to sign-in.
+- **Decision:** the session store keeps a generation that goes up when a different session is signed in (another user id or `created_at`), not when the same session's view is set again. The client reads it when a request or the run-event stream starts and calls `onSessionEnded` on a 401 only if it is unchanged.
+- **Why:** the store already decides what a session is, so the client needs one number from it and no knowledge of sessions.
+- **Trade-off:** a client built without the store (the hosted trial's visitor client) keeps the old rule; it has no cookie session to end.
+
+## D-3402 The reclaim probe keeps its linear scan of leased jobs (REQ-644)
+- **Date:** 2026-12-15
+- **Context:** #250 item 2. Since 0037 the expired-lease probe in `claimNext` and `claimBatch` reads every leased job's heap row on each claim. E-040 measured it at 0, 500, 2,000 and 10,000 jobs in flight: claimNext's server p95 goes from 0.34 ms to 1.26 ms and then 4.0 to 4.8 ms, about 0.32 ms and one buffer per 1,000 leased jobs.
+- **Decision:** keep the probe and the D-639 index layout. At 10,000 jobs in flight a claim still fits the 10 ms claim budget, and a deployment of this size runs far fewer at once (the worker's concurrency times its replicas). Bringing back an index on lease expiry would make every heartbeat a non-HOT update again, which costs every leased job every few seconds rather than once per claim.
+- **Revisit when:** jobs in flight regularly pass about 10,000, or `pnpm bench:claim` shows a claim p95 above 5 ms at the fleet's in-flight count. The fix then is a partial index on `lease_expires_at` for leased jobs, measured against heartbeat HOT ratio with `pnpm bench:claim` and E-015's churn run before turning it on.
+- **Trade-off:** empty polls pay the probe too, so an idle fleet with many long waits on external calls does a little more work per poll than before 0037.
+
+## D-3403 #250 items 1, 3 and 4: split scans from ADD COLUMN; 0037's role defaults and session lock_timeout stay (REQ-644)
+- **Date:** 2026-12-15
+- **Context:** the D-641 sign-off left three items of #250 besides the probe cost (E-040). Item 1: 0036 validates two checks and builds a unique index while ADD COLUMN holds ACCESS EXCLUSIVE on `runs`. Item 3: 0037 sets `idle_in_transaction_session_timeout` on the NOLOGIN group roles. Item 4: 0036 and 0037 use `SET lock_timeout`, not `SET LOCAL`.
+- **Item 1:** one migration after 0037 repeats the pattern on a large table: 0097 (sub-workflows) adds `runs.parent_run_id`, `parent_step_seq` and `call_depth` with validated checks and builds `runs_parent_step_key` in the same transaction, and does the same on `waitpoints`; its comment points at RUNBOOK "Indexes on a large table", whose list doesn't name it. It is applied, and migrations are forward-only, so it stays. Every later column on `runs`, `steps`, `jobs`, `audit_events` or `ai_cost_ledger` already splits (0109/0110, 0119/0120, 0121/0122, 0129/0130, 0143/0144, 0161/0162, 0202/0203). Neither CODING_STANDARDS nor the RUNBOOK stated the rule generally, so CODING_STANDARDS section 9 now does: add the column with `NOT VALID` checks and no index, then `VALIDATE CONSTRAINT` and the prebuilt concurrent index in a later migration.
+- **Item 3, accepted:** the ALTER ROLE has no runtime effect, since role defaults apply at login and don't pass to members, but it is a one-time, idempotent catalog write, the RUNBOOK's Database roles section has the per-login step, and `db:restore` reapplies the group defaults. A migration to drop it would change nothing at runtime. 0142 does the same for `statement_timeout`, on the same terms.
+- **Item 4, accepted:** 207 of the 210 migrations open with `SET lock_timeout = '5s'` themselves, so a carried value is overwritten at once. The three without one (0040, 0142, 0203) inherit the same 5 s in a combined run, which suits them. `migrate()` opens its own client and closes it at the end, so no app pool sees the setting. No new migration.
+- **Trade-off:** 0097 still scans `runs` under ACCESS EXCLUSIVE on an upgrade from before it; on a large `runs` table that needs the stopped-traffic window the RUNBOOK gives 0036. CODING_STANDARDS section 9 asks new files for `SET LOCAL lock_timeout`, which no migration uses; the files and the standard are left as they are.
+## D-3404 The playback bar drops its position field when there is nothing to play (REQ-354, REQ-355, #687, #707)
+- **Date:** 2026-12-15
+- **Context:** Try it on a sample with no events showed 0 in a read-only field whose min is 1. Closing the review nits of #687 and #707 also meant choosing which animation-timing details are not worth their complexity.
+- **Decision:** with `total` 0 the bar renders no position field, and the buttons stay unavailable. Of the review nits, the ones that are plain timing polish under 200 ms (group frame size, arrowhead timing, the 400 ms timer start, drafted-card pacing, cards entering the view mid-glide, the taken-edge accent) are left as they are.
+- **Why:** a field that can only say 0 of 0 carries no information, and each timing nit costs more code than the half-second it improves.
+- **Trade-off:** the bar's width changes once when a first event arrives; the polish nits stay visible to a careful eye.
+
