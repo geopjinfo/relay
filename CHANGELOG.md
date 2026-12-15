@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- A member whose project grant caps them below editor can no longer deliver a wait event or complete a waitpoint, which resumed waiting runs in that project with their payload (REQ-451, D-3423, #1547). Both routes are now refused to such a session, as bulk actions are.
+
 ## [v2.0.1] - 2026-12-15
 
 ### Fixed

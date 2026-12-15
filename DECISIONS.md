@@ -10468,3 +10468,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** migration 0219 revokes the api's INSERT on both tables and grants it back on the live key's columns only (`workspace_id` or `org_id`, `kek_id`, `wrapped_key`). The owner, which `secrets:shred` runs as, still writes tombstones. The SQL was read by a separate reviewer and signed off on George's behalf under the 2026-12-03 delegation.
 - **Why:** a column grant states the rule where the role is defined, the same way the UPDATE side already does, and it needs no trigger. Both api insert paths (`createKey` for each table) name exactly those columns, so no code changes.
 - **Trade-off:** a later column the api must set on insert needs its own grant; the db-roles test lists the INSERT columns so that change can't slip in unseen.
+
+## D-3423 A session a project grant narrows can't deliver wait events or complete waitpoints
+- **Date:** 2026-12-15
+- **Context:** #1547. `POST /wait-events` and `POST /waitpoints/{id}/complete` took `runs:trigger` on the workspace only, so an editor capped to viewer on a project could still resume that project's waiting runs with their own payload as the step output, which REQ-451 and D-1183 forbid.
+- **Decision:** both routes use the `runs` target, as the bulk actions do: a session that a cap could narrow for `runs:trigger` is refused them; API keys, admins, owners and uncapped members are unchanged.
+- **Why:** a delivery by name can reach waitpoints in many workflows, so there is no single workflow to check; reusing the bulk routes' rule keeps one place that decides it.
+- **Alternatives:** resolving the waitpoint's workflow and checking the role there would let a capped editor complete waitpoints outside the capped project, but it covers only one of the two routes and adds a lookup to the auth hook; it can follow if capped members need it.
