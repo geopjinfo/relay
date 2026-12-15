@@ -1,10 +1,5 @@
-import type { WorkspaceRole } from '@relay/contract';
 import type { OrgRepository, OrgRoleColumn } from '@relay/db';
-import {
-  ACCOUNT_TOTP_MESSAGE,
-  TOTP_ENROLMENT_MESSAGE,
-  type SessionVerifier,
-} from '../lib/session-token.js';
+import { ACCOUNT_TOTP_MESSAGE, TOTP_ENROLMENT_MESSAGE } from '../lib/session-token.js';
 import type { OrgUser } from './org-service.js';
 import { fail, ok, type Result } from './result.js';
 
@@ -14,25 +9,34 @@ import { fail, ok, type Result } from './result.js';
  */
 export type OrgTwoStepGate = (user: OrgUser, orgSlug: string) => Promise<Result<null>>;
 
-// The enrolment rule takes a workspace role: the org's owner and admins keep the admins' rule,
-// a plain member only the shared-org one.
-const AS_WORKSPACE_ROLE: Readonly<Record<OrgRoleColumn, WorkspaceRole>> = {
-  owner: 'owner',
-  admin: 'admin',
-  member: 'viewer',
+// The org's owner and admins keep the admins' rule; a plain member only the shared-org one.
+const UNDER_ADMINS_RULE: Readonly<Record<OrgRoleColumn, boolean>> = {
+  owner: true,
+  admin: true,
+  member: false,
 };
 
 export function createOrgTwoStepGate(deps: {
   readonly orgs: Pick<OrgRepository, 'orgBySlug'>;
-  readonly requiresTotpEnrolment: NonNullable<SessionVerifier['requiresTotpEnrolment']>;
+  /** The shared-org rule: a local account without TOTP that shares an org (D-V3-6). */
+  readonly mustEnrolSharedOrg: (userId: string) => Promise<boolean>;
+  /** Whether require_totp_for_admins is on for this org, never another org's workspace. */
+  readonly adminsRuleOn: (userId: string, orgId: string) => Promise<boolean>;
+  readonly hasTotp: (userId: string) => Promise<boolean>;
 }): OrgTwoStepGate {
   return async (user, orgSlug) => {
     const org = await deps.orgs.orgBySlug(user.id, orgSlug);
     if (org === null) return ok(null);
-    const enrol = await deps.requiresTotpEnrolment(user.id, AS_WORKSPACE_ROLE[org.role]);
-    if (enrol === false) return ok(null);
-    return enrol === 'shared_org'
-      ? fail('totp_enrolment_required', ACCOUNT_TOTP_MESSAGE)
-      : fail('forbidden', TOTP_ENROLMENT_MESSAGE);
+    if (await deps.mustEnrolSharedOrg(user.id)) {
+      return fail('totp_enrolment_required', ACCOUNT_TOTP_MESSAGE);
+    }
+    if (
+      !UNDER_ADMINS_RULE[org.role] ||
+      !(await deps.adminsRuleOn(user.id, org.orgId)) ||
+      (await deps.hasTotp(user.id))
+    ) {
+      return ok(null);
+    }
+    return fail('forbidden', TOTP_ENROLMENT_MESSAGE);
   };
 }

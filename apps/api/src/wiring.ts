@@ -110,7 +110,9 @@ import {
   MAX_PREVIEW_PEOPLE,
   MAX_WAIT_EVENT_DELIVERIES,
   resolveProfile,
+  resolveSetting,
   REVIEW_COMMENTS_MAX,
+  RUNTIME_SETTINGS,
   STATS_MAX_WINDOW_DAYS,
   type AccessPolicyWrite,
   type ApiKeyEnv,
@@ -1219,6 +1221,10 @@ export function wireApi(w: Wiring): WiredApi {
           log: w.logger,
         })
       : null;
+  const settingsEnv: SettingsEnv = w.settingsEnv ?? {
+    overrides: w.rateLimits?.limits ?? {},
+    profileFromEnv: false,
+  };
   const settings = createSettingsService({
     profile: flags.profile,
     workspaceId: currentWorkspaceId,
@@ -1244,10 +1250,7 @@ export function wireApi(w: Wiring): WiredApi {
             },
           }),
     },
-    env: w.settingsEnv ?? {
-      overrides: w.rateLimits?.limits ?? {},
-      profileFromEnv: false,
-    },
+    env: settingsEnv,
     cache: createMemoryCache(),
     ...(draftReview
       ? {}
@@ -1748,6 +1751,23 @@ export function wireApi(w: Wiring): WiredApi {
     }),
     { ...hooks, workspaceId: () => tenantOrDefault().workspaceId },
   );
+  // Multi mode: a local account that shares an org sets TOTP up before it acts in a workspace
+  // (D-V3-6); the account page, outside this check, is where it does so.
+  const mustEnrolSharedOrg = async (userId: string): Promise<boolean> => {
+    if (tenancyMode() !== 'multi') return false;
+    const { must } = await totpUow.transaction(async ({ totp }) => ({
+      ok: true,
+      must: await totp.mustEnrol(userId),
+    }));
+    return must;
+  };
+  const hasTotp = async (userId: string): Promise<boolean> => {
+    const { enrolled } = await loginUow.transaction(async ({ users }) => ({
+      ok: true,
+      enrolled: await users.hasTotp(userId),
+    }));
+    return enrolled;
+  };
   const sessionStore = createSessionRepository(w.db);
   // Org reads run outside a unit of work (owner's functions, no workspace), so an outage is
   // mapped here as the session lookup's is: a 503, not a bare 500.
@@ -1782,26 +1802,14 @@ export function wireApi(w: Wiring): WiredApi {
     ...(production
       ? {
           async requiresTotpEnrolment(userId, role) {
-            // Multi mode: a local account that shares an org sets TOTP up before it acts in a
-            // workspace (D-V3-6); the account page, outside this check, is where it does so.
-            if (tenancyMode() === 'multi') {
-              const { must } = await totpUow.transaction(async ({ totp }) => ({
-                ok: true,
-                must: await totp.mustEnrol(userId),
-              }));
-              if (must) return 'shared_org' as const;
-            }
+            if (await mustEnrolSharedOrg(userId)) return 'shared_org' as const;
             if (
               !roleAllows(role, 'settings:manage') ||
               !(await runAsTenant(tenantOrDefault(), requireTotpForAdmins))
             ) {
               return false;
             }
-            const { enrolled } = await loginUow.transaction(async ({ users }) => ({
-              ok: true,
-              enrolled: await users.hasTotp(userId),
-            }));
-            return !enrolled;
+            return !(await hasTotp(userId));
           },
         }
       : {}),
@@ -2511,16 +2519,35 @@ export function wireApi(w: Wiring): WiredApi {
         });
   // Org routes read the session themselves, so they apply the workspace routes' two-step rule
   // on their own (REQ-725, D-3421).
-  const orgTwoStep =
-    sessions.requiresTotpEnrolment === undefined
-      ? {}
-      : {
-          twoStep: createOrgTwoStepGate({
-            orgs: orgStore,
-            requiresTotpEnrolment: async (userId, role) =>
-              (await sessions.requiresTotpEnrolment?.(userId, role)) ?? false,
-          }),
-        };
+  // An org route has no workspace, so the admins' rule is on when any of the org's own
+  // workspaces has it on (each read as that workspace, its org level and env included), and
+  // never from ws_default or another org's workspace.
+  const orgTwoStep = production
+    ? {
+        twoStep: createOrgTwoStepGate({
+          orgs: orgStore,
+          mustEnrolSharedOrg,
+          hasTotp,
+          async adminsRuleOn(userId, orgId) {
+            const spaces = await orgStore.workspaces(userId, orgId);
+            if (spaces.length === 0) {
+              const env = settingsEnv.overrides.require_totp_for_admins;
+              return (
+                resolveSetting(
+                  RUNTIME_SETTINGS.require_totp_for_admins,
+                  env === undefined ? {} : { env },
+                ).value === 1
+              );
+            }
+            // One short read per workspace, cached by the settings service, in turn.
+            for (const space of spaces) {
+              if (await runAsTenant({ workspaceId: space.id }, requireTotpForAdmins)) return true;
+            }
+            return false;
+          },
+        }),
+      }
+    : {};
   // Who may join (REQ-729, D-2400): the install's policy in single mode, each org's in multi.
   const accessPolicyController = createAccessPolicyController({
     sessions: loginService,
