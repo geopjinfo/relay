@@ -6,7 +6,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
-- A re-run can no longer start twice when its answer is lost (REQ-230, D-3431, #1555): `POST /runs/{id}/rerun` takes an optional `Idempotency-Key`, scoped to the source run, and the same key and body within 24 hours answer with the first re-run and `Idempotent-Replayed: true`. The console's Re-run sends the same key again until a re-run starts, as Run now does, so pressing it again after a timeout gets the first run back. A trigger's own key may no longer start with `rerun:`.
+- A re-run can no longer start twice when its answer is lost (REQ-230, D-3431, #1555): `POST /runs/{id}/rerun` takes an optional `Idempotency-Key`, scoped to the source run, and the same key and body within 24 hours answer with the first re-run and `Idempotent-Replayed: true`. The console's Re-run sends the same key again until a re-run starts, as Run now does, so pressing it again after a timeout gets the first run back. A tenant's re-run key names its tenant, so another tenant's key never gets that re-run back. A trigger's own key may no longer start with `rerun:`.
 
 ## [v2.0.1] - 2026-12-15
 

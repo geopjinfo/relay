@@ -1118,6 +1118,9 @@ export function createTriggerService(deps: {
     deps.uow.transaction(async (repos) => {
       const key = options.idempotencyKey;
       if (key === undefined) return rerunIn(repos, sourceRunId, options, log, source);
+      // A key of another tenant is refused before a replay could hand it this run's re-run.
+      const tenant = await tenantFor(repos, source, await tenantOfRun(repos, sourceRunId));
+      if (!tenant.ok) return tenant;
       // Claimed before the run exists, so a duplicate waits on the key; a refusal rolls it back.
       const id = runId();
       const claimed = await claimRerunKey(
@@ -1125,9 +1128,13 @@ export function createTriggerService(deps: {
         sourceRunId,
         { ...options, idempotencyKey: key },
         id,
+        tenant.value,
       );
       if (!claimed.ok) return claimed;
-      if (claimed.value !== null) return ok(claimed.value);
+      if (claimed.value !== null) {
+        log.info({ run_id: claimed.value.runId, rerun_of: sourceRunId }, 'rerun replayed');
+        return ok(claimed.value);
+      }
       return rerunIn(repos, sourceRunId, { ...options, runId: id }, log, source);
     });
 

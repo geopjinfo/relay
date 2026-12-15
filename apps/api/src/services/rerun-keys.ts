@@ -1,4 +1,4 @@
-import { requestDigest } from '../lib/canonical-json.js';
+import { triggerDigests } from '../lib/canonical-json.js';
 import { rerunKey } from '../lib/trigger-keys.js';
 import { fail, ok, type Result } from './result.js';
 import {
@@ -13,23 +13,29 @@ import {
  * new run exists, as the manual trigger does (D-317): `null` means this request holds the key
  * and should start `runId`; a run back means an earlier request with this key and body started
  * it. The key is stored under the source run, so it never meets a trigger key or another run's.
+ * `tenant` is the re-run's tenant (REQ-384), in the digest as for a trigger, so one tenant's key
+ * and body never replay another tenant's re-run.
  */
 export async function claimRerunKey(
   repos: TriggerRepositories,
   sourceRunId: string,
   options: RerunOptions & { readonly idempotencyKey: string },
   runId: string,
+  tenant: string | null,
 ): Promise<Result<QueuedRerun | null>> {
   if (repos.runs.load === undefined) throw new Error('run loads are not wired');
   if (repos.triggerKeys === undefined) throw new Error('trigger keys are not wired');
   const original = await repos.runs.load(sourceRunId, { keyShare: true });
   // The re-run itself answers a missing run; there is nothing to key.
   if (original === null) return ok(null);
-  const digest = requestDigest({
-    input: options.input,
-    version: options.version,
-    acknowledge_repeats: options.acknowledgedRepeats === true ? true : undefined,
-  });
+  const [digest] = triggerDigests(
+    {
+      input: options.input,
+      version: options.version,
+      acknowledge_repeats: options.acknowledgedRepeats === true ? true : undefined,
+    },
+    tenant,
+  );
   const claim = await repos.triggerKeys.claim({
     workflowId: original.workflowId,
     key: rerunKey(sourceRunId, options.idempotencyKey),

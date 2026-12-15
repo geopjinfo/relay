@@ -292,6 +292,56 @@ describe('re-run as a new run (REQ-230)', () => {
     expect(plainA.run_id).not.toBe(plainB.run_id);
   });
 
+  it('REQ-230, REQ-229: two keyed re-runs at once start one run; the other answers with it', async () => {
+    await published('wf_r_race');
+    const original = await finishedRun('wf_r_race');
+    const press = () =>
+      prod.app.inject({
+        method: 'POST',
+        url: `/runs/${original}/rerun`,
+        headers: { ...JSON_HEADERS, 'idempotency-key': 'race-1' },
+        payload: JSON.stringify({ confirm: true }),
+      });
+    const [a, b] = await Promise.all([press(), press()]);
+    expect(a.statusCode, a.body).toBe(202);
+    expect(b.statusCode, b.body).toBe(202);
+    expect(RerunResponse.parse(JSON.parse(a.body)).run_id).toBe(
+      RerunResponse.parse(JSON.parse(b.body)).run_id,
+    );
+    expect([a, b].filter((r) => r.headers['idempotent-replayed'] === 'true')).toHaveLength(1);
+    const children = await sql<{ n: number }>`
+      SELECT count(*)::int AS n FROM runs WHERE rerun_of = ${original}`.execute(prod.db);
+    expect(children.rows[0]?.n).toBe(1);
+  });
+
+  it('REQ-230, REQ-229: with RELAY_TRIGGER_IDEMPOTENCY off a re-run ignores the Idempotency-Key', async () => {
+    await published('wf_r_nokeys');
+    const original = await finishedRun('wf_r_nokeys');
+    const off = await startApi({
+      database: prod.tdb,
+      env: { RELAY_PROFILE: 'production', RELAY_TRIGGER_IDEMPOTENCY: 'false' },
+    });
+    try {
+      const press = () =>
+        off.app.inject({
+          method: 'POST',
+          url: `/runs/${original}/rerun`,
+          headers: { ...JSON_HEADERS, 'idempotency-key': 'same' },
+          payload: JSON.stringify({ confirm: true }),
+        });
+      const first = await press();
+      const second = await press();
+      expect(first.statusCode, first.body).toBe(202);
+      expect(second.statusCode, second.body).toBe(202);
+      expect(second.headers['idempotent-replayed']).toBeUndefined();
+      expect(RerunResponse.parse(JSON.parse(second.body)).run_id).not.toBe(
+        RerunResponse.parse(JSON.parse(first.body)).run_id,
+      );
+    } finally {
+      await off.close();
+    }
+  });
+
   it('REQ-230: under graded the re-run route does not exist', async () => {
     expect((await send(graded, 'POST', '/workflows', def('wf_r_graded', 'x'))).statusCode).toBe(
       201,
