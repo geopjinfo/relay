@@ -429,6 +429,17 @@ it('REQ-435: removing a member revokes their API keys and demoting one revokes k
   // An approver can't write workflows, so that key goes; one an approver could use stays.
   expect(await works(wide.key)).toBe(401);
   expect(await works(narrow.key)).toBe(200);
+  const demotion = await h.db
+    .selectFrom('audit_events')
+    .select('summary')
+    .where('action', '=', 'role_set')
+    .where('target_id', '=', demoted.id)
+    .executeTakeFirstOrThrow();
+  expect(demotion.summary).toEqual({
+    before: { role: 'admin' },
+    after: { role: 'approver' },
+    revoked_key_ids: [wide.id],
+  });
 });
 
 it('REQ-435: user-access removal revokes the member API keys', async () => {
@@ -463,6 +474,13 @@ it('REQ-435: a user-access demotion revokes the member API keys beyond the new r
     .where('id', '=', id)
     .executeTakeFirstOrThrow();
   expect(row.revoked_at).not.toBeNull();
+  const audit = await h.db
+    .selectFrom('audit_events')
+    .select('summary')
+    .where('action', '=', 'role_set')
+    .where('target_id', '=', demoted.id)
+    .executeTakeFirstOrThrow();
+  expect(audit.summary).toEqual({ after: { role: 'editor' }, revoked_key_ids: [id] });
 });
 
 it('REQ-435: a local-only deployment refuses invitations with verified_sign_in_not_configured and keeps the roster', async () => {

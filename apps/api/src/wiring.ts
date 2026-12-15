@@ -1456,6 +1456,7 @@ export function wireApi(w: Wiring): WiredApi {
                 (ex) => ({
                   apiKeys: createApiKeyRepository(ex, currentScope()),
                   audit: createAuditRepository(ex, currentScope()),
+                  members: createMembersRepository(ex, currentScope()),
                 }),
                 hooks,
               ),

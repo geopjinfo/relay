@@ -157,6 +157,18 @@ describe('OIDC group roles (REQ-472)', () => {
     expect(await roleOf(h, u.id)).toBe('approver');
     expect((await keys.get('key_grp_wide'))?.revokedAt).not.toBeNull();
     expect((await keys.get('key_grp_narrow'))?.revokedAt).toBeNull();
+    const audit = await h.tdb.pool.query<{ summary: unknown }>(
+      `SELECT summary FROM audit_events WHERE action = 'role_set' AND target_id = $1`,
+      [u.id],
+    );
+    expect(audit.rows.map((r) => r.summary)).toEqual([
+      {
+        before: { role: 'admin' },
+        after: { role: 'approver' },
+        via: 'oidc_groups',
+        revoked_key_ids: ['key_grp_wide'],
+      },
+    ]);
   });
 
   it('REQ-472: no mapped group leaves the role as it is, and an owner is never changed', async () => {

@@ -6,7 +6,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
-- Removing a workspace member now revokes the API keys they made in that workspace, through the members routes and `user-access` alike, in the same transaction as the removal, as org removal already did (REQ-435, D-3422, #1546). Changing a member's role (members routes, `user-access` or sign-in group roles) revokes their keys holding a scope the new role could not use, such as `settings:manage` for an editor or `workflows:write` for an approver; keys within the new role keep working.
+- Removing a workspace member now revokes the API keys they made in that workspace, through the members routes and `user-access` alike, in the same transaction as the removal, as org removal already did (REQ-435, D-3422, #1546). Changing a member's role through the members routes, `user-access` or sign-in group roles revokes their keys holding a scope the new role could not use, such as `settings:manage` for an editor or `workflows:write` for an approver, and the audit row names them; keys within the new role keep working. A key requested by someone removed or demoted while the request ran is refused.
 
 ## [v2.0.1] - 2026-12-15
 

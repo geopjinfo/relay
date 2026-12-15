@@ -259,6 +259,10 @@ export function keyScopesBeyond(role: WorkspaceRole): ApiKeyScope[] {
   );
 }
 
+/** A role change's audit field for the keys it revoked; absent when none, so the row keeps its shape. */
+export const revokedKeys = (ids: readonly string[]) =>
+  ids.length === 0 ? {} : { revoked_key_ids: ids };
+
 /** `decide`, when only the answer matters. */
 export function can(actor: Actor, action: Action, resource: Resource): boolean {
   return decide(actor, action, resource).allowed;

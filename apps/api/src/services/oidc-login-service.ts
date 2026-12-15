@@ -13,7 +13,7 @@ import {
   type OidcProvider,
 } from '../lib/oidc-client.js';
 import type { OidcFlow } from '../lib/oidc-flow.js';
-import { keyScopesBeyond, roleAllows } from '../lib/permissions.js';
+import { keyScopesBeyond, revokedKeys, roleAllows } from '../lib/permissions.js';
 import { mappable, roleForGroups, type GroupRoles } from '../lib/oidc-presets.js';
 import { recordAudit } from './audit.js';
 import {
@@ -302,13 +302,18 @@ export function createOidcLoginService(deps: {
         const before = await access.syncRole(user.id, mapped);
         if (before !== null) {
           // As a demotion through the members routes: keys beyond the new role go (D-3422).
-          await access.revokeKeysWithScopes(user.id, keyScopesBeyond(mapped));
+          const revoked = await access.revokeKeysWithScopes(user.id, keyScopesBeyond(mapped));
           await recordAudit(audit, authSource(attempt.trail ?? NO_TRAIL, user.id), {
             area: 'members',
             action: 'role_set',
             targetType: 'user',
             targetId: user.id,
-            summary: { before: { role: before }, after: { role: mapped }, via: 'oidc_groups' },
+            summary: {
+              before: { role: before },
+              after: { role: mapped },
+              via: 'oidc_groups',
+              ...revokedKeys(revoked),
+            },
           });
         }
       }
