@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,14 +17,21 @@ const IMAGE =
     read('deploy/hosted-trial/vps/monitor/compose.yaml'),
   )?.[1] ?? 'missing';
 const DOMAIN = 'relay.example.com';
-const PASSWORD = 'correct-horse-battery-staple-42';
-// RFC 4648 base32 of 20 fixed bytes, registered for the user with Authelia's own CLI.
-const TOTP_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+// Made per run so no credential-shaped literal sits in the repo.
+const PASSWORD = randomBytes(18).toString('base64url');
+const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const TOTP_KEY = randomBytes(20);
+// RFC 4648 base32 of the 160-bit key (no padding needed), registered with Authelia's own CLI.
+const TOTP_SECRET = (
+  [...TOTP_KEY]
+    .map((b) => b.toString(2).padStart(8, '0'))
+    .join('')
+    .match(/.{5}/g) ?? []
+)
+  .map((chunk) => BASE32.charAt(parseInt(chunk, 2)))
+  .join('');
 const totp = (at: number): string => {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  let bits = '';
-  for (const c of TOTP_SECRET) bits += alphabet.indexOf(c).toString(2).padStart(5, '0');
-  const key = Buffer.from(bits.match(/.{8}/g)?.map((b) => parseInt(b, 2)) ?? []);
+  const key = TOTP_KEY;
   const counter = Buffer.alloc(8);
   counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
   const h = createHmac('sha1', key).update(counter).digest();
