@@ -10414,3 +10414,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** a field that can only say 0 of 0 carries no information, and each timing nit costs more code than the half-second it improves.
 - **Trade-off:** the bar's width changes once when a first event arrives; the polish nits stay visible to a careful eye.
 
+## D-3335 The console links to the ops tools when its origin serves the ops sign-in (REQ-801)
+- **Date:** 2026-12-15
+- **Context:** the console's settings landing already shows System health, and the overview shows runs, the queue, workers and AI spend. What was missing was a way from the console to the VPS's Grafana, Prometheus, Alertmanager, Jaeger, pgweb and API docs (REQ-800), which only exist on the hosted VPS.
+- **Decision:** an Ops tools panel under System health, for owners and admins in production, with links by path on the console's own origin, each in a new tab. It shows only when `GET /authelia/api/health` on that origin answers JSON `{"status":"OK"}`, read once per visit with the browser's own fetch, not the api client.
+- **Why:** the console and the ops tools share the trial's origin, so a path is the whole configuration. Asking the origin keeps the panel off every other deployment (Kubernetes, local, the VPS with monitoring off) without a new flag, env var or api route, and Authelia's health path is the one public answer the admin area gives.
+- **Trade-off:** one extra request per visit to the settings landing. A deployment that serves Authelia at that path for something else would show links that lead nowhere useful. Charts stay in Grafana; the console doesn't copy them.
+
