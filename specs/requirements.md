@@ -1076,6 +1076,7 @@ Part two, "Undo with" in the builder (D-1690):
 - `GET /runs/{runId}` of a re-run carries `rerun_of`; other runs don't have the field.
 - Migration `0026_run_rerun.sql` adds `runs.rerun_of`, a reference to a run of the same workspace that is cleared when purge deletes the original, and a check that a run never names itself.
 - Side effects the original made may happen again under new keys. `duplication_check.py --since <seq>` scopes the check to ledger entries after a point, so a drill that re-runs on purpose checks only what came after.
+- With `RELAY_TRIGGER_IDEMPOTENCY` on, the route takes an optional `Idempotency-Key` with REQ-229's shape, body digest and 24-hour window, scoped to the workspace and the source run: the same key and body answer 202 with the first re-run and `Idempotent-Replayed: true` and start nothing, another body is 422 `idempotency_key_reused`. It is stored under the reserved `rerun:` prefix, so it never meets a trigger key, and the console's Re-run sends the same key again until a re-run is confirmed started (D-3431).
 - Under `graded` the route doesn't exist.
 
 ### REQ-232 Bulk cancel and re-run by filter (v2 Should, G3)
