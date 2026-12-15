@@ -1740,15 +1740,16 @@ The demo org's model and GitHub steps (REQ-719 part three, D-2710, D-2711): `com
 
 #### Monitoring on the VPS
 
-`deploy/hosted-trial/vps/monitor/` runs Prometheus, Loki, Alloy, Grafana, Jaeger and Authelia beside the trial and the multi stack as project `relay-monitor` (REQ-800, D-3330, D-3332). It's sized for a shared host: about 1.38 GiB of memory caps in all (each with a `GOMEMLIMIT` under it), 7 days of metrics capped at 1 GB, 3 days of logs, traces in memory, and no Alertmanager. Nothing gets the Docker socket: Alloy reads the json-file logs under `/var/lib/docker/containers` read-only and forwards only lines whose compose project is `relay-trial` or `relay-multi`, so the host's other sites stay in their files. The VPS overlays write each line's compose project and service into the log (json-file's `labels` option), which takes effect when a container is recreated, so run `deploy.sh up` and `multi.sh` once after updating. Prometheus joins both stacks' networks and scrapes each api and worker by container name, as jobs `relay-api` and `relay-worker` with `stack="trial"` or `stack="multi"`; the observability profile's rules and dashboard read them unchanged.
+`deploy/hosted-trial/vps/monitor/` runs Prometheus, Loki, Alloy, Grafana, Jaeger and Authelia beside the trial and the multi stack as project `relay-monitor` (REQ-800, D-3330, D-3332, D-3333), with Alertmanager, node_exporter and a postgres_exporter per stack. It's sized for a shared host: about 1.63 GiB of memory caps in all (each with a `GOMEMLIMIT` under it), 7 days of metrics capped at 1 GB, 3 days of logs and traces in memory. Nothing gets the Docker socket: Alloy reads the json-file logs under `/var/lib/docker/containers` read-only and forwards only lines whose compose project is `relay-trial` or `relay-multi`, so the host's other sites stay in their files. The VPS overlays write each line's compose project and service into the log (json-file's `labels` option), which takes effect when a container is recreated, so run `deploy.sh up` and `multi.sh` once after updating. Prometheus joins both stacks' networks and scrapes each api and worker by container name, as jobs `relay-api` and `relay-worker` with `stack="trial"` or `stack="multi"`; the observability profile's rules and dashboard read them unchanged.
 
 **The admin area.** Everything sits under the trial's own domain, behind one Authelia sign-in (password and TOTP code). The host's proxy needs no change, and there's no new DNS record or certificate.
 
 | Path | What it is | Use it for |
 |---|---|---|
 | `/authelia/` | Authelia's portal | Signing in; registering the TOTP device |
-| `/grafana/` | Grafana, with its own login behind Authelia | The Relay overview dashboard (SLOs, requests, queue, workers, AI, DB pool); logs under Explore, Loki; a trace from a log line |
-| `/prometheus/` | Prometheus's UI | Every raw metric, the 18 recording rules and the 19 alert rules (Alerts tab), scrape targets |
+| `/grafana/` | Grafana, with its own login behind Authelia | The Relay overview dashboard (SLOs, requests, queue, workers, AI, DB pool); the VPS host and databases dashboard (CPU, memory, disk, load; connections, size, locks, deadlocks, cache hits per stack); logs under Explore, Loki; a trace from a log line |
+| `/prometheus/` | Prometheus's UI | Every raw metric, the 18 recording rules, the 19 Relay and 8 VPS alert rules (Alerts tab), scrape targets |
+| `/alertmanager/` | Alertmanager's UI | What's firing, what was mailed, and silences (mute an alert for a while) |
 | `/jaeger/` | Jaeger's UI | Searching traces by service, operation, tag (`relay.stack`) or duration |
 | `/docs` | The api's Swagger UI | The API reference and its OpenAPI document |
 
@@ -1760,6 +1761,9 @@ The api's and workers' own `/metrics` ports (9465, 9464) stay on the Docker netw
 4. Open `https://<trial domain>/grafana/`, sign in to Authelia with `AUTHELIA_USER` and `AUTHELIA_PASSWORD`, and register a TOTP app when it asks. Authelia writes the one-time code for that to a file instead of mailing it: `monitor.sh auth-code` prints it. Then sign in to Grafana as `admin` with `GRAFANA_ADMIN_PASSWORD`.
 5. For traces, set `RELAY_VPS_TRACING=true` in the trial's env file and in `multi.env`, then run `deploy.sh up` and `multi.sh`. Each api and worker sends traces to `relay-monitor-jaeger:4318`, tagged `relay.stack=trial` or `multi`. In Grafana's Explore, a Loki line with an `otel_trace_id` has an "Open the trace" link; searching traces is in Jaeger's own UI, since Grafana's Jaeger search uses an API Jaeger v2 no longer serves.
 
+6. For alert mail, set `ALERT_EMAIL_TO` in `monitor.env` and run `monitor.sh up`. Alertmanager sends through the multi stack's mail sender (`RELAY_SMTP_URL`, `RELAY_EMAIL_CHANNEL_CREDENTIAL` and `RELAY_EMAIL_FROM` from `multi.env`, read at each up, never copied); to use another, set `ALERT_SMTP_SMARTHOST`, `ALERT_SMTP_USERNAME`, `ALERT_SMTP_PASSWORD` and `ALERT_EMAIL_FROM` in `monitor.env`. `monitor.sh test-alert` sends a ticket that resolves itself, mailed within about a minute. Pages repeat every 4 hours while firing, tickets every 12; the trial's lease-reclaim and failing-run alerts aren't mailed, since its chaos scenes cause them on purpose.
+7. The database exporters need `relay_monitor` on each stack, which `monitor.sh up` makes (`monitor-role.sql`, `pg_monitor` only) with `RELAY_MONITOR_DB_PASSWORD` from `monitor.env`, sent over psql's stdin. A stack that isn't running is skipped with a warning; run `monitor.sh up` again once it is.
+
 `monitor.sh status` shows the services, their memory and every scrape target's health; `monitor.sh logs` follows its own logs; `monitor.sh down` stops it and keeps the data volumes.
 
 - **Rotate the Grafana password.** Change `GRAFANA_ADMIN_PASSWORD` in `monitor.env` and run `monitor.sh up`. Grafana keeps no database between ups, so the env file is the only place the login lives; a dashboard edited in the UI is gone on the next up too, so dashboards change in `ops/observability/grafana/dashboards/`.
@@ -1769,8 +1773,11 @@ The api's and workers' own `/metrics` ports (9465, 9464) stay on the Docker netw
 - **A path answers 502.** The edge can't reach that tool: `monitor.sh status`, and check that the monitor project is up and joined to the trial's network.
 - **A target is down.** A new worker replica or a renamed stack needs its container name in `monitor/prometheus.yml`. `RELAY_MONITOR_TRIAL_NETWORK` and `RELAY_MONITOR_MULTI_NETWORK` in `monitor.env` name the two networks; `monitor.sh up` fails while either stack's network doesn't exist.
 - **No logs for a service.** Its container predates the logging labels: recreate it with `deploy.sh up` or `multi.sh`. One-shot jobs (migrate, seeds) don't take the overlays' logging and aren't shipped.
+- **No alert mail.** `docker logs relay-monitor-alertmanager-1` names the failure (a refused login is the sender's key; a rejected address is `ALERT_EMAIL_FROM` not being a verified sender). `ALERT_EMAIL_TO` empty means UI only, by design.
+- **Too many alert mails.** Silence the alert at `/alertmanager/` for a set time instead of changing the rules; a silence survives restarts.
+- **A database exporter is down.** `relay_monitor` is missing or has an old password on that stack: run `monitor.sh up` while the stack is running. `RELAY_MONITOR_TRIAL_DB` / `RELAY_MONITOR_MULTI_DB` (host:port/database) and `RELAY_MONITOR_TRIAL_DB_CONTAINER` / `RELAY_MONITOR_MULTI_DB_CONTAINER` name a renamed database.
 - **No traces.** `RELAY_VPS_TRACING` must be `true` in that stack's env file, and the container recreated. Jaeger keeps traces in memory, so a restart empties it.
-- **Memory.** `monitor.sh status` shows each service against its cap. Grafana is the largest, at about 280 MB of its 352 MB after a day, then Loki at about 135 MB, Alloy at about 115 MB, Prometheus at about 100 MB and Authelia at about 65 MB (each sign-in check adds 32 MB for a moment); one that is killed for memory restarts on its own. To take the whole stack off the host, `monitor.sh down` and empty `RELAY_VPS_MONITOR`.
+- **Memory.** `monitor.sh status` shows each service against its cap. Grafana is the largest, at about 320 MB of its 400 MB with both dashboards, then Loki at about 135 MB, Alloy at about 115 MB, Prometheus at about 100 MB and Authelia at about 65 MB (each sign-in check adds 32 MB for a moment); one that is killed for memory restarts on its own. To take the whole stack off the host, `monitor.sh down` and empty `RELAY_VPS_MONITOR`.
 
 **Left out for now.** These would each solve a real problem, but don't earn their memory or risk on this host yet.
 
@@ -1780,7 +1787,8 @@ The api's and workers' own `/metrics` ports (9465, 9464) stay on the Docker netw
 | Portainer | Starting, stopping and inspecting containers from a browser | It needs the Docker socket, which on a shared host is root on the host |
 | Dozzle | Live container logs in a browser | Loki in Grafana already searches the same lines |
 | Sentry or GlitchTip | Grouped errors with stack traces and releases | 1 GB or more of memory; Loki's error lines plus traces cover the demo |
-| Telegram or chat paging | Alerts on a phone, not in a mailbox | Email through the existing mail sender comes first |
+| Telegram or chat paging | Alerts on a phone, not in a mailbox | Email through the existing mail sender comes first; a Telegram receiver is a few lines in `monitor/alertmanager.yml` and a bot token |
+| Host network numbers | Traffic in and out of the VPS | node_exporter would need the host's network namespace; it stays in its own |
 | Grafana sign-in through Authelia | One login instead of two | Grafana would trust a `Remote-User` header, so it must only ever be reached through the edge; worth doing once that is pinned down |
 | Jaeger on disk (Badger) | Traces that survive a restart | Disk and memory on a demo host; traces matter for the last hour or two |
 | Longer retention | Metrics past 7 days and logs past 3 | The shared disk; the 30-day SLOs read the 7 days there are |

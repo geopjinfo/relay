@@ -5,6 +5,7 @@
 #   bash deploy/hosted-trial/vps/monitor/monitor.sh logs     follow its own logs
 #   bash deploy/hosted-trial/vps/monitor/monitor.sh down     stop it; the data volumes stay
 #   bash deploy/hosted-trial/vps/monitor/monitor.sh auth-code   the latest Authelia one-time code
+#   bash deploy/hosted-trial/vps/monitor/monitor.sh test-alert  send a test alert through Alertmanager
 # The logins live in one file outside the repository, made on the first run and kept after:
 # RELAY_MONITOR_ENV, default ~/.config/relay-trial/monitor.env (mode 600). Authelia's users file
 # sits beside it (authelia-users.yml), holding only the password's argon2id hash.
@@ -26,20 +27,63 @@ command -v docker >/dev/null || die "docker is not installed"
 case "$ENV_FILE" in /*) ;; *) die "RELAY_MONITOR_ENV must be an absolute path, outside the repository" ;; esac
 
 AUTH_USERS=${RELAY_MONITOR_AUTH_USERS:-$(dirname "$ENV_FILE")/authelia-users.yml}
+# The multi stack's env file, whose mail sender Alertmanager borrows unless monitor.env names one.
+MAIL_ENV=${RELAY_MONITOR_MAIL_ENV:-$(dirname "$ENV_FILE")/multi.env}
+ROLE_SQL=deploy/hosted-trial/vps/monitor/monitor-role.sql
 AUTHELIA_IMAGE=$(sed -n 's/^ *image: \(authelia\/authelia:[^ ]*\)$/\1/p' "$COMPOSE_FILE_PATH")
 
 setting() {
   [ -f "$ENV_FILE" ] && sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1
 }
 
+mail_setting() {
+  [ -f "$MAIL_ENV" ] && sed -n "s/^$1=//p" "$MAIL_ENV" | tail -n 1
+}
+
 compose() {
-  # The public origin and host come from RELAY_MONITOR_URL: Prometheus builds its links from the
-  # first, and Authelia's cookie and portal address from the second.
+  # The public origin and host come from RELAY_MONITOR_URL: Prometheus and Alertmanager build
+  # their links from the first, and Authelia's cookie and portal address from the second.
   local url origin
   url=$(setting RELAY_MONITOR_URL || true)
   origin=${url%/grafana/}
+  # Without its own ALERT_SMTP_PASSWORD, Alertmanager sends through the multi stack's mail sender:
+  # RELAY_SMTP_URL (smtps://user@host:port), its credential and the address it sends from. They're
+  # handed over here, not copied into monitor.env, so a rotated key needs no second edit.
+  local smtp_url="" smtp_host="" smtp_user="" mail_from="" mail_password=""
+  if [ -z "$(setting ALERT_SMTP_PASSWORD || true)" ]; then
+    smtp_url=$(mail_setting RELAY_SMTP_URL || true)
+    smtp_url=${smtp_url#smtp*://}
+    case "$smtp_url" in *@*) smtp_user=${smtp_url%%@*} smtp_url=${smtp_url#*@} ;; esac
+    smtp_host=${smtp_url%%/*}
+    mail_from=$(mail_setting RELAY_EMAIL_FROM || true)
+    # "Relay <apps@example.com>" -> apps@example.com
+    case "$mail_from" in *'<'*'>'*) mail_from=${mail_from##*<} mail_from=${mail_from%%>*} ;; esac
+    mail_password=$(mail_setting RELAY_EMAIL_CHANNEL_CREDENTIAL || true)
+  fi
   RELAY_MONITOR_ORIGIN=$origin RELAY_MONITOR_DOMAIN=${origin#*://} RELAY_MONITOR_AUTH_USERS=$AUTH_USERS \
+    ALERT_SMTP_SMARTHOST=${smtp_host:-$(setting ALERT_SMTP_SMARTHOST || true)} \
+    ALERT_SMTP_USERNAME=${smtp_user:-$(setting ALERT_SMTP_USERNAME || true)} \
+    ALERT_EMAIL_FROM=${mail_from:-$(setting ALERT_EMAIL_FROM || true)} \
+    ALERT_SMTP_PASSWORD=${mail_password:-$(setting ALERT_SMTP_PASSWORD || true)} \
     docker compose -p "$PROJECT" -f "$COMPOSE_FILE_PATH" --env-file "$ENV_FILE" "$@"
+}
+
+# relay_monitor on each stack's database, for postgres_exporter: created if missing, its password
+# set from monitor.env on every up (monitor-role.sql). The password goes over psql's stdin, never
+# on a command line. A stack that isn't running is skipped; its exporter shows as down.
+db_roles() {
+  local password container
+  password=$(setting RELAY_MONITOR_DB_PASSWORD)
+  [[ "$password" =~ ^[0-9a-f]{48}$ ]] || die "RELAY_MONITOR_DB_PASSWORD in $ENV_FILE should be 48 hex characters"
+  for container in "${RELAY_MONITOR_TRIAL_DB_CONTAINER:-relay-trial-postgres-1}" "${RELAY_MONITOR_MULTI_DB_CONTAINER:-relay-multi-postgres-1}"; do
+    if [ -z "$(docker ps -q --filter "name=^${container}$")" ]; then
+      echo "monitor.sh: $container isn't running; its database exporter will show as down" >&2
+      continue
+    fi
+    { printf '\\set pw %s\n' "$password"; cat "$ROLE_SQL"; } |
+      docker exec -i "$container" psql -X -q -v ON_ERROR_STOP=1 -U relay -d relay >/dev/null ||
+      die "couldn't set up relay_monitor on $container"
+  done
 }
 
 make_env() {
@@ -90,6 +134,13 @@ add_missing() {
     [ ${#value} -eq 64 ] || die "openssl made a short $key"
     append_setting "$key" "$value"
   done
+  if [ -z "$(setting RELAY_MONITOR_DB_PASSWORD)" ]; then
+    value=$(openssl rand -hex 24) || die "openssl couldn't make RELAY_MONITOR_DB_PASSWORD"
+    [ ${#value} -eq 48 ] || die "openssl made a short RELAY_MONITOR_DB_PASSWORD"
+    append_setting RELAY_MONITOR_DB_PASSWORD "$value"
+  fi
+  # Where alerts are mailed; empty keeps them in Alertmanager's UI.
+  grep -q '^ALERT_EMAIL_TO=' "$ENV_FILE" || append_setting ALERT_EMAIL_TO ''
   # Not a guessable name, so nobody can aim failed sign-ins at it.
   if [ -z "$(setting AUTHELIA_USER)" ]; then
     value=$(openssl rand -hex 4) || die "openssl couldn't make AUTHELIA_USER"
@@ -152,6 +203,7 @@ case "${1:-}" in
       die "set RELAY_MONITOR_URL in $ENV_FILE to the trial's https address with /grafana/ and no port, such as https://trial.example.com/grafana/"
     add_missing
     make_users
+    db_roles
     # A running stack already holds its share, so only a first start is checked.
     if [ -z "$(compose ps -q 2>/dev/null)" ] && [ -r /proc/meminfo ]; then
       avail=$(available_mb)
@@ -180,5 +232,13 @@ case "${1:-}" in
   # Registering a TOTP device asks for a one-time code, which Authelia writes to a file instead of
   # mailing it.
   auth-code) compose exec -T authelia tail -n 30 /data/notification.txt ;;
-  *) die "usage: monitor.sh up|status|logs|down|auth-code" ;;
+  # An alert that resolves itself in five minutes, to see a mail arrive.
+  test-alert)
+    compose exec -T alertmanager amtool alert add --alertmanager.url=http://127.0.0.1:9093 \
+      alertname=MonitoringTestAlert severity=ticket stack=monitor \
+      --annotation=summary="A test alert from monitor.sh; nothing is wrong." \
+      --end="$(date -u -d '+5 minutes' +%Y-%m-%dT%H:%M:%SZ)"
+    echo "Sent; it's mailed after Alertmanager's group wait (about 30 s) if ALERT_EMAIL_TO is set."
+    ;;
+  *) die "usage: monitor.sh up|status|logs|down|auth-code|test-alert" ;;
 esac

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
-// REQ-800 (D-3330, D-3332): monitoring on the hosted trial's shared VPS.
+// REQ-800 (D-3330, D-3332, D-3333): monitoring on the hosted trial's shared VPS.
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const read = (path: string): string => readFileSync(join(repoRoot, path), 'utf8');
 const record = (v: unknown): Record<string, unknown> =>
@@ -64,13 +64,17 @@ describe('REQ-800: the monitoring stack stays small and shut', () => {
   const limits = (name: string) =>
     record(record(record(record(svc[name])['deploy'])['resources'])['limits']);
 
-  it('REQ-800: runs Prometheus, Loki, Alloy, Grafana, Jaeger and Authelia, each under a memory cap, 1.5 GiB at most together', () => {
+  it('REQ-800: runs the monitoring services, each under a memory cap, 1.75 GiB at most together', () => {
     expect(Object.keys(svc).sort()).toEqual([
+      'alertmanager',
       'alloy',
       'authelia',
       'grafana',
       'jaeger',
       'loki',
+      'node-exporter',
+      'postgres-exporter-multi',
+      'postgres-exporter-trial',
       'prometheus',
     ]);
     let total = 0;
@@ -82,7 +86,7 @@ describe('REQ-800: the monitoring stack stays small and shut', () => {
       );
       total += memory;
     }
-    expect(total).toBeLessThanOrEqual(1.5 * 1024 ** 3);
+    expect(total).toBeLessThanOrEqual(1.75 * 1024 ** 3);
   });
 
   it('REQ-800: keeps metrics 7 days and logs 3 days', () => {
@@ -135,7 +139,17 @@ describe('REQ-800: the monitoring stack stays small and shut', () => {
       expect(record(s)['security_opt'], name).toEqual(['no-new-privileges:true']);
     }
     expect(record(svc['alloy'])['cap_add']).toEqual(['DAC_OVERRIDE']);
-    for (const name of ['prometheus', 'loki', 'grafana', 'jaeger', 'authelia'])
+    for (const name of [
+      'prometheus',
+      'loki',
+      'grafana',
+      'jaeger',
+      'authelia',
+      'alertmanager',
+      'node-exporter',
+      'postgres-exporter-trial',
+      'postgres-exporter-multi',
+    ])
       expect(record(svc[name])['cap_add'], name).toBeUndefined();
   });
 
@@ -298,6 +312,119 @@ describe('REQ-800: Authelia in front of the ops paths', () => {
   });
 });
 
+describe('REQ-800: alerts and the host’s and databases’ numbers', () => {
+  const svc = services([MONITOR], { ...AUTH_ENV, GRAFANA_ADMIN_PASSWORD: 'x'.repeat(48) });
+  const prom = record(parse(read(`${DIR}/prometheus.yml`)));
+
+  it('REQ-800: Prometheus sends alerts to Alertmanager and scrapes the exporters and it', () => {
+    const am = list(record(prom['alerting'])['alertmanagers']).map(record);
+    expect(list(record(list(am[0]?.['static_configs'])[0])['targets'])).toEqual([
+      'alertmanager:9093',
+    ]);
+    const jobs = list(prom['scrape_configs']).map(record);
+    const targets = (job: string) =>
+      list(jobs.find((j) => j['job_name'] === job)?.['static_configs'])
+        .map(record)
+        .flatMap((c) =>
+          list(c['targets']).map(
+            (t) =>
+              `${typeof record(c['labels'])['stack'] === 'string' ? String(record(c['labels'])['stack']) : '-'} ${String(t)}`,
+          ),
+        );
+    expect(targets('node')).toEqual(['- node-exporter:9100']);
+    expect(targets('postgres')).toEqual([
+      'trial postgres-exporter-trial:9187',
+      'multi postgres-exporter-multi:9187',
+    ]);
+    expect(targets('alertmanager')).toEqual(['- alertmanager:9093']);
+    expect(list(prom['rule_files'])).toContain('/etc/prometheus/vps-rules/*.rules.yml');
+  });
+
+  it('REQ-800: node_exporter reads the host read-only and nothing touches the Docker socket', () => {
+    const vols = list(record(svc['node-exporter'])['volumes']).map(record);
+    expect(vols.map((v) => `${String(v['source'])}:${String(v['target'])}`).sort()).toEqual([
+      '/:/rootfs',
+      '/proc:/host/proc',
+      '/sys:/host/sys',
+    ]);
+    for (const v of vols) expect(v['read_only'], String(v['target'])).toBe(true);
+    expect(record(svc['node-exporter'])['pid']).toBeUndefined();
+    expect(record(svc['node-exporter'])['network_mode']).toBeUndefined();
+  });
+
+  it('REQ-800: each postgres_exporter logs in as relay_monitor on its own stack’s network only', () => {
+    for (const [stack, net] of [
+      ['trial', 'trial'],
+      ['multi', 'multi'],
+    ] as const) {
+      const e = record(svc[`postgres-exporter-${stack}`]);
+      expect(record(e['environment'])).toMatchObject({
+        DATA_SOURCE_URI: `relay-${stack}-postgres-1:5432/relay?sslmode=disable`,
+        DATA_SOURCE_USER: 'relay_monitor',
+      });
+      expect(Object.keys(record(e['networks'])).sort()).toEqual(['default', net].sort());
+    }
+    const sql = read(`${DIR}/monitor-role.sql`);
+    expect(sql).toContain('GRANT pg_monitor TO relay_monitor;');
+    expect(sql).toMatch(/NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS/);
+    expect(sql).toContain("PASSWORD :'pw'");
+    expect(sql).not.toMatch(/GRANT (SELECT|ALL|INSERT|UPDATE|DELETE)/i);
+  });
+
+  it('REQ-800: Alertmanager starts from its script, with the password kept out of its config', () => {
+    const am = record(svc['alertmanager']);
+    expect(list(am['entrypoint'])).toEqual(['/bin/sh', '/etc/alertmanager/alertmanager-start.sh']);
+    expect(list(am['command']).map(String)).toContain(
+      '--web.external-url=https://trial.example.com/alertmanager/',
+    );
+    const template = read(`${DIR}/alertmanager.yml`);
+    expect(template).toContain('smtp_auth_password_file: /tmp/alertmanager/smtp-password');
+    expect(template).not.toMatch(/smtp_auth_password:/);
+    expect(read(`${DIR}/alertmanager-start.sh`)).toMatch(
+      /unset ALERT_SMTP_PASSWORD\n\nexec \/bin\/alertmanager/,
+    );
+    expect(record(record(record(am['networks'])['trial']))['aliases']).toEqual([
+      'relay-monitor-alertmanager',
+    ]);
+    expect(read('deploy/hosted-trial/vps/edge-monitor/on.caddy')).toContain(
+      'reverse_proxy {$RELAY_MONITOR_ALERTMANAGER_HOST:relay-monitor-alertmanager}:9093',
+    );
+  });
+
+  it('REQ-800: the VPS rules alert on the disk, memory, load, exporters and databases', () => {
+    const groups = list(record(parse(read(`${DIR}/prometheus-rules/vps.rules.yml`)))['groups']).map(
+      record,
+    );
+    const rules = list(groups[0]?.['rules']).map(record);
+    expect(
+      rules.map((r) => `${String(r['alert'])} ${String(record(r['labels'])['severity'])}`),
+    ).toEqual([
+      'VpsDiskFilling ticket',
+      'VpsDiskFull page',
+      'VpsMemoryLow page',
+      'VpsLoadHigh ticket',
+      'VpsExporterDown ticket',
+      'RelayDatabaseDown page',
+      'RelayDatabaseConnectionsHigh ticket',
+      'RelayDatabaseDeadlocks ticket',
+    ]);
+  });
+
+  it('REQ-800: Grafana gets the host and databases dashboard beside the Relay one', () => {
+    const vols = list(record(svc['grafana'])['volumes']).map(record);
+    const targets = vols.map((v) => String(v['target']));
+    expect(targets).toContain('/var/lib/grafana/dashboards/relay');
+    expect(targets).toContain('/var/lib/grafana/dashboards/vps');
+    const dash = record(JSON.parse(read(`${DIR}/dashboards/vps-host.json`)));
+    expect(dash['uid']).toBe('relay-vps-host');
+    const exprs = list(dash['panels'])
+      .map(record)
+      .flatMap((p) => list(p['targets']).map((t) => String(record(t)['expr'])));
+    expect(exprs.some((e) => e.includes('node_memory_MemAvailable_bytes'))).toBe(true);
+    expect(exprs.some((e) => e.includes('pg_stat_activity_count'))).toBe(true);
+  });
+});
+
 describe('REQ-800: what Prometheus and Alloy read', () => {
   it('REQ-800: scrapes each stack’s api and workers by container name, under the profile’s job names', () => {
     const prom = record(parse(read(`${DIR}/prometheus.yml`)));
@@ -430,6 +557,9 @@ describe('REQ-800: monitor.sh', () => {
     [
       '#!/bin/sh',
       'echo "docker $*" >>"$DOCKER_LOG"',
+      'case "$1 $2" in "compose -p") echo "env ALERT_SMTP_SMARTHOST=$ALERT_SMTP_SMARTHOST ALERT_SMTP_USERNAME=$ALERT_SMTP_USERNAME ALERT_EMAIL_FROM=$ALERT_EMAIL_FROM ALERT_SMTP_PASSWORD=$ALERT_SMTP_PASSWORD" >>"$DOCKER_LOG" ;; esac',
+      'case "$*" in "ps -q --filter name=^relay-"*) echo 0123abcd ;; esac',
+      'case "$*" in "exec -i "*) sed "s/^/stdin: /" >>"$DOCKER_LOG" ;; esac',
       'case "$*" in *"crypto hash generate argon2"*)',
       '  echo "Random Password: Abcdefghijklmnopqrstuvwxyz012345"',
       "  echo 'Digest: $argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHQ$aGFzaGhhc2g' ;;",
@@ -555,6 +685,61 @@ describe('REQ-800: monitor.sh', () => {
     const after = readFileSync(envFile, 'utf8');
     expect(after).toMatch(/^RELAY_MONITOR_MULTI_NETWORK=relay-multi_default$/m);
     expect(after).toMatch(/^AUTHELIA_SESSION_SECRET=[0-9a-f]{64}$/m);
+  });
+
+  it('REQ-800: makes the databases’ monitoring password once and sets it up on both stacks over stdin', () => {
+    const dir = join(tmp, 'db');
+    const envFile = join(dir, 'monitor.env');
+    run(envFile, '0');
+    setUrl(envFile, 'https://trial.example.com/grafana/');
+    writeFileSync(join(tmp, 'docker.log'), '');
+    expect(run(envFile, '0').status).toBe(0);
+    const env = readFileSync(envFile, 'utf8');
+    const password = /^RELAY_MONITOR_DB_PASSWORD=([0-9a-f]{48})$/m.exec(env)?.[1];
+    expect(password).toBeDefined();
+    expect(env).toMatch(/^ALERT_EMAIL_TO=$/m);
+    const log = readFileSync(join(tmp, 'docker.log'), 'utf8');
+    for (const c of ['relay-trial-postgres-1', 'relay-multi-postgres-1'])
+      expect(log).toContain(`docker exec -i ${c} psql -X -q -v ON_ERROR_STOP=1 -U relay -d relay`);
+    // On stdin only: never in an argument list another user could read.
+    expect(log).toContain(`stdin: \\set pw ${String(password)}`);
+    expect(log).toContain('stdin: GRANT pg_monitor TO relay_monitor;');
+    expect(
+      log.split('\n').filter((l) => l.startsWith('docker ') && l.includes(String(password))),
+    ).toEqual([]);
+  });
+
+  it('REQ-800: Alertmanager borrows the multi stack’s mail sender unless monitor.env names one', () => {
+    const dir = join(tmp, 'mail');
+    const envFile = join(dir, 'monitor.env');
+    run(envFile, '0');
+    setUrl(envFile, 'https://trial.example.com/grafana/');
+    writeFileSync(
+      join(dir, 'multi.env'),
+      [
+        'RELAY_SMTP_URL=smtps://resend@smtp.resend.com:465',
+        'RELAY_EMAIL_CHANNEL_CREDENTIAL=re_test_key',
+        'RELAY_EMAIL_FROM=Relay <apps@example.com>',
+        '',
+      ].join('\n'),
+    );
+    writeFileSync(join(tmp, 'docker.log'), '');
+    expect(run(envFile, '0').status).toBe(0);
+    expect(readFileSync(join(tmp, 'docker.log'), 'utf8')).toContain(
+      'env ALERT_SMTP_SMARTHOST=smtp.resend.com:465 ALERT_SMTP_USERNAME=resend ALERT_EMAIL_FROM=apps@example.com ALERT_SMTP_PASSWORD=re_test_key',
+    );
+    // Not copied into monitor.env: a rotated key needs one edit.
+    expect(readFileSync(envFile, 'utf8')).not.toContain('re_test_key');
+
+    writeFileSync(
+      envFile,
+      `${readFileSync(envFile, 'utf8')}ALERT_SMTP_SMARTHOST=mail.example.com:587\nALERT_SMTP_USERNAME=ops\nALERT_EMAIL_FROM=ops@example.com\nALERT_SMTP_PASSWORD=own\n`,
+    );
+    writeFileSync(join(tmp, 'docker.log'), '');
+    expect(run(envFile, '0').status).toBe(0);
+    expect(readFileSync(join(tmp, 'docker.log'), 'utf8')).toContain(
+      'env ALERT_SMTP_SMARTHOST=mail.example.com:587 ALERT_SMTP_USERNAME=ops ALERT_EMAIL_FROM=ops@example.com ALERT_SMTP_PASSWORD=own',
+    );
   });
 
   it('REQ-800: refuses an env file path that isn’t absolute', () => {
