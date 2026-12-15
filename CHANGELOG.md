@@ -26,6 +26,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Feature and use-case cards lift 4 px with a deeper shadow on hover and keyboard focus, and FAQ answers open with a short fade and height where the browser supports it (REQ-399, D-3145).
 
 ### Fixed
+- `deploy.sh up` (REQ-486, #1428): an `edge-snippets` hash file that is missing now counts as a changed hash, so the edge is recreated and the file written instead of the run stopping at a `chmod` on a file that is not there. The store step is a plain `if` block, the test proves the new file is owner-only when it is moved into place and that the folder made is 700, and the packaging test sees a stray file in a snippet subfolder. `RELAY_VPS_SNIPPETS_DIR` is documented in the runbook.
 - The hosted trial's `deploy.sh up` removes the demo account's old Prism-lite container once the trial runs without the account, so a stale image no longer lingers after the cut-over (REQ-486, D-3326, no issue).
 - On a phone, the tab bar takes taps again on the Runs page, where the list's animated rows sat over it; dialogs and sheets still cover the bar (REQ-241, D-3321, no issue).
 - The landing page's console shots are re-recorded from the current console (REQ-398, D-3321, no issue).
