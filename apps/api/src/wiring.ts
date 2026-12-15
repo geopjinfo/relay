@@ -32,7 +32,6 @@ import {
   createSecretReader,
   createSecretRepository,
   createConnectionRepository,
-  createOrgConnectionRepository,
   createDemoRepository,
   createTeamsConversationRepository,
   createIntegrationRepository,
@@ -532,6 +531,7 @@ import {
   connectionRoutesFor,
   mcpConnectionViews,
   orgConnectionRoutesFor,
+  triggerConnectionRepositories,
 } from './wiring/connections.js';
 import { gatewayKeyRoutesFor } from './wiring/gateway-keys.js';
 
@@ -885,12 +885,7 @@ export function changeFeedRepositories(opts: {
       return {
         ...createRepositories(ex, scope),
         ...(opts.secrets ? { secrets: createSecretRepository(ex, scope) } : {}),
-        ...(opts.connections === true
-          ? {
-              connections: createConnectionRepository(ex, scope),
-              orgConnections: createOrgConnectionRepository(ex, scope),
-            }
-          : {}),
+        ...(opts.connections === true ? triggerConnectionRepositories(ex, scope) : {}),
         ...(opts.secretBindings === true
           ? {
               apiKeys: createApiKeyRepository(ex, scope),
@@ -1308,12 +1303,7 @@ export function wireApi(w: Wiring): WiredApi {
           (ex) => ({
             ...createRepositories(ex, currentScope()),
             ...(secretsOn ? { secrets: createSecretRepository(ex, currentScope()) } : {}),
-            ...(connectionsOn
-              ? {
-                  connections: createConnectionRepository(ex, currentScope()),
-                  orgConnections: createOrgConnectionRepository(ex, currentScope()),
-                }
-              : {}),
+            ...(connectionsOn ? triggerConnectionRepositories(ex, currentScope()) : {}),
             ...(secretBindingsOn
               ? {
                   apiKeys: createApiKeyRepository(ex, currentScope()),

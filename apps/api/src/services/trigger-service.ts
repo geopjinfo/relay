@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import {
-  definitionConnectionNames,
   definitionSecretNames,
   FAILURE_TRIGGER,
   SecretsUnavailableError,
@@ -18,7 +17,6 @@ import type {
   ConnectionRepository,
   FailureStep,
   OrgConnectionRepository,
-  ScopedVersion,
   SecretBinding,
   SecretRepository,
   TriggerKeyRepository,
@@ -50,6 +48,7 @@ import { startRunTrace, type RunTrace } from '../observability/tracing.js';
 import { recordAudit } from './audit.js';
 import { undoContext } from '../lib/undo-context.js';
 import { fail, ok, type Result, type ServiceFailure } from './result.js';
+import { connectionPinFields, pinConnections } from './connection-pins.js';
 import {
   orgQueueAdmits,
   planAdmits,
@@ -645,50 +644,6 @@ export function createTriggerService(deps: {
   }
 
   /**
-   * The current version of each connection the definition references, read in the trigger's own
-   * transaction like the secret pins (REQ-460, D-1272). A name the workspace doesn't have, or a
-   * disabled one, refuses the trigger: the run could only fail at that step. Null when
-   * connections are off or nothing is referenced; with them off a `$connection` object is v1
-   * data and pins nothing.
-   */
-  async function pinConnections(
-    repos: TriggerRepositories,
-    definition: TriggerTarget['definition'],
-  ): Promise<
-    Result<{
-      readonly workspace: Readonly<Record<string, number>>;
-      readonly org: Readonly<Record<string, number>>;
-    } | null>
-  > {
-    if (deps.connections !== true) return ok(null);
-    const names = definitionConnectionNames(definition);
-    if (names.length === 0) return ok(null);
-    if (repos.connections === undefined) throw new Error('the connection repository is not wired');
-    // A workspace connection of a name replaces the org's, in any status (REQ-450's rule).
-    const current: ReadonlyMap<string, ScopedVersion> =
-      repos.orgConnections === undefined
-        ? new Map(
-            [...(await repos.connections.currentVersions(names))].map(([n, version]) => [
-              n,
-              { scope: 'workspace' as const, version },
-            ]),
-          )
-        : await repos.orgConnections.resolve(names);
-    const missing = names.filter((n) => !current.has(n));
-    if (missing.length > 0) {
-      return fail(
-        'connection_missing',
-        `the workflow uses ${missing.join(', ')}, which ${missing.length === 1 ? 'is' : 'are'} missing or disabled`,
-      );
-    }
-    const pinned = (scope: ScopedVersion['scope']) =>
-      Object.fromEntries(
-        [...current].flatMap(([n, v]) => (v.scope === scope ? [[n, v.version] as const] : [])),
-      );
-    return ok({ workspace: pinned('workspace'), org: pinned('org') });
-  }
-
-  /**
    * Queue admission (REQ-261, D-400), in the trigger's own transaction once every client error
    * has been ruled out, so a refusal never hides one. It reads at most `maxReadyJobs` entries of
    * the partial ready index. A scheduled fire is exempt: refusing it would only skip an
@@ -854,7 +809,7 @@ export function createTriggerService(deps: {
     if (!tenant.ok) return tenant;
     const pins = await pinSecrets(repos, wf, tenant.value);
     if (!pins.ok) return pins;
-    const connectionPins = await pinConnections(repos, wf.definition);
+    const connectionPins = await pinConnections(deps.connections === true, repos, wf.definition);
     if (!connectionPins.ok) return connectionPins;
     // Operator re-runs still go through admission even when they carry handler provenance.
     const admissionTrigger = extra.rerunOf === undefined ? triggerType : 'manual';
@@ -895,14 +850,7 @@ export function createTriggerService(deps: {
       traceParent: trace.traceParent,
       ...(pins.value.pins === null ? {} : { secretPins: pins.value.pins }),
       ...(pins.value.binding === null ? {} : { secretBinding: pins.value.binding }),
-      ...(connectionPins.value === null
-        ? {}
-        : {
-            connectionPins: connectionPins.value.workspace,
-            ...(Object.keys(connectionPins.value.org).length === 0
-              ? {}
-              : { orgConnectionPins: connectionPins.value.org }),
-          }),
+      ...connectionPinFields(connectionPins.value),
       ...(high ? { priorityCredit: true } : {}),
       ...(rules.concurrency === undefined ? {} : { concurrencyKey: true }),
       ...(rules.throttle === undefined ? {} : { throttleKey: true }),
