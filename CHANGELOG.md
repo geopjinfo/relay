@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- A re-run checks its input like a manual trigger (REQ-622, D-3424, #1548): `POST /runs/{id}/rerun` and bulk re-run refuse input that doesn't match the `usage.input_schema` of the version they serve with 422 `input_invalid`, including the original input re-run on a newer version, instead of starting a run that fails at a later step.
+
 ## [v2.0.1] - 2026-12-15
 
 ### Fixed
