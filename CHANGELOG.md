@@ -26,6 +26,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Feature and use-case cards lift 4 px with a deeper shadow on hover and keyboard focus, and FAQ answers open with a short fade and height where the browser supports it (REQ-399, D-3145).
 
 ### Fixed
+- Builder canvas and run playback review nits (REQ-354, REQ-355, D-3404, #687, #707): a link new in two edits in a row draws in again, a note added mid-glide no longer makes the links snap back, a waiting approval that is the current card keeps its ring clear of the outline, and the playback bar shows no position field when there is nothing to play.
 - The hosted trial's `deploy.sh up` removes the demo account's old Prism-lite container once the trial runs without the account, so a stale image no longer lingers after the cut-over (REQ-486, D-3326, no issue).
 - On a phone, the tab bar takes taps again on the Runs page, where the list's animated rows sat over it; dialogs and sheets still cover the bar (REQ-241, D-3321, no issue).
 - The landing page's console shots are re-recorded from the current console (REQ-398, D-3321, no issue).
