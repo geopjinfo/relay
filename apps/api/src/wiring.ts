@@ -2712,6 +2712,7 @@ export function wireApi(w: Wiring): WiredApi {
             createRerunController(
               triggerService,
               createRerunPreviewService(uow, w.catalog, declarations),
+              { idempotencyKeys },
             ),
             { inputCheck: usageOn },
           ),

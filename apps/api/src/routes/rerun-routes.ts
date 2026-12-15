@@ -1,9 +1,21 @@
 import { ErrorBody, RerunPreview, RerunRequest, RerunResponse, RunParams } from '@relay/contract';
+import { z } from 'zod';
 import type { RouteRegistrar } from '../app.js';
 import type { RerunController } from '../controllers/rerun-controller.js';
 import { actorOf } from './auth-prehandler.js';
 import { auditSourceFor } from './audit-source.js';
 import { sendResult } from './send-result.js';
+import { joinedHeader } from './trigger-routes.js';
+
+/** The re-run's Idempotency-Key, for the document (REQ-230); loose, so nothing is stripped. */
+const RerunKeyHeaders = z.looseObject({
+  'idempotency-key': z
+    .union([z.string(), z.array(z.string())])
+    .optional()
+    .describe(
+      '1 to 255 visible ASCII characters (0x21-0x7E); anything else is a 400. Scoped to this source run: the same key and body within 24 hours return the first re-run with `Idempotent-Replayed: true` and start nothing; the same key with another body is a 422 `idempotency_key_reused`.',
+    ),
+});
 
 /** Added to the re-run description when the input check is on (REQ-622, D-3424). */
 const INPUT_CHECK_NOTE =
@@ -60,9 +72,10 @@ export function rerunRoutes(
             'Starts a finished run again as a new run with its own id: new step keys, fresh ' +
             'approvals, and the original never reopens. Input is reused unless `input` is ' +
             "given; `version` is the original run's (default) or the current one. Side effects " +
-            'the original made may happen again.' +
+            'the original made may happen again. Send `Idempotency-Key` to make a retry safe.' +
             check,
           params: RunParams,
+          headers: RerunKeyHeaders,
           body: RerunRequest,
           response: {
             202: RerunResponse,
@@ -83,7 +96,13 @@ export function rerunRoutes(
       async (req, reply) =>
         sendResult(
           reply,
-          await controller.rerun(req.params.runId, req.body, req.log, auditSourceFor(req)),
+          await controller.rerun(
+            req.params.runId,
+            req.body,
+            req.log,
+            auditSourceFor(req),
+            joinedHeader(req.headers['idempotency-key']),
+          ),
         ),
     );
   };

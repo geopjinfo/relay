@@ -792,15 +792,23 @@ export async function getRerunPreview(
   ).body;
 }
 
-/** Starts a finished run again as a new run (REQ-230, D-326); the body carries the confirm. */
+/**
+ * Starts a finished run again as a new run (REQ-230, D-326); the body carries the confirm. The
+ * key makes a resend after a lost answer replay the first re-run instead of starting another.
+ */
 export async function rerunRun(
   client: ApiClient,
   runId: string,
   request: Omit<RerunRequest, 'confirm'>,
+  idempotencyKey: string,
 ): Promise<RerunResponse> {
   const body: RerunRequest = { confirm: true, ...request };
   return (
-    await client.request<RerunResponse>(`/runs/${seg(runId)}/rerun`, { method: 'POST', body })
+    await client.request<RerunResponse>(`/runs/${seg(runId)}/rerun`, {
+      method: 'POST',
+      body,
+      idempotencyKey,
+    })
   ).body;
 }
 

@@ -46,6 +46,7 @@ import {
 import type { Logger } from '../observability/logger.js';
 import { startRunTrace, type RunTrace } from '../observability/tracing.js';
 import { recordAudit } from './audit.js';
+import { claimRerunKey } from './rerun-keys.js';
 import { undoContext } from '../lib/undo-context.js';
 import { fail, ok, type Result, type ServiceFailure } from './result.js';
 import { connectionPinFields, pinConnections } from './connection-pin-service.js';
@@ -95,6 +96,8 @@ export interface QueuedRerun {
   readonly runId: string;
   readonly rerunOf: string;
   readonly workflowVersion: number;
+  /** An Idempotency-Key replay: the re-run an earlier request with this key and body started. */
+  readonly replayed?: boolean;
 }
 
 /** What `POST /runs/{id}/rerun` asks for; the route has already required `confirm: true`. */
@@ -105,6 +108,8 @@ export interface RerunOptions {
   readonly version: 'original' | 'current';
   /** The caller saw that side effects may repeat (REQ-482); recorded in the audit row. */
   readonly acknowledgedRepeats?: boolean;
+  /** Opt-in Idempotency-Key (REQ-230, REQ-229), scoped to the source run. */
+  readonly idempotencyKey?: string;
 }
 
 /** Statuses a run never leaves; only these are re-run (REQ-230). */
@@ -198,7 +203,7 @@ export interface TriggerService {
   rerunIn(
     repos: TriggerRepositories,
     runId: string,
-    options: RerunOptions & { readonly bulkActionId?: string },
+    options: RerunOptions & { readonly bulkActionId?: string; readonly runId?: string },
     log: Logger,
     source: AuditSource,
   ): Promise<Result<QueuedRerun>>;
@@ -1127,7 +1132,7 @@ export function createTriggerService(deps: {
         }
       }
     }
-    const id = runId();
+    const id = options.runId ?? runId();
     const triggerType = handlerRerun ? FAILURE_TRIGGER : 'manual';
     const res = await within(runTrace(original.workflowId), (trace) =>
       queueIn(repos, target, id, triggerType, input, trace, log, {
@@ -1153,7 +1158,28 @@ export function createTriggerService(deps: {
     log: Logger,
     source: AuditSource,
   ): Promise<Result<QueuedRerun>> =>
-    deps.uow.transaction((repos) => rerunIn(repos, sourceRunId, options, log, source));
+    deps.uow.transaction(async (repos) => {
+      const key = options.idempotencyKey;
+      if (key === undefined) return rerunIn(repos, sourceRunId, options, log, source);
+      // A key of another tenant is refused before a replay could hand it this run's re-run.
+      const tenant = await tenantFor(repos, source, await tenantOfRun(repos, sourceRunId));
+      if (!tenant.ok) return tenant;
+      // Claimed before the run exists, so a duplicate waits on the key; a refusal rolls it back.
+      const id = runId();
+      const claimed = await claimRerunKey(
+        repos,
+        sourceRunId,
+        { ...options, idempotencyKey: key },
+        id,
+        tenant.value,
+      );
+      if (!claimed.ok) return claimed;
+      if (claimed.value !== null) {
+        log.info({ run_id: claimed.value.runId, rerun_of: sourceRunId }, 'rerun replayed');
+        return ok(claimed.value);
+      }
+      return rerunIn(repos, sourceRunId, { ...options, runId: id }, log, source);
+    });
 
   return {
     rerunIn,
