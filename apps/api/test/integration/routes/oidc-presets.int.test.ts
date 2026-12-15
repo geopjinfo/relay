@@ -1,12 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  createApiKeyRepository,
   createAuditRepository,
   createUnitOfWork,
   createUserRepository,
   DEFAULT_ORG_ID,
+  DEFAULT_SCOPE,
   DEFAULT_WORKSPACE_ID,
   type WorkspaceRole,
 } from '@relay/db';
+import { mintApiKey } from '../../../src/lib/api-key.js';
 import { createOidcProvider } from '../../../src/lib/oidc-client.js';
 import { createArgon2Hasher } from '../../../src/lib/password.js';
 import { createUserAdminService } from '../../../src/services/user-admin-service.js';
@@ -125,6 +128,35 @@ describe('OIDC group roles (REQ-472)', () => {
       { before: { role: 'viewer' }, after: { role: 'admin' }, via: 'oidc_groups' },
       { before: { role: 'admin' }, after: { role: 'viewer' }, via: 'oidc_groups' },
     ]);
+  });
+
+  it('REQ-472: a sign-in that steps the role down revokes the member keys beyond the new role', async () => {
+    const u = await ssoUser(h, 'admin');
+    const keys = createApiKeyRepository(h.db, DEFAULT_SCOPE);
+    for (const [id, scopes] of [
+      ['key_grp_wide', ['runs:read', 'settings:manage']],
+      ['key_grp_narrow', ['runs:read', 'approvals:decide']],
+    ] as const) {
+      const minted = mintApiKey('test');
+      await keys.create({
+        id,
+        name: id,
+        prefix: minted.prefix,
+        secretSha256: minted.secretSha256,
+        scopes,
+        createdByUserId: u.id,
+        expiresAt: null,
+      });
+    }
+    await signIn(h, idp, {
+      sub: 'grp-keys',
+      email: u.email,
+      email_verified: true,
+      groups: ['relay-approvers'],
+    });
+    expect(await roleOf(h, u.id)).toBe('approver');
+    expect((await keys.get('key_grp_wide'))?.revokedAt).not.toBeNull();
+    expect((await keys.get('key_grp_narrow'))?.revokedAt).toBeNull();
   });
 
   it('REQ-472: no mapped group leaves the role as it is, and an owner is never changed', async () => {
