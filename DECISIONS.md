@@ -10490,3 +10490,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Known gap (follow-up issue):** the org members page's `relay_update_org_member` (0157) revokes keys only in the workspaces it drops the member from; a workspace role it lowers keeps their keys beyond the new role. Closing it needs a migration, kept out of this change.
 - **Why:** a key should never reach further than the person who made it can now reach. A revoked key shows as revoked in the key list, while silently narrowing a key would change what an integration can do without telling its owner.
 - **Alternatives:** revoke every key on any demotion (breaks a read-only CI key for no gain); narrow scopes in place (a silent behaviour change, and a key left with no scope would need revoking anyway); a trigger on `workspace_memberships` (hides the rule from the services and would also fire under the org functions, which already revoke).
+
+## D-3423 A session a project grant narrows can't deliver wait events or complete waitpoints
+- **Date:** 2026-12-15
+- **Context:** #1547. `POST /wait-events` and `POST /waitpoints/{id}/complete` took `runs:trigger` on the workspace only, so an editor capped to viewer on a project could still resume that project's waiting runs with their own payload as the step output, which REQ-451 and D-1183 forbid.
+- **Decision:** both routes use the `runs` target, as the bulk actions do: a session that a cap could narrow for `runs:trigger` is refused them; API keys, admins, owners and uncapped members are unchanged.
+- **Why:** a delivery by name can reach waitpoints in many workflows, so there is no single workflow to check; reusing the bulk routes' rule keeps one place that decides it.
+- **Alternatives:** resolving the waitpoint's workflow and checking the role there would let a capped editor complete waitpoints outside the capped project, but it covers only one of the two routes and adds a lookup to the auth hook; it can follow if capped members need it.
