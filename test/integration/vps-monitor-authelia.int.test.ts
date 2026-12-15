@@ -118,16 +118,25 @@ const forwarded = (uri: string) => ({
   'X-Forwarded-For': '203.0.113.7',
 });
 
-async function check(uri: string, cookie?: string, host = DOMAIN) {
+async function check(
+  uri: string,
+  cookie?: string,
+  host = DOMAIN,
+  extra: Record<string, string> = {},
+) {
   return fetch(`${base}/api/authz/forward-auth`, {
     redirect: 'manual',
     headers: {
       ...forwarded(uri),
       'X-Forwarded-Host': host,
       ...(cookie === undefined ? {} : { Cookie: cookie }),
+      ...extra,
     },
   });
 }
+const basic = (user: string, password: string) => ({
+  Authorization: `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`,
+});
 
 const portalHeaders = (cookie?: string) => ({
   'Content-Type': 'application/json',
@@ -151,7 +160,13 @@ const sessionOf = (r: Response) =>
 
 describe('REQ-800: Authelia in front of the ops paths', () => {
   it('REQ-800: a request with no session is sent to the portal, which carries where it was going', async () => {
-    for (const uri of ['/grafana/', '/prometheus/graph', '/jaeger/search', '/docs']) {
+    for (const uri of [
+      '/grafana/',
+      '/prometheus/graph',
+      '/jaeger/search',
+      '/pgweb/trial/',
+      '/docs',
+    ]) {
       const r = await check(uri);
       expect(r.status, uri).toBe(302);
       const location = new URL(r.headers.get('location') ?? '');
@@ -169,6 +184,15 @@ describe('REQ-800: Authelia in front of the ops paths', () => {
     const r = await check('/grafana/', cookie);
     expect(r.status).not.toBe(200);
     expect(r.headers.get('remote-user')).toBeNull();
+    // Nor does the password sent as a header instead of through the portal: cookie sessions only.
+    for (const header of [
+      basic('admin', PASSWORD),
+      { 'Proxy-Authorization': basic('admin', PASSWORD).Authorization },
+    ]) {
+      const viaHeader = await check('/grafana/', undefined, DOMAIN, header);
+      expect(viaHeader.status).not.toBe(200);
+      expect(viaHeader.headers.get('remote-user')).toBeNull();
+    }
   });
 
   it('REQ-800: with the TOTP step too, each ops path passes and names the user; another domain is refused', async () => {
@@ -186,6 +210,10 @@ describe('REQ-800: Authelia in front of the ops paths', () => {
       expect(r.status, uri).toBe(200);
       expect(r.headers.get('remote-user'), uri).toBe('admin');
     }
+    // pgweb's own login rides along in Authorization; Authelia neither reads it nor minds it.
+    const pgweb = await check('/pgweb/trial/', elevated, DOMAIN, basic('ops', 'pgweb-password'));
+    expect(pgweb.status).toBe(200);
+    expect(pgweb.headers.get('remote-user')).toBe('admin');
     const elsewhere = await check('/grafana/', elevated, 'other.example.com');
     expect(elsewhere.status).not.toBe(200);
     expect(elsewhere.headers.get('remote-user')).toBeNull();

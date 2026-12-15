@@ -21,6 +21,8 @@ const AUTH = '127.0.0.7';
 const PROMETHEUS = '127.0.0.8';
 const JAEGER = '127.0.0.9';
 const ALERTMANAGER = '127.0.0.10';
+const PGWEB_TRIAL = '127.0.0.11';
+const PGWEB_MULTI = '127.0.0.12';
 const PORTAL = 'https://relay.example.com/authelia/';
 const STUBS = `
 :9091 {
@@ -41,7 +43,7 @@ const STUBS = `
 	}
 	respond "{http.request.local.host} {http.request.uri.path} {http.request.header.Remote-User}|{http.request.header.Remote-Email}"
 }
-:8080, :3000, :9090, :9093, :16686 {
+:8080, :3000, :9090, :9093, :16686, :8081 {
 	respond "{http.request.local.host} {http.request.uri.path} {http.request.header.Remote-User}|{http.request.header.Remote-Email}"
 }
 `;
@@ -63,6 +65,8 @@ async function edgeWith(monitor: string, withMonitorFolder: boolean) {
       RELAY_MONITOR_PROMETHEUS_HOST: PROMETHEUS,
       RELAY_MONITOR_JAEGER_HOST: JAEGER,
       RELAY_MONITOR_ALERTMANAGER_HOST: ALERTMANAGER,
+      RELAY_MONITOR_PGWEB_TRIAL_HOST: PGWEB_TRIAL,
+      RELAY_MONITOR_PGWEB_MULTI_HOST: PGWEB_MULTI,
     })
     .withCopyContentToContainer([
       {
@@ -114,6 +118,8 @@ describe('REQ-800: the edge’s ops routes', () => {
       '/prometheus/graph',
       '/jaeger/search',
       '/alertmanager/api/v2/alerts',
+      '/pgweb/trial/',
+      '/pgweb/multi/api/query',
       '/docs',
       '/docs/json',
     ]) {
@@ -129,6 +135,9 @@ describe('REQ-800: the edge’s ops routes', () => {
       ['/prometheus/graph', PROMETHEUS, '/graph'],
       ['/jaeger/search', JAEGER, '/jaeger/search'],
       ['/alertmanager/api/v2/status', ALERTMANAGER, '/api/v2/status'],
+      // pgweb serves under its own prefix, so the path goes through whole.
+      ['/pgweb/trial/api/info', PGWEB_TRIAL, '/pgweb/trial/api/info'],
+      ['/pgweb/multi/', PGWEB_MULTI, '/pgweb/multi/'],
       ['/docs/json', ACCOUNT, '/docs/json'],
     ];
     for (const [path, host, upstreamPath] of cases) {
@@ -168,6 +177,16 @@ describe('REQ-800: the edge’s ops routes', () => {
       const r = await get(on, `/${tool}`);
       expect(r.status, tool).toBe(302);
       expect(r.headers.get('location'), tool).toBe(`/${tool}/`);
+    }
+    for (const [path, to] of [
+      ['/pgweb', '/pgweb/trial/'],
+      ['/pgweb/', '/pgweb/trial/'],
+      ['/pgweb/trial', '/pgweb/trial/'],
+      ['/pgweb/multi', '/pgweb/multi/'],
+    ] as const) {
+      const r = await get(on, path);
+      expect(r.status, path).toBe(302);
+      expect(r.headers.get('location'), path).toBe(to);
     }
   });
 

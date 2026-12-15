@@ -1,5 +1,6 @@
 # The VPS's own alerts (REQ-800, D-3333), beside the observability profile's Relay rules: the
-# host from node_exporter and each stack's database from postgres_exporter. Same severities:
+# host from node_exporter, each stack's database from postgres_exporter and the public addresses
+# from blackbox_exporter (D-3334). Same severities:
 # `page` wants a person now, `ticket` within a working day. RUNBOOK "Monitoring on the VPS".
 groups:
   - name: relay-vps
@@ -29,7 +30,7 @@ groups:
         annotations:
           summary: The VPS's 15-minute load has been over 1.5 per CPU for half an hour.
       - alert: VpsExporterDown
-        expr: up{job=~"node|postgres|alertmanager"} == 0
+        expr: up{job=~"node|postgres|alertmanager|probe"} == 0
         for: 5m
         labels: { severity: ticket }
         annotations:
@@ -54,3 +55,28 @@ groups:
         labels: { severity: ticket }
         annotations:
           summary: "The {{ $labels.stack }} database saw a deadlock in the last 15 minutes."
+      - alert: VpsSiteDown
+        # Failing for 3 minutes, about four checks in a row, so one slow answer doesn't page.
+        expr: probe_success{job="probe"} == 0
+        for: 3m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.instance }} hasn't answered 2xx over https for 3 minutes."
+          description: "Checked from the VPS itself, through the host's proxy. RUNBOOK: Monitoring on the VPS."
+      - alert: VpsCertificateExpiring
+        # The served certificate, not an intermediate; one ticket, since every address shares it.
+        expr: min by (job) (probe_ssl_last_chain_expiry_timestamp_seconds{job="probe"}) - time() < 14 * 86400
+        for: 1h
+        labels: { severity: ticket }
+        annotations:
+          summary: "The site's certificate expires in under 14 days."
+          description: "The host's Caddy renews it on its own; a certificate this close to expiry means renewal is failing. RUNBOOK: Monitoring on the VPS."
+      - alert: VpsSiteChecksMissing
+        # Without results the site alert can't fire: blackbox_exporter is down, or the address
+        # file is empty.
+        expr: absent(probe_success{job="probe"})
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: "No site check has a result for 10 minutes."
+          description: "Check blackbox_exporter and probe-targets.json beside monitor.env. RUNBOOK: Monitoring on the VPS."

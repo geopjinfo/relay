@@ -42,6 +42,9 @@ services:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus-rules/vps.rules.yml:/etc/prometheus/vps-rules/vps.rules.yml:ro
       - ../../../../ops/observability/prometheus/rules:/etc/prometheus/rules:ro
+      # The public addresses blackbox_exporter checks, which monitor.sh writes from RELAY_MONITOR_URL.
+      # Run without monitor.sh, it's /dev/null: no addresses, and no directory made in the checkout.
+      - ${RELAY_MONITOR_PROBES:-/dev/null}:/etc/prometheus/probes/targets.json:ro
       - prometheus-data:/prometheus
     networks:
       default:
@@ -277,6 +280,75 @@ services:
     deploy:
       resources:
         limits: { cpus: "0.1", memory: 48M }
+
+  # Checks the trial's public addresses the way a visitor reaches them, through the host's proxy
+  # and its TLS certificate (D-3334). From the VPS itself, so it can't see the whole host go down.
+  blackbox:
+    <<: *service
+    image: prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e
+    command: [--config.file=/etc/blackbox/blackbox.yml]
+    environment:
+      GOMEMLIMIT: 24MiB
+    volumes:
+      - ./blackbox.yml:/etc/blackbox/blackbox.yml:ro
+    deploy:
+      resources:
+        limits: { cpus: "0.1", memory: 32M }
+
+  # Read-only table browsers at /pgweb/trial/ and /pgweb/multi/, behind Authelia (D-3334). Each is
+  # locked to its stack's database as relay_browse (monitor-role.sql), and asks for its own login
+  # too: it sits on a Relay stack's network, where Authelia can't stand in front of it.
+  pgweb-trial:
+    <<: *service
+    image: sosedoff/pgweb:0.17.0@sha256:a5256d416e2e8b92d69a4459058e3eca33a9f075d8325491644411d0bc3bd70b
+    # Without its password pgweb would serve with no login at all, so it doesn't start.
+    entrypoint: &pgweb-entrypoint
+      - /bin/sh
+      - -c
+      - '[ -n "$$PGWEB_AUTH_PASS" ] || { echo "pgweb: RELAY_MONITOR_PGWEB_PASSWORD is empty; run monitor.sh up" >&2; exit 1; }; exec "$$@"'
+      - pgweb
+    command: &pgweb-command
+      - /usr/bin/pgweb
+      - --bind=0.0.0.0
+      - --listen=8081
+      - --readonly
+      - --lock-session
+      - --no-ssh
+      - --query-timeout=30
+    environment:
+      PGWEB_URL_PREFIX: pgweb/trial
+      PGWEB_AUTH_USER: ops
+      PGWEB_AUTH_PASS: ${RELAY_MONITOR_PGWEB_PASSWORD:-}
+      PGWEB_DATABASE_URL: postgres://relay_browse:${RELAY_MONITOR_BROWSE_PASSWORD:-}@${RELAY_MONITOR_TRIAL_DB:-relay-trial-postgres-1:5432/relay}?sslmode=disable
+      GOMEMLIMIT: 48MiB
+    networks:
+      default:
+      trial:
+        aliases: [relay-monitor-pgweb-trial]
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 64M }
+
+  pgweb-multi:
+    <<: *service
+    image: sosedoff/pgweb:0.17.0@sha256:a5256d416e2e8b92d69a4459058e3eca33a9f075d8325491644411d0bc3bd70b
+    entrypoint: *pgweb-entrypoint
+    command: *pgweb-command
+    environment:
+      PGWEB_URL_PREFIX: pgweb/multi
+      PGWEB_AUTH_USER: ops
+      PGWEB_AUTH_PASS: ${RELAY_MONITOR_PGWEB_PASSWORD:-}
+      PGWEB_DATABASE_URL: postgres://relay_browse:${RELAY_MONITOR_BROWSE_PASSWORD:-}@${RELAY_MONITOR_MULTI_DB:-relay-multi-postgres-1:5432/relay}?sslmode=disable
+      GOMEMLIMIT: 48MiB
+    networks:
+      default:
+      # The edge is on the trial's network; the database is on multi's.
+      trial:
+        aliases: [relay-monitor-pgweb-multi]
+      multi:
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 64M }
 
 networks:
   # Prometheus joins the two Relay stacks' networks to reach their unpublished metrics ports.
