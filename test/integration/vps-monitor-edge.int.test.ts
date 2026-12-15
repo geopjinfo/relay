@@ -20,6 +20,7 @@ const GRAFANA = '127.0.0.6';
 const AUTH = '127.0.0.7';
 const PROMETHEUS = '127.0.0.8';
 const JAEGER = '127.0.0.9';
+const ALERTMANAGER = '127.0.0.10';
 const PORTAL = 'https://relay.example.com/authelia/';
 const STUBS = `
 :9091 {
@@ -40,7 +41,7 @@ const STUBS = `
 	}
 	respond "{http.request.local.host} {http.request.uri.path} {http.request.header.Remote-User}|{http.request.header.Remote-Email}"
 }
-:8080, :3000, :9090, :16686 {
+:8080, :3000, :9090, :9093, :16686 {
 	respond "{http.request.local.host} {http.request.uri.path} {http.request.header.Remote-User}|{http.request.header.Remote-Email}"
 }
 `;
@@ -61,6 +62,7 @@ async function edgeWith(monitor: string, withMonitorFolder: boolean) {
       RELAY_MONITOR_AUTH_HOST: AUTH,
       RELAY_MONITOR_PROMETHEUS_HOST: PROMETHEUS,
       RELAY_MONITOR_JAEGER_HOST: JAEGER,
+      RELAY_MONITOR_ALERTMANAGER_HOST: ALERTMANAGER,
     })
     .withCopyContentToContainer([
       {
@@ -111,6 +113,7 @@ describe('REQ-800: the edge’s ops routes', () => {
       '/grafana/login',
       '/prometheus/graph',
       '/jaeger/search',
+      '/alertmanager/api/v2/alerts',
       '/docs',
       '/docs/json',
     ]) {
@@ -125,6 +128,7 @@ describe('REQ-800: the edge’s ops routes', () => {
       ['/grafana/login', GRAFANA, '/grafana/login'],
       ['/prometheus/graph', PROMETHEUS, '/graph'],
       ['/jaeger/search', JAEGER, '/jaeger/search'],
+      ['/alertmanager/api/v2/status', ALERTMANAGER, '/api/v2/status'],
       ['/docs/json', ACCOUNT, '/docs/json'],
     ];
     for (const [path, host, upstreamPath] of cases) {
@@ -160,7 +164,7 @@ describe('REQ-800: the edge’s ops routes', () => {
       '/autheliax',
     ])
       expect((await said(await get(on, path)))[0], path).toBe(ACCOUNT);
-    for (const tool of ['grafana', 'prometheus', 'jaeger']) {
+    for (const tool of ['grafana', 'prometheus', 'jaeger', 'alertmanager']) {
       const r = await get(on, `/${tool}`);
       expect(r.status, tool).toBe(302);
       expect(r.headers.get('location'), tool).toBe(`/${tool}/`);

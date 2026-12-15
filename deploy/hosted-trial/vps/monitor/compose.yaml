@@ -2,11 +2,13 @@
 # their own project beside the trial and the multi stack. Start it with monitor.sh in this folder:
 #   bash deploy/hosted-trial/vps/monitor/monitor.sh up
 # The host runs other sites on little memory, so every service has a hard memory cap and short
-# retention, there's no Alertmanager, and nothing gets the Docker socket: Alloy reads the
+# retention, and nothing gets the Docker socket: Alloy reads the
 # containers' json-file logs from disk, read-only. Visitors reach Grafana only through the
 # trial's edge at /grafana/ (edge-monitor/on.caddy), where it asks for its own login; its
 # loopback port is for an SSH tunnel. Authelia (D-3332) stands in front of every ops path on the
-# edge, Grafana's included, and Jaeger keeps the two stacks' traces in memory.
+# edge, Grafana's included, and Jaeger keeps the two stacks' traces in memory. Alertmanager mails
+# the alert rules' pages and tickets, and node_exporter and a postgres_exporter per stack add the
+# host's and the databases' own numbers (D-3333).
 name: relay-monitor
 
 x-service: &service
@@ -38,6 +40,7 @@ services:
       GOMEMLIMIT: 180MiB
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus-rules/vps.rules.yml:/etc/prometheus/vps-rules/vps.rules.yml:ro
       - ../../../../ops/observability/prometheus/rules:/etc/prometheus/rules:ro
       - prometheus-data:/prometheus
     networks:
@@ -119,13 +122,16 @@ services:
       GF_METRICS_ENABLED: "false"
       # Jaeger v2 answers only its v3 API, which Grafana's Jaeger datasource uses behind this flag.
       GF_FEATURE_TOGGLES_ENABLE: jaegerEnableGrpcEndpoint
-      GOMEMLIMIT: 280MiB
+      # About 320 MB with both dashboards loaded.
+      GOMEMLIMIT: 340MiB
     volumes:
       # The dashboards are the observability profile's; the datasources are this stack's own,
       # with Jaeger and Loki's trace_id links to it.
       - ../../../../ops/observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
       - ./grafana-datasources.yml:/etc/grafana/provisioning/datasources/relay.yml:ro
-      - ../../../../ops/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      # The provider reads every folder under /var/lib/grafana/dashboards.
+      - ../../../../ops/observability/grafana/dashboards:/var/lib/grafana/dashboards/relay:ro
+      - ./dashboards:/var/lib/grafana/dashboards/vps:ro
     # No volume for Grafana's own database: everything it shows is provisioned, and a fresh one
     # on each up takes the admin password from the env file, so changing it there is a rotation.
     ports: ["127.0.0.1:${RELAY_MONITOR_PORT:-13000}:3000"]
@@ -137,7 +143,7 @@ services:
     depends_on: [prometheus, loki]
     deploy:
       resources:
-        limits: { cpus: "0.5", memory: 352M }
+        limits: { cpus: "0.5", memory: 400M }
 
   # Traces from both stacks' api and workers (OTLP over HTTP), in memory only: a restart forgets
   # them, and max_traces in jaeger.yml bounds what it holds.
@@ -193,6 +199,85 @@ services:
       resources:
         limits: { cpus: "0.25", memory: 192M }
 
+  # Alerts from Prometheus's rules, mailed when ALERT_EMAIL_TO is set (alertmanager-start.sh fills
+  # the template from the env); its UI is at /alertmanager/ behind the edge's Authelia check.
+  alertmanager:
+    <<: *service
+    image: prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c
+    entrypoint: ["/bin/sh", "/etc/alertmanager/alertmanager-start.sh"]
+    command:
+      - --storage.path=/alertmanager
+      # One instance: no gossip port to open or peers to find.
+      - --cluster.listen-address=
+      - --web.external-url=${RELAY_MONITOR_ORIGIN:-http://127.0.0.1:9093}/alertmanager/
+      - --web.route-prefix=/
+    environment:
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      ALERT_EMAIL_FROM: ${ALERT_EMAIL_FROM:-}
+      ALERT_SMTP_SMARTHOST: ${ALERT_SMTP_SMARTHOST:-}
+      ALERT_SMTP_USERNAME: ${ALERT_SMTP_USERNAME:-}
+      ALERT_SMTP_PASSWORD: ${ALERT_SMTP_PASSWORD:-}
+      ALERT_SMTP_REQUIRE_TLS: ${ALERT_SMTP_REQUIRE_TLS:-true}
+      GOMEMLIMIT: 48MiB
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./alertmanager-start.sh:/etc/alertmanager/alertmanager-start.sh:ro
+      - alertmanager-data:/alertmanager
+    networks:
+      default:
+      trial:
+        aliases: [relay-monitor-alertmanager]
+    deploy:
+      resources:
+        limits: { cpus: "0.1", memory: 64M }
+
+  # The host's CPU, memory, disk and load, read from its /proc, /sys and root file system,
+  # read-only, as nobody. It stays in its own network namespace, so its network numbers are its
+  # own, not the host's.
+  node-exporter:
+    <<: *service
+    image: prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/rootfs
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+)($$|/)
+    environment:
+      GOMEMLIMIT: 36MiB
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    deploy:
+      resources:
+        limits: { cpus: "0.1", memory: 48M }
+
+  # Each stack's database statistics, as relay_monitor (pg_monitor only; monitor-role.sql), on that
+  # stack's network.
+  postgres-exporter-trial:
+    <<: *service
+    image: prometheuscommunity/postgres-exporter:v0.18.1@sha256:fb96c4413985d4b23ab02b19022b3d70a86c8e0a62f41ab15ebb6f4673781a5d
+    environment: &postgres-exporter-env
+      DATA_SOURCE_URI: ${RELAY_MONITOR_TRIAL_DB:-relay-trial-postgres-1:5432/relay}?sslmode=disable
+      DATA_SOURCE_USER: relay_monitor
+      DATA_SOURCE_PASS: ${RELAY_MONITOR_DB_PASSWORD:-}
+      GOMEMLIMIT: 36MiB
+    networks: [default, trial]
+    deploy:
+      resources:
+        limits: { cpus: "0.1", memory: 48M }
+
+  postgres-exporter-multi:
+    <<: *service
+    image: prometheuscommunity/postgres-exporter:v0.18.1@sha256:fb96c4413985d4b23ab02b19022b3d70a86c8e0a62f41ab15ebb6f4673781a5d
+    environment:
+      <<: *postgres-exporter-env
+      DATA_SOURCE_URI: ${RELAY_MONITOR_MULTI_DB:-relay-multi-postgres-1:5432/relay}?sslmode=disable
+    networks: [default, multi]
+    deploy:
+      resources:
+        limits: { cpus: "0.1", memory: 48M }
+
 networks:
   # Prometheus joins the two Relay stacks' networks to reach their unpublished metrics ports.
   trial:
@@ -207,3 +292,4 @@ volumes:
   loki-data:
   alloy-data:
   authelia-data:
+  alertmanager-data:

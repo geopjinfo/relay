@@ -1,18 +1,20 @@
 # The VPS's ops tools under the trial's domain (REQ-800, D-3330, D-3332), so they need no DNS record
 # or certificate of their own. Authelia's portal is at /authelia/; every other path here asks it
-# first (forward_auth) and goes on only for a signed-in session with its second factor. Grafana
+# first (forward_auth) and goes on only for a signed-in session with its second factor:
+# Grafana, Prometheus, Alertmanager, Jaeger and the api's Swagger UI. Grafana
 # keeps its own login behind that. The upstreams are the monitor project's aliases on the trial's
 # network; /docs is the api's Swagger UI, which stays public with the monitoring off.
 redir /grafana /grafana/
 redir /prometheus /prometheus/
 redir /jaeger /jaeger/
+redir /alertmanager /alertmanager/
 @portal path /authelia /authelia/*
 handle @portal {
 	reverse_proxy {$RELAY_MONITOR_AUTH_HOST:relay-monitor-authelia}:9091 {
 		header_up X-Forwarded-For {client_ip}
 	}
 }
-@ops path /grafana/* /prometheus/* /jaeger/* /docs /docs/*
+@ops path /grafana/* /prometheus/* /jaeger/* /alertmanager/* /docs /docs/*
 handle @ops {
 	forward_auth {$RELAY_MONITOR_AUTH_HOST:relay-monitor-authelia}:9091 {
 		uri /authelia/api/authz/forward-auth
@@ -27,6 +29,9 @@ handle @ops {
 	# Prometheus serves at its root and builds links from --web.external-url.
 	handle_path /prometheus/* {
 		reverse_proxy {$RELAY_MONITOR_PROMETHEUS_HOST:relay-monitor-prometheus}:9090
+	}
+	handle_path /alertmanager/* {
+		reverse_proxy {$RELAY_MONITOR_ALERTMANAGER_HOST:relay-monitor-alertmanager}:9093
 	}
 	# Jaeger's UI serves under its own base path, /jaeger.
 	handle /jaeger/* {
