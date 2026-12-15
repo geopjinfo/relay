@@ -6647,3 +6647,9 @@ Decisions D-3330 onward. REQ-273's Prometheus, Loki and Grafana for the shared V
 - Only Grafana publishes a port, on 127.0.0.1, for an SSH tunnel. Visitors reach it at `/grafana/` of the trial's domain through the trial's edge (`edge-monitor/on.caddy`), only when the trial's env file sets `RELAY_VPS_MONITOR=on` (off by default); the host's proxy needs no change. Anonymous access, sign-up and Grafana's own `/metrics` are off, the cookie is secure, and Grafana refuses to start without an admin password.
 - `monitor.sh up` refuses to start until `RELAY_MONITOR_URL` is the trial's address ending in `/grafana/`.
 - `monitor.sh up` makes `~/.config/relay-trial/monitor.env` (mode 600) with a random 48-character Grafana password on the first run and keeps it after, refuses an env path that isn't absolute, and won't start the stack when the host has less than `RELAY_MONITOR_MIN_AVAILABLE_MB` (900) available. It adds Authelia's three secrets and its user to an older env file, and makes Authelia's users file once, with a random password kept in `monitor.env`.
+
+### REQ-801 Console links to the VPS's ops tools (v2 Should, G5)
+Decision D-3335. The console's settings landing bridges to REQ-800's admin area instead of copying its charts.
+- Under System health, an owner or admin in production sees an Ops tools panel linking to the Relay overview and VPS dashboards, logs, traces, alert rules, Alertmanager, both read-only table browsers and the API reference, each opening in a new tab.
+- The panel shows only where the console's origin serves the ops sign-in: it asks `/authelia/api/health` once per visit and shows for a JSON `{"status":"OK"}` only. A 404, any other page, another status or no answer leaves it out. Graded deployments and members who can't see System health don't ask.
+- The console adds no setting or api route for it and links by path from its own origin; the tools keep their own sign-in.
