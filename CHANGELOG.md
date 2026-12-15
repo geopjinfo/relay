@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- An agent tool call that needs approval can no longer send arguments the approver didn't see (REQ-470, D-3429, #1553). The approval message used to cut the arguments at 2,000 characters while the call sent them all; now a call over that size fails the step `invalid_params` before it waits or sends, whether or not it was already approved.
+
 ## [v2.0.1] - 2026-12-15
 
 ### Fixed

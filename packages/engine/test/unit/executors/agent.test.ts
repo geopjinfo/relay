@@ -498,6 +498,56 @@ describe('agent node', () => {
     expect(step({ def, history: call('lookup_order') }).result?.kind).toBe('wait_approval');
   });
 
+  it('REQ-470: a tool call whose arguments are too long to show for approval fails before it parks or sends', () => {
+    const call = (orderId: string): StepHistoryEntry[] => [
+      {
+        stepSeq: 1,
+        nodeId: 'agent',
+        nodeType: 'agent',
+        output: { status: 'tool_call', turn: 1, tool: 'refund', arguments: { order_id: orderId } },
+      },
+    ];
+    // {"order_id":"…"} is 15 characters around the value, so this is exactly the limit.
+    const fits = step({ history: call('a'.repeat(1_985)) });
+    if (fits.result?.kind !== 'wait_approval') throw new Error('not parked');
+    expect(fits.result.message).toContain(`"${'a'.repeat(1_985)}"`);
+    expect(fits.result.message).not.toContain('[cut]');
+
+    const long = call(`${'a'.repeat(1_986)}hidden`);
+    const refusal = {
+      isSideEffect: false,
+      idempotencyKey: null,
+      result: {
+        kind: 'failed',
+        class: 'permanent',
+        error: {
+          code: 'invalid_params',
+          message:
+            'agent "agent" called refund with 2007 characters of arguments; an approval shows at most 2,000, so nothing was sent',
+        },
+      },
+    };
+    expect(step({ history: long })).toMatchObject(refusal);
+    // A row parked before this rule, and approved on a cut message, still never sends.
+    const open: OpenStep = {
+      stepSeq: 2,
+      nodeId: 'agent',
+      nodeType: 'agent_tool',
+      status: 'waiting',
+      idempotencyKey: null,
+      attempt: 1,
+    };
+    const resumed = plan({
+      history: long,
+      stepsExecuted: 2,
+      openStep: open,
+      toolApproval: approved(2),
+    });
+    expect(resumed.kind).toBe('resume');
+    if (resumed.kind !== 'resume') throw new Error(resumed.kind);
+    expect(resumed.planned).toMatchObject(refusal);
+  });
+
   it('REQ-286: a reclaimed dispatching tool call replans with the same key; a changed row is a mismatch', () => {
     const history: StepHistoryEntry[] = [
       {
