@@ -6,6 +6,7 @@ import {
   listMcpTools,
   type ExchangeOptions,
 } from '@relay/clients';
+import type { Kysely } from 'kysely';
 import {
   createAuditRepository,
   createConnectionGrantRepository,
@@ -14,8 +15,11 @@ import {
   createSecretRepository,
   createUnitOfWork,
   type ConnectionRepository,
+  type Database,
+  type OrgConnectionRepository,
   type UnitOfWork,
   type UnitOfWorkOptions,
+  type WorkspaceScope,
 } from '@relay/db';
 import { mcpToolNames } from '@relay/contract';
 import { UpstreamError, type McpConnectionView, type SecretCipher } from '@relay/engine';
@@ -185,6 +189,20 @@ export function connectionRoutesFor(
     createConnectionController(service),
     createConnectionConsentController(consent, service, w.publicUrl ?? null),
   );
+}
+
+/** What a trigger pins from: the workspace's connections, then its org's (REQ-460 part four). */
+export function triggerConnectionRepositories(
+  ex: Kysely<Database>,
+  scope: WorkspaceScope,
+): {
+  readonly connections: ConnectionRepository;
+  readonly orgConnections: OrgConnectionRepository;
+} {
+  return {
+    connections: createConnectionRepository(ex, scope),
+    orgConnections: createOrgConnectionRepository(ex, scope),
+  };
 }
 
 /** The org connection routes (REQ-460 part four), on the request's workspace like the rest. */

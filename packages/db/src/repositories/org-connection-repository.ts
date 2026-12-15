@@ -4,8 +4,8 @@ import type {
   ConnectionIdempotencyColumn,
   ConnectionStatusColumn,
   Database,
-  OrgConnectionTypeColumn,
 } from '../schema/tables.js';
+import type { OrgConnectionTypeColumn } from '../schema/org-connection-tables.js';
 import type { PinnedConnection } from './connection-repository.js';
 import type { WorkspaceKey } from './secret-repository.js';
 import type { WorkspaceScope } from './tenancy.js';
