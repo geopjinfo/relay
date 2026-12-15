@@ -82,6 +82,9 @@ tests:
             exp_annotations:
               summary: node hasn't been scraped for 5 minutes.
       # Down for good pages after three minutes; flapping between answers doesn't.
+      - eval_time: 4m
+        alertname: VpsSiteDown
+        exp_alerts: []
       - eval_time: 6m
         alertname: VpsSiteDown
         exp_alerts:

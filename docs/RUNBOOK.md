@@ -1748,10 +1748,10 @@ The demo org's model and GitHub steps (REQ-719 part three, D-2710, D-2711): `com
 |---|---|---|
 | `/authelia/` | Authelia's portal | Signing in; registering the TOTP device |
 | `/grafana/` | Grafana, with its own login behind Authelia | The Relay overview dashboard (SLOs, requests, queue, workers, AI, DB pool); the VPS host and databases dashboard (CPU, memory, disk, load; connections, size, locks, deadlocks, cache hits per stack); logs under Explore, Loki; a trace from a log line |
-| `/prometheus/` | Prometheus's UI | Every raw metric, the 18 recording rules, the 19 Relay and 8 VPS alert rules (Alerts tab), scrape targets |
+| `/prometheus/` | Prometheus's UI | Every raw metric, the 18 recording rules, the 19 Relay and 11 VPS alert rules (Alerts tab), scrape targets |
 | `/alertmanager/` | Alertmanager's UI | What's firing, what was mailed, and silences (mute an alert for a while) |
 | `/jaeger/` | Jaeger's UI | Searching traces by service, operation, tag (`relay.stack`) or duration |
-| `/pgweb/trial/`, `/pgweb/multi/` | pgweb, one per stack's database, read-only | Browsing tables (jobs, runs, approvals) and running `SELECT`s, as `relay_browse`, which sees every row and can't write; queries stop at 30 s |
+| `/pgweb/trial/`, `/pgweb/multi/` | pgweb, one per stack's database, read-only | Browsing tables (jobs, runs, approvals) and running `SELECT`s, as `relay_browse`, which sees every row and holds no write grant; queries stop at 30 s. pgweb asks for its own login after Authelia's: `ops` and `RELAY_MONITOR_PGWEB_PASSWORD` from `monitor.env` |
 | `/docs` | The api's Swagger UI | The API reference and its OpenAPI document |
 
 The api's and workers' own `/metrics` ports (9465, 9464) stay on the Docker networks and aren't on the public site; Prometheus is the way to read them. `/grafana/api/health` is behind the sign-in as well, so an outside uptime check needs a public path such as `/ready`. blackbox_exporter checks the public addresses from the VPS (D-3334): the landing page, `/console/`, `/ready` and Authelia's health, over https through the host's proxy, every minute. Their state, response time and certificate days are on the VPS dashboard; `VpsSiteDown` pages after 3 minutes, `VpsCertificateExpiring` raises a ticket under 14 days.
@@ -1779,7 +1779,8 @@ The api's and workers' own `/metrics` ports (9465, 9464) stay on the Docker netw
 - **Too many alert mails.** Silence the alert at `/alertmanager/` for a set time instead of changing the rules; a silence survives restarts.
 - **A database exporter is down.** `relay_monitor` is missing or has an old password on that stack: run `monitor.sh up` while the stack is running. `RELAY_MONITOR_TRIAL_DB` / `RELAY_MONITOR_MULTI_DB` (host:port/database) and `RELAY_MONITOR_TRIAL_DB_CONTAINER` / `RELAY_MONITOR_MULTI_DB_CONTAINER` name a renamed database.
 - **A site check fails but the page opens.** The check runs from inside a container to the VPS's own public address. If the host's firewall drops that hairpin, every check fails at once: allow it, or empty `probe-targets.json` and rely on an outside monitor.
-- **pgweb shows no rows or a login error.** `relay_browse` is missing on that stack: run `monitor.sh up` while it is running.
+- **`/pgweb/<stack>/` answers 502.** That stack's database wasn't running at the last `monitor.sh up`, so its pgweb was left out (pgweb won't start without a working login). Run `monitor.sh up` once the stack is running; it makes `relay_browse` there and starts pgweb.
+- **A site check alert says no results.** `VpsSiteChecksMissing` means blackbox_exporter is down or `probe-targets.json` is empty; `monitor.sh up` rewrites the file.
 - **No traces.** `RELAY_VPS_TRACING` must be `true` in that stack's env file, and the container recreated. Jaeger keeps traces in memory, so a restart empties it.
 - **Memory.** `monitor.sh status` shows each service against its cap. Grafana is the largest, at about 320 MB of its 400 MB with both dashboards, then Loki at about 135 MB, Alloy at about 115 MB, Prometheus at about 100 MB and Authelia at about 65 MB (each sign-in check adds 32 MB for a moment); each pgweb idles near 15 MB of its 64 MB; one that is killed for memory restarts on its own. To take the whole stack off the host, `monitor.sh down` and empty `RELAY_VPS_MONITOR`.
 

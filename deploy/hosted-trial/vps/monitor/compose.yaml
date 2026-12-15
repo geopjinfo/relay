@@ -43,7 +43,8 @@ services:
       - ./prometheus-rules/vps.rules.yml:/etc/prometheus/vps-rules/vps.rules.yml:ro
       - ../../../../ops/observability/prometheus/rules:/etc/prometheus/rules:ro
       # The public addresses blackbox_exporter checks, which monitor.sh writes from RELAY_MONITOR_URL.
-      - ${RELAY_MONITOR_PROBES:-./probe-targets.missing}:/etc/prometheus/probes/targets.json:ro
+      # Run without monitor.sh, it's /dev/null: no addresses, and no directory made in the checkout.
+      - ${RELAY_MONITOR_PROBES:-/dev/null}:/etc/prometheus/probes/targets.json:ro
       - prometheus-data:/prometheus
     networks:
       default:
@@ -295,10 +296,17 @@ services:
         limits: { cpus: "0.1", memory: 32M }
 
   # Read-only table browsers at /pgweb/trial/ and /pgweb/multi/, behind Authelia (D-3334). Each is
-  # locked to its stack's database as relay_browse (monitor-role.sql), which can't write.
+  # locked to its stack's database as relay_browse (monitor-role.sql), and asks for its own login
+  # too: it sits on a Relay stack's network, where Authelia can't stand in front of it.
   pgweb-trial:
     <<: *service
     image: sosedoff/pgweb:0.17.0@sha256:a5256d416e2e8b92d69a4459058e3eca33a9f075d8325491644411d0bc3bd70b
+    # Without its password pgweb would serve with no login at all, so it doesn't start.
+    entrypoint: &pgweb-entrypoint
+      - /bin/sh
+      - -c
+      - '[ -n "$$PGWEB_AUTH_PASS" ] || { echo "pgweb: RELAY_MONITOR_PGWEB_PASSWORD is empty; run monitor.sh up" >&2; exit 1; }; exec "$$@"'
+      - pgweb
     command: &pgweb-command
       - /usr/bin/pgweb
       - --bind=0.0.0.0
@@ -309,6 +317,8 @@ services:
       - --query-timeout=30
     environment:
       PGWEB_URL_PREFIX: pgweb/trial
+      PGWEB_AUTH_USER: ops
+      PGWEB_AUTH_PASS: ${RELAY_MONITOR_PGWEB_PASSWORD:-}
       PGWEB_DATABASE_URL: postgres://relay_browse:${RELAY_MONITOR_BROWSE_PASSWORD:-}@${RELAY_MONITOR_TRIAL_DB:-relay-trial-postgres-1:5432/relay}?sslmode=disable
       GOMEMLIMIT: 48MiB
     networks:
@@ -322,9 +332,12 @@ services:
   pgweb-multi:
     <<: *service
     image: sosedoff/pgweb:0.17.0@sha256:a5256d416e2e8b92d69a4459058e3eca33a9f075d8325491644411d0bc3bd70b
+    entrypoint: *pgweb-entrypoint
     command: *pgweb-command
     environment:
       PGWEB_URL_PREFIX: pgweb/multi
+      PGWEB_AUTH_USER: ops
+      PGWEB_AUTH_PASS: ${RELAY_MONITOR_PGWEB_PASSWORD:-}
       PGWEB_DATABASE_URL: postgres://relay_browse:${RELAY_MONITOR_BROWSE_PASSWORD:-}@${RELAY_MONITOR_MULTI_DB:-relay-multi-postgres-1:5432/relay}?sslmode=disable
       GOMEMLIMIT: 48MiB
     networks:

@@ -1,5 +1,5 @@
 # Authelia for the VPS's ops paths (REQ-800, D-3332). The edge asks it about every request under
-# /grafana/, /prometheus/, /jaeger/ and /docs (forward_auth), and serves its portal at /authelia/.
+# /grafana/, /prometheus/, /alertmanager/, /jaeger/, /pgweb/ and /docs (forward_auth), and serves its portal at /authelia/.
 # Read through the template filter, so the domain comes from RELAY_MONITOR_DOMAIN, which
 # monitor.sh takes from RELAY_MONITOR_URL. Secrets come from the env, never this file.
 theme: auto
@@ -9,6 +9,10 @@ server:
     authz:
       forward-auth:
         implementation: ForwardAuth
+        # The session cookie only: an Authorization header is pgweb's own login (D-3334), passed
+        # through untouched, and never read as an Authelia password.
+        authn_strategies:
+          - name: CookieSession
 log:
   level: info
 # The VPS may not reach an NTP server; a skewed clock shows up as failing TOTP codes instead.

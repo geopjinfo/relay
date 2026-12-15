@@ -181,6 +181,7 @@ describe('REQ-800: the edge’s ops routes', () => {
     for (const [path, to] of [
       ['/pgweb', '/pgweb/trial/'],
       ['/pgweb/', '/pgweb/trial/'],
+      ['/pgweb/trial', '/pgweb/trial/'],
       ['/pgweb/multi', '/pgweb/multi/'],
     ] as const) {
       const r = await get(on, path);

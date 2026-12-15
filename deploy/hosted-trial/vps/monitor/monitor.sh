@@ -133,8 +133,13 @@ db_roles() {
   browse=$(setting RELAY_MONITOR_BROWSE_PASSWORD)
   [[ "$password" =~ ^[0-9a-f]{48}$ ]] || die "RELAY_MONITOR_DB_PASSWORD in $ENV_FILE should be 48 hex characters"
   [[ "$browse" =~ ^[0-9a-f]{48}$ ]] || die "RELAY_MONITOR_BROWSE_PASSWORD in $ENV_FILE should be 48 hex characters"
-  for container in "${RELAY_MONITOR_TRIAL_DB_CONTAINER:-relay-trial-postgres-1}" "${RELAY_MONITOR_MULTI_DB_CONTAINER:-relay-multi-postgres-1}"; do
+  local stack
+  SKIPPED=()
+  for stack in trial multi; do
+    if [ "$stack" = trial ]; then container=${RELAY_MONITOR_TRIAL_DB_CONTAINER:-relay-trial-postgres-1}; else container=${RELAY_MONITOR_MULTI_DB_CONTAINER:-relay-multi-postgres-1}; fi
     if [ -z "$(docker ps -q --filter "name=^${container}$")" ]; then
+      # pgweb exits when it can't log in, which would fail `up --wait`; it starts with the next up.
+      SKIPPED+=(--scale "pgweb-$stack=0")
       echo "monitor.sh: $container isn't running; its database exporter will show as down until you run monitor.sh up after starting it" >&2
       continue
     fi
@@ -192,7 +197,7 @@ add_missing() {
     [ ${#value} -eq 64 ] || die "openssl made a short $key"
     append_setting "$key" "$value"
   done
-  for key in RELAY_MONITOR_DB_PASSWORD RELAY_MONITOR_BROWSE_PASSWORD; do
+  for key in RELAY_MONITOR_DB_PASSWORD RELAY_MONITOR_BROWSE_PASSWORD RELAY_MONITOR_PGWEB_PASSWORD; do
     [ -n "$(setting "$key")" ] && continue
     value=$(openssl rand -hex 24) || die "openssl couldn't make $key"
     [ ${#value} -eq 48 ] || die "openssl made a short $key"
@@ -258,7 +263,7 @@ case "${1:-}" in
     # Grafana builds its links from this, so a missing one would send people to the wrong place.
     url=$(setting RELAY_MONITOR_URL)
     # https and no port: Authelia sets its cookie on this host and refuses a plain-http portal.
-    [[ "$url" =~ ^https://[^/:]+/grafana/$ ]] ||
+    [[ "$url" =~ ^https://[A-Za-z0-9.-]+/grafana/$ ]] ||
       die "set RELAY_MONITOR_URL in $ENV_FILE to the trial's https address with /grafana/ and no port, such as https://trial.example.com/grafana/"
     add_missing
     check_mail
@@ -272,7 +277,7 @@ case "${1:-}" in
         die "only ${avail} MB available, under ${MIN_AVAILABLE_MB} MB; not starting (RELAY_MONITOR_MIN_AVAILABLE_MB overrides)"
     fi
     compose pull --quiet
-    compose up -d --wait --remove-orphans
+    compose up -d --wait --remove-orphans "${SKIPPED[@]}"
     [ -z "$USERS_MADE" ] || compose up -d --wait --force-recreate authelia
     echo "Monitoring is up; Grafana on 127.0.0.1:$(grep -E '^RELAY_MONITOR_PORT=' "$ENV_FILE" | cut -d= -f2 || echo 13000)."
     ;;

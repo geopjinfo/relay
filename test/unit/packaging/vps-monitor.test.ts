@@ -24,6 +24,8 @@ const AUTH_ENV = {
   RELAY_MONITOR_AUTH_USERS: '/home/ops/.config/relay-trial/authelia-users.yml',
   RELAY_MONITOR_DOMAIN: 'trial.example.com',
   RELAY_MONITOR_ORIGIN: 'https://trial.example.com',
+  RELAY_MONITOR_PROBES: '/home/ops/.config/relay-trial/probe-targets.json',
+  RELAY_MONITOR_PGWEB_PASSWORD: 'p'.repeat(48),
 };
 
 function services(
@@ -415,6 +417,7 @@ describe('REQ-800: alerts and the host’s and databases’ numbers', () => {
       'RelayDatabaseDeadlocks ticket',
       'VpsSiteDown page',
       'VpsCertificateExpiring ticket',
+      'VpsSiteChecksMissing ticket',
     ]);
   });
 
@@ -726,6 +729,33 @@ describe('REQ-800: monitor.sh', () => {
     ).toEqual([]);
   });
 
+  it('REQ-800: leaves out the pgweb of a stack whose database isn’t running, so `up` still succeeds', () => {
+    const dir = join(tmp, 'skip');
+    const envFile = join(dir, 'monitor.env');
+    run(envFile, '0');
+    setUrl(envFile, 'https://trial.example.com/grafana/');
+    writeFileSync(join(tmp, 'docker.log'), '');
+    const out = spawnSync('bash', [`${DIR}/monitor.sh`, 'up'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      env: {
+        PATH: `${tmp}:${process.env['PATH'] ?? ''}`,
+        HOME: tmp,
+        RELAY_MONITOR_ENV: envFile,
+        RELAY_MONITOR_MIN_AVAILABLE_MB: '0',
+        DOCKER_LOG: join(tmp, 'docker.log'),
+        // The fake docker reports only containers named relay-*: this one isn't running.
+        RELAY_MONITOR_MULTI_DB_CONTAINER: 'stopped-postgres-1',
+      },
+    });
+    expect(out.status).toBe(0);
+    expect(out.stderr).toMatch(/stopped-postgres-1 isn't running/);
+    const log = readFileSync(join(tmp, 'docker.log'), 'utf8');
+    expect(log).toMatch(/up -d --wait --remove-orphans --scale pgweb-multi=0$/m);
+    expect(log).not.toContain('pgweb-trial=0');
+    expect(readFileSync(envFile, 'utf8')).toMatch(/^RELAY_MONITOR_PGWEB_PASSWORD=[0-9a-f]{48}$/m);
+  });
+
   it('REQ-800: writes the public addresses blackbox_exporter checks from RELAY_MONITOR_URL', () => {
     const dir = join(tmp, 'probes');
     const envFile = join(dir, 'monitor.env');
@@ -885,6 +915,41 @@ describe('REQ-800: outside checks and the read-only table browsers (D-3334)', ()
     ).toBe(true);
   });
 
+  it('REQ-800: compose run without monitor.sh mounts no addresses and starts no pgweb without a login', () => {
+    const bare = services([MONITOR], {});
+    const vols = list(record(bare['prometheus'])['volumes']).map(record);
+    expect(
+      vols.find((v) => v['target'] === '/etc/prometheus/probes/targets.json')?.['source'],
+    ).toBe('/dev/null');
+    for (const name of ['pgweb-trial', 'pgweb-multi']) {
+      const entry = list(record(bare[name])['entrypoint']).map(String);
+      expect(entry.slice(0, 2), name).toEqual(['/bin/sh', '-c']);
+      expect(entry[2], name).toMatch(
+        /^\[ -n "\$\$PGWEB_AUTH_PASS" \] \|\| \{.*exit 1; \}; exec "\$\$@"$/,
+      );
+      expect(record(record(bare[name])['environment'])['PGWEB_AUTH_PASS'], name).toBe('');
+    }
+  });
+
+  it('REQ-800: Authelia reads only its session cookie, so pgweb’s own login passes through untouched', () => {
+    const authz = record(
+      record(
+        record(record(record(parse(read(`${DIR}/authelia.yml`)))['server'])['endpoints'])['authz'],
+      )['forward-auth'],
+    );
+    expect(list(authz['authn_strategies']).map((s) => record(s)['name'])).toEqual([
+      'CookieSession',
+    ]);
+  });
+
+  it('REQ-800: relay_browse sessions that sit idle or hold a transaction open end on their own', () => {
+    const sql = read(`${DIR}/monitor-role.sql`);
+    expect(sql).toContain(
+      "ALTER ROLE relay_browse SET idle_in_transaction_session_timeout = '1min';",
+    );
+    expect(sql).toContain("ALTER ROLE relay_browse SET idle_session_timeout = '10min';");
+  });
+
   it('REQ-800: each pgweb is read-only, locked to its stack’s database as relay_browse, with no SSH tunnels', () => {
     for (const [name, prefix, db] of [
       ['pgweb-trial', 'pgweb/trial', 'relay-trial-postgres-1:5432/relay'],
@@ -900,6 +965,9 @@ describe('REQ-800: outside checks and the read-only table browsers (D-3334)', ()
       ).toBe(false);
       const env = record(p['environment']);
       expect(env['PGWEB_URL_PREFIX']).toBe(prefix);
+      // Its own login, since it sits on a Relay stack's network, where Authelia isn't in front.
+      expect(env['PGWEB_AUTH_USER']).toBe('ops');
+      expect(env['PGWEB_AUTH_PASS']).toBe('p'.repeat(48));
       expect(String(env['PGWEB_DATABASE_URL'])).toMatch(
         new RegExp(
           `^postgres://relay_browse:[^@]*@${db.replaceAll('.', '\\.')}\\?sslmode=disable$`,
