@@ -413,6 +413,7 @@ import { inviteAcceptanceRoute, membersRoutes } from './routes/members-routes.js
 import { createMembersService } from './services/members-service.js';
 import { createOrgService } from './services/org-service.js';
 import { createOrgSsoService } from './services/org-sso-service.js';
+import { createOrgTwoStepGate } from './services/org-two-step-gate.js';
 import { createTxtResolver, type TxtLookup } from './lib/dns-txt.js';
 import {
   createOrgProviderFactory,
@@ -2508,9 +2509,22 @@ export function wireApi(w: Wiring): WiredApi {
           notify: flagOn(flags.flags, 'RELAY_WEBHOOKS'),
           log: w.logger,
         });
+  // Org routes read the session themselves, so they apply the workspace routes' two-step rule
+  // on their own (REQ-725, D-3421).
+  const orgTwoStep =
+    sessions.requiresTotpEnrolment === undefined
+      ? {}
+      : {
+          twoStep: createOrgTwoStepGate({
+            orgs: orgStore,
+            requiresTotpEnrolment: async (userId, role) =>
+              (await sessions.requiresTotpEnrolment?.(userId, role)) ?? false,
+          }),
+        };
   // Who may join (REQ-729, D-2400): the install's policy in single mode, each org's in multi.
   const accessPolicyController = createAccessPolicyController({
     sessions: loginService,
+    ...orgTwoStep,
     policies: createAccessPolicyService({
       multi: () => tenancyMode() === 'multi',
       orgs: orgStore,
@@ -3044,6 +3058,7 @@ export function wireApi(w: Wiring): WiredApi {
             orgRoutes(
               createOrgController({
                 sessions: loginService,
+                ...orgTwoStep,
                 ...(orgInvites === undefined ? {} : { invites: orgInvites }),
                 orgs: createOrgService({
                   orgs: orgStore,
@@ -3103,6 +3118,7 @@ export function wireApi(w: Wiring): WiredApi {
             orgSsoRoutes(
               createOrgSsoController({
                 sessions: loginService,
+                ...orgTwoStep,
                 sso: createOrgSsoService({
                   orgs: orgStore,
                   samlSp: (orgId) =>

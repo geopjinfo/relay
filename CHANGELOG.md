@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- An org owner or admin without two-step sign-in can no longer manage the org on a password alone (REQ-725, D-3421, #1545). The org routes (members, invites, transfer, workspaces, usage, the access policy, the two-step switch and SSO) now answer the same 403 the workspace routes give until two-step is on; listing your orgs, accepting an invite and leaving an org still work.
+
 ## [v2.0.1] - 2026-12-15
 
 ### Fixed
