@@ -456,10 +456,10 @@ export function createGatewayService(config: GatewayConfig, deps: GatewayDeps) {
 
   /** Only an authenticated caller's call, after its log row: like the row, a loss is logged. */
   async function capture(row: RequestRow, req: ChatRequest, answer: string | null): Promise<void> {
-    // An unscoped key's call belongs to the default workspace, as its log row does (REQ-596), and
-    // each workspace's own switch decides, so one workspace can't turn on another's capture.
+    // Each workspace's own switch decides, so one workspace can't turn on another's capture.
     if (row.keyId === null) return;
-    // In multi mode such a call could be any tenant's, so it is nobody's to read (REQ-754).
+    // A row with no workspace is the default's only in single mode (REQ-596); in multi mode it
+    // could be any tenant's, so it is nobody's to read (REQ-754).
     if (row.workspaceId === null && config.tenancy === 'multi') return;
     const workspaceId = row.workspaceId ?? DEFAULT_WORKSPACE;
     // A caller's own key pays for the call, so its prompts are its own business (REQ-653).
