@@ -5,7 +5,8 @@
 # retention, there's no Alertmanager, and nothing gets the Docker socket: Alloy reads the
 # containers' json-file logs from disk, read-only. Visitors reach Grafana only through the
 # trial's edge at /grafana/ (edge-monitor/on.caddy), where it asks for its own login; its
-# loopback port is for an SSH tunnel.
+# loopback port is for an SSH tunnel. Authelia (D-3332) stands in front of every ops path on the
+# edge, Grafana's included, and Jaeger keeps the two stacks' traces in memory.
 name: relay-monitor
 
 x-service: &service
@@ -28,6 +29,10 @@ services:
       # Short and capped by size too, so a cardinality jump can't fill the shared disk.
       - --storage.tsdb.retention.time=7d
       - --storage.tsdb.retention.size=1GB
+      # Visitors reach it at /prometheus/ through the edge, which strips the prefix, so it
+      # serves at its root but builds its links under the prefix.
+      - --web.external-url=${RELAY_MONITOR_ORIGIN:-http://127.0.0.1:9090}/prometheus/
+      - --web.route-prefix=/
     environment:
       # The Go heap aims under the container cap instead of growing into the OOM killer.
       GOMEMLIMIT: 180MiB
@@ -35,7 +40,11 @@ services:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ../../../../ops/observability/prometheus/rules:/etc/prometheus/rules:ro
       - prometheus-data:/prometheus
-    networks: [default, trial, multi]
+    networks:
+      default:
+      trial:
+        aliases: [relay-monitor-prometheus]
+      multi:
     deploy:
       resources:
         limits: { cpus: "0.5", memory: 224M }
@@ -108,9 +117,14 @@ services:
       GF_PLUGINS_PREINSTALL_DISABLED: "true"
       # Its own /metrics needs no login, and the edge would make it public.
       GF_METRICS_ENABLED: "false"
+      # Jaeger v2 answers only its v3 API, which Grafana's Jaeger datasource uses behind this flag.
+      GF_FEATURE_TOGGLES_ENABLE: jaegerEnableGrpcEndpoint
       GOMEMLIMIT: 280MiB
     volumes:
-      - ../../../../ops/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      # The dashboards are the observability profile's; the datasources are this stack's own,
+      # with Jaeger and Loki's trace_id links to it.
+      - ../../../../ops/observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana-datasources.yml:/etc/grafana/provisioning/datasources/relay.yml:ro
       - ../../../../ops/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
     # No volume for Grafana's own database: everything it shows is provisioned, and a fresh one
     # on each up takes the admin password from the env file, so changing it there is a rotation.
@@ -125,6 +139,54 @@ services:
       resources:
         limits: { cpus: "0.5", memory: 352M }
 
+  # Traces from both stacks' api and workers (OTLP over HTTP), in memory only: a restart forgets
+  # them, and max_traces in jaeger.yml bounds what it holds.
+  jaeger:
+    <<: *service
+    image: jaegertracing/jaeger:2.23.0@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e
+    command: ["--config", "/etc/jaeger/config.yml"]
+    environment:
+      GOMEMLIMIT: 150MiB
+    volumes:
+      - ./jaeger.yml:/etc/jaeger/config.yml:ro
+    networks:
+      default:
+      trial:
+        aliases: [relay-monitor-jaeger]
+      multi:
+        aliases: [relay-monitor-jaeger]
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 192M }
+
+  # The sign-in wall in front of the ops paths (D-3332): the edge asks it about each request
+  # (forward_auth), and it wants a password and a TOTP code. One user, from the users file
+  # monitor.sh makes outside the repository; its sessions and TOTP secret sit in authelia-data.
+  authelia:
+    <<: *service
+    image: authelia/authelia:4.39.28@sha256:bd97cff4fcbf715b5ff1f9ae286afbe6033afce385302520b0368122d43a6f54
+    # Its entrypoint hands the files to the image's user and drops to it, which needs these three.
+    cap_add: [CHOWN, SETUID, SETGID]
+    environment:
+      X_AUTHELIA_CONFIG_FILTERS: template
+      RELAY_MONITOR_DOMAIN: ${RELAY_MONITOR_DOMAIN:-}
+      AUTHELIA_SESSION_SECRET: ${AUTHELIA_SESSION_SECRET:?run monitor.sh up, which makes AUTHELIA_SESSION_SECRET}
+      AUTHELIA_STORAGE_ENCRYPTION_KEY: ${AUTHELIA_STORAGE_ENCRYPTION_KEY:?run monitor.sh up, which makes AUTHELIA_STORAGE_ENCRYPTION_KEY}
+      AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET: ${AUTHELIA_JWT_SECRET:?run monitor.sh up, which makes AUTHELIA_JWT_SECRET}
+      # Password checks are argon2id at 64 MiB each; the cap leaves room for two at once.
+      GOMEMLIMIT: 100MiB
+    volumes:
+      - ./authelia.yml:/config/configuration.yml:ro
+      - ${RELAY_MONITOR_AUTH_USERS:?run monitor.sh up, which makes the users file}:/config/users.yml:ro
+      - authelia-data:/data
+    networks:
+      default:
+      trial:
+        aliases: [relay-monitor-authelia]
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 160M }
+
 networks:
   # Prometheus joins the two Relay stacks' networks to reach their unpublished metrics ports.
   trial:
@@ -138,3 +200,4 @@ volumes:
   prometheus-data:
   loki-data:
   alloy-data:
+  authelia-data:

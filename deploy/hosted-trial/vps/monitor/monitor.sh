@@ -4,8 +4,10 @@
 #   bash deploy/hosted-trial/vps/monitor/monitor.sh status   services, memory, scrape targets
 #   bash deploy/hosted-trial/vps/monitor/monitor.sh logs     follow its own logs
 #   bash deploy/hosted-trial/vps/monitor/monitor.sh down     stop it; the data volumes stay
-# The Grafana login lives in one file outside the repository, made on the first run and kept
-# after: RELAY_MONITOR_ENV, default ~/.config/relay-trial/monitor.env (mode 600).
+#   bash deploy/hosted-trial/vps/monitor/monitor.sh auth-code   the latest Authelia one-time code
+# The logins live in one file outside the repository, made on the first run and kept after:
+# RELAY_MONITOR_ENV, default ~/.config/relay-trial/monitor.env (mode 600). Authelia's users file
+# sits beside it (authelia-users.yml), holding only the password's argon2id hash.
 set -euo pipefail
 
 PROJECT=relay-monitor
@@ -23,8 +25,21 @@ die() {
 command -v docker >/dev/null || die "docker is not installed"
 case "$ENV_FILE" in /*) ;; *) die "RELAY_MONITOR_ENV must be an absolute path, outside the repository" ;; esac
 
+AUTH_USERS=${RELAY_MONITOR_AUTH_USERS:-$(dirname "$ENV_FILE")/authelia-users.yml}
+AUTHELIA_IMAGE=$(sed -n 's/^ *image: \(authelia\/authelia:[^ ]*\)$/\1/p' "$COMPOSE_FILE_PATH")
+
+setting() {
+  [ -f "$ENV_FILE" ] && sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1
+}
+
 compose() {
-  docker compose -p "$PROJECT" -f "$COMPOSE_FILE_PATH" --env-file "$ENV_FILE" "$@"
+  # The public origin and host come from RELAY_MONITOR_URL: Prometheus builds its links from the
+  # first, and Authelia's cookie and portal address from the second.
+  local url origin
+  url=$(setting RELAY_MONITOR_URL || true)
+  origin=${url%/grafana/}
+  RELAY_MONITOR_ORIGIN=$origin RELAY_MONITOR_DOMAIN=${origin#*://} RELAY_MONITOR_AUTH_USERS=$AUTH_USERS \
+    docker compose -p "$PROJECT" -f "$COMPOSE_FILE_PATH" --env-file "$ENV_FILE" "$@"
 }
 
 make_env() {
@@ -59,6 +74,49 @@ ENV
   echo "Made $ENV_FILE (mode 600)."
 }
 
+# Settings added after an env file was first made are appended to it, so an older file keeps
+# working: Authelia's three secrets and its user name.
+add_missing() {
+  local key value
+  for key in AUTHELIA_SESSION_SECRET AUTHELIA_STORAGE_ENCRYPTION_KEY AUTHELIA_JWT_SECRET; do
+    [ -n "$(setting "$key")" ] && continue
+    value=$(openssl rand -hex 32) || die "openssl couldn't make $key"
+    [ ${#value} -eq 64 ] || die "openssl made a short $key"
+    printf '%s=%s\n' "$key" "$value" >>"$ENV_FILE"
+  done
+  [ -n "$(setting AUTHELIA_USER)" ] || printf 'AUTHELIA_USER=admin\n' >>"$ENV_FILE"
+}
+
+# Authelia's one user, with a random password kept in the env file and only its hash in the users
+# file. Delete both the file and the AUTHELIA_PASSWORD line to make a new password.
+make_users() {
+  [ -f "$AUTH_USERS" ] && return 0
+  [ -n "$AUTHELIA_IMAGE" ] || die "couldn't find Authelia's image in $COMPOSE_FILE_PATH"
+  local out password digest user domain
+  out=$(docker run --rm --network none "$AUTHELIA_IMAGE" authelia crypto hash generate argon2 --random --random.length 32) ||
+    die "Authelia couldn't hash a new password"
+  password=$(printf '%s\n' "$out" | sed -n 's/^Random Password: //p')
+  digest=$(printf '%s\n' "$out" | sed -n 's/^Digest: //p')
+  [ ${#password} -eq 32 ] && [[ "$digest" == '$argon2id$'* ]] || die "Authelia's hash output wasn't understood"
+  user=$(setting AUTHELIA_USER)
+  domain=$(setting RELAY_MONITOR_URL)
+  domain=${domain#*://}
+  domain=${domain%%/*}
+  local tmp="$AUTH_USERS.tmp.$$"
+  trap 'rm -f "$tmp"' EXIT
+  # Readable by the container's user; the folder around it is the owner's alone.
+  (
+    umask 022
+    printf 'users:\n  %s:\n    displayname: "Ops"\n    email: "ops@%s"\n    password: "%s"\n' \
+      "$user" "${domain:-localhost}" "$digest" >"$tmp"
+  )
+  mv "$tmp" "$AUTH_USERS"
+  trap - EXIT
+  sed -i '/^AUTHELIA_PASSWORD=/d' "$ENV_FILE"
+  printf 'AUTHELIA_PASSWORD=%s\n' "$password" >>"$ENV_FILE"
+  echo "Made $AUTH_USERS; the Authelia password is AUTHELIA_PASSWORD in $ENV_FILE."
+}
+
 available_mb() {
   awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo
 }
@@ -70,9 +128,11 @@ case "${1:-}" in
       echo "monitor.sh: $ENV_FILE is readable by others; run: chmod 600 $ENV_FILE" >&2
     fi
     # Grafana builds its links from this, so a missing one would send people to the wrong place.
-    url=$(sed -n 's/^RELAY_MONITOR_URL=//p' "$ENV_FILE" | tail -n 1)
+    url=$(setting RELAY_MONITOR_URL)
     [[ "$url" =~ ^https?://[^/]+/grafana/$ ]] ||
       die "set RELAY_MONITOR_URL in $ENV_FILE to the trial's address with /grafana/, such as https://trial.example.com/grafana/"
+    add_missing
+    make_users
     # A running stack already holds its share, so only a first start is checked.
     if [ -z "$(compose ps -q 2>/dev/null)" ] && [ -r /proc/meminfo ]; then
       avail=$(available_mb)
@@ -97,5 +157,8 @@ case "${1:-}" in
     ;;
   logs) compose logs -f --tail 100 ;;
   down) compose down ;;
-  *) die "usage: monitor.sh up|status|logs|down" ;;
+  # Registering a TOTP device asks for a one-time code, which Authelia writes to a file instead of
+  # mailing it.
+  auth-code) compose exec -T authelia tail -n 30 /data/notification.txt ;;
+  *) die "usage: monitor.sh up|status|logs|down|auth-code" ;;
 esac

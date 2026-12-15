@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
-// REQ-800 (D-3330): monitoring on the hosted trial's shared VPS.
+// REQ-800 (D-3330, D-3332): monitoring on the hosted trial's shared VPS.
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const read = (path: string): string => readFileSync(join(repoRoot, path), 'utf8');
 const record = (v: unknown): Record<string, unknown> =>
@@ -16,6 +16,15 @@ const list = (v: unknown): unknown[] => (Array.isArray(v) ? Array.from<unknown>(
 const DIR = 'deploy/hosted-trial/vps/monitor';
 const MONITOR = `${DIR}/compose.yaml`;
 const LOG_LABELS = 'com.docker.compose.project,com.docker.compose.service';
+// What monitor.sh hands compose besides the env file.
+const AUTH_ENV = {
+  AUTHELIA_SESSION_SECRET: 's'.repeat(64),
+  AUTHELIA_STORAGE_ENCRYPTION_KEY: 'k'.repeat(64),
+  AUTHELIA_JWT_SECRET: 'j'.repeat(64),
+  RELAY_MONITOR_AUTH_USERS: '/home/ops/.config/relay-trial/authelia-users.yml',
+  RELAY_MONITOR_DOMAIN: 'trial.example.com',
+  RELAY_MONITOR_ORIGIN: 'https://trial.example.com',
+};
 
 function services(
   files: readonly string[],
@@ -51,12 +60,19 @@ const bytes = (limit: unknown): number => {
 };
 
 describe('REQ-800: the monitoring stack stays small and shut', () => {
-  const svc = services([MONITOR], { GRAFANA_ADMIN_PASSWORD: 'x'.repeat(48) });
+  const svc = services([MONITOR], { ...AUTH_ENV, GRAFANA_ADMIN_PASSWORD: 'x'.repeat(48) });
   const limits = (name: string) =>
     record(record(record(record(svc[name])['deploy'])['resources'])['limits']);
 
-  it('REQ-800: runs Prometheus, Loki, Alloy and Grafana, each under a memory cap, under 1 GB together', () => {
-    expect(Object.keys(svc).sort()).toEqual(['alloy', 'grafana', 'loki', 'prometheus']);
+  it('REQ-800: runs Prometheus, Loki, Alloy, Grafana, Jaeger and Authelia, each under a memory cap, 1.5 GiB at most together', () => {
+    expect(Object.keys(svc).sort()).toEqual([
+      'alloy',
+      'authelia',
+      'grafana',
+      'jaeger',
+      'loki',
+      'prometheus',
+    ]);
     let total = 0;
     for (const name of Object.keys(svc)) {
       const memory = bytes(limits(name)['memory']);
@@ -66,7 +82,7 @@ describe('REQ-800: the monitoring stack stays small and shut', () => {
       );
       total += memory;
     }
-    expect(total).toBeLessThanOrEqual(1024 ** 3);
+    expect(total).toBeLessThanOrEqual(1.5 * 1024 ** 3);
   });
 
   it('REQ-800: keeps metrics 7 days and logs 3 days', () => {
@@ -109,7 +125,7 @@ describe('REQ-800: the monitoring stack stays small and shut', () => {
     expect(env['GF_SERVER_SERVE_FROM_SUB_PATH']).toBe('true');
     expect(env['GF_METRICS_ENABLED']).toBe('false');
     expect(list(grafana['entrypoint']).join(' ')).toMatch(/GF_SECURITY_ADMIN_PASSWORD.*exit 1/);
-    const empty = services([MONITOR], {});
+    const empty = services([MONITOR], AUTH_ENV);
     expect(record(record(empty['grafana'])['environment'])['GF_SECURITY_ADMIN_PASSWORD']).toBe('');
   });
 
@@ -119,6 +135,9 @@ describe('REQ-800: the monitoring stack stays small and shut', () => {
       expect(record(s)['security_opt'], name).toEqual(['no-new-privileges:true']);
     }
     expect(record(svc['alloy'])['cap_add']).toEqual(['DAC_OVERRIDE']);
+    expect(record(svc['authelia'])['cap_add']).toEqual(['CHOWN', 'SETUID', 'SETGID']);
+    for (const name of ['prometheus', 'loki', 'grafana', 'jaeger'])
+      expect(record(svc[name])['cap_add'], name).toBeUndefined();
   });
 
   it('REQ-800: Prometheus joins both Relay stacks’ networks, named by the env file', () => {
@@ -130,6 +149,7 @@ describe('REQ-800: the monitoring stack stays small and shut', () => {
       env: {
         PATH: process.env['PATH'],
         HOME: process.env['HOME'],
+        ...AUTH_ENV,
         RELAY_MONITOR_TRIAL_NETWORK: 'a_default',
         RELAY_MONITOR_MULTI_NETWORK: 'b_default',
       },
@@ -173,13 +193,99 @@ describe('REQ-800: Grafana through the trial’s edge', () => {
     );
   });
 
-  it('REQ-800: Grafana joins the trial’s network under the name the edge asks for', () => {
-    const svc = services([MONITOR], { GRAFANA_ADMIN_PASSWORD: 'x'.repeat(48) });
-    const nets = record(record(svc['grafana'])['networks']);
-    expect(record(nets['trial'])['aliases']).toEqual(['relay-monitor-grafana']);
+  it('REQ-800: each tool joins the trial’s network under the name the edge asks for', () => {
+    const svc = services([MONITOR], { ...AUTH_ENV, GRAFANA_ADMIN_PASSWORD: 'x'.repeat(48) });
+    const edge = read('deploy/hosted-trial/vps/edge-monitor/on.caddy');
+    for (const [name, alias, upstream] of [
+      ['grafana', 'relay-monitor-grafana', '{$RELAY_MONITOR_HOST:relay-monitor-grafana}:3000'],
+      [
+        'prometheus',
+        'relay-monitor-prometheus',
+        '{$RELAY_MONITOR_PROMETHEUS_HOST:relay-monitor-prometheus}:9090',
+      ],
+      ['jaeger', 'relay-monitor-jaeger', '{$RELAY_MONITOR_JAEGER_HOST:relay-monitor-jaeger}:16686'],
+      [
+        'authelia',
+        'relay-monitor-authelia',
+        '{$RELAY_MONITOR_AUTH_HOST:relay-monitor-authelia}:9091',
+      ],
+    ] as const) {
+      const nets = record(record(svc[name])['networks']);
+      expect(record(nets['trial'])['aliases'], name).toEqual([alias]);
+      expect(edge, name).toContain(`reverse_proxy ${upstream}`);
+    }
+    // Both stacks send traces to Jaeger under the same name.
+    expect(record(record(record(svc['jaeger'])['networks'])['multi'])['aliases']).toEqual([
+      'relay-monitor-jaeger',
+    ]);
+  });
+});
+
+describe('REQ-800: Authelia in front of the ops paths', () => {
+  const svc = services([MONITOR], { ...AUTH_ENV, GRAFANA_ADMIN_PASSWORD: 'x'.repeat(48) });
+  const config = record(parse(read(`${DIR}/authelia.yml`)));
+
+  it('REQ-800: every path the edge asks about needs a password and a TOTP code, and there’s no reset by mail', () => {
+    expect(record(config['access_control'])).toEqual({
+      default_policy: 'deny',
+      rules: [{ domain: '{{ env "RELAY_MONITOR_DOMAIN" }}', policy: 'two_factor' }],
+    });
+    const backend = record(config['authentication_backend']);
+    expect(record(backend['password_reset'])['disable']).toBe(true);
+    expect(record(config['server'])['address']).toBe('tcp://:9091/authelia');
     expect(read('deploy/hosted-trial/vps/edge-monitor/on.caddy')).toContain(
-      'reverse_proxy {$RELAY_MONITOR_HOST:relay-monitor-grafana}:3000',
+      'uri /authelia/api/authz/forward-auth',
     );
+  });
+
+  it('REQ-800: its secrets come from the env, the users file is mounted read-only, and none of it is in the repo', () => {
+    const authelia = record(svc['authelia']);
+    const env = record(authelia['environment']);
+    expect(env['AUTHELIA_SESSION_SECRET']).toBe('s'.repeat(64));
+    expect(env['AUTHELIA_STORAGE_ENCRYPTION_KEY']).toBe('k'.repeat(64));
+    expect(env['AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET']).toBe('j'.repeat(64));
+    const users = list(authelia['volumes'])
+      .map(record)
+      .find((v) => v['target'] === '/config/users.yml');
+    expect(users).toMatchObject({ source: AUTH_ENV.RELAY_MONITOR_AUTH_USERS, read_only: true });
+    expect(read(`${DIR}/authelia.yml`)).not.toMatch(/secret:|encryption_key:|password:\s*['"$]/);
+    // Without them compose refuses, rather than starting with empty secrets.
+    const out = spawnSync('docker', ['compose', '-f', MONITOR, 'config'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      env: { PATH: process.env['PATH'], HOME: process.env['HOME'] },
+    });
+    expect(out.status).not.toBe(0);
+    expect(out.stderr).toMatch(/AUTHELIA_SESSION_SECRET/);
+  });
+
+  it('REQ-800: Prometheus and Jaeger build their links under /prometheus/ and /jaeger', () => {
+    expect(list(record(svc['prometheus'])['command']).map(String)).toEqual(
+      expect.arrayContaining([
+        '--web.external-url=https://trial.example.com/prometheus/',
+        '--web.route-prefix=/',
+      ]),
+    );
+    const jaeger = record(parse(read(`${DIR}/jaeger.yml`)));
+    const ext = record(jaeger['extensions']);
+    expect(record(ext['jaeger_query'])['base_path']).toBe('/jaeger');
+    const memory = record(
+      record(record(record(ext['jaeger_storage'])['backends'])['memstore'])['memory'],
+    );
+    expect(memory['max_traces']).toBe(20000);
+  });
+
+  it('REQ-800: Grafana gets Jaeger, and a log line’s otel_trace_id links to its trace', () => {
+    const ds = list(record(parse(read(`${DIR}/grafana-datasources.yml`)))['datasources']).map(
+      record,
+    );
+    expect(ds.map((d) => d['uid'])).toEqual(['relay-prometheus', 'relay-loki', 'relay-jaeger']);
+    const derived = list(record(ds[1]?.['jsonData'])['derivedFields']).map(record);
+    expect(derived[0]).toMatchObject({ datasourceUid: 'relay-jaeger' });
+    const match = new RegExp(String(derived[0]?.['matcherRegex'])).exec(
+      '{"level":30,"otel_trace_id":"4bf92f3577b34da6a3ce929d0e0e4736","msg":"x"}',
+    );
+    expect(match?.[1]).toBe('4bf92f3577b34da6a3ce929d0e0e4736');
   });
 });
 
@@ -266,6 +372,41 @@ describe('REQ-800: what Prometheus and Alloy read', () => {
       expect(logLabels(svc[name]), name).toBe(LOG_LABELS);
     }
   });
+
+  it('REQ-800: both stacks’ api and workers send traces to the monitoring’s Jaeger only once RELAY_VPS_TRACING is on', () => {
+    const stacks = [
+      {
+        stack: 'trial',
+        files: ['compose.yaml', 'compose.demo.yaml', 'deploy/hosted-trial/vps/compose.vps.yaml'],
+        env: TRIAL_ENV,
+        profile: 'demo',
+      },
+      {
+        stack: 'multi',
+        files: [
+          'compose.yaml',
+          'compose.multi.yaml',
+          'deploy/hosted-trial/compose.trial-org.yaml',
+          'deploy/hosted-trial/vps/compose.vps-org-stack.yaml',
+        ],
+        env: MULTI_ENV,
+        profile: undefined,
+      },
+    ];
+    for (const { stack, files, env, profile } of stacks) {
+      const off = services(files, env, profile);
+      const on = services(files, { ...env, RELAY_VPS_TRACING: 'true' }, profile);
+      for (const name of ['api', 'worker']) {
+        const e = (svc: Record<string, unknown>) => record(record(svc[name])['environment']);
+        expect(e(off)['OTEL_ENABLED'], `${stack} ${name}`).toBe('false');
+        expect(e(on)).toMatchObject({
+          OTEL_ENABLED: 'true',
+          OTEL_EXPORTER_OTLP_ENDPOINT: 'http://relay-monitor-jaeger:4318',
+          OTEL_RESOURCE_ATTRIBUTES: `relay.stack=${stack}`,
+        });
+      }
+    }
+  });
 });
 
 describe('REQ-800: monitor.sh', () => {
@@ -273,8 +414,21 @@ describe('REQ-800: monitor.sh', () => {
   afterAll(() => {
     rmSync(tmp, { recursive: true, force: true });
   });
-  // A docker that answers compose ps with nothing, so the memory check runs as on a first start.
-  writeFileSync(join(tmp, 'docker'), '#!/bin/sh\necho "docker $*" >>"$DOCKER_LOG"\nexit 0\n');
+  // A docker that answers compose ps with nothing, so the memory check runs as on a first start,
+  // and Authelia's hash command with a fixed password and digest.
+  writeFileSync(
+    join(tmp, 'docker'),
+    [
+      '#!/bin/sh',
+      'echo "docker $*" >>"$DOCKER_LOG"',
+      'case "$*" in *"crypto hash generate argon2 --random"*)',
+      '  echo "Random Password: Abcdefghijklmnopqrstuvwxyz012345"',
+      "  echo 'Digest: $argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHQ$aGFzaGhhc2g' ;;",
+      'esac',
+      'exit 0',
+      '',
+    ].join('\n'),
+  );
   chmodSync(join(tmp, 'docker'), 0o755);
 
   const run = (envFile: string, minMb: string) =>
@@ -308,6 +462,7 @@ describe('REQ-800: monitor.sh', () => {
     expect(made).toMatch(/^GRAFANA_ADMIN_PASSWORD=[0-9a-f]{48}$/m);
     expect(made).toMatch(/^RELAY_MONITOR_URL=$/m);
     setUrl(envFile, 'https://trial.example.com/grafana/');
+    expect(run(envFile, '0').status).toBe(0);
     const kept = readFileSync(envFile, 'utf8');
     expect(run(envFile, '0').status).toBe(0);
     expect(readFileSync(envFile, 'utf8')).toBe(kept);
@@ -334,6 +489,34 @@ describe('REQ-800: monitor.sh', () => {
     const out = run(envFile, '99999999');
     expect(out.status).toBe(1);
     expect(out.stderr).toMatch(/MB available, under 99999999 MB; not starting/);
+  });
+
+  it('REQ-800: adds Authelia’s secrets to an older env file and makes its users file once, holding only the hash', () => {
+    const dir = join(tmp, 'older');
+    const envFile = join(dir, 'monitor.env');
+    run(envFile, '0');
+    setUrl(envFile, 'https://trial.example.com/grafana/');
+    const before = readFileSync(envFile, 'utf8');
+    expect(before).not.toMatch(/AUTHELIA/);
+    expect(run(envFile, '0').status).toBe(0);
+    const after = readFileSync(envFile, 'utf8');
+    expect(after.startsWith(before)).toBe(true);
+    for (const key of [
+      'AUTHELIA_SESSION_SECRET',
+      'AUTHELIA_STORAGE_ENCRYPTION_KEY',
+      'AUTHELIA_JWT_SECRET',
+    ])
+      expect(after, key).toMatch(new RegExp(`^${key}=[0-9a-f]{64}$`, 'm'));
+    expect(after).toMatch(/^AUTHELIA_USER=admin$/m);
+    expect(after).toMatch(/^AUTHELIA_PASSWORD=Abcdefghijklmnopqrstuvwxyz012345$/m);
+    expect(statSync(envFile).mode & 0o777).toBe(0o600);
+    const users = readFileSync(join(dir, 'authelia-users.yml'), 'utf8');
+    expect(users).toContain('password: "$argon2id$v=19$');
+    expect(users).toContain('email: "ops@trial.example.com"');
+    expect(users).not.toContain('Abcdefghijklmnopqrstuvwxyz012345');
+    expect(readFileSync(join(tmp, 'docker.log'), 'utf8')).toMatch(
+      /run --rm --network none authelia\/authelia:4\.39\.28@sha256:[0-9a-f]{64} authelia crypto hash generate argon2 --random/,
+    );
   });
 
   it('REQ-800: refuses an env file path that isn’t absolute', () => {
