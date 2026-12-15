@@ -85,8 +85,20 @@ describe('api config', () => {
       DATABASE_URL: 'postgres://relay:relay@pg.internal:5432/relay',
       RELAY_TENANCY: 'multi',
       RELAY_SSRF_DENY: '203.0.113.9',
+      AI_GATEWAY_ADMIN_URL: 'https://gw-admin.internal:4001',
+      RELAY_BYOK_GATEWAY_URL: 'https://byok.internal/v1',
+      EMBEDDINGS_BASE_URL: 'https://embed.internal/v1',
+      METRICS_HOST: 'metrics.internal',
     }).ssrf.deny;
-    for (const host of ['203.0.113.9', 'pg.internal', 'metadata.google.internal']) {
+    for (const host of [
+      '203.0.113.9',
+      'pg.internal',
+      'metadata.google.internal',
+      'gw-admin.internal',
+      'byok.internal',
+      'embed.internal',
+      'metrics.internal',
+    ]) {
       expect(multi, host).toContain(host);
     }
     for (const bad of ['host:5432', '10.0.0.0/33', 'http://x']) {

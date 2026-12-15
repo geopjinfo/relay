@@ -121,6 +121,8 @@ const catalogs = loadCatalogs(packCatalog, {
 });
 const catalog = catalogs.pack;
 logger.info({ extension_catalog: catalogs.extension?.nodeTypes ?? null }, 'node catalogs loaded');
+// REQ-764: what every api outbound guard refuses, named the way the worker logs its own.
+logger.info({ ssrf_deny: config.ssrf.deny }, 'outbound http');
 // Built before the pool, so a recordings file that can't be read or written is reported as the
 // config error it is, even with no database (REQ-551).
 const compiler = compilerOrExit();

@@ -1177,6 +1177,11 @@ export function loadApiConfig(
         e.AI_BASE_URL,
         e.RELAY_REDIS_URL,
         e.OTEL_EXPORTER_OTLP_ENDPOINT,
+        e.AI_GATEWAY_ADMIN_URL,
+        e.RELAY_BYOK_GATEWAY_URL,
+        e.EMBEDDINGS_BASE_URL,
+        // A bare host, so built into a URL the way the worker builds its own.
+        `http://${e.METRICS_HOST.includes(':') ? `[${e.METRICS_HOST}]` : e.METRICS_HOST}`,
       ]),
     },
     operatorUserIds: multi ? [...new Set(e.RELAY_OPERATOR_USER_IDS?.split(',') ?? [])] : [],
