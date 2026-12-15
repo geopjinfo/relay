@@ -10364,6 +10364,12 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the preview's pattern, and a destructive form a click away rather than always open lowers the chance of a stray erase.
 - **Trade-off:** one more click to erase, and the result is gone once the dialog closes; the audit log keeps each erasure.
 
+## D-2700 The switcher owes focus after the org picker until it is placed, not for 3 seconds
+- **Date:** 2026-12-11
+- **Decision:** when the org picker closes, the switcher records that its button owes focus and spends it on the first button placed after any switch settles, in place of the 3 s wall-clock window it had. The debt is kept per app, keyed by its query client, rather than in module variables. The default route select (REQ-416) now waits for the route list as well as the saved default.
+- **Why:** a switch drops every cached read, so the menu remounts only once the org list is read again; on a busy machine that took longer than 3 s and the button never got focus. Module variables also carried a half-spent debt from one rendered app into the next.
+- **Trade-off:** if a switch never remounts the menu, the debt stays until the next placement of the button, which then takes focus once.
+
 ## D-3332 Authelia in front of the VPS's ops tools, and traces into an in-memory Jaeger (REQ-800)
 - **Date:** 2026-12-15
 - **Context:** the VPS's Grafana had only its own login, Prometheus's UI and Jaeger weren't reachable, the api's Swagger UI at `/docs` was public, and tracing was off on both stacks although the code emits OpenTelemetry. The host's Caddy is root's, so a new subdomain or a proxy-level login there isn't ours to add.
