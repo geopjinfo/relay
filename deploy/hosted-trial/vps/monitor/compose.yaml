@@ -30,7 +30,7 @@ services:
       - --storage.tsdb.retention.size=1GB
     environment:
       # The Go heap aims under the container cap instead of growing into the OOM killer.
-      GOMEMLIMIT: 200MiB
+      GOMEMLIMIT: 180MiB
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ../../../../ops/observability/prometheus/rules:/etc/prometheus/rules:ro
@@ -38,7 +38,7 @@ services:
     networks: [default, trial, multi]
     deploy:
       resources:
-        limits: { cpus: "0.5", memory: 256M }
+        limits: { cpus: "0.5", memory: 224M }
 
   loki:
     <<: *service
@@ -108,7 +108,7 @@ services:
       GF_PLUGINS_PREINSTALL_DISABLED: "true"
       # Its own /metrics needs no login, and the edge would make it public.
       GF_METRICS_ENABLED: "false"
-      GOMEMLIMIT: 220MiB
+      GOMEMLIMIT: 280MiB
     volumes:
       - ../../../../ops/observability/grafana/provisioning:/etc/grafana/provisioning:ro
       - ../../../../ops/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
@@ -123,7 +123,7 @@ services:
     depends_on: [prometheus, loki]
     deploy:
       resources:
-        limits: { cpus: "0.5", memory: 288M }
+        limits: { cpus: "0.5", memory: 352M }
 
 networks:
   # Prometheus joins the two Relay stacks' networks to reach their unpublished metrics ports.
