@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-14 -->
+<!-- doc: vetted 2026-12-15 -->
 # Changelog
 
 All notable changes are listed here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [SemVer](https://semver.org/).
@@ -81,6 +81,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The multi-tenant api gets a purge login (REQ-218, REQ-782, D-3073, no issue): `compose.multi.yaml` sets `DATABASE_PURGE_URL` to the relay login in the `relay_purge` role, so retention and erasure run instead of logging "run retention is on but DATABASE_PURGE_URL is not set".
 
 ### Changed
+- The published proof is re-recorded for v2.0.0 (REQ-484, REQ-594, D-3410, no issue): the gate's duplicate count comes from the 2026-12-15 graded gate run on `051fb1e8` (verification report section 11), the ignores-key drill from 2026-12-15 on `716a35ed` (E-025), and the 20 test proofs from `716a35ed`. The Stripe drill couldn't reach Stripe from that host, so its 2026-12-09 row stays as measured but no longer backs a landing claim. The README stats strip shows 0 duplicates and 28 of 28 smoke checks, adds 318 of 318 Must Haves with a test, and drops the v1 fresh-clone time, which nothing re-measured.
 - The VPS monitoring's Grafana gets a 352 MB cap instead of 288 MB, and Prometheus 224 MB instead of 256 MB so the stack stays under 1 GB (REQ-800, D-3330, no issue): on the VPS Grafana reached 281 MB of 288 MB after 12 hours, while Prometheus sat at about 100 MB.
 - The VPS monitoring's Alloy gets a 192 MB cap instead of 128 MB (REQ-800, D-3330, no issue): on the VPS it settled at about 105 MB tailing both Relay stacks.
 - The approvals page's first tab reads "Waiting", as in the app preview; its address stays `?tab=pending` (REQ-247, D-3325, no issue).
