@@ -480,7 +480,10 @@ describe('REQ-486: deploy.sh', () => {
     chmodSync(stored, 0o644);
     try {
       fake('chmod', 'exit 0');
-      fake('mv', `case "$2" in *edge-snippets.*) stat -c %a "$2" > "${dir}/mode-at-mv" ;; esac\nexec "${realMv}" "$@"`);
+      fake(
+        'mv',
+        `case "$2" in *edge-snippets.*) stat -c %a "$2" > "${dir}/mode-at-mv" ;; esac\nexec "${realMv}" "$@"`,
+      );
       expect(up().at(-1)).toBe(recreate);
     } finally {
       rmSync(join(dir, 'chmod'), { force: true });
