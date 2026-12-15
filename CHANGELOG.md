@@ -65,6 +65,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The multi-tenant api gets a purge login (REQ-218, REQ-782, D-3073, no issue): `compose.multi.yaml` sets `DATABASE_PURGE_URL` to the relay login in the `relay_purge` role, so retention and erasure run instead of logging "run retention is on but DATABASE_PURGE_URL is not set".
 
 ### Changed
+- The VPS monitoring's Alloy gets a 192 MB cap instead of 128 MB (REQ-800, D-3330, no issue): on the VPS it settled at about 105 MB tailing both Relay stacks.
 - The approvals page's first tab reads "Waiting", as in the app preview; its address stays `?tab=pending` (REQ-247, D-3325, no issue).
 - The workflow page's head carries Run now and the serving version beside the status, as in the app preview (REQ-251, REQ-302, D-3324, no issue).
 - The top bar shows the app preview's crumbs, such as "Workflows / <name>" and "AI / Usage and cost", with only the page on a phone (REQ-241, D-3323, no issue).
