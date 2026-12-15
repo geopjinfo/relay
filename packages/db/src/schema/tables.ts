@@ -72,6 +72,8 @@ export interface RunsTable {
   secret_pins: ColumnType<unknown, string | undefined, string>;
   /** Connection name to the version this run uses (REQ-460); `{}` when it references none. */
   connection_pins: ColumnType<unknown, string | undefined, string>;
+  /** Org connection name to the version this run uses (REQ-460 part four); `{}` when none. */
+  org_connection_pins: ColumnType<unknown, string | undefined, string>;
   /** AI route name to the version this run pinned on first use (REQ-416); `{}` when none. */
   route_pins: ColumnType<unknown, string | undefined, string>;
   /** Engine features the claiming worker must declare (REQ-223b, D-313); `{}` when none. */

@@ -32,6 +32,7 @@ import {
   createSecretReader,
   createSecretRepository,
   createConnectionRepository,
+  createOrgConnectionRepository,
   createDemoRepository,
   createTeamsConversationRepository,
   createIntegrationRepository,
@@ -885,7 +886,10 @@ export function changeFeedRepositories(opts: {
         ...createRepositories(ex, scope),
         ...(opts.secrets ? { secrets: createSecretRepository(ex, scope) } : {}),
         ...(opts.connections === true
-          ? { connections: createConnectionRepository(ex, scope) }
+          ? {
+              connections: createConnectionRepository(ex, scope),
+              orgConnections: createOrgConnectionRepository(ex, scope),
+            }
           : {}),
         ...(opts.secretBindings === true
           ? {
@@ -1305,7 +1309,10 @@ export function wireApi(w: Wiring): WiredApi {
             ...createRepositories(ex, currentScope()),
             ...(secretsOn ? { secrets: createSecretRepository(ex, currentScope()) } : {}),
             ...(connectionsOn
-              ? { connections: createConnectionRepository(ex, currentScope()) }
+              ? {
+                  connections: createConnectionRepository(ex, currentScope()),
+                  orgConnections: createOrgConnectionRepository(ex, currentScope()),
+                }
               : {}),
             ...(secretBindingsOn
               ? {

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalKeyWrapper, dataKeyAad, kekId, open, secretAad } from '@relay/clients';
-import { Connection, ConnectionList, ErrorBody } from '@relay/contract';
+import { Connection, ConnectionList, ErrorBody, TriggerResponse } from '@relay/contract';
 import {
   createAuditRepository,
   createUnitOfWork,
@@ -262,6 +262,74 @@ describe('/org/connections (production profile, RELAY_CONNECTIONS on)', () => {
     expect(ConnectionList.parse(JSON.parse(list.body)).connections.map((c) => c.name)).toEqual([
       'Crm',
     ]);
+  });
+  it('REQ-460: a trigger pins the org version, and a workspace connection of the same name wins, even disabled', async () => {
+    const admin = await signIn('admin', 'owner');
+    const call = (path: string, body?: unknown, method: 'POST' | 'PUT' = 'POST') =>
+      h.app.inject({
+        method,
+        url: path,
+        headers: body === undefined ? AUTH : { ...AUTH, 'content-type': 'application/json' },
+        ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
+      });
+    const pinsOf = async (body: string) => {
+      const res = await h.tdb.pool.query<{
+        connection_pins: unknown;
+        org_connection_pins: unknown;
+        required_features: unknown;
+      }>('SELECT connection_pins, org_connection_pins, required_features FROM runs WHERE id = $1', [
+        TriggerResponse.parse(JSON.parse(body)).run_id,
+      ]);
+      return res.rows[0];
+    };
+    const wf = {
+      id: 'wf_org_ledger',
+      name: 'Calls the org ledger',
+      trigger: { type: 'manual' },
+      entry: 'call',
+      limits: { max_steps: 5 },
+      nodes: [
+        {
+          id: 'call',
+          type: 'http_request',
+          params: {
+            method: 'POST',
+            url: 'https://api.example.com/ledger',
+            headers: { Authorization: { $connection: 'Ledger' } },
+            body: {},
+          },
+          next: null,
+        },
+      ],
+    };
+    expect((await call('/workflows', wf)).statusCode).toBe(201);
+    expect((await call('/workflows/wf_org_ledger/publish')).statusCode).toBe(200);
+    expect((await put(admin.headers, 'Ledger', bearer())).statusCode).toBe(201);
+    expect((await put(admin.headers, 'Ledger', bearer({ secrets: undefined }))).statusCode).toBe(
+      201,
+    );
+
+    const org = await call('/workflows/wf_org_ledger/trigger', { input: {} });
+    expect(org.statusCode, org.body).toBe(202);
+    const orgPins = await pinsOf(org.body);
+    expect(orgPins?.connection_pins).toEqual({});
+    expect(orgPins?.org_connection_pins).toEqual({ Ledger: 2 });
+    expect(orgPins?.required_features).toEqual(
+      expect.arrayContaining(['connection_refs', 'org_connection_refs']),
+    );
+
+    expect((await call('/connections/Ledger', bearer(), 'PUT')).statusCode).toBe(201);
+    const local = await call('/workflows/wf_org_ledger/trigger', { input: {} });
+    expect(local.statusCode, local.body).toBe(202);
+    const localPins = await pinsOf(local.body);
+    expect(localPins?.connection_pins).toEqual({ Ledger: 1 });
+    expect(localPins?.org_connection_pins).toEqual({});
+
+    // A disabled workspace connection still shadows the org's: the trigger refuses.
+    expect((await call('/connections/Ledger/disable')).statusCode).toBe(200);
+    const off = await call('/workflows/wf_org_ledger/trigger', { input: {} });
+    expect(off.statusCode).toBe(422);
+    expect(errorOf(off.body)).toMatchObject({ code: 'connection_missing' });
   });
 });
 
