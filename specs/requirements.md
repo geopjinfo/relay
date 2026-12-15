@@ -1727,6 +1727,7 @@ Part two, spend roll-ups (D-1351):
 - With batching enabled, the worker claims at most the batch size or the number of free slots, whichever is lower. One job query fills from expired leases in expiry order, then from due ready jobs in `run_at` order, using `FOR UPDATE OF j SKIP LOCKED` and the same job eligibility as the single claim.
 - Each job gets its own lease and fencing version. The same transaction updates runs in run id order after locking the jobs and increments the reclaim count only for expired leases. The worker checks the reclaim cap for every claimed job before starting its handler.
 - Tests cover the NOTIFY delay, the slot limit, claim ordering, disjoint concurrent batches, independent fencing, and the single-claim choice at a limit of one.
+- On the one-job-per-transaction claims (REQ-264's keyed claim, REQ-742's fair claim) a batch commits each lease before the next claim. A claim that fails after others committed ends the batch: the worker logs the error, renews the leases already claimed as above, and starts their handlers and heartbeats. A failure on the batch's first claim is a claim error as before (D-3426).
 
 ### REQ-646 Hand the lease back after a checkpoint fails on a database error (v2 Must, G5)
 - A checkpoint that fails on a database error is never repeated, since its COMMIT may have landed, and is not counted as a poison run.

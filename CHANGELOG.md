@@ -12,6 +12,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - A member whose project grant caps them below editor can no longer deliver a wait event or complete a waitpoint, which resumed waiting runs in that project with their payload (REQ-451, D-3423, #1547). Both routes are now refused to such a session, as bulk actions are.
 - A re-run checks its input like a manual trigger (REQ-622, D-3424, #1548): `POST /runs/{id}/rerun` and bulk re-run refuse input that doesn't match the `usage.input_schema` of the version they serve with 422 `input_invalid`, including the original input re-run on a newer version, instead of starting a run that fails at a later step.
 - A worker whose heartbeats keep failing now stops its run one heartbeat interval before the lease can expire, cancelling the step's call in flight, instead of carrying on until its next write (REQ-104, D-3425, #1549). Another worker that reclaims the run no longer sends the same Slack message or AI call while the first one is still going; the open step is re-sent with its stored key, as after any lost lease.
+- A worker claiming in batches with concurrency keys or the fair claim no longer strands the runs it already leased when a later claim in the batch fails (REQ-645, REQ-264, D-3426, #1550). It logs the error, renews those leases and starts them, instead of leaving them to stall for a full lease and come back as reclaims.
 
 ## [v2.0.1] - 2026-12-15
 
