@@ -20864,7 +20864,7 @@
     "/runs/{runId}/rerun": {
       "post": {
         "tags": ["runs"],
-        "description": "Starts a finished run again as a new run with its own id: new step keys, fresh approvals, and the original never reopens. Input is reused unless `input` is given; `version` is the original run's (default) or the current one. Side effects the original made may happen again.",
+        "description": "Starts a finished run again as a new run with its own id: new step keys, fresh approvals, and the original never reopens. Input is reused unless `input` is given; `version` is the original run's (default) or the current one. Side effects the original made may happen again. Input that doesn't match the `usage.input_schema` of the version the re-run serves, the replacement or the original, is refused with 422 `input_invalid`, naming the first field that fails as `trigger.body.<field>`, and starts nothing.",
         "requestBody": {
           "required": true,
           "content": {

@@ -181,7 +181,8 @@ export interface TriggerService {
   /**
    * `POST /runs/{id}/rerun` (REQ-230): a finished run again, as a new run with its own id, so
    * every step key and approval is new and the original never reopens. Same checks as a manual
-   * trigger: the workflow must be published, secrets are pinned at their current versions.
+   * trigger: the workflow must be published, the input must fit the served version's
+   * input_schema (REQ-622), secrets are pinned at their current versions.
    */
   rerun(
     runId: string,
@@ -280,7 +281,9 @@ export interface QueueAdmission {
 
 /** Only what a trigger touches, so a unit test can fake it (the full set satisfies it). */
 export interface TriggerRepositories extends PlanRepositories {
-  readonly workflows: Pick<WorkflowRepository, 'getTriggerTarget'>;
+  /** `getVersion` is needed only to check a re-run's input on its original version (REQ-622). */
+  readonly workflows: Pick<WorkflowRepository, 'getTriggerTarget'> &
+    Partial<Pick<WorkflowRepository, 'getVersion'>>;
   /** `load` is needed only for a re-run (REQ-230); the api always wires the full repository. */
   readonly runs: Pick<RunRepository, 'createQueued'> & Partial<Pick<RunRepository, 'load'>>;
   /** `dueReadyUpTo` is needed only with queue admission on (REQ-261). */
@@ -1049,6 +1052,24 @@ export function createTriggerService(deps: {
     return attempt(...args);
   };
 
+  /**
+   * The input_schema of the version a re-run serves. A run's snapshot leaves `usage` out, so the
+   * original version's comes from its stored definition.
+   */
+  const rerunInputSchema = async (
+    repos: TriggerRepositories,
+    workflowId: string,
+    target: TriggerTarget,
+    options: RerunOptions,
+  ): Promise<Readonly<Record<string, unknown>> | undefined> => {
+    if (options.version !== 'original' || target.version === null) {
+      return target.definition.usage?.input_schema;
+    }
+    if (repos.workflows.getVersion === undefined) throw new Error('version loads are not wired');
+    const stored = await repos.workflows.getVersion(workflowId, target.version);
+    return stored?.definition.usage?.input_schema;
+  };
+
   /** One re-run attempt in the caller's transaction; `changed` comes back for it to retry. */
   const rerunIn: TriggerService['rerunIn'] = async (repos, sourceRunId, options, log, source) => {
     if (repos.runs.load === undefined) throw new Error('run loads are not wired');
@@ -1084,10 +1105,32 @@ export function createTriggerService(deps: {
     const handlerRerun = original.triggerType === FAILURE_TRIGGER;
     const refused = checkManual(target);
     if (refused !== null && !handlerRerun) return { ok: false, error: refused };
+    const input = options.input ?? original.input;
+    // REQ-622, D-3424: the version this re-run serves judges its input, as for a manual trigger,
+    // even the original input. A handler's input is the router's, which failureIn never checks.
+    if (deps.inputCheck !== undefined && !handlerRerun) {
+      const inputSchema = await rerunInputSchema(repos, original.workflowId, target, options);
+      if (inputSchema !== undefined) {
+        const problems = deps.inputCheck.check(
+          original.workflowId,
+          workflowVersion,
+          inputSchema,
+          input,
+        );
+        const [first] = problems;
+        if (first !== undefined) {
+          return fail(
+            'input_invalid',
+            `${first.path} ${first.message} (input_schema of version ${String(workflowVersion)})`,
+            problems,
+          );
+        }
+      }
+    }
     const id = runId();
     const triggerType = handlerRerun ? FAILURE_TRIGGER : 'manual';
     const res = await within(runTrace(original.workflowId), (trace) =>
-      queueIn(repos, target, id, triggerType, options.input ?? original.input, trace, log, {
+      queueIn(repos, target, id, triggerType, input, trace, log, {
         source,
         rerunOf: original.id,
         pinVersion: options.version === 'original',

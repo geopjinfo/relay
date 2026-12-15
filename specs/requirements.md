@@ -2620,6 +2620,7 @@ Extends REQ-484. Decisions D-1732 and D-1733. Builds on REQ-592's drills and REQ
 - On `/hooks` the secret (and signature, REQ-224) is checked first, so a caller without the secret learns nothing about the schema.
 - A refused body leaves an `Idempotency-Key` unclaimed (REQ-229): the same key with a valid body then starts the run.
 - A workflow without `input_schema` takes any JSON object as before. With the flag off, or under `RELAY_PROFILE=graded`, nothing is checked, including a version published with `input_schema` while the flag was on.
+- A re-run (`POST /runs/{id}/rerun`, bulk re-run, REQ-230) checks the input it will queue, the replacement `input` or else the original run's, against the `input_schema` of the version it serves (the original or the current one), with the same 422 `input_invalid` and nothing written. A failure handler's re-run is not checked.
 
 ### REQ-624 Chat gateway example (v2 Should, G2)
 - `examples/chat-gateway` shows a chat backend in front of Relay: the widget posts `{session_id, text}`, and the gateway trims and caps the text and pulls an order id (`ord_...`) out of it into its own field.
