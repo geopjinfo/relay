@@ -10364,7 +10364,7 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the preview's pattern, and a destructive form a click away rather than always open lowers the chance of a stray erase.
 - **Trade-off:** one more click to erase, and the result is gone once the dialog closes; the audit log keeps each erasure.
 
-## D-3404 The playback bar drops its position field when there is nothing to play (REQ-354, REQ-355; no issue)
+## D-3404 The playback bar drops its position field when there is nothing to play (REQ-354, REQ-355, #687, #707)
 - **Date:** 2026-12-15
 - **Context:** Try it on a sample with no events showed 0 in a read-only field whose min is 1. Closing the review nits of #687 and #707 also meant choosing which animation-timing details are not worth their complexity.
 - **Decision:** with `total` 0 the bar renders no position field, and the buttons stay unavailable. Of the review nits, the ones that are plain timing polish under 200 ms (group frame size, arrowhead timing, the 400 ms timer start, drafted-card pacing, cards entering the view mid-glide, the taken-edge accent) are left as they are.
