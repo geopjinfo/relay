@@ -8,7 +8,7 @@ import type {
 } from '@relay/contract';
 import type { LoginService } from '../services/login-service.js';
 import type { OrgUser } from '../services/org-service.js';
-import type { OrgTwoStepGate } from '../services/org-two-step-gate.js';
+import type { OrgTwoStepGate } from '../services/org-two-step-service.js';
 import type { OrgSsoService } from '../services/org-sso-service.js';
 import type { Result } from '../services/result.js';
 import { SUCCESS_STATUS, toErrorResult, type HttpResult } from './http-result.js';

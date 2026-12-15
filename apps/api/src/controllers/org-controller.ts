@@ -22,7 +22,7 @@ import type {
 import type { LoginService } from '../services/login-service.js';
 import type { OrgInviteService } from '../services/org-invite-service.js';
 import type { OrgService, OrgUser } from '../services/org-service.js';
-import type { OrgTwoStepGate } from '../services/org-two-step-gate.js';
+import type { OrgTwoStepGate } from '../services/org-two-step-service.js';
 import { planWarningHeader } from '../services/plan-gate.js';
 import type { Result } from '../services/result.js';
 import { SUCCESS_STATUS, toErrorResult, type HttpResult } from './http-result.js';
