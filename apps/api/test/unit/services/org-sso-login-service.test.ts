@@ -28,6 +28,8 @@ function setup(opts: {
   totpPolicy?: boolean;
   mfa?: 'amr' | 'idp';
   enforced?: boolean;
+  /** What the provider row says once the sign-in's transaction reads it again. */
+  enforcedInTx?: boolean;
   accountMfa?: boolean;
   /** The org's provider is a SAML IdP; `unwired`: the api has no SAML factory. */
   saml?: true | 'unwired';
@@ -64,21 +66,22 @@ function setup(opts: {
     mfa: opts.mfa ?? 'amr',
     enforced: opts.enforced ?? false,
   } as const;
+  const providerRow = (enforced: boolean) =>
+    Promise.resolve(
+      opts.saml === undefined
+        ? {
+            protocol: 'oidc' as const,
+            issuer: 'https://idp.acme.test',
+            clientId: 'relay',
+            secret: { sealed: Buffer.from('x'), kekId: 'k' },
+            mfa: opts.mfa ?? 'amr',
+            enforced,
+          }
+        : { ...samlRow, enforced },
+    );
   const lookup: Pick<OrgSsoSignInRepository, 'orgForDomain' | 'provider'> = {
     orgForDomain: (d) => Promise.resolve(d === 'acme.test' ? 'org_acme' : null),
-    provider: () =>
-      Promise.resolve(
-        opts.saml === undefined
-          ? {
-              protocol: 'oidc',
-              issuer: 'https://idp.acme.test',
-              clientId: 'relay',
-              secret: { sealed: Buffer.from('x'), kekId: 'k' },
-              mfa: opts.mfa ?? 'amr',
-              enforced: opts.enforced ?? false,
-            }
-          : samlRow,
-      ),
+    provider: () => providerRow(opts.enforced ?? false),
   };
   let identityLookups = 0;
   const users: Pick<UserRepository, 'findByIdentity' | 'findByEmail' | 'hasTotp' | 'linkIdentity'> =
@@ -110,7 +113,8 @@ function setup(opts: {
         return Promise.resolve(opts.linkResult ?? true);
       },
     };
-  const sso: Pick<OrgSsoSignInRepository, 'join' | 'createUser'> = {
+  const sso: Pick<OrgSsoSignInRepository, 'join' | 'createUser' | 'provider'> = {
+    provider: () => providerRow(opts.enforcedInTx ?? opts.enforced ?? false),
     join: () => {
       writes.push('join');
       return Promise.resolve(opts.join ?? 'joined');
@@ -261,6 +265,12 @@ describe('org SSO enforcement (REQ-736 part three)', () => {
     const t = setup({ candidate: { hasLocalLogin: true }, enforced: true });
     expect(await finish(t)).toMatchObject({ ok: true });
     expect(t.writes).toEqual(['join', 'link', 'session']);
+  });
+
+  it('REQ-736: a password user is not linked by email when enforcement is lifted before the sign-in commits', async () => {
+    const t = setup({ candidate: { hasLocalLogin: true }, enforced: true, enforcedInTx: false });
+    expect(await finish(t)).toMatchObject({ ok: false, reason: 'no_account' });
+    expect(t.writes).toEqual([]);
   });
 });
 
