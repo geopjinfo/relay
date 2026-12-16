@@ -4868,6 +4868,7 @@ Part one (D-1785):
 - A route save may carry `requires: {region?: eu|us, zeroRetention?: true}`. A step whose connection doesn't meet it is refused as `400 invalid_route_step` with reason `data_controls` (Relay: "Step N names a connection that doesn't meet the route's data requirements"), and nothing is stored. Without `requires`, any of the workspace's connections may serve, as before.
 - Each version stores its requirement (Prism migration `0024_route_requirements`, a nullable `requires` column); a retired or unrestricted version stores none, and a stored value that doesn't parse is never served. Route reads show `requires` when it is set.
 - On every call the gateway checks again: a step whose connection no longer meets the version's requirement (the allowlist changed since the save) is skipped like an unavailable one, logged as `route step skipped` with reason `data_controls`, and the chain moves on.
+- A call served by a version with `requires.zeroRetention` keeps no text at the gateway: its prompt and answer are never captured (REQ-419), and its answer is never read from or written to the replay store (REQ-570). Its request log row is written as for any call (D-3439).
 
 Part two (D-1786), the console:
 - Each connection card in Admin > AI shows a Data line in the operator's words: the region ("EU region", "Region not stated"), "no data retention" or "may keep data", and "no data collection" where the provider is told so on every call. A gateway that reports no controls reads "Not reported by the gateway".
@@ -5073,6 +5074,7 @@ Part one, per workflow:
 - In such a run, each `ai` step's first call goes out with `x-prism-cache: allow`. The repair call never does, and the provider never sends the header on a repair even if asked. `agent` steps never ask. Every Relay call is at temperature 0, which the gateway's cache already requires.
 - The gateway never reads or writes the exact cache for a call marked `x-relay-call-phase: repair`, whatever the caller asks: the repair is about an answer that failed its schema, so it must get a new one.
 - Entries are kept per workspace: with the opt-in the worker also sends `x-prism-cache-scope: <workspace id>`, and the gateway adds the scope to its key (REQ-280's key, the alias, `max_tokens` and the whole request body, whose system message holds the output schema). Without the scope Relay never asks, since its one gateway key serves every workspace and a hit would show one workspace another's answer. A malformed scope turns the cache off for that call. A workspace route call never asks until part three.
+- With `RELAY_TENANCY=multi` on the gateway, a `relay` key with no workspace of its own neither reads nor writes the exact cache unless `x-prism-cache-scope` is present and equals the call's `x-relay-workspace` (D-3439).
 
 Part two, the hit rate (D-1775):
 
@@ -5298,6 +5300,7 @@ Part two, the request log (D-1548):
 
 - Each request log row has `replayed`: true only for a call answered from the replay store. Rows logged before it read false. The admin search returns it, and Relay's `GET /ai/requests` passes it on as `replayed`, null when the gateway is older than the column. The console's AI request log shows such a call as `replay` in its Cache column.
 - A replay entry keeps the route version that answered it. A replayed answer to a workspace route carries that `x-prism-route-version`, even after a newer version went live, so the step's log still names the route that produced its answer.
+- A call that pins `x-prism-route-version` replays only an answer that version produced; a stored answer from another version is a miss, and the pinned version answers and is paid for (D-3439).
 
 Part three, the drills (D-1549). Real worker processes and a real gateway process over one database, with an upstream that counts every paid call:
 

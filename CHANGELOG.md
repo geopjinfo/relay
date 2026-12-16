@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- A Prism-lite route that requires zero retention no longer keeps its calls' prompts or answers (REQ-420, REQ-570, REQ-422, D-3439, #1609). Prompt capture and answer replay now skip such a route, while its request log row is written as before. A replayed answer is served to a call pinned with `x-prism-route-version` only when that version produced it, so a pin to a newer version is answered by that version. In multi mode the operator's shared relay key reads and writes the exact-match cache only with an `x-prism-cache-scope` equal to the call's `x-relay-workspace`.
+
 ## [v2.0.2] - 2026-12-16
 
 ### Changed
