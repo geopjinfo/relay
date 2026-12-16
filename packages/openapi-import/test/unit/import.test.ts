@@ -321,6 +321,43 @@ describe('importOpenApi', () => {
     expect(s.operations.map((o) => o.id)).toEqual(['pets_list', 'pets_list_2', 'get']);
   });
 
+  it('REQ-493: skips an operation whose list parameter a step could not serialize as declared', () => {
+    const ok = { '200': { description: 'ok' } };
+    const list = { type: 'array', items: { type: 'string' } };
+    const get = (operationId: string, parameters: unknown[]) => ({
+      get: { operationId, parameters, responses: ok },
+    });
+    const s = imported(
+      importOpenApi(
+        spec({
+          paths: {
+            '/exploded': get('exploded', [{ name: 'tags', in: 'query', schema: list }]),
+            '/scalars': get('scalars', [
+              { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+              { name: 'x-n', in: 'header', schema: { type: 'integer' } },
+              { name: 'q', in: 'query', explode: false, schema: { type: 'string' } },
+            ]),
+            '/joined': get('joined', [
+              { name: 'tags', in: 'query', style: 'form', explode: false, schema: list },
+            ]),
+            '/piped': get('piped', [
+              { name: 'tags', in: 'query', style: 'pipeDelimited', schema: list },
+            ]),
+            '/p/{ids}': get('in_path', [{ name: 'ids', in: 'path', required: true, schema: list }]),
+            '/h': get('in_header', [{ name: 'X-Tags', in: 'header', schema: list }]),
+          },
+        }),
+      ),
+    );
+    expect(s.operations.map((o) => o.id)).toEqual(['exploded', 'scalars']);
+    expect(s.skipped.map((k) => [k.operation, k.reason])).toEqual([
+      ['GET /joined', 'unsupported_parameter'],
+      ['GET /piped', 'unsupported_parameter'],
+      ['GET /p/{ids}', 'unsupported_parameter'],
+      ['GET /h', 'unsupported_parameter'],
+    ]);
+  });
+
   it('REQ-493: skips an operation it cannot type and imports the rest', () => {
     const ok = { '200': { description: 'ok' } };
     const s = imported(
