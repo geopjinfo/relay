@@ -672,6 +672,45 @@ describe('poll loop', () => {
     expect(leases.released).toEqual(['run_slow']);
   });
 
+  it('REQ-066: the drain deadline counts from stop, not from the end of a claim still in flight', async () => {
+    const leases = fakeLeases([]);
+    let returnClaim: ((l: ClaimedLease | null) => void) | undefined;
+    leases.claim = () => {
+      leases.claims += 1;
+      if (leases.claims === 1) return Promise.resolve(lease('run_held'));
+      return new Promise((resolve) => {
+        returnClaim = resolve;
+      });
+    };
+    let abortedAfter: number | undefined;
+    let stoppedAt = 0;
+    const loop = startPollLoop(
+      { pollMs: 5, concurrency: 2, retry },
+      {
+        leases,
+        logger: log,
+        runHandler: (_l, ctx) =>
+          new Promise<void>((r) => {
+            ctx.signal.addEventListener('abort', () => {
+              abortedAfter = Date.now() - stoppedAt;
+              r();
+            });
+          }),
+      },
+    );
+    await vi.waitFor(() => {
+      expect(returnClaim).toBeDefined();
+    });
+    stoppedAt = Date.now();
+    const stopped = loop.stop(50);
+    await tick(300);
+    expect(abortedAfter).toBeDefined();
+    expect(abortedAfter).toBeLessThan(250);
+    returnClaim?.(lease('run_late'));
+    await stopped;
+    expect(leases.released.sort()).toEqual(['run_held', 'run_late']);
+  });
+
   it('REQ-072: an HTTP client socket error outside a transaction is a poison run, not a database failure', async () => {
     const socket = Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
     const { leases } = await failWith(new TypeError('fetch failed', { cause: socket }));
