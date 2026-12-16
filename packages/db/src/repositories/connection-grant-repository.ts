@@ -175,7 +175,8 @@ export function createConnectionGrantRepository(db: Kysely<Database>): Connectio
         .set({
           status: 'revoked',
           revoked_reason: 'disconnected',
-          revoked_at: sql<Date>`now()`,
+          // Statement time, so a disconnect that commits after a callback read the clock still wins.
+          revoked_at: sql<Date>`clock_timestamp()`,
           access_ciphertext: null,
           refresh_ciphertext: null,
           expires_at: null,

@@ -244,7 +244,7 @@ export function createConnectionConsentService(deps: {
               },
               startedAt,
             );
-            // A disconnect while the person was at the provider stands; Connect starts afresh.
+            // A disconnect that lands while the code exchange is under way wins; Connect starts afresh.
             if (!stored)
               return {
                 ok: true,

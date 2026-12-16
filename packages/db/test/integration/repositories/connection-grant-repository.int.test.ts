@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type pg from 'pg';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createConnectionGrantRepository,
@@ -277,6 +278,22 @@ describe('connection grants (REQ-466 part two)', () => {
     expect(await row(name)).toMatchObject({ status: 'revoked', access: null });
     expect(await admin().grant(WS, consent(name), await admin().now())).toBe(true);
     expect(await row(name)).toMatchObject({ status: 'granted', access: 'access-1' });
+  });
+
+  it('REQ-466: a disconnect whose transaction began before the exchange started but commits after it still wins', async () => {
+    const name = await connection();
+    await admin().grant(WS, consent(name));
+    let started: Date | undefined;
+    await createDb(db.pool)
+      .transaction()
+      .execute(async (trx) => {
+        await sql`SELECT 1`.execute(trx);
+        await new Promise((r) => setTimeout(r, 20));
+        started = await admin().now();
+        expect(await createConnectionGrantRepository(trx).disconnect(WS, name)).toBe(true);
+      });
+    expect(await admin().grant(WS, consent(name), started)).toBe(false);
+    expect(await row(name)).toMatchObject({ status: 'revoked', access: null });
   });
 
   it('REQ-466: the worker role can neither insert a grant nor change who it was issued to', async () => {
