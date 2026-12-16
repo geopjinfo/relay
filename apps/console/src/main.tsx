@@ -25,10 +25,11 @@ followPreferencesFromOtherTabs(window);
 installGlobalErrorLogging(window);
 installErrorReporting(window.fetch.bind(window));
 pauseWhileHidden();
-const tokens = createTokenStore(window.sessionStorage);
+// Getters: a browser that blocks storage throws on reaching it, and the stores fall back to memory.
+const tokens = createTokenStore(() => window.sessionStorage);
 // Bound, so the browser's fetch keeps its `this` when called through the client.
 const sessions = createSessionStore();
-const workspace = createWorkspaceStore(window.sessionStorage);
+const workspace = createWorkspaceStore(() => window.sessionStorage);
 const client = createApiClient({
   fetch: window.fetch.bind(window),
   tokens,
@@ -38,7 +39,7 @@ const client = createApiClient({
 });
 
 // The hosted trial's own client (REQ-486): it sends the visitor token, never the platform's.
-const visitors = createVisitorStore(window.sessionStorage);
+const visitors = createVisitorStore(() => window.sessionStorage);
 const demo = {
   client: createApiClient({ fetch: window.fetch.bind(window), tokens: visitors }),
   visitors,
