@@ -1,6 +1,8 @@
 import type { RunState, SecretReader, UnitOfWork } from '@relay/db';
 import type { SentToken } from './oauth2-tokens.js';
 import {
+  CREDENTIAL_TRANSPORT_RULE,
+  credentialTransportOk,
   FIXED_DESTINATION_TYPES,
   literalOrigin,
   materializeSecrets,
@@ -78,6 +80,19 @@ export function createSecretResolver(deps: {
           },
         };
       }
+      // Publish refuses this too; a snapshot published before it did is stopped here.
+      if (published !== null && !credentialTransportOk(published))
+        return {
+          ok: false,
+          result: {
+            kind: 'failed',
+            class: 'permanent',
+            error: {
+              code: 'invalid_url',
+              message: `a step that sends a secret needs ${CREDENTIAL_TRANSPORT_RULE}`,
+            },
+          },
+        };
       const names = [...new Set(sites.map((s) => s.name))];
       // A tenant's run (REQ-384) sends its bound secret for a name; the pin is that secret's.
       const aliases = run.secretBinding?.aliases ?? {};

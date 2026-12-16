@@ -25,6 +25,7 @@ import {
 import type { SettingsEnv } from './services/settings-service.js';
 import { DEFAULT_TERMS_VERSION } from './services/terms-service.js';
 import { DEFAULT_STEP_CEILING } from '@relay/sandbox';
+import { CREDENTIAL_TRANSPORT_RULE, credentialTransportOk } from '@relay/engine';
 import {
   EMBEDDINGS_ENV_SHAPE,
   embeddingsSettings,
@@ -318,6 +319,8 @@ export const API_ENV_SCHEMA = z
     AI_GATEWAY_TRUSTED_LOCAL_ADMIN_ORIGIN: z
       .url({ protocol: /^http$/ })
       .refine((value) => URL.parse(value)?.origin === value, 'must be an exact HTTP origin')
+      // Trusted means on this host or its private network, never a name others can route to.
+      .refine(credentialTransportOk, `must be ${CREDENTIAL_TRANSPORT_RULE}`)
       .optional(),
     AI_GATEWAY_ADMIN_TOKEN: z.string().min(32).optional(),
     AI_GATEWAY_TIMEOUT_MS: int(100, 60_000).default(5_000),
@@ -332,6 +335,7 @@ export const API_ENV_SCHEMA = z
           const u = URL.parse(v);
           return u !== null && u.username === '' && u.password === '';
         }, 'must not carry a user or password')
+        .refine(credentialTransportOk, `must be ${CREDENTIAL_TRANSPORT_RULE}`)
         .optional(),
     ),
     RELAY_BYOK_GATEWAY_KEY: z.preprocess(blankIsUnset, z.string().min(32).max(256).optional()),
@@ -488,6 +492,18 @@ export const API_ENV_SCHEMA = z
                 : 'is required when NL_COMPILER_ENABLED=true',
           });
         }
+      }
+      // AI_API_KEY rides this as a bearer header, so only a key-sending compiler is held to it (D-3438).
+      if (
+        env.NL_COMPILER_AI === 'direct' &&
+        env.AI_API_KEY !== undefined &&
+        !credentialTransportOk(env.AI_BASE_URL)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['AI_BASE_URL'],
+          message: `must be ${CREDENTIAL_TRANSPORT_RULE} while the compiler sends AI_API_KEY`,
+        });
       }
     }
     if (env.NL_COMPILER_RECORDINGS_FILE !== undefined && env.NL_COMPILER_AI !== 'recorded') {

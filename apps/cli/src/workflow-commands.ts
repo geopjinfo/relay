@@ -2,6 +2,7 @@ import { chmodSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { CREDENTIAL_HEADER, REDACTED } from '@relay/contract';
+import { CREDENTIAL_TRANSPORT_RULE, credentialTransportOk } from '@relay/engine';
 import { createRelayClient, type RelayClient } from '@relay/sdk';
 import {
   ApiFailure,
@@ -113,6 +114,8 @@ export async function login(io: FileIo, url: string): Promise<ExitCode> {
   if (!/^https?:\/\//.test(url) || !URL.canParse(url)) {
     throw new UsageError('--url must be an http or https url');
   }
+  if (!credentialTransportOk(url))
+    throw new UsageError(`--url must be ${CREDENTIAL_TRANSPORT_RULE}`);
   if (io.readStdin === undefined) throw new UsageError('pipe the token in on standard input');
   const token = (await io.readStdin()).trim();
   if (token === '') throw new UsageError('pipe the token in on standard input');

@@ -620,6 +620,58 @@ describe('api config', () => {
     );
   });
 
+  it('REQ-269: a key-bearing model, gateway or trusted origin URL is https, or http only to loopback or a service name', () => {
+    const byok = {
+      ...BASE,
+      RELAY_DEMO_TOKEN: STRONG,
+      RELAY_PROFILE: 'production',
+      RELAY_BYOK: 'true',
+      RELAY_BYOK_GATEWAY_KEY: STRONG,
+      RELAY_BYOK_MODELS: 'openai/gpt-4o-mini',
+    };
+    for (const url of ['https://gateway.example/v1', 'http://prism-lite:8090/v1'])
+      expect(loadApiConfig({ ...byok, RELAY_BYOK_GATEWAY_URL: url }).byok?.gatewayUrl).toBe(url);
+    expect(
+      errorFor({ ...byok, RELAY_BYOK_GATEWAY_URL: 'http://gateway.example/v1' }).variables,
+    ).toEqual(['RELAY_BYOK_GATEWAY_URL']);
+    const compiler = {
+      ...BASE,
+      RELAY_DEMO_TOKEN: STRONG,
+      NL_COMPILER_ENABLED: 'true',
+      AI_MODEL: 'm',
+      AI_API_KEY: 'k',
+    };
+    for (const url of [
+      'https://api.openai.com/v1',
+      'http://localhost:9001/v1',
+      'http://mock-llm:9001/v1',
+    ])
+      expect(loadApiConfig({ ...compiler, AI_BASE_URL: url }).compilerAi).toMatchObject({
+        baseUrl: url,
+      });
+    expect(errorFor({ ...compiler, AI_BASE_URL: 'http://api.openai.com/v1' }).variables).toEqual([
+      'AI_BASE_URL',
+    ]);
+    // No key goes out with the compiler off, with or without AI_API_KEY.
+    for (const env of [
+      { ...compiler, NL_COMPILER_ENABLED: 'false' },
+      { ...compiler, NL_COMPILER_ENABLED: 'false', AI_API_KEY: undefined },
+    ])
+      expect(() =>
+        loadApiConfig({ ...env, AI_BASE_URL: 'http://api.openai.com/v1' }),
+      ).not.toThrow();
+    const gateway = {
+      ...BASE,
+      RELAY_DEMO_TOKEN: STRONG,
+      RELAY_PROFILE: 'production',
+      RELAY_AI_GATEWAY: 'true',
+      AI_GATEWAY_ADMIN_URL: 'http://prism.example.com',
+      AI_GATEWAY_ADMIN_TOKEN: STRONG,
+      AI_GATEWAY_TRUSTED_LOCAL_ADMIN_ORIGIN: 'http://prism.example.com',
+    };
+    expect(errorFor(gateway).variables).toContain('AI_GATEWAY_TRUSTED_LOCAL_ADMIN_ORIGIN');
+  });
+
   it('REQ-419: validates the gateway admin transport even with provider connections off', () => {
     const env = {
       ...BASE,

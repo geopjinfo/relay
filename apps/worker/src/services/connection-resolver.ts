@@ -10,6 +10,8 @@ import { mcpToolNames } from '@relay/contract';
 import {
   AGENT_TOOL_STEP,
   connectionSecretRef,
+  CREDENTIAL_TRANSPORT_RULE,
+  credentialTransportOk,
   literalOrigin,
   materializeConnections,
   nodeConnectionRefs,
@@ -189,6 +191,12 @@ export function createConnectionResolver(deps: {
       const target = await originOf(run, planned, deps.operations, signal);
       if (!target.ok) return target;
       const { origin, host } = target;
+      // Also an imported operation's server, which no publish check sees (D-3438).
+      if (origin !== null && !credentialTransportOk(origin))
+        return failed(
+          'destination_blocked',
+          `a step that uses a connection needs ${CREDENTIAL_TRANSPORT_RULE}, not ${host}`,
+        );
       const pins = run.connectionPins ?? {};
       const orgPins = run.orgConnectionPins ?? {};
       const names = [...new Set(sites.map((s) => s.name))];

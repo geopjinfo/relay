@@ -238,6 +238,22 @@ describe('relay preview-comment', () => {
     expect(api.calls).toEqual([]);
   });
 
+  it('REQ-269: refuses a plain http GITHUB_API_URL to a public host before the token is sent', async () => {
+    const api = github();
+    const res = await run(
+      ['preview-comment', file(report()), '--head-sha', HEAD, '--pr', '7'],
+      api.fetch,
+      {
+        config: {
+          ...testConfig(),
+          github: { token: 'ghs_test', repository: 'acme/flows', apiUrl: 'http://github.test' },
+        },
+      },
+    );
+    expect(res.code).toBe(EXIT.usage);
+    expect(api.calls).toEqual([]);
+  });
+
   it('REQ-505: stops looking for its earlier comment after 30 full pages and creates a new one', async () => {
     const full = Array.from({ length: 100 }, (_, i) => comment(i + 10, 'someone', 'hi'));
     const api = github({ [`GET ${REPO}/issues/7/comments`]: json(full) });
