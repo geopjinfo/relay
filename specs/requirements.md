@@ -6547,7 +6547,7 @@ Part three (D-2019): the worker role is held to that workspace.
 - The worker-role half of the database leak suite (REQ-761, its own PR) is the acceptance test: as a `relay_worker` login with workspace A set it sees only A's rows and can't write B's.
 - A batch claim ends each run past the reclaim cap in its own transaction, in that run's workspace, so capped runs from two workspaces in one batch both end `failed`; an end that fails skips only that run.
 - The composed worker, connected as a `relay_worker` login, still runs leases in two workspaces to their gates. The policy cost is measured in E-035.
-- Migration 0229 gives the knowledge tables 0178's worker policy where it is missing; the RUNBOOK replays it after a hand replay of 0105, so those tables end as a normal install has them (D-3452).
+- Migration 0223 gives the knowledge tables 0178's worker policy where it is missing; the RUNBOOK replays it after a hand replay of 0105, so those tables end as a normal install has them (D-3452).
 
 ### REQ-717 Tenant ids in logs and spans (v3 Must, T1)
 Part one (D-2010): api log lines.

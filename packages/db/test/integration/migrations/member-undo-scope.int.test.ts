@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrate, MIGRATIONS_DIR } from '@relay/db';
 import { createTestDatabase, type TestDatabase } from '../../../../../test/harness/test-db.js';
 
-const MIGRATION = '0225_member_undo_scope';
+const MIGRATION = '0222_member_undo_scope';
 const before = readdirSync(MIGRATIONS_DIR)
   .filter((f) => f.endsWith('.sql'))
   .sort()
@@ -17,7 +17,7 @@ afterAll(async () => {
   await db.drop();
 });
 
-describe('0225 on an existing database', () => {
+describe('0222 on an existing database', () => {
   it('REQ-733: a removal still open at deploy is closed, since it kept no caps or grants to put back', async () => {
     expect(before).toBeGreaterThan(0);
     await migrate({ databaseUrl: db.url, count: before });

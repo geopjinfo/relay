@@ -258,8 +258,8 @@ describe('initial migration', () => {
       '0219_key_insert_grants',
       '0220_approval_fallback_voters',
       '0221_org_sso_secret_follows_client',
-      '0225_member_undo_scope',
-      '0229_knowledge_worker_policies',
+      '0222_member_undo_scope',
+      '0223_knowledge_worker_policies',
     ]);
   });
 

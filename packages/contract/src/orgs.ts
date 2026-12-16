@@ -207,7 +207,7 @@ export const OrgMemberRestoreQuery = z.strictObject({
 export type OrgMemberRestoreQuery = z.infer<typeof OrgMemberRestoreQuery>;
 
 /** How long a removal can be undone (REQ-733 part two, D-2404). */
-/** How long a removal can be undone; migration 0225's undo function (as 0199's) holds the same window. */
+/** How long a removal can be undone; migration 0222's undo function (as 0199's) holds the same window. */
 export const MEMBER_REMOVAL_UNDO_SECONDS = 15 * 60;
 
 /**

@@ -58,7 +58,7 @@ afterAll(async () => {
 });
 
 describe('knowledge tables replayed by hand (REQ-714)', () => {
-  it('REQ-714: replaying 0105 then 0229 holds the worker to its workspace, as a normal install does', async () => {
+  it('REQ-714: replaying 0105 then 0223 holds the worker to its workspace, as a normal install does', async () => {
     await seed();
     const none = { knowledge_bases: 0, kb_documents: 0, kb_chunks: 0 };
     expect(await otherRowsSeen()).toEqual(none);
@@ -68,10 +68,10 @@ describe('knowledge tables replayed by hand (REQ-714)', () => {
     await seed();
     // 0105 alone leaves only the permissive read, so every workspace's rows show.
     expect(await otherRowsSeen()).toEqual({ knowledge_bases: 1, kb_documents: 1, kb_chunks: 1 });
-    await db.pool.query(migration('0229_knowledge_worker_policies.sql'));
+    await db.pool.query(migration('0223_knowledge_worker_policies.sql'));
     expect(await otherRowsSeen()).toEqual(none);
     // It changes nothing where the policies are already there, so a replay can always run it.
-    await db.pool.query(migration('0229_knowledge_worker_policies.sql'));
+    await db.pool.query(migration('0223_knowledge_worker_policies.sql'));
     expect(await otherRowsSeen()).toEqual(none);
   });
 });

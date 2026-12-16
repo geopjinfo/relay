@@ -42,7 +42,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - TrustDesk masks phone and card numbers written in full-width digits, and a phone written `+431234567` (REQ-547, D-3442, #1620).
 - A recordings file that has to be created again while the worker runs is owner-only (REQ-551, D-3442, #1620).
 - A failed semantic cache read or write in Prism-lite logs the error code only, never text from the answer (REQ-524, D-3442, #1620).
-- Knowledge tables created by replaying migration 0105 by hand now hold the worker to its workspace: migration 0229 adds the policy, and the RUNBOOK replays it after 0105 (REQ-714, D-3452, #1620).
+- Knowledge tables created by replaying migration 0105 by hand now hold the worker to its workspace: migration 0223 adds the policy, and the RUNBOOK replays it after 0105 (REQ-714, D-3452, #1620).
 
 ## [v2.0.2] - 2026-12-16
 
