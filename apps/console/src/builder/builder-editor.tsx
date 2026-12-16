@@ -49,7 +49,7 @@ import { DefinitionJsonPanel, useJsonViewPreference } from './definition-json-pa
 import type { AnswerRename } from './ask-ai-composer.js';
 import { Canvas, type CardMove } from './canvas.js';
 import { ComparePanel } from './compare-panel.js';
-import { newNotePlace, seedFromUi, uiFor, type LayoutSeed } from './layout-sidecar.js';
+import { newNotePlace, seedFromUi, uiFor, uiForSave, type LayoutSeed } from './layout-sidecar.js';
 import { NotesPanel } from './notes-panel.js';
 import { GroupsPanel } from './groups-panel.js';
 import {
@@ -65,11 +65,12 @@ import { NOTE_SIZE, NOTES_MAX, newNoteId, noteCardId, notesRoom, type Note } fro
 import { layoutGraph } from './layout.js';
 import { UndoSection } from './undo-section.js';
 import { handlerIdFor, undoModeOf, undoSaveOf, withUndoRouting } from './undo-model.js';
+import { resetUndos, setUndo, startTrack, trackSteps, undosOf } from './undo-steps.js';
 import { useLayoutSave } from './use-layout-save.js';
-import { useUndoHandler } from './use-undo-handler.js';
+import { useUndoHandler, useUndoHandlerWrites, writeUndoHandler } from './use-undo-handler.js';
 import { renameAnswerRefs, renameChoiceCompares } from './composer-rename.js';
 import { copySteps, parseClip, pasteSteps } from './clipboard.js';
-import { unshownAt } from './approval-context.js';
+import { readableAt, unshownAt } from './approval-context.js';
 import { type ApprovalData } from './approval-form.js';
 import { type ConditionData } from './condition-form.js';
 import {
@@ -152,6 +153,7 @@ const CHOICES: readonly { value: BranchChoice; label: string }[] = [
   { value: 'keep_no', label: 'Keep the No branch' },
   { value: 'end', label: 'Keep neither: the path ends here' },
 ];
+const NO_UNDOS: Readonly<Record<string, UndoAction>> = {};
 const SMALL = 'px-2! py-0.5! text-xs';
 // The bar's tools row, as the app preview draws it: quiet buttons, icon-only for undo and redo.
 const TOOL = 'min-h-8 px-2! text-sm';
@@ -294,6 +296,9 @@ export function BuilderEditor(props: {
     boot?.flags.some((f) => f.name === 'RELAY_FAILURE_ROUTING' && f.value) ?? false;
   const undoHandlerId = handlerIdFor(props.workflowId);
   const handlerRead = useUndoHandler(failureRouting ? undoHandlerId : null);
+  const handlerWrites = useUndoHandlerWrites();
+  // Set while Keep writes the undo handler, so a second click doesn't write it twice.
+  const keeping = useRef(false);
   // The definition as the server holds it, for the publish dialog's diff (REQ-323) and
   // the undo handler check (REQ-583).
   const [saved, setSaved] = useState(props.definition);
@@ -320,9 +325,13 @@ export function BuilderEditor(props: {
     () => undoModeOf(saved, present, failureRouting, handlerRead, requiresApproval),
     [saved, present, failureRouting, handlerRead, requiresApproval],
   );
-  const [undoEdits, setUndoEdits] = useState<Readonly<Record<string, UndoAction>> | null>(null);
+  const savedUndos = undoMode.kind === 'ours' ? undoMode.saved : NO_UNDOS;
+  // Kept up with the steps as they render, so a deleted step's undo leaves with it (REQ-583).
+  const [undoTrack, setUndoTrack] = useState(() => startTrack(present.nodes));
+  const tracked = trackSteps(undoTrack, present.nodes, savedUndos);
+  if (tracked !== undoTrack) setUndoTrack(tracked);
   const undos = useMemo(() => {
-    const all = undoEdits ?? (undoMode.kind === 'ours' ? undoMode.saved : {});
+    const all = undosOf(tracked, savedUndos);
     // A deleted step, or one whose type no longer sends anything, takes its undo with it.
     const outbound = new Set(
       present.nodes
@@ -330,7 +339,7 @@ export function BuilderEditor(props: {
         .map((n) => n.id),
     );
     return Object.fromEntries(Object.entries(all).filter(([id]) => outbound.has(id)));
-  }, [undoEdits, undoMode, present, catalogNodes]);
+  }, [tracked, savedUndos, present, catalogNodes]);
   const hasUndos = Object.keys(undos).length > 0;
   const routedHandler = undoMode.kind === 'ours' ? undoMode.handlerId : null;
   const definition = useMemo(
@@ -556,7 +565,7 @@ export function BuilderEditor(props: {
     // Built when the save runs, from the definition as it is then.
     saveLayout((stored) => {
       const at = shownNow.current;
-      return uiFor(stored, at, seed, layoutGraph(buildGraph(at)));
+      return uiForSave(stored, at, seed, layoutGraph(buildGraph(at)));
     });
   }, [layoutKey, names, branchNames, pinned, notes, groups, groupOf, prints, saveLayout]);
   // Under 768 px the Steps list is the editor and the canvas waits behind a button (REQ-317).
@@ -779,8 +788,12 @@ export function BuilderEditor(props: {
     if (only === undefined || only.type !== 'approval') return undefined;
     const index = definition.nodes.indexOf(only);
     const next = only.next ?? null;
+    const unshown = index < 0 ? [] : unshownAt(definition, index, catalog.data?.nodes ?? []);
     return {
-      unshown: index < 0 ? [] : unshownAt(definition, index, catalog.data?.nodes ?? []),
+      unshown,
+      late: new Set(
+        unshown.filter((u) => !readableAt(definition, index, u.raw)).map((u) => u.path),
+      ),
       next,
       nextExists: next !== null && definition.nodes.some((n) => n.id === next),
     };
@@ -840,7 +853,13 @@ export function BuilderEditor(props: {
   const renameAnswer = (id: string, rename: AnswerRename, schema: unknown): void => {
     const moved =
       rename.kind === 'answer'
-        ? renameAnswerRefs(definition, id, rename.from, rename.to)
+        ? renameAnswerRefs(
+            definition,
+            id,
+            rename.from,
+            rename.to,
+            (type) => catalogNodes?.find((c) => c.type === type)?.templatable,
+          )
         : renameChoiceCompares(definition, id, rename.field, rename.from, rename.to);
     apply(setParam(moved, id, 'output_schema', schema), `Renamed ${rename.from} to ${rename.to}.`);
   };
@@ -897,7 +916,12 @@ export function BuilderEditor(props: {
       setStatus(clip.message);
       return;
     }
-    const result = pasteSteps(definition, clip.nodes, target);
+    const result = pasteSteps(
+      definition,
+      clip.nodes,
+      target,
+      (type) => catalogNodes?.find((c) => c.type === type)?.templatable,
+    );
     apply(
       result,
       `Pasted ${String(clip.nodes.length)} ${clip.nodes.length === 1 ? 'step' : 'steps'}.`,
@@ -954,12 +978,20 @@ export function BuilderEditor(props: {
       } else goToPanel(testId, TEST_AWAY);
     }
   };
+  const startPublish = (): void => {
+    // Publish saves the editor's copy over the workflow, around the draft under review.
+    if (review.described !== null) {
+      setStatus('Keep or discard the drafted workflow first.');
+      return;
+    }
+    setPublishing(true);
+  };
   // True when the command places focus itself (a new step's heading, the step it deleted from),
   // so the palette leaves focus alone; otherwise it goes back to where the palette was opened.
   const runCommand = (id: string): boolean => {
     if (id === 'undo') step(undo, 'Undo');
     else if (id === 'redo') step(redo, 'Redo');
-    else if (id === 'publish') setPublishing(true);
+    else if (id === 'publish') startPublish();
     else if (id === 'delete') {
       const direct = !picked.some((p) =>
         definition.nodes.some((n) => n.id === p && isCondition(n)),
@@ -1048,14 +1080,7 @@ export function BuilderEditor(props: {
             <Button
               className="min-h-8 text-sm"
               aria-disabled={review.described !== null}
-              onClick={() => {
-                // Publish saves the editor's copy over the workflow, around the draft under review.
-                if (review.described !== null) {
-                  setStatus('Keep or discard the drafted workflow first.');
-                  return;
-                }
-                setPublishing(true);
-              }}
+              onClick={startPublish}
             >
               Publish…
             </Button>
@@ -1222,33 +1247,61 @@ export function BuilderEditor(props: {
               seedNow,
               layoutGraph(buildGraph(definition)),
             );
-            void review.keep(definition, editorUi).then((kept) => {
-              if (kept === null) return;
-              beforeDraft.current = null;
-              // The kept review's marks are stored like a handoff's (REQ-328 part three).
-              // From the committed definition, so a step the server normalised isn't left unmarked.
-              const keptMarks = kept.definition.nodes.filter((n) => drafted.has(n.id));
-              setPrints((p) => ({
-                ...p,
-                ...Object.fromEntries(keptMarks.map((n) => [n.id, stepPrint(n)])),
-              }));
-              // What was sent, as publish does, so a reshape on commit can't hold saves (REQ-337).
-              setSaved(definition);
-              setRevision(kept.updated_at);
-              setStatus('Kept. The workflow now has what the editor shows.');
-              toHeading();
-            });
+            if (keeping.current) return;
+            keeping.current = true;
+            // As Publish does: the handler first, so the kept definition never routes failures
+            // to a handler that isn't stored and published.
+            const handlerFirst =
+              undoSave === null
+                ? Promise.resolve(null)
+                : writeUndoHandler(handlerWrites, undoSave.handlerId, undoSave.save);
+            void handlerFirst
+              .then(
+                (refused) => {
+                  if (refused === null) return review.keep(definition, editorUi);
+                  setStatus(refused);
+                  return null;
+                },
+                () => {
+                  setStatus(
+                    "The undo handler couldn't be saved, so the draft wasn't kept. Try again.",
+                  );
+                  return null;
+                },
+              )
+              .finally(() => {
+                keeping.current = false;
+              })
+              .then((kept) => {
+                if (kept === null) return;
+                beforeDraft.current = null;
+                // The kept review's marks are stored like a handoff's (REQ-328 part three).
+                // From the committed definition, so a step the server normalised isn't left unmarked.
+                const keptMarks = kept.definition.nodes.filter((n) => drafted.has(n.id));
+                setPrints((p) => ({
+                  ...p,
+                  ...Object.fromEntries(keptMarks.map((n) => [n.id, stepPrint(n)])),
+                }));
+                // What was sent, as publish does, so a reshape on commit can't hold saves (REQ-337).
+                setSaved(definition);
+                setRevision(kept.updated_at);
+                setStatus('Kept. The workflow now has what the editor shows.');
+                toHeading();
+              });
           }}
           onDiscard={() => {
             void review.discard().then((previous) => {
               if (previous === null) return;
               const was = beforeDraft.current;
               beforeDraft.current = null;
-              setHistory((h) => {
-                const back = withDefinition(h, previous);
-                // Undo goes on from before the draft, never back to it (its secret is a marker).
-                return was === null ? back : { past: was.past, present: back.present, future: [] };
-              });
+              setHistory((h) =>
+                // The snapshot from before the draft, so a step the draft left out comes back with
+                // its name, place, branch names and group. Undo goes on from there, never back to
+                // the draft (its secret is a marker).
+                was === null
+                  ? withDefinition(h, previous)
+                  : { past: was.past, present: was.present, future: [] },
+              );
               setStatus('Discarded. The editor shows what it had before.');
               toHeading();
             });
@@ -1544,10 +1597,7 @@ export function BuilderEditor(props: {
                     types={catalog.data.nodes}
                     onLeave={endTyping}
                     onChange={(next) => {
-                      const rest = Object.fromEntries(
-                        Object.entries(undos).filter(([id]) => id !== only.id),
-                      );
-                      setUndoEdits(next === undefined ? rest : { ...rest, [only.id]: next });
+                      setUndoTrack((t) => setUndo(t, savedUndos, only.id, next));
                     }}
                   />
                 )}
@@ -1804,7 +1854,7 @@ export function BuilderEditor(props: {
           setPublishing(false);
           setRevision(workflow.updated_at);
           // The handler as saved is now the starting point; the query reads it back.
-          setUndoEdits(null);
+          setUndoTrack(resetUndos);
           setStatus(
             'Published. New runs from triggers and hooks use this version; runs already started keep the one they began with.',
           );
@@ -1820,6 +1870,7 @@ export function BuilderEditor(props: {
                 canUndo: canUndo(history),
                 canRedo: canRedo(history),
                 selected: picked.length,
+                canPublish: review.described === null,
               })
             : []
         }

@@ -171,7 +171,7 @@ describe('REQ-494: operation form', () => {
         description: 'page size',
       },
       { group: 'query', name: 'sort', required: false, type: 'string', options: ['asc', 'desc'] },
-      { group: 'query', name: 'expand', required: false, type: 'json', options: [] },
+      { group: 'query', name: 'expand', required: false, type: 'array', options: [] },
       { group: 'header', name: 'x-trace', required: false, type: 'string', options: [] },
     ]);
     expect(form.body).toEqual({ required: true });

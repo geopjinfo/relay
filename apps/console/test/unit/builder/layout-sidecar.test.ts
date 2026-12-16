@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { WorkflowUi } from '@relay/contract';
 import { buildGraph, TRIGGER_ID } from '../../../src/builder/graph-model.js';
 import { layoutGraph } from '../../../src/builder/layout.js';
-import { EMPTY_UI, seedFromUi, uiFor } from '../../../src/builder/layout-sidecar.js';
+import {
+  EMPTY_UI,
+  LayoutWontMerge,
+  seedFromUi,
+  uiFor,
+  uiForSave,
+} from '../../../src/builder/layout-sidecar.js';
+import { GROUPS_MAX } from '../../../src/builder/groups.js';
 import { workflowFor } from '../../support/fixtures.js';
 import { layoutTooLarge } from '../../../src/builder/use-layout-save.js';
 import { stepPrint } from '../../../src/builder/drafted-steps.js';
@@ -154,6 +161,32 @@ describe('groups through a conflict (REQ-326 part four)', () => {
     expect(ui.nodes['route']?.group_id).toBe('theirs');
     expect(ui.nodes['classify']?.group_id).toBeUndefined();
     expect(ui.nodes['notify_support']?.group_id).toBeUndefined();
+  });
+});
+
+describe('a conflict retry over the caps (REQ-326 part four)', () => {
+  it("REQ-326: a save that can't hold another tab's new group refuses rather than drop it", () => {
+    const old = Array.from({ length: GROUPS_MAX - 1 }, (_, i) => ({
+      id: `g${String(i)}`,
+      label: 'x',
+    }));
+    const stored: WorkflowUi = { ...EMPTY_UI, groups: [...old, { id: 'theirs', label: 'B' }] };
+    const seed = {
+      ...seedFromUi(EMPTY_UI, laid),
+      groups: [...old, { id: 'mine', label: 'A' }],
+      groupOf: { classify: 'mine' },
+      knownGroups: new Set([...old.map((g) => g.id), 'mine']),
+    };
+    expect(() => uiForSave(stored, definition, seed, laid)).toThrow(LayoutWontMerge);
+    // With room for both, both are kept.
+    const roomy = { ...stored, groups: [{ id: 'theirs', label: 'B' }] };
+    const fits = uiForSave(
+      roomy,
+      definition,
+      { ...seed, groups: [{ id: 'mine', label: 'A' }] },
+      laid,
+    );
+    expect(fits.groups.map((g) => g.id)).toEqual(['mine', 'theirs']);
   });
 });
 

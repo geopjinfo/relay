@@ -320,6 +320,7 @@ export function dataSources(
   // First of an id, as graphOf reads it.
   const byId = new Map<string, Readonly<StepDef>>();
   for (const n of def.nodes) if (!byId.has(n.id)) byId.set(n.id, n);
+  const outputs = opts.samples?.outputs;
   const steps = availableSteps(def, nodeId).flatMap(({ id, availability }): DataSource[] => {
     const node = byId.get(id);
     // An id like `fetch.order` can't be written as a path the engine reads as data.
@@ -330,7 +331,12 @@ export function dataSources(
         id,
         name: stepName(id, opts.names),
         availability,
-        fields: outputFields(node, opts.catalog, opts.samples?.outputs?.[id]),
+        // Own keys only: a step named `constructor` must not read Object's.
+        fields: outputFields(
+          node,
+          opts.catalog,
+          outputs !== undefined && Object.hasOwn(outputs, id) ? outputs[id] : undefined,
+        ),
       },
     ];
   });

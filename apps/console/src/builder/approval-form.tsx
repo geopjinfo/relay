@@ -10,6 +10,8 @@ type RefPart = Extract<TemplatePart, { kind: 'ref' }>;
 export interface ApprovalData {
   /** Values the sensitive steps it guards read that its message doesn't show. */
   readonly unshown: readonly Unshown[];
+  /** Paths among `unshown` made by a step that runs after the approval, so its message can't read them. */
+  readonly late?: ReadonlySet<string>;
   /** The step an approval leads to; null when the run ends after it. */
   readonly next: string | null;
   /** False when `next` names no step, which publish refuses. */
@@ -50,6 +52,7 @@ export function ApprovalHelp(props: {
     props.onLeave();
   };
   const parts = templateParts(props.message);
+  const addable = approval.unshown.filter((u) => approval.late?.has(u.path) !== true);
   return (
     <div className="grid gap-3 text-sm">
       {approval.unshown.length > 0 && (
@@ -65,25 +68,31 @@ export function ApprovalHelp(props: {
             {approval.unshown.map((u) => (
               <li key={u.path} className="flex flex-wrap items-center gap-2">
                 <span>{`${label(u.raw)}, used by ${u.stepId}`}</span>
-                <Button
-                  variant="secondary"
-                  className="px-2! py-0.5! text-xs"
-                  onClick={() => {
-                    add([u.raw]);
-                  }}
-                >
-                  Add to message
-                  <span className="sr-only">{`: ${label(u.raw)}`}</span>
-                </Button>
+                {approval.late?.has(u.path) === true ? (
+                  <span className="text-xs text-fg-muted">
+                    Made after this approval, so its message can&apos;t show it.
+                  </span>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    className="px-2! py-0.5! text-xs"
+                    onClick={() => {
+                      add([u.raw]);
+                    }}
+                  >
+                    Add to message
+                    <span className="sr-only">{`: ${label(u.raw)}`}</span>
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
-          {approval.unshown.length > 1 && (
+          {addable.length > 1 && (
             <Button
               variant="secondary"
               className="justify-self-start px-2! py-0.5! text-xs"
               onClick={() => {
-                add(approval.unshown.map((u) => u.raw));
+                add(addable.map((u) => u.raw));
               }}
             >
               Add all

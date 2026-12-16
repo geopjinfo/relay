@@ -20,7 +20,8 @@ export interface OperationField {
   readonly group: Exclude<ParamGroup, 'body'>;
   readonly name: string;
   readonly required: boolean;
-  readonly type: 'string' | 'number' | 'integer' | 'boolean' | 'json';
+  /** `array`: a list, as the executor sends repeated query parameters; `json`: any other object. */
+  readonly type: 'string' | 'number' | 'integer' | 'boolean' | 'array' | 'json';
   readonly options: readonly string[];
   readonly description?: string;
 }
@@ -125,7 +126,9 @@ export function firstServer(servers: readonly string[]): string | null {
 
 function fieldType(schema: Json): OperationField['type'] {
   const t = schema['type'];
-  return t === 'string' || t === 'number' || t === 'integer' || t === 'boolean' ? t : 'json';
+  return t === 'string' || t === 'number' || t === 'integer' || t === 'boolean' || t === 'array'
+    ? t
+    : 'json';
 }
 
 /**

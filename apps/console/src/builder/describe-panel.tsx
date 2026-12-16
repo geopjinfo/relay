@@ -127,6 +127,18 @@ export function DescribePanel(props: {
         <p className="m-0 text-xs text-fg-muted">
           Review or discard the waiting draft to draft a new one.
         </p>
+      ) : !waitingDraft.checked && !busy ? (
+        // A draft not yet read could be replaced unseen, so drafting waits for the read.
+        waitingDraft.unknown ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <p className="m-0">{"Couldn't check for a draft saved earlier."}</p>
+            <Button variant="secondary" className={SMALL} onClick={waitingDraft.readAgain}>
+              Check again
+            </Button>
+          </div>
+        ) : (
+          <p className="m-0 text-xs text-fg-muted">Checking for a draft saved earlier…</p>
+        )
       ) : (
         // Never disabled: a button disabled under focus drops focus to the page.
         <Button

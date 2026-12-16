@@ -990,6 +990,7 @@ Part two, "Undo with" in the builder (D-1690):
 - The builder reads the handler when the source routes to it or no handler exists yet. A source routed to another workflow, or a handler changed by hand, shows why undos aren't offered and changes nothing.
 - While any undo is set the edited definition carries `on_failure: {workflow_id: "<id>_undo"}`, so checks, the canvas and the publish diff all see it; removing the last undo drops it, and the idle handler stays as it was.
 - Publish saves and publishes the handler first (created on its first save), then saves and publishes the source; a stored handler that already matches is not sent again, and a matching draft is only published. An undo the compiler refuses, or an approval with an empty message, blocks publish with its reason. A retry never sends what already went out.
+- Each handler write carries the handler's `updated_at` as `If-Match` (the update the revision it was read at, the publish the one the update returned). A handler whose stored definition is a newer live-edit draft than the version serving counts as unpublished, and an idle handler that compiles back to another shape is treated as hand-edited, as a routed one is. Cancelling the publish dialog forgets how far the handler got, and a retry in the open dialog trusts its earlier handler write only while the handler read shows no revision since. A deleted step's undo action leaves with it: a new step given the same id starts with no undo, and undoing the delete brings the action back until the next publish (#1617, D-3457).
 
 ## v2 G2 lifecycle and security baseline
 
@@ -2952,6 +2953,7 @@ Part two, the workflow (`examples/support-triage/trustdesk-workflow.json`, `wf_t
 - Keep saves the editor's copy into the draft first if it was edited since, then commits the draft at its revision (the review says when that takes a published workflow back to draft). Discard deletes the draft at its revision and puts back what the editor showed before. A refusal shows the reason and the missing capabilities (and a replay label) and changes nothing. Publish waits until the draft is kept or discarded. A draft already on the server when the builder opens is offered for review.
 - Review follow-ups (#577, D-2937): an edited Keep sends the draft's layout plus the editor's entries for steps the draft's layout lacks, so a step an edit brings back keeps its stored place. Discard puts undo back where it was before the draft arrived, so undo never reaches the drafted definition or its `[Redacted]` marker. An undo or redo during the arrival ends the fade instead of replaying it. While a draft waits, the panel offers Review it and Discard it but not Draft it, which would replace the waiting draft unseen. Reviewing a waiting draft says it was saved earlier. A failed describe reads the draft again, so a draft the server saved anyway is offered without a reload. The review heading takes focus only when focus was lost with the panel, never from a field the person moved to.
 - #1345, D-2948: an edited Keep's layout takes the draft's entry for every step the draft's layout has, and the editor's only for the others. After a describe that fails with a timeout, a network error, a 5xx, 408 or 429, the panel reads the draft again every 3 s for up to 2 minutes until one shows, so a draft the api saves after the request already failed is offered without a reload; a describe refused with any other 4xx reads it once.
+- Draft it shows only once the read for a saved draft has answered, so a draft saved earlier is always offered for review first. Keep saves and publishes the undo handler (REQ-583) before it commits a definition routed to it, and keeps nothing when that fails. Discard restores the editor as it was before the draft, names, places, branch names and groups of steps the draft left out included. The palette offers no Publish during a review (#1617, D-3457).
 
 ### REQ-328 Start from plain English (v2 Should, G13)
 Depends on the NL compiler (REQ-101), the builder canvas (REQ-315) and REQ-562. Decisions D-1448, D-1670.
@@ -3076,6 +3078,7 @@ Depends on the NL compiler (REQ-101), the builder canvas (REQ-315) and REQ-562. 
 - The canvas offers these as: "+" on every forward edge (a loop is changed from its source's actions), a palette of the catalog's steps (`GET /catalog`), a step actions panel for the selection with Connect to… and "Add a step" for each way out, Set as entry, and Delete with the branch choice, Shift+click or Shift+Enter multi-select, Ctrl/Cmd+C and V (pasting after the one selected step, or at the start when none is), Ctrl/Cmd+Z, Shift+Z and Y, and Undo and Redo buttons, all by keyboard (the "+" itself is pointer-only since REQ-326; its keyboard twins are the step actions and the Steps list). Shortcuts act only with focus on the canvas, and each result or refusal is announced in a status line.
 - An edit that empties or removes a collapsed branch forgets that it was collapsed, so a branch filled again later comes back open.
 - Copy redacts, and paste blanks, credential headers in every `headers` and `header` group at any depth, a call_operation's `header` and an agent tool's `request.headers` included (D-3436, #1608).
+- Copy redacts credential headers in a `call_operation` step's `header` group as in `headers`, and paste blanks them. Pasted steps that read each other's output read the copies, in the params the catalog marks templatable (none for a type the catalog doesn't list, or while it loads); references to steps not pasted stay. A new step never takes the id of a missing step that a link or the entry still names (#1617, D-3457).
 
 ### REQ-317 Steps list editor (v2 Must, G7b)
 - The builder has a Steps pane listing every step in run order from the entry, one row per step with its category, plain name, id, type, what it does (the narrator's sentence) and where each way out goes (Then, or Yes and No; End; a step already listed by its id). A condition's branch steps are nested under it, Yes before No. A step already listed isn't listed again. Steps the trigger never reaches follow under "Never runs", and a second step with a repeated id is flagged.
@@ -3097,6 +3100,7 @@ Decision D-1485.
 - It lists "Add {step}" for every catalog step, landing after the one selected step (its first way out) or first when nothing is selected, with the place shown beside each; with several steps selected no add is listed. A pick adds the step, selects it and focuses its settings heading, as the step picker does.
 - It also runs builder actions: Undo and Redo (only when there is something to undo or redo), Delete the selected step or steps (only with a selection, through the same delete flow), Publish… and Show builder shortcuts. Typed words filter by label in any order; Up, Down and Enter choose. Escape, or an action, returns focus to where the palette was opened, unless the action moves it.
 - `?` with focus on a canvas card or a Steps row opens "Builder shortcuts", the builder's keys. Typed into a field, `?` is just a character; elsewhere on the page it opens the console's own shortcut list (REQ-254). Single-key shortcuts never act while typing (WCAG 2.1.4).
+- Enter that confirms IME text in the palette search (`isComposing`, or keyCode 229 in Safari) runs no command (#1617, D-3457).
 
 ### REQ-510 Step categories, icons and legend (v2 Must, G7b)
 - Eight categories in the contract's order, each with a Lucide icon from `components/icons.ts` and a text label: Trigger `zap`, AI `sparkles`, Condition `git-branch`, Approval `user-check`, App or API `plug`, Code `braces`, Wait `hourglass`, End `flag`.
@@ -3123,6 +3127,7 @@ Decision D-1485.
 - Under a templatable field that holds `{{`, a chip row shows each reference by name ("Input › Order id"), with its state in words: fine, only on some paths, never runs before this step, a step that doesn't exist, or not data. "Show raw" switches the chips to their `{{path}}` text. Each chip has a remove button that takes out exactly that reference.
 - The field stays a native text input or textarea, so paste is plain text only and typing, IME and undo work as everywhere else; the chips sit beside it, never inside it. A templatable JSON param (an http body or headers) gets chips but no "Insert data…" until the insert can place the reference inside a JSON string (D-980).
 - The picker and chips work by keyboard alone and have accessible names that carry the source, field, sample and availability. Automated checks (roles, names, axe) run in jsdom; a manual NVDA and VoiceOver pass is listed in the PR.
+- An output sample is read by the step's own key only, so a step named like an `Object` member (`constructor`) with no saved sample lists its fields without a preview (#1617, D-3457).
 
 ### REQ-320 Condition builder (v2 Must, G7b)
 - A condition step's settings read as a sentence: "If" the value, the comparison in words (is, is not, is more than, is less than, contains), and what it's compared with, then "Then" with the two branches. The step still writes the same `left`, `op` and `right` params, so the engine, the api and publish are unchanged.
@@ -3138,6 +3143,7 @@ Decision D-1485.
 - Editing a branch of one step so it no longer meets the others breaks the group into single conditions, with no warning (D-2942).
 - A group's settings switch it between "All must pass (AND)" and "Any can pass (OR)", and offer "Remove from group" on each step; each is one undo step. A switch keeps the group's pass and fail exits and its members' order, and chains them on the other port. A removed step is cut out of the chain (whatever led into it goes on to the next step) and stays a lone condition whose two branches lead where the group's did. When any edit leaves the selected condition in a smaller group or none, the builder's live region says "The AND group now has N conditions" or "This condition left its AND group" (D-2980).
 - The builder canvas draws a still frame behind each group of 2 or more steps (D-2981, #1339): a rounded rectangle 12 px outside its cards, dashed in the strong border colour with a faint tint, labelled "AND group · N" or "OR group · N". It is not focusable and hidden from assistive tech; each member card's description adds "in an AND group of N". It follows card moves, and with visible-only drawing a group with no card in view has none.
+- A frame's DOM id encodes its key one UTF-16 unit at a time, so any condition id the JSON view accepts, a lone surrogate included, draws (#1617, D-3457).
 
 ### REQ-321 "Ask AI" composer (v2 Must, G7b)
 - An AI step's settings show a composer instead of the raw prompt and schema: instructions, inputs chosen with the data picker (REQ-319), and answer fields. It writes the same `prompt` and `output_schema` params the AI node already runs, so the engine, the api and publish are unchanged.
@@ -3148,6 +3154,7 @@ Decision D-1485.
 - Renames are reference-safe: renaming an answer rewrites every `{{nodes.<id>.output.<old>…}}` in every step's params, nested ones included, and renaming a choice changes a condition's `right` where its `left` is exactly that answer. The rename and the schema change are one undo step (D-1042).
 - The step card lists an AI step's answer keys as chips.
 - Composer parts are page state until the layout sidecar keeps them (`WorkflowUiNode.composer`, REQ-313, REQ-314); the definition alone is enough to reopen the composer.
+- Renaming an answer rewrites references only in the params the catalog marks templatable (a code step's `source` is left as written; a step whose type the catalog doesn't list, or not yet, is left as written). Renaming a choice updates a condition that compares it with the answer on either side (#1617, D-3457).
 
 ### REQ-322 Approval step settings (v2 Must, G7b)
 - An approval step's settings keep its one `message` param, with the data picker and chips (REQ-319), and add help around it. The engine, the api and publish are unchanged.
@@ -3156,6 +3163,7 @@ Decision D-1485.
 - An `approval_context_missing` finding offers a one-click fix, "Show it in <approval>'s message" (or "Show it in the N approvals before <step>" when several approvals guard it). It adds the step's missing values to every nearest approval that doesn't show them, as one undo step, and the finding clears on the next check. The fix is offered only while the finding's step still has the id the finding named (REQ-516's stale guard), and only when every approval it would edit has a unique id and a plain-text message.
 - The console works out the nearest approvals with lint's own rule, and a root test checks both agree on random flows (D-1246).
 - Already built: "Add an approval before" for `approval_path_missing` and `approval_already_used` (REQ-516).
+- Add to message, Add all and the `approval_context_missing` fix add only values the approval can read: a step's output made after the approval is still listed, says why it can't be shown, and is never added (#1617, D-3457).
 - Should, not built: the "who approves" picker stored in a versioned approval policy. It waits on REQ-287.
 
 ### REQ-327 Narrator (v2 Must, G7b)
@@ -3264,6 +3272,7 @@ Decision D-1482.
 - The `id` must stay the draft's own id; copying a different workflow in is refused. Text over 1 MiB, deeper than the clipboard limit, or with unknown top-level keys is refused before it applies.
 - The webhook secret shows as `[Redacted]`, and so does any credential header on an HTTP step. Leaving the placeholder applies the draft's own value, and a draft with none drops it, so showing the text never changes or reveals a secret.
 - The step names and branch labels the layout sidecar keeps show apart, read-only, under "Names and layout (kept apart from the definition)".
+- An optional part the builder reads while drawing (`description`, `usage`, `guards`, `redaction`, `on_failure` with a `workflow_id`, `ai_routes`, `ai_cache: true`) is refused with a reason when it has another shape (#1617, D-3457).
 
 ### REQ-329 Trigger setup wizard (v2 Should, G7b, size M)
 Decision D-1487.
@@ -3273,6 +3282,7 @@ Decision D-1487.
 - An example curl command posts the sample input with `X-Relay-Secret`: the secret on screen when there is one, otherwise `$RELAY_SECRET` from the environment. Manual shows the same for `POST /workflows/{id}/trigger` with `Authorization: Bearer $RELAY_API_KEY` and `{"input": …}`. The sample is the definition's first usage example; without one it is `{}` until "Use the stored trigger sample" reads the store's first trigger sample (read only on request, as the data picker does). The panel says which it sent. Values are single-quoted for a POSIX shell.
 - Schedule: a cron field (five fields, checked on leaving the field; a bad cron stays in the box with its reason and the draft keeps the last good one), common crons read in words ("Every weekday at 09:00, UTC time"), anything else is "A custom schedule", and the next five fire times read with the engine's own library and settings (croner, five-part, wall-clock time in the zone), each with its zone named. The cron is checked on its own, so a bad zone can't let a bad cron through. With `RELAY_SCHEDULES` on, a time zone field takes an IANA zone; with it off publish refuses the key, so no zone is offered and a banner says schedules don't fire in this deployment yet. A zone the draft already names is still used for the times; while schedules aren't known to be on it can't be edited, and the panel says publish will refuse it and offers "Use UTC instead". Words are given only for steps that divide an hour and month days 1 to 28, since croner restarts steps each hour and skips months without the day.
 - The cron library loads only in the builder chunk, never in the first load.
+- Switching the trigger type keeps `concurrency` and `throttle` with `priority`, since they apply to every type (#1617, D-3457).
 
 ### REQ-325 Version diff on the graph, part one (v2 Should, G7b, size M)
 Decision D-1488.
@@ -3366,6 +3376,7 @@ Part four B, groups (D-1638):
 - A Groups list beside the canvas names each group in a labelled text box (up to 120 characters), lists its steps, and offers Select its steps and Ungroup. Ungroup removes the group; its steps stay where they are.
 - The canvas draws a named frame behind each group's drawn cards, sized to them as they move. A frame is drawn only: it takes no focus or selection, the arrows skip it, and the pointer reaches the canvas through it.
 - Groups and each step's `group_id` are saved like any other layout change. On a `revision_conflict` a group another tab added is kept and one ungrouped here stays gone; which group a step is in follows this page.
+- A conflict retry that could only fit within the 200-note, note-text or 200-group caps by dropping a note or group another tab saved saves nothing and says the layout is full, rather than delete it (#1617, D-3457).
 
 Part five, folding a group (D-1639):
 
@@ -4704,6 +4715,7 @@ Part four, console (builder only, D-1630):
 - The idempotency badge passes the pinned operation's first usable server, chosen as the worker does, so the vendor preset applies; an operation that doesn't load is badged as if it had no server, which can only understate.
 - Once the pinned operation loads, `path`, `query` and `header` are drawn as one field per parameter of its `params_schema` (required, enum choices and description shown; templates allowed in text), each stored as the type its check expects, so `25` in an integer field is the number 25 and a template stays text; the typed text stays as typed meanwhile, so `1.05` isn't cut short at `1.0`. Header parameters match whatever the spelling. `body` stays a JSON field, hidden when the operation takes none and the step has none. Until it loads, or when it can't, the plain JSON fields stay.
 - Credentials: for each header the chosen security alternative needs, a select offers only the connections whose type carries that scheme (`GET /catalog/connections` now sends each connection's `type`, still nothing about its origins or credentials), and writes `{"$connection": name}` under that header. With several alternatives a person picks one, and switching clears the headers only the others needed. The form says when the operation needs none, when it needs a scheme no connection can carry, when its version predates recorded auth, and when connections are off. In those cases, and whenever `auth` holds a header no alternative needs, the plain `auth` JSON field stays, so a value set some other way can be seen and cleared. The chooser shows the alternative the step's `auth` already fills.
+- An imported parameter of type `array` takes a JSON list and stores the list; object fields stay object-only. Keep the current operation drops a pick whose operation read is still out (#1617, D-3457).
 - The narrator reads a step as "Calls METHOD operation on integration version N."
 - The operation reads use the integration key layout (`['integrations', name, 'operations', id, version]`), so invalidating an integration covers its operations. A pinned version never changes once imported, so its read is kept for the session.
 

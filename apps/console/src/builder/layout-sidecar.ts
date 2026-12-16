@@ -3,8 +3,8 @@ import type { CardPosition } from './card-position.js';
 import type { BranchNames } from './condition-model.js';
 import { buildGraph, TRIGGER_ID, type Graph } from './graph-model.js';
 import { layoutGraph } from './layout.js';
-import { mergeGroups, type Group } from './groups.js';
-import { mergeNotes, NOTE_SIZE, type Note } from './notes.js';
+import { GROUPS_MAX, mergeGroups, type Group } from './groups.js';
+import { mergeNotes, NOTE_SIZE, NOTES_MAX, type Note } from './notes.js';
 import { stepPrint } from './drafted-steps.js';
 
 /** The layout's step names keep within the sidecar's 120 characters. */
@@ -134,6 +134,44 @@ export function uiFor(
     notes: mergeNotes(base.notes, seed.notes, seed.knownNotes),
     groups,
   };
+}
+
+/** A layout that can't hold this page's notes or groups together with another tab's. */
+export class LayoutWontMerge extends Error {}
+
+/** Ids another tab stored that this page never had, and that a merge left out. */
+function lost(stored: readonly { id: string }[], merged: readonly { id: string }[]): boolean {
+  const kept = new Set(merged.map((x) => x.id));
+  return stored.some((x) => !kept.has(x.id));
+}
+
+/**
+ * `uiFor` for a save: a merge that would drop a note or group another tab stored throws
+ * LayoutWontMerge instead, so the stored layout stays as it is and the page says why.
+ */
+export function uiForSave(
+  base: WorkflowUi,
+  definition: WorkflowDefinition,
+  seed: LayoutSeed,
+  laid: Graph,
+): WorkflowUi {
+  const mineNotes = new Set(seed.notes.map((n) => n.id));
+  const theirNotes = base.notes.filter((n) => !mineNotes.has(n.id) && !seed.knownNotes.has(n.id));
+  if (lost(theirNotes, mergeNotes(base.notes, seed.notes, seed.knownNotes))) {
+    throw new LayoutWontMerge(
+      `with the notes another tab added it has more than ${String(NOTES_MAX)} notes or too much note text; delete a note`,
+    );
+  }
+  const mineGroups = new Set(seed.groups.map((g) => g.id));
+  const theirGroups = base.groups.filter(
+    (g) => !mineGroups.has(g.id) && !seed.knownGroups.has(g.id),
+  );
+  if (lost(theirGroups, mergeGroups(base.groups, seed.groups, seed.knownGroups))) {
+    throw new LayoutWontMerge(
+      `with the groups another tab added it has more than ${String(GROUPS_MAX)} groups; ungroup some steps`,
+    );
+  }
+  return uiFor(base, definition, seed, laid);
 }
 
 /** Where a new note goes: above the top left card, stepped so notes added in a row don't stack. */

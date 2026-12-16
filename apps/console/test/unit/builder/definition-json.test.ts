@@ -97,6 +97,31 @@ describe('definition JSON (REQ-324)', () => {
     ).toBe('ok');
   });
 
+  it('REQ-324: an optional part the builder reads is refused when it has the wrong shape', () => {
+    const with_ = (extra: Record<string, unknown>) =>
+      parseDefinitionJson(
+        JSON.stringify({ ...DEF, trigger: { type: 'webhook', secret: '[Redacted]' }, ...extra }),
+        DEF,
+      );
+    for (const extra of [
+      { on_failure: null },
+      { on_failure: { workflow_id: 7 } },
+      { usage: [] },
+      { guards: 'x' },
+      { redaction: null },
+      { ai_routes: { ask: 3 } },
+      { ai_cache: false },
+      { description: 5 },
+    ]) {
+      expect(with_(extra).ok, JSON.stringify(extra)).toBe(false);
+    }
+    expect(with_({ on_failure: null })).toEqual({
+      ok: false,
+      message: '"on_failure" must be an object with a "workflow_id".',
+    });
+    expect(with_({ on_failure: { workflow_id: 'wf_alerts' } }).ok).toBe(true);
+  });
+
   it('REQ-324: credential headers show redacted and keep the draft’s value', () => {
     const withHeaders: WorkflowDefinition = {
       ...DEF,
