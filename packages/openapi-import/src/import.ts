@@ -535,19 +535,27 @@ function paramsSchema(
         `parameter ${clip(name, 40)} is in ${clip(where, 20)}`,
       );
     }
-    const group = groups.get(where) ?? { properties: new Map(), required: new Set() };
-    groups.set(where, group);
     const fromContent = jsonContent(p['content']);
     const schema = p['schema'] ?? (fromContent.found ? fromContent.schema : undefined);
     const normalized = schema === undefined ? {} : normalizeSchema(schema, ctx);
+    const required = where === 'path' || p['required'] === true;
     if (allowsList(normalized, defs) && !sendableAsDeclared(where, p)) {
-      throw new SchemaProblem(
-        'unsupported_parameter',
-        `${where} parameter ${clip(name, 40)} takes a list or object, which a step sends only as an exploded form query`,
+      if (required) {
+        throw new SchemaProblem(
+          'unsupported_parameter',
+          `${where} parameter ${clip(name, 40)} takes a list or object, which a step sends only as an exploded form query`,
+        );
+      }
+      // Leaving it out of params means no step can set it, so nothing is sent in another form.
+      ctx.warn(
+        "dropped optional list parameters a step can't send as declared: steps send a list only as an exploded form query",
       );
+      continue;
     }
+    const group = groups.get(where) ?? { properties: new Map(), required: new Set() };
+    groups.set(where, group);
     group.properties.set(name, normalized);
-    if (where === 'path' || p['required'] === true) group.required.add(name);
+    if (required) group.required.add(name);
   }
   const properties: [string, Json][] = [];
   const required: string[] = [];
