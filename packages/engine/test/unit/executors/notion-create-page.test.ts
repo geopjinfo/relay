@@ -229,6 +229,59 @@ describe('notion_create_page step', () => {
     ).toMatchObject({ class: 'permanent' });
   });
 
+  it('REQ-473: a 503 that says the page was saved is never sent again; the saved page is read instead', async () => {
+    const saved = (additional: object) =>
+      new UpstreamError('upstream_http', 'transient', 'HTTP 503', {
+        status: 503,
+        body: {
+          object: 'error',
+          status: 503,
+          code: 'service_unavailable',
+          message: 'The change was saved, but the response could not be built in time.',
+          additional_data: additional,
+        },
+      });
+    const page = '248104cd-477e-80af-bc30-000bd28de8aa';
+    const client = new FakeSideEffectClient().answer(
+      saved({ retry_guidance: 'Do not repeat the write.', committed_resource_id: page }),
+      {
+        status: 200,
+        body: { object: 'page', id: page, url: 'https://www.notion.so/P' },
+        replayed: false,
+      },
+    );
+    const result = await notionCreatePageExecutor({ client }).execute(
+      opened(planned(params({ N: { title: 'x' } }))),
+      ctx,
+    );
+    expect(client.requests.map((r) => [r.method, r.url])).toEqual([
+      ['POST', 'https://api.notion.com/v1/pages'],
+      ['GET', `https://api.notion.com/v1/pages/${page}`],
+    ]);
+    expect(client.requests[1]?.idempotencyKey).toBeUndefined();
+    expect(result).toMatchObject({
+      kind: 'succeeded',
+      output: { page_id: page, url: 'https://www.notion.so/P' },
+    });
+    // Saved, but no id to read back, or the read fails: a person looks instead of a second page.
+    for (const answers of [
+      [saved({ retry_guidance: 'Do not repeat the write.' })],
+      [
+        saved({ committed_resource_id: page }),
+        new UpstreamError('upstream_http', 'transient', 'HTTP 502', { status: 502 }),
+      ],
+    ]) {
+      const again = new FakeSideEffectClient().answer(...answers);
+      expect(
+        await notionCreatePageExecutor({ client: again }).execute(
+          opened(planned(params({ N: { title: 'x' } }))),
+          ctx,
+        ),
+      ).toMatchObject({ kind: 'failed', class: 'permanent' });
+      expect(again.requests.filter((r) => r.method === 'POST')).toHaveLength(1);
+    }
+  });
+
   it('REQ-473: an answer without the page id and url is invalid, and without a credential nothing is sent', async () => {
     const odd = await notionCreatePageExecutor({
       client: new FakeSideEffectClient().answer({
