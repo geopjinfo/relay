@@ -1,6 +1,7 @@
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { ApiError } from '../api/api-fetch.js';
+import { staysInWorkspace } from '../app/query-client.js';
 import type { VERBS } from '../copy/copy.js';
 import { useCloseToast, useToast } from './toaster.js';
 
@@ -61,6 +62,8 @@ export function useUndoToast(target: string): {
   const offer = useCallback(
     (o: UndoOffer) => {
       withdraw();
+      // The reverse call names ids from this workspace; sent after a switch it would act on the new one.
+      const stays = staysInWorkspace(queryClient);
       const id = toast({
         title: o.title,
         ...(o.description === undefined ? {} : { description: o.description }),
@@ -74,7 +77,14 @@ export function useUndoToast(target: string): {
               for (const queryKey of o.refresh) void queryClient.invalidateQueries({ queryKey });
               result();
             };
-            o.undo().then(
+            const reverse = stays()
+              ? o.undo()
+              : Promise.reject(
+                  new UndoRefused(
+                    'You switched workspace since this change. Switch back to undo it there.',
+                  ),
+                );
+            reverse.then(
               () => {
                 settle(() => toast({ title: o.done, tone: 'success' }));
               },
