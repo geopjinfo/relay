@@ -24,7 +24,7 @@ function setup(opts: {
   identityHolder?: string | null;
   linkResult?: boolean;
   candidate?: { hasLocalLogin: boolean };
-  join?: 'joined' | 'member' | 'manager';
+  join?: 'joined' | 'member' | 'manager' | 'plan_full';
   totpPolicy?: boolean;
   mfa?: 'amr' | 'idp';
   enforced?: boolean;
@@ -235,6 +235,12 @@ describe('org SSO sign-in service (REQ-736 part two)', () => {
   it('REQ-736: an org owner or admin without Relay TOTP is refused under the TOTP policy', async () => {
     const t = setup({ candidate: { hasLocalLogin: false }, join: 'manager', totpPolicy: true });
     expect(await finish(t)).toMatchObject({ ok: false, reason: 'totp_enrolment_required' });
+    expect(t.writes).toEqual(['join']);
+  });
+
+  it("REQ-752: a person the org can't take under its plan's members limit is refused, not signed in", async () => {
+    const t = setup({ candidate: { hasLocalLogin: false }, join: 'plan_full' });
+    expect(await finish(t)).toMatchObject({ ok: false, reason: 'no_account', userId: 'usr_old' });
     expect(t.writes).toEqual(['join']);
   });
 });
