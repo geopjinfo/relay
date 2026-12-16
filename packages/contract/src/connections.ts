@@ -240,6 +240,17 @@ export function normalizeOrigin(raw: string): string | null {
   return `${u.protocol}//${u.hostname}:${port}`;
 }
 
+// The engine's credentialTransportOk, kept here so the contract stays free of runtime imports;
+// a contract test holds the two to the same answers (D-3438).
+function plainHttpHostOk(hostname: string): boolean {
+  return (
+    hostname === 'localhost' ||
+    hostname === '[::1]' ||
+    /^127(?:\.\d{1,3}){3}$/.test(hostname) ||
+    /^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/.test(hostname)
+  );
+}
+
 export const ConnectionOrigin = z
   .string()
   .max(300)
@@ -249,6 +260,15 @@ export const ConnectionOrigin = z
       ctx.addIssue({
         code: 'custom',
         message: 'must be an http or https origin with no path, query, fragment or user info',
+      });
+      return z.NEVER;
+    }
+    // A credential goes to this origin, so plain http stays on this host or its private network.
+    if (origin.startsWith('http:') && !plainHttpHostOk(new URL(origin).hostname)) {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'must be https; http only to loopback or a one-word service name on a private network',
       });
       return z.NEVER;
     }

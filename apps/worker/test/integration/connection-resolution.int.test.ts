@@ -349,6 +349,26 @@ describe('connection resolution at step time', () => {
     expect(run).toMatchObject({ status: 'failed', error: { code: 'destination_blocked' } });
   });
 
+  it('REQ-269: a stored plain-http public origin fails as destination_blocked before anything opens', async () => {
+    const v = await put('plain', {
+      type: 'bearer',
+      secrets: { token: 't' },
+      origins: ['http://api.example.test:80'],
+    });
+    const runId = await trigger(
+      callWith(
+        { Authorization: { $connection: 'plain' } },
+        'http://api.example.test/charge',
+        false,
+      ),
+      { plain: v },
+    );
+    const { run, step } = await runOnce(runId, createLocalSecretCipher(Buffer.alloc(32, 9)));
+    expect(sent).toEqual([]);
+    expect(run).toMatchObject({ status: 'failed', error: { code: 'destination_blocked' } });
+    expect(step?.error?.message).toContain('https');
+  });
+
   it('REQ-460: a credential in a header its type does not fill fails as connection_unusable', async () => {
     const bearer = await put('misplaced', { type: 'bearer', secrets: { token: 't' } });
     const runId = await trigger(callWith({ 'X-Token': { $connection: 'misplaced' } }), {

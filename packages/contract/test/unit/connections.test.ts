@@ -1,6 +1,8 @@
+import { credentialTransportOk } from '@relay/engine';
 import { describe, expect, it } from 'vitest';
 import {
   MCP_TOOLS_MAX,
+  ConnectionOrigin,
   mcpToolNames,
   normalizeOrigin,
   ORG_CONNECTION_TYPES,
@@ -37,6 +39,33 @@ describe('connections contract (REQ-460)', () => {
     '',
   ])('REQ-460: %s is not an origin', (raw) => {
     expect(normalizeOrigin(raw)).toBeNull();
+  });
+
+  it('REQ-269: an allowed origin is https, or http only to loopback or a service name, as the worker sends', () => {
+    const put = (origin: string) =>
+      PutConnectionRequest.safeParse({
+        type: 'bearer',
+        config: {},
+        secrets: { token: 't' },
+        allowed_origins: [origin],
+      }).success;
+    for (const origin of [
+      'https://api.example.com',
+      'http://localhost:9300',
+      'http://127.0.0.1:9',
+      'http://[::1]:8080',
+      'http://mock-world:9210',
+      'http://api.example.com',
+      'http://93.184.216.34',
+      'http://10.0.0.5:8080',
+      'http://intranet.example:443',
+    ]) {
+      expect(put(origin), origin).toBe(credentialTransportOk(origin));
+      expect(ConnectionOrigin.safeParse(origin).success, origin).toBe(
+        credentialTransportOk(origin),
+      );
+    }
+    expect(put('http://api.example.com')).toBe(false);
   });
 
   it('REQ-460: each type takes only its own config and secret fields', () => {

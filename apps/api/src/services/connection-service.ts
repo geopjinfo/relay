@@ -11,6 +11,8 @@ import type {
 } from '@relay/db';
 import {
   connectionSecretRef,
+  CREDENTIAL_TRANSPORT_RULE,
+  credentialTransportOk,
   parseCredentials,
   renderHeader,
   requestOrigin,
@@ -307,6 +309,9 @@ export function createConnectionService(deps: {
         return refused(
           `connection ${name} version ${String(current.version)} doesn't allow ${URL.parse(url)?.host ?? 'that host'}`,
         );
+      // An origin saved before allowed origins refused it must not carry the credential either.
+      if (!credentialTransportOk(origin))
+        return refused(`connection ${name} checks need ${CREDENTIAL_TRANSPORT_RULE}`);
       const isMcp = current.type === 'mcp';
       // An MCP server answers JSON-RPC at its own endpoint, so that is the only url it's checked at.
       if (isMcp && url !== current.config['url'])
