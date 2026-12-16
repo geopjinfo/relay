@@ -202,6 +202,40 @@ describe('org egress exception', () => {
     expect(hits).toBe(1);
   });
 
+  it('REQ-719: a protected service on the same port that does not resolve right now holds the exception back, by name and by address', async () => {
+    current = 'org_trial';
+    const p = String(port);
+    let postgresUp = false;
+    const resolve = (host: string): Promise<readonly LookupAddress[]> =>
+      host === 'postgres' && !postgresUp
+        ? Promise.reject(
+            Object.assign(new Error('getaddrinfo EAI_AGAIN postgres'), { code: 'EAI_AGAIN' }),
+          )
+        : Promise.resolve([{ address: '127.0.0.1', family: 4 }]);
+    const c = client([`db-alias:${p}`, `127.0.0.1:${p}`], { resolve }, [`postgres:${p}`]);
+    for (const url of [`http://db-alias:${p}/x`, `http://127.0.0.1:${p}/x`]) {
+      const err = await refusal(c, url);
+      // Not a permanent block: the check could not run, so the step may try again.
+      expect(err, url).toMatchObject({
+        code: 'upstream_network',
+        class: 'transient',
+        notSent: true,
+      });
+      expect(err.message, url).not.toContain('postgres');
+    }
+    expect(hits).toBe(0);
+    // Once the service resolves (to this address), the alias is refused as the service it is.
+    postgresUp = true;
+    expect(await refusal(c, `http://db-alias:${p}/x`)).toMatchObject({
+      code: 'destination_blocked',
+    });
+    await closeDispatcher();
+    // A service on another port that does not resolve never touches this one.
+    const other = client([`mock-world:${p}`], { resolve }, [`postgres:${String(port + 1)}`]);
+    expect((await call(other, `http://mock-world:${p}/x`)).status).toBe(200);
+    expect(hits).toBe(1);
+  });
+
   it('REQ-719: the listed org still gets the normal guard for every destination it does not list', async () => {
     const c = client([`mock-world:${String(port)}`], { resolve: toLoopback });
     current = 'org_trial';

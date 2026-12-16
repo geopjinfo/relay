@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- `RELAY_SSRF_DENY` ranges now apply to the addresses an allowlisted host name resolves to, as they already did to a literal address, so an allowlist entry can no longer reach a denied address through DNS; the private-range pass the allowlist gives is unchanged (REQ-764, D-3441, #1612). With an org egress exception, a protected service on the requested port whose name fails to resolve now holds the call back as a transient, unsent network failure instead of letting an alias or address of that service through unchecked (REQ-719).
+
 ## [v2.0.2] - 2026-12-16
 
 ### Changed
