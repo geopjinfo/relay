@@ -31,18 +31,9 @@ export type SsoProviderRow = (
  * plan's members limit (REQ-752).
  */
 export type SsoJoinOutcome =
-  | 'member'
-  | 'manager'
-  | 'joined'
-  | 'not_configured'
-  | 'no_workspace'
-  | 'plan_full';
+  'member' | 'manager' | 'joined' | 'not_configured' | 'no_workspace' | 'plan_full';
 export type SsoCreateOutcome =
-  | 'created'
-  | 'email_taken'
-  | 'not_configured'
-  | 'no_workspace'
-  | 'plan_full';
+  'created' | 'email_taken' | 'not_configured' | 'no_workspace' | 'plan_full';
 
 /**
  * Sign-in through an org's own provider, before any session or workspace exists. Each write

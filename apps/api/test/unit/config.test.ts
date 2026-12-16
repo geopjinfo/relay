@@ -1461,9 +1461,9 @@ describe('stripe billing config (REQ-771)', () => {
     expect(errorFor({ ...env, STRIPE_TEAM_PRICE_ID: 'price_Team123' }).variables).toEqual([
       'RELAY_PUBLIC_URL',
     ]);
-    expect(errorFor({ ...env, STRIPE_TEAM_YEARLY_PRICE_ID: 'price_TeamYear1' }).variables).toEqual(
-      ['STRIPE_TEAM_YEARLY_PRICE_ID'],
-    );
+    expect(errorFor({ ...env, STRIPE_TEAM_YEARLY_PRICE_ID: 'price_TeamYear1' }).variables).toEqual([
+      'STRIPE_TEAM_YEARLY_PRICE_ID',
+    ]);
   });
 });
 

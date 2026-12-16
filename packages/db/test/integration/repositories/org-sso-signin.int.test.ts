@@ -197,15 +197,20 @@ describe('org SSO sign-in and the plan (REQ-752)', () => {
       org_id: 'org_pf',
       role: 'member',
     });
-    const made = { id: 'usr_pf_made', email: 'made@full.test', displayName: null, domain: 'full.test' };
+    const made = {
+      id: 'usr_pf_made',
+      email: 'made@full.test',
+      displayName: null,
+      domain: 'full.test',
+    };
     expect(await signIn.createUser({ ...made, orgId: 'org_pf' })).toBe('plan_full');
-    expect(
-      (await db.pool.query(`SELECT 1 FROM users WHERE id = 'usr_pf_made'`)).rowCount,
-    ).toBe(0);
+    expect((await db.pool.query(`SELECT 1 FROM users WHERE id = 'usr_pf_made'`)).rowCount).toBe(0);
     // Taking the org role adds nobody to the count, so the full org doesn't stop it.
     expect(await signIn.join('usr_pf_ws', 'org_pf', 'full.test')).toBe('joined');
     // An explicit null override lifts the base limit, as the plan gate reads it.
-    await db.pool.query(`UPDATE org_plans SET limits_override = '{"members": null}' WHERE org_id = 'org_pf'`);
+    await db.pool.query(
+      `UPDATE org_plans SET limits_override = '{"members": null}' WHERE org_id = 'org_pf'`,
+    );
     expect(await signIn.join('usr_pf_new', 'org_pf', 'full.test')).toBe('joined');
   });
 });
