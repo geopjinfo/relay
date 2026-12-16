@@ -402,14 +402,14 @@ describe('org members (REQ-733)', () => {
     expect(await orgs.updateMember(OUT, 'org_m', MEM, { orgRole: 'member' })).toBe('denied');
     expect(
       await orgs.updateMember(ADM, 'org_m', MEM, {
-        workspaces: [{ workspaceId: 'ws_m_x', role: 'viewer' }],
+        workspaces: [{ workspaceId: 'ws_m_x', role: 'viewer', revokeKeyScopes: [] }],
       }),
     ).toBe('invalid_workspace');
     // Dropping B would leave it with no owner.
     expect(
       await orgs.updateMember(ADM, 'org_m', MEM, {
         orgRole: 'member',
-        workspaces: [{ workspaceId: 'ws_m_a', role: 'viewer' }],
+        workspaces: [{ workspaceId: 'ws_m_a', role: 'viewer', revokeKeyScopes: [] }],
       }),
     ).toBe('last_owner');
     expect((await orgs.members(ADM, 'org_m')).find((r) => r.userId === MEM)).toMatchObject({
@@ -423,8 +423,8 @@ describe('org members (REQ-733)', () => {
       await orgs.updateMember(ADM, 'org_m', MEM, {
         orgRole: 'member',
         workspaces: [
-          { workspaceId: 'ws_m_a', role: 'viewer' },
-          { workspaceId: 'ws_m_b', role: 'owner' },
+          { workspaceId: 'ws_m_a', role: 'viewer', revokeKeyScopes: [] },
+          { workspaceId: 'ws_m_b', role: 'owner', revokeKeyScopes: [] },
         ],
       }),
     ).toBe('done');
@@ -508,7 +508,7 @@ describe('org members (REQ-733)', () => {
     });
     expect(
       await orgs.updateMember(ADM, 'org_m', WSO, {
-        workspaces: [{ workspaceId: 'ws_m_b', role: 'viewer' }],
+        workspaces: [{ workspaceId: 'ws_m_b', role: 'viewer', revokeKeyScopes: [] }],
       }),
     ).toBe('done');
     const after = await db.pool.query(

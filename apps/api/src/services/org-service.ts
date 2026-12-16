@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import {
   localSlugProblem,
   MEMBER_REMOVAL_UNDO_SECONDS,
   type OrgMemberRemoval,
+  type OrgMemberRemoved,
   type MyOrgs,
   type OrgMember,
   type OrgMembers,
@@ -30,6 +32,7 @@ import type {
   UnitOfWork,
 } from '@relay/db';
 import { DatabaseFailureError, UNLIMITED_PLAN, type PlanLimitKey } from '@relay/engine';
+import { keyScopesBeyond } from '../lib/permissions.js';
 import type { Logger } from '../observability/logger.js';
 import { planAdmits, type PlanRepositories, type PlanWarning } from './plan-gate.js';
 import type { OrgInviteService } from './org-invite-service.js';
@@ -86,12 +89,20 @@ export interface OrgService {
     userId: string,
     change: OrgMemberUpdate,
   ): Promise<Result<OrgMember>>;
-  /** Removes a member; naming yourself leaves the org. */
-  removeMember(user: OrgUser, orgSlug: string, userId: string): Promise<Result<null>>;
+  /** Removes a member; naming yourself leaves the org. Answers the id an undo of it names. */
+  removeMember(user: OrgUser, orgSlug: string, userId: string): Promise<Result<OrgMemberRemoved>>;
   /** What removing a member would do (REQ-733 part two); also asked by someone leaving. */
   removalImpact(user: OrgUser, orgSlug: string, userId: string): Promise<Result<OrgMemberRemoval>>;
-  /** Puts back a member removed in the last 15 minutes, held to the plan's members limit. */
-  undoRemoval(user: OrgUser, orgSlug: string, userId: string): Promise<Result<OrgMember>>;
+  /**
+   * Puts back a member removed in the last 15 minutes, held to the plan's members limit; with
+   * `removalId`, only while that removal is the latest one (D-3440).
+   */
+  undoRemoval(
+    user: OrgUser,
+    orgSlug: string,
+    userId: string,
+    removalId?: string,
+  ): Promise<Result<OrgMember>>;
   /** Hands the org to another member; only its owner may. */
   transferOrg(user: OrgUser, orgSlug: string, userId: string): Promise<Result<null>>;
   /** This month's use against the org's plan, for its owners and admins (REQ-755). */
@@ -424,7 +435,12 @@ export function createOrgService(deps: {
       if (!org.ok) return org;
       const res = await deps.orgs.updateMember(user.id, org.value.orgId, userId, {
         orgRole: change.org_role,
-        workspaces: change.workspaces?.map((w) => ({ workspaceId: w.workspace_id, role: w.role })),
+        // A key never reaches further than its maker now can (D-3422), on this path too.
+        workspaces: change.workspaces?.map((w) => ({
+          workspaceId: w.workspace_id,
+          role: w.role,
+          revokeKeyScopes: keyScopesBeyond(w.role),
+        })),
       });
       if (res !== 'done') {
         return memberRefused(
@@ -445,8 +461,14 @@ export function createOrgService(deps: {
       // Anyone may leave; removing someone else needs an owner or admin.
       const orgId = leaving ? await leavable(user, orgSlug) : await adminOrgId(user, orgSlug);
       if (!orgId.ok) return orgId;
-      const res = await deps.orgs.removeMember(user.id, orgId.value, userId);
-      if (res === 'done') return ok(null);
+      const removalId = leaving ? null : `rmv_${randomUUID().replaceAll('-', '')}`;
+      const res = await deps.orgs.removeMember(
+        user.id,
+        orgId.value,
+        userId,
+        removalId ?? undefined,
+      );
+      if (res === 'done') return ok({ removal_id: removalId });
       return memberRefused(
         res,
         leaving
@@ -476,12 +498,12 @@ export function createOrgService(deps: {
       });
     },
 
-    async undoRemoval(user, orgSlug, userId) {
+    async undoRemoval(user, orgSlug, userId, removalId) {
       const org = await adminOf(user, orgSlug);
       if (!org.ok) return org;
       const orgId = org.value.orgId;
       const undo = async (repos: Pick<OrgRepository, 'undoRemoval'>): Promise<Result<null>> => {
-        const res = await repos.undoRemoval(user.id, orgId, userId);
+        const res = await repos.undoRemoval(user.id, orgId, userId, removalId);
         switch (res) {
           case 'done':
             return ok(null);

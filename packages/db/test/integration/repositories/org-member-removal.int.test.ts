@@ -1,7 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDb, createOrgRepository, type OrgRepository } from '@relay/db';
+import {
+  createApiKeyRepository,
+  createDb,
+  createOrgRepository,
+  withWorkspace,
+  type OrgRepository,
+} from '@relay/db';
 import { insertWorkflow, newRunId } from '../../../../../test/harness/builders.js';
 import { createTestDatabase, type TestDatabase } from '../../../../../test/harness/test-db.js';
 
@@ -324,5 +330,156 @@ describe('member removal impact and undo (REQ-733, D-2404)', () => {
       orgs.undoRemoval(OWN, 'org_r', SAM),
     ]);
     expect(both.sort()).toEqual(['done', 'not_found']);
+  });
+});
+
+describe('member removal undo keeps to what the removal took (REQ-733, D-3440)', () => {
+  async function member(id: string, wsRole: string): Promise<void> {
+    await db.pool.query(`INSERT INTO users (id, email) VALUES ($1, $1 || '@example.com')`, [id]);
+    await rejoin(id, wsRole);
+  }
+  async function rejoin(id: string, wsRole: string): Promise<void> {
+    await db.pool.query(
+      `INSERT INTO org_memberships (user_id, org_id, role) VALUES ($1, 'org_r', 'member')`,
+      [id],
+    );
+    await db.pool.query(
+      `INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ('ws_r_a', $1, $2)`,
+      [id, wsRole],
+    );
+  }
+  async function key(id: string, user: string, scopes: string[], prefix: string): Promise<void> {
+    await db.pool.query(
+      `INSERT INTO api_keys (id, workspace_id, name, prefix, secret_sha256, scopes, created_by_user_id)
+       VALUES ($1, 'ws_r_a', 'k', $2, decode(md5($1) || md5($1), 'hex'), $3, $4)`,
+      [id, prefix, scopes, user],
+    );
+  }
+  async function revoked(id: string): Promise<boolean> {
+    const res = await db.pool.query<{ revoked: boolean }>(
+      `SELECT revoked_at IS NOT NULL AS revoked FROM api_keys WHERE id = $1`,
+      [id],
+    );
+    return res.rows[0]?.revoked ?? false;
+  }
+
+  it('REQ-733: a key revoked through the keys api while the removal held it stays revoked after undo', async () => {
+    const KAY = 'usr_r_kay';
+    await member(KAY, 'editor');
+    await key('key_r_kay1', KAY, ['workflows:read'], 'rly_test_remkey11');
+    await key('key_r_kay2', KAY, ['workflows:read'], 'rly_test_remkey12');
+    expect(await orgs.removeMember(ADM, 'org_r', KAY)).toBe('done');
+    // The workspace admin revokes one of them while it is already revoked by the removal.
+    const outcome = await withWorkspace(createDb(apiPool), 'ws_r_a', (trx) =>
+      createApiKeyRepository(trx, { workspaceId: 'ws_r_a' }).revoke('key_r_kay1'),
+    );
+    expect(outcome).toBe('held_revoked');
+    const again = await withWorkspace(createDb(apiPool), 'ws_r_a', (trx) =>
+      createApiKeyRepository(trx, { workspaceId: 'ws_r_a' }).revoke('key_r_kay1'),
+    );
+    expect(again).toBe('already_revoked');
+    expect(await orgs.undoRemoval(ADM, 'org_r', KAY)).toBe('done');
+    expect(await revoked('key_r_kay1')).toBe(true);
+    expect(await revoked('key_r_kay2')).toBe(false);
+  });
+
+  it('REQ-733: undo puts back the project caps the removal took', async () => {
+    const CAP = 'usr_r_cap';
+    await member(CAP, 'editor');
+    const wf = await insertWorkflow(db.pool, { workspaceId: 'ws_r_a' });
+    const prj = await db.pool.query<{ project_id: string }>(
+      `SELECT project_id FROM workflows WHERE id = $1`,
+      [wf],
+    );
+    const project = prj.rows[0]?.project_id ?? '';
+    await db.pool.query(
+      `INSERT INTO project_grants (workspace_id, project_id, user_id, role, created_by)
+       VALUES ('ws_r_a', $1, $2, 'viewer', $3)`,
+      [project, CAP, OWN],
+    );
+    expect(await orgs.removeMember(ADM, 'org_r', CAP)).toBe('done');
+    expect(await orgs.undoRemoval(ADM, 'org_r', CAP)).toBe('done');
+    const caps = await db.pool.query(
+      `SELECT project_id, role, created_by FROM project_grants WHERE user_id = $1`,
+      [CAP],
+    );
+    expect(caps.rows).toEqual([{ project_id: project, role: 'viewer', created_by: OWN }]);
+  });
+
+  it('REQ-733: undo puts back the workflow grants the removal took', async () => {
+    const GRA = 'usr_r_gra';
+    await member(GRA, 'viewer');
+    const wf = await insertWorkflow(db.pool, { workspaceId: 'ws_r_a' });
+    const gone = await insertWorkflow(db.pool, { workspaceId: 'ws_r_a', status: 'draft' });
+    await db.pool.query(
+      `INSERT INTO workflow_grants (workspace_id, workflow_id, user_id, role)
+       VALUES ('ws_r_a', $1, $3, 'approver'), ('ws_r_a', $2, $3, 'editor')`,
+      [wf, gone, GRA],
+    );
+    expect(await orgs.removeMember(ADM, 'org_r', GRA)).toBe('done');
+    // A workflow deleted meanwhile is skipped.
+    await db.pool.query(`DELETE FROM workflows WHERE id = $1`, [gone]);
+    expect(await orgs.undoRemoval(ADM, 'org_r', GRA)).toBe('done');
+    const grants = await db.pool.query(
+      `SELECT workflow_id, role FROM workflow_grants WHERE user_id = $1`,
+      [GRA],
+    );
+    expect(grants.rows).toEqual([{ workflow_id: wf, role: 'approver' }]);
+  });
+
+  it('REQ-733: an undo names the removal it reverses, and an older one cannot reverse a newer removal', async () => {
+    const TWI = 'usr_r_twi';
+    await member(TWI, 'editor');
+    expect(await orgs.removeMember(ADM, 'org_r', TWI, 'rmv_r_first')).toBe('done');
+    // Back by invite as a viewer, then removed again by another admin.
+    await rejoin(TWI, 'viewer');
+    expect(await orgs.removeMember(OWN, 'org_r', TWI, 'rmv_r_second')).toBe('done');
+    expect(await orgs.undoRemoval(ADM, 'org_r', TWI, 'rmv_r_first')).toBe('not_found');
+    expect(await orgs.undoRemoval(ADM, 'org_r', TWI, 'rmv_r_other')).toBe('not_found');
+    expect(await orgs.undoRemoval(ADM, 'org_r', TWI, 'rmv_r_second')).toBe('done');
+    const ws = await db.pool.query(`SELECT role FROM workspace_memberships WHERE user_id = $1`, [
+      TWI,
+    ]);
+    expect(ws.rows).toEqual([{ role: 'viewer' }]);
+  });
+
+  it('REQ-733: a rejoin since the removal stales it, so a later workspace removal cannot bring back the org role', async () => {
+    const ARI = 'usr_r_ari';
+    await db.pool.query(`INSERT INTO users (id, email) VALUES ($1, $1 || '@example.com')`, [ARI]);
+    await db.pool.query(
+      `INSERT INTO org_memberships (user_id, org_id, role) VALUES ($1, 'org_r', 'admin')`,
+      [ARI],
+    );
+    await db.pool.query(
+      `INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ('ws_r_a', $1, 'admin')`,
+      [ARI],
+    );
+    expect(await orgs.removeMember(OWN, 'org_r', ARI, 'rmv_r_ari')).toBe('done');
+    // Added back to one workspace only, then removed from it there.
+    await db.pool.query(
+      `INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ('ws_r_b', $1, 'viewer')`,
+      [ARI],
+    );
+    expect(await orgs.undoRemoval(ADM, 'org_r', ARI)).toBe('already_member');
+    await db.pool.query(`DELETE FROM workspace_memberships WHERE user_id = $1`, [ARI]);
+    expect(await orgs.undoRemoval(ADM, 'org_r', ARI, 'rmv_r_ari')).toBe('not_found');
+    expect(await orgs.undoRemoval(ADM, 'org_r', ARI)).toBe('not_found');
+    expect(await rolesOf(ARI)).toEqual({ org: null, ws: null });
+  });
+
+  it('REQ-733: an org admin lowering a workspace role revokes the keys beyond the new role', async () => {
+    const DEM = 'usr_r_dem';
+    await member(DEM, 'admin');
+    await key('key_r_dem_admin', DEM, ['settings:manage'], 'rly_test_remkey13');
+    await key('key_r_dem_read', DEM, ['workflows:read'], 'rly_test_remkey14');
+    expect(
+      await orgs.updateMember(ADM, 'org_r', DEM, {
+        workspaces: [
+          { workspaceId: 'ws_r_a', role: 'viewer', revokeKeyScopes: ['settings:manage'] },
+        ],
+      }),
+    ).toBe('done');
+    expect(await revoked('key_r_dem_admin')).toBe(true);
+    expect(await revoked('key_r_dem_read')).toBe(false);
   });
 });

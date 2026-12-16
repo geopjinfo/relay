@@ -8754,15 +8754,15 @@
         ],
         "security": [{ "bearer": [] }],
         "responses": {
-          "204": {
+          "200": {
             "description": "Default Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "anyOf": [
-                    { "type": "object", "properties": {}, "additionalProperties": false },
-                    { "type": "null" }
-                  ]
+                  "type": "object",
+                  "properties": { "removal_id": { "type": ["string", "null"] } },
+                  "required": ["removal_id"],
+                  "additionalProperties": false
                 }
               }
             }
@@ -8929,6 +8929,12 @@
       "post": {
         "tags": ["orgs"],
         "parameters": [
+          {
+            "schema": { "type": "string", "pattern": "^rmv_[0-9a-f]{32}$" },
+            "in": "query",
+            "name": "removal_id",
+            "required": false
+          },
           {
             "schema": { "type": "string", "minLength": 1, "maxLength": 100 },
             "in": "path",
