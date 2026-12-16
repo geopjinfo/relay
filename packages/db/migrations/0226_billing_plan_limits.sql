@@ -11,6 +11,8 @@
 -- so after a rollup outage longer than its lookback the uncounted days dropped out of both. Now
 -- each day before the live window counts its counter only once the rollup closed it; a day it
 -- never closed counts its stored rows live, and never less than a partial counter it left.
+-- A payment's grace (0138) started when the past_due event reached the api, so a late delivery
+-- pushed read-only back by the delay; it now starts at the event's own time (REQ-773).
 SET lock_timeout = '5s';
 
 DO $$
@@ -382,6 +384,80 @@ BEGIN
       ) t
       UNION ALL
       SELECT s.m, s.ws_id, s.n FROM split s;
+    END
+    $body$
+  $f$, current_schema());
+
+  -- As 0138, with the streak's start taken from the event.
+  EXECUTE format($f$
+    CREATE OR REPLACE FUNCTION relay_billing_apply(
+      p_event_id text, p_type text, p_created timestamptz, p_org_id text, p_customer_id text,
+      p_subscription_id text, p_status text, p_plan_key text, p_limits jsonb)
+      RETURNS text
+      LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, %I, pg_temp
+    AS $body$
+    DECLARE
+      cur org_billing%%ROWTYPE;
+      result text;
+    BEGIN
+      -- Billing sets self-serve plans only; contact and unlimited are the operator's.
+      IF p_plan_key IS NOT NULL AND (p_plan_key NOT IN ('free', 'team') OR p_limits IS NULL) THEN
+        RAISE EXCEPTION 'billing may set only the free or team plan, with limits'
+          USING ERRCODE = 'check_violation';
+      END IF;
+      INSERT INTO stripe_events (event_id, type) VALUES (p_event_id, p_type)
+        ON CONFLICT (event_id) DO NOTHING;
+      IF NOT FOUND THEN
+        RETURN 'duplicate';
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM organizations WHERE id = p_org_id) THEN
+        result := 'unknown_org';
+      ELSIF EXISTS (SELECT 1 FROM org_billing
+                     WHERE org_id <> p_org_id
+                       AND (stripe_customer_id = p_customer_id
+                            OR stripe_subscription_id = p_subscription_id)) THEN
+        result := 'mismatch';
+      ELSE
+        INSERT INTO org_billing (org_id) VALUES (p_org_id) ON CONFLICT (org_id) DO NOTHING;
+        SELECT * INTO cur FROM org_billing WHERE org_id = p_org_id FOR UPDATE;
+        IF cur.stripe_subscription_id IS NOT NULL
+           AND cur.stripe_subscription_id <> p_subscription_id
+           AND cur.status IN ('active', 'past_due') THEN
+          result := 'superseded';
+        ELSIF cur.last_event_at IS NOT NULL AND cur.last_event_at > p_created THEN
+          result := 'stale';
+        ELSE
+          -- The mismatch check above takes no lock; a racing event for another org can still
+          -- claim the same customer or subscription, and the unique key then decides.
+          BEGIN
+          UPDATE org_billing SET
+            stripe_customer_id = p_customer_id,
+            stripe_subscription_id = p_subscription_id,
+            status = p_status,
+            -- A failing streak keeps its start, so redeliveries can't push read-only back, and
+            -- starts when Stripe saw the failure, not when the event reached us; a clock ahead
+            -- of ours never starts it in the future.
+            past_due_since = CASE WHEN p_status <> 'past_due' THEN NULL
+                                  ELSE coalesce(cur.past_due_since, least(p_created, now())) END,
+            last_event_at = p_created,
+            updated_at = now()
+           WHERE org_id = p_org_id;
+          IF p_plan_key IS NOT NULL THEN
+            INSERT INTO org_plans (org_id, plan_key, limits, updated_at)
+            VALUES (p_org_id, p_plan_key, p_limits, now())
+            ON CONFLICT (org_id) DO UPDATE
+              SET plan_key = EXCLUDED.plan_key, limits = EXCLUDED.limits, updated_at = now()
+              -- An operator-set plan (contact, unlimited) outranks the subscription.
+              WHERE org_plans.plan_key IN ('free', 'team');
+          END IF;
+          result := 'applied';
+          EXCEPTION WHEN unique_violation THEN
+            result := 'mismatch';
+          END;
+        END IF;
+      END IF;
+      UPDATE stripe_events SET outcome = result WHERE event_id = p_event_id;
+      RETURN result;
     END
     $body$
   $f$, current_schema());
