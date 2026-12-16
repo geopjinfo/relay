@@ -244,6 +244,7 @@ Requirements for `apps/console`. SAD = [docs/architecture/SAD.md](../docs/archit
 - Every api call sends `Authorization: Bearer <token>`.
 - A 401 clears the token and returns to the prompt.
 - No token is built into the bundle: no `VITE_` variable carries it, and a search of `apps/console/dist` for the demo token finds nothing.
+- A browser that blocks or fills `sessionStorage` or `localStorage` never stops the console (D-3456): the token, workspace and visitor stores, the fresh sign-in mark and the two-step prompt keep working from memory for the page's life.
 - A pasted token is checked at once with one read that sends it (and keeps it nowhere): the prompt says the api accepts it, or that the api refused it under the field with the field marked invalid. Only a 401 counts as refused; no answer says nothing, and Continue always tries the token. Typing is never sent, and an edit drops the answer.
 
 ### REQ-039 No secrets rendered in the console (M, EG Additional checks, SAD §5.5)
@@ -813,6 +814,7 @@ Part one is local login (D-288), part two OIDC sign-in (D-289), part three the c
 - Every console request carries `x-relay-csrf: 1`. A 401 on a data call while signed in by cookie returns to the sign-in page saying the session ended, and empties the query cache; "Sign out" posts `/auth/logout` and does the same once the api has answered, and stays signed in with "Couldn't sign out. Try again." when it hasn't. The probe, login and logout send no bearer token, so a token typed meanwhile is never cleared by their 401. The console stores nothing about the session: the cookie is `HttpOnly`.
 - A signed-in request to the account, org, access policy or org SSO routes counts as use of the session, as an allowed platform request does, so the idle timer moves (debounced the same way); one that is refused (an error answer) does not (D-3434).
 - A mutation still in flight when the session ends loses its callbacks, operator changes included, so its answer can't put the old session's data back in the emptied cache (D-3442).
+- A sign-in that replaces another account in place (the sign-in page shown over a still signed-in cookie) empties the query cache, the workspace pick and the Undo offers as a sign-out does, so the new account never sees the previous one's rows; the new sign-in's own two-step check is set after that, so its guided set-up is still offered (D-3456).
 
 ### REQ-217 CSRF on cookie routes (v2 Must, G1)
 - The session cookie is `SameSite=Lax` (REQ-211), so a cross-site POST doesn't carry it.
@@ -5063,7 +5065,7 @@ Part one, the page (D-1380):
 - A signed-in session opens `#/ai/usage`, titled "AI usage". A token tab gets a line asking for a session and makes no call. The main nav always links it as "Usage and cost", marked Off outside production with `RELAY_COST_LEDGER` on (D-2350), read from the flags the shell already fetched; there the page says the usage page is off and calls nothing.
 - The page reads `GET /stats/ai-spend` once for the chosen window (the windows and default are in part six, D-3214; before it, the last hour, 24 hours, 7 days or 30 days, 30 by default), inside the api's 31-day cap. The window sits in the URL as `?range=`; an unknown value falls back to the default.
 - It shows the window's total cost, calls, prompt and completion tokens and unpriced calls; a table of workflows, dearest first, with calls, tokens, cost and share of the total, each linking to its workflow; and a table of the dearest runs, each linking to its run. When the api cut a list at 100 the page says the list is cut and the rows may not add up to the total. Costs are shown from the api's micro-dollar digits with no floating point.
-- "Download CSV" saves both tables as one CSV file named for the window, with cost as exact dollars. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is prefixed with `'`, so a workflow id can't run as a spreadsheet formula.
+- "Download CSV" saves both tables as one CSV file named for the window, with cost as exact dollars. A cell that starts with `=`, `+`, `-`, `@`, a tab, a carriage return or a line feed, or with spaces before `=`, `+`, `-` or `@`, is prefixed with `'`, so a workflow id can't run as a spreadsheet formula.
 - No spend in the window shows an empty state. A 403 says the sign-in can't read usage; any other error shows the api's message and code. The page passes axe.
 
 Part two, cost on the run page (D-1381):
@@ -6589,6 +6591,7 @@ D-2290.
 - Switching moves every shown page onto its entry in the new workspace and reads it there, one read per page; nothing is re-read under the old workspace. The old workspace's entries are dropped, so a read that answers after the switch never shows, and coming back reads afresh.
 - An answer from the old workspace never lands in the new one: a save that answers after a switch doesn't write the cache, a page that keeps its previous answer while the next loads never keeps one from the old workspace, and the switcher leaves the page it was on before the cache moves.
 - Switching closes the run event stream and opens one for the new workspace (D-2099). Signing out drops the pick and the cache.
+- A change started in one workspace never lands in another (D-3456): an Undo pressed after a switch, or offered after a switch for a change started before it, is refused with a toast instead of sent (switching back does not bring it back, so the toast says to reverse the change by hand there), a knowledge base upload whose file read ends after a switch sends nothing and says so, and the audit and org audit exports are read through the api client, so the file carries the tab's workspace header as the list does, and an export link is unavailable while its file is read.
 
 ### REQ-716 Per-tenant in-memory state (v3 Must, T1)
 Part one (D-2011): the api's caches.
