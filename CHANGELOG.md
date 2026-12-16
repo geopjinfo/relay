@@ -15,6 +15,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The chaos controller and gate answer 400 to a request target that is not a URL instead of exiting; the gate takes one kill at a time, counts its gap from the kill, and retries a failed restart with a doubling delay (REQ-491, REQ-490, D-3458, #1618).
 - An org import refuses a row line holding two row objects and a workspace with no default project, and in multi mode a suspended org's webhook deliveries stay pending until the hold is lifted (REQ-769, REQ-780, D-3458, #1618).
 - OpenAPI import no longer charges skipped operations against the output cap, and its diff reports any edit to `oneOf` branches as breaking (REQ-493, REQ-495, D-3458, #1618).
+- The refund showcase no longer lets a request that claims a small `amount_usd` refund a larger order after only the agent's approval: the agent gate is reached only when the claim is the order's own total, read from the order service first; anything else goes to the manager (REQ-507, D-3458, #1618).
 - The simulated model in `relay test` and previews meets every `allOf` branch, so a schema whose later branch tightens a bound no longer fails its own preview (REQ-333, D-3458, #1618).
 
 ## [v2.0.2] - 2026-12-16

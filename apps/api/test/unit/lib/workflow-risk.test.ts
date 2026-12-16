@@ -93,7 +93,7 @@ describe('workflow risk rubric (REQ-601)', () => {
       wait_for_photo: 'high 7',
       wf_expense_approval: 'low 1',
       wf_incident_rollback: 'medium 5',
-      wf_refund_once: 'medium 5',
+      wf_refund_once: 'medium 6',
       wf_runaway: 'low 2',
       wf_slow_fulfillment: 'medium 5',
       wf_support_triage: 'medium 5',
