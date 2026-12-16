@@ -83,6 +83,27 @@ describe('builder copy and paste', () => {
     });
   });
 
+  it('REQ-316: a call_operation header group is redacted on copy and blanked on paste', () => {
+    const op: WorkflowDefinition = {
+      ...triage,
+      nodes: triage.nodes.map((n) =>
+        n.id === 'issue_refund'
+          ? { ...n, params: { ...n.params, header: { 'x-api-key': 'live-key', 'X-Trace': 't' } } }
+          : n,
+      ),
+    };
+    const text = copySteps(op, ['issue_refund']);
+    expect(text).not.toContain('live-key');
+    const clip = clipOf(text);
+    expect(clip[0]?.params?.['header']).toEqual({ 'x-api-key': '[Redacted]', 'X-Trace': 't' });
+    const result = pasteSteps(op, clip, { from: 'notify_customer', port: 'next' });
+    if (!result.ok) throw new Error(result.message);
+    expect(node(result.definition, 'issue_refund_copy')?.params?.['header']).toEqual({
+      'x-api-key': '',
+      'X-Trace': 't',
+    });
+  });
+
   it('REQ-316: paste parses strictly and pastes nothing it refuses', () => {
     const refusals: [string, RegExp][] = [
       ['not json', /doesn't hold copied steps/],

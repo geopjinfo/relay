@@ -31,15 +31,23 @@ const LINKS = ['next', 'on_true', 'on_false'] as const;
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
-// Every credential header's value replaced: with REDACTED on copy, with '' on paste.
+// Every credential header's value replaced: with REDACTED on copy, with '' on paste. Covers
+// `headers` (http_request) and `header` (call_operation's header parameters).
+const HEADER_GROUPS = ['headers', 'header'] as const;
+
 function credentialsAs(node: NodeDef, value: string): NodeDef {
-  const headers = node.params?.['headers'];
-  if (node.params === undefined || !isRecord(headers)) return node;
-  const safe: Record<string, unknown> = {};
-  for (const [name, v] of Object.entries(headers)) {
-    safe[name] = CREDENTIAL_HEADER.test(name) ? value : v;
+  if (node.params === undefined) return node;
+  const params: Record<string, unknown> = { ...node.params };
+  for (const group of HEADER_GROUPS) {
+    const headers = params[group];
+    if (!isRecord(headers)) continue;
+    const safe: Record<string, unknown> = {};
+    for (const [name, v] of Object.entries(headers)) {
+      safe[name] = CREDENTIAL_HEADER.test(name) ? value : v;
+    }
+    params[group] = safe;
   }
-  return { ...node, params: { ...node.params, headers: safe } };
+  return { ...node, params };
 }
 
 export function depthWithin(value: unknown, max: number): boolean {
