@@ -11,7 +11,7 @@ import type {
 } from '@relay/db';
 import { RUNTIME_SETTINGS } from '@relay/contract';
 import type { PasswordHasher } from '../lib/password.js';
-import { hashSessionToken, mintSessionToken } from '../lib/session-token.js';
+import { hashSessionToken, mintSessionToken, type SessionTokenHash } from '../lib/session-token.js';
 import { verifyTotp } from '../lib/totp.js';
 import { createTotpVault, type TotpVault } from '../lib/totp-vault.js';
 import type { SecurityEvent } from '../observability/security-events.js';
@@ -117,7 +117,8 @@ export interface LoginService {
    * ended session's ids, or null when there was none.
    */
   logout(
-    token: string,
+    /** The cookie's token, or only its hash where the token itself was not kept. */
+    token: string | SessionTokenHash,
     trail?: AuthTrail,
     /** Set when a new sign-in in the same browser ended it (REQ-276); goes in the row's summary. */
     reason?: 'replaced_on_sign_in',
@@ -534,7 +535,9 @@ export function createLoginService(deps: {
 
     logout: (token, trail = NO_TRAIL, reason) =>
       deps.uow.transaction(async ({ sessions, audit }) => {
-        const ended = await sessions.deleteByToken(hashSessionToken(token));
+        const ended = await sessions.deleteByToken(
+          typeof token === 'string' ? hashSessionToken(token) : token.tokenSha256,
+        );
         // Logging out of nothing changed nothing, so it leaves no row.
         if (ended !== null) {
           await recordAudit(audit, authSource(trail, ended.userId), {
