@@ -221,6 +221,10 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
   }
 
   async function attempt(d: ClaimedDelivery, key: SigningKey | undefined): Promise<Attempt> {
+    // The org was crypto-shredded: nothing of the workspace may leave Relay on any channel, and
+    // nothing will ever sign this again, so don't keep retrying (REQ-763).
+    if (key === 'shredded')
+      return { kind: 'failed', status: null, error: 'the workspace key was shredded' };
     // An email channel signs nothing, so its secret's state doesn't hold it back (REQ-463).
     if (d.kind === 'email') {
       if (Buffer.isBuffer(key)) key.fill(0);
@@ -232,9 +236,6 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
       return sendTeams(d);
     }
     if (key === 'unavailable' || key === undefined) return { kind: 'release' };
-    // The org was crypto-shredded; nothing will ever sign this again, so don't keep retrying.
-    if (key === 'shredded')
-      return { kind: 'failed', status: null, error: 'the workspace key was shredded' };
     if (key === 'corrupt')
       return { kind: 'failed', status: null, error: 'the signing secret does not open; rotate it' };
     // jsonb hands back the same content each time; this string is what is signed and sent.
@@ -531,11 +532,15 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
       // One line a pass, however many deliveries wait on the key.
       if (released > 0)
         deps.log.warn({ released }, "webhooks not sent: the workspace key can't be opened now");
-      await Promise.all(
+      // Settle every claimed delivery before failing the pass, so shutdown can't close the pool
+      // under a sibling that is still recording its outcome.
+      const settled = await Promise.allSettled(
         batch.map(async (d) => {
           await record(d, await attempt(d, keys.get(d.id)));
         }),
       );
+      const failed = settled.find((r) => r.status === 'rejected');
+      if (failed !== undefined) throw failed.reason;
       return batch.length;
     },
     async purge(olderThanSeconds, limit) {

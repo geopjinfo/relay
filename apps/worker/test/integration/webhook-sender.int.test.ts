@@ -1417,6 +1417,81 @@ describe('webhook sender', () => {
     }
   });
 
+  it("REQ-763: a shredded workspace's email and teams_bot deliveries fail without leaving Relay", async () => {
+    const shredWs = `ws_shred_ch_${suffix}`;
+    const mailEndpoint = `whk_${'c'.repeat(24)}`;
+    const botEndpoint = `whk_${'d'.repeat(24)}`;
+    await db.pool.query(
+      `INSERT INTO workspaces (id, org_id, name) VALUES ($1, 'org_default', 'Shredded channels')`,
+      [shredWs],
+    );
+    await db.pool.query(
+      `INSERT INTO workspace_keys (workspace_id, kek_id, wrapped_key, shredded_at)
+       VALUES ($1, '0000000000000000', ''::bytea, now())`,
+      [shredWs],
+    );
+    await db.pool.query(
+      `INSERT INTO webhook_endpoints (id, workspace_id, url, event_types, secret_ciphertext, kind)
+       VALUES ($1, $3, 'mailto:ops@example.com', '{run.succeeded}', '\\x01'::bytea, 'email'),
+              ($2, $3, $4, '{run.succeeded}', '\\x01'::bytea, 'teams_bot')`,
+      [mailEndpoint, botEndpoint, shredWs, TEAMS_URL],
+    );
+    const sends: string[] = [];
+    const email: WebhookEmail = {
+      transport: {
+        name: 'smtp',
+        send: (message) => {
+          sends.push(message.to);
+          return Promise.resolve({ messageId: 'em_x', status: 250, replayed: false });
+        },
+      },
+      from: 'relay@example.com',
+      credential: null,
+      allowedDomains: [],
+      timeoutMs: 2_000,
+      templates: TEMPLATES,
+    };
+    const tokens: TeamsBotTokens = {
+      get: () => {
+        sends.push('teams');
+        return Promise.resolve('bot-token');
+      },
+      drop: () => undefined,
+    };
+    try {
+      await db.pool.query(
+        `INSERT INTO webhook_deliveries (id, workspace_id, endpoint_id, event_id, event_type, payload)
+         VALUES ('msg_eeeeeeeeeeeeeeeeeeeeeee1', $1, $2, '1-999991', 'run.succeeded', '{"type":"run.succeeded","data":{}}'),
+                ('msg_eeeeeeeeeeeeeeeeeeeeeee2', $1, $3, '1-999992', 'run.succeeded', '{"type":"run.succeeded","data":{}}')`,
+        [shredWs, mailEndpoint, botEndpoint],
+      );
+      expect(await sender({ email, teams: { tokens } }).pass()).toBe(2);
+      expect(sends).toEqual([]);
+      for (const id of ['msg_eeeeeeeeeeeeeeeeeeeeeee1', 'msg_eeeeeeeeeeeeeeeeeeeeeee2']) {
+        expect(await row(id)).toMatchObject({
+          attempts: 1,
+          lease_owner: null,
+          last_error: 'the workspace key was shredded',
+        });
+      }
+    } finally {
+      await db.pool.query('DELETE FROM webhook_deliveries WHERE workspace_id = $1', [shredWs]);
+      await db.pool.query('DELETE FROM webhook_endpoints WHERE workspace_id = $1', [shredWs]);
+    }
+  });
+
+  it('REQ-237: a pass that fails still waits for every claimed delivery to settle', async () => {
+    const broken = await delivery();
+    const slow = await delivery();
+    const post = async (req: WebhookPost): Promise<{ status: number }> => {
+      if (req.headers['webhook-id'] === broken) throw new Error('not an upstream error');
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return { status: 200 };
+    };
+    await expect(sender({ post }).pass()).rejects.toThrow('not an upstream error');
+    expect(await row(slow)).toMatchObject({ state: 'succeeded', lease_owner: null });
+  });
+
   it('REQ-237: retention deletes finished deliveries past the window and keeps pending and recent ones', async () => {
     const oldDone = await delivery({ state: 'succeeded' });
     const oldDead = await delivery({ state: 'dead' });
