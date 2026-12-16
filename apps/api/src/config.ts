@@ -41,6 +41,7 @@ import {
   sentryIssues,
   type ErrorReportingConfig,
   otlpIssues,
+  plaintextCredentialHost,
   type OtlpExport,
   resolveSecretFiles,
 } from '@relay/clients';
@@ -366,6 +367,16 @@ export const API_ENV_SCHEMA = z
         (v) => !URL.canParse(v) || /^\/?\d*$/.test(new URL(v).pathname),
         'path must be a database number',
       )
+      // The password would cross the network in the clear: TLS, unless loopback or a service name.
+      .refine((v) => {
+        const u = URL.parse(v);
+        return (
+          u === null ||
+          u.protocol === 'rediss:' ||
+          u.password === '' ||
+          plaintextCredentialHost(u.hostname)
+        );
+      }, 'must be rediss:// when it holds a password (redis:// only to loopback or a one-word service name)')
       .optional(),
     // The secrets store's KEK (REQ-223, D-310); required and used only with RELAY_SECRETS on.
     RELAY_SECRETS_KEK: z.string().min(1).optional(),
