@@ -1122,8 +1122,10 @@ function serviceKeys(e: WorkerEnv): readonly string[] {
       .replace(/^\[|\]$/g, '')
       .replace(/\.$/, '')
       .toLowerCase();
+    // The URL parser drops a port's leading zeros, so the key must be spelled as connections are.
+    const p = port !== undefined && /^\d{1,5}$/.test(port) ? String(Number(port)) : port;
     // A wildcard bind isn't an address anything connects to.
-    if (port !== undefined && h !== '' && h !== '0.0.0.0' && h !== '::') keys.add(`${h}:${port}`);
+    if (p !== undefined && h !== '' && h !== '0.0.0.0' && h !== '::') keys.add(`${h}:${p}`);
   };
   for (const raw of protectedServiceUrls(e)) {
     if (raw === undefined) continue;
