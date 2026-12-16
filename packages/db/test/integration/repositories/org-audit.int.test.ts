@@ -248,7 +248,7 @@ it('REQ-767: events written before the column get their org on upgrade, and thei
         [ws],
       );
     }
-    // This build's sealer and verifier read month_counts, which comes later (0229); the old
+    // This build's sealer and verifier read month_counts, which comes later (0226); the old
     // schema gets it for now and loses it before that migration adds it, as seals did then.
     await old.pool.query('ALTER TABLE audit_seals ADD COLUMN month_counts jsonb');
     const odb = createDb(old.pool);
