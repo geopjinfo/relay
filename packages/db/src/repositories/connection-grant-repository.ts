@@ -21,6 +21,12 @@ export interface WorkerGrant {
   readonly leaseHeld: boolean;
 }
 
+/** Who a grant's tokens were issued to: the client id and token URL a version pins. */
+export interface GrantIssuer {
+  readonly clientId: string;
+  readonly tokenUrl: string;
+}
+
 export interface NewGrant {
   readonly name: string;
   readonly clientId: string;
@@ -49,12 +55,14 @@ export interface ConnectionGrantRepository {
   /**
    * Takes the refresh lease while the grant is live, unleased and due. The refresh token the
    * lease covers when held, read in the same statement, so a token rotated since an earlier
-   * read is never sent; null when not held.
+   * read is never sent; null when not held. Only a grant issued to `issuer` is claimed, so a
+   * consent that replaced the one the caller read never sends its token to the old endpoint.
    */
   claim(
     workspaceId: string,
     name: string,
     owner: string,
+    issuer: GrantIssuer,
   ): Promise<{ readonly refresh: Buffer | null } | null>;
   /** Stores a refreshed access token, and a rotated refresh token when given, while `owner` holds the lease. */
   store(
@@ -179,7 +187,7 @@ export function createConnectionGrantRepository(db: Kysely<Database>): Connectio
           };
     },
 
-    async claim(workspaceId, name, owner) {
+    async claim(workspaceId, name, owner, issuer) {
       // One statement, so two claimants queue on the row lock and the second sees the lease.
       const res = await row(workspaceId, name)
         .set({
@@ -187,6 +195,8 @@ export function createConnectionGrantRepository(db: Kysely<Database>): Connectio
           lease_expires_at: sql<Date>`now() + make_interval(secs => ${TOKEN_LEASE_SECONDS})`,
         })
         .where('status', '=', 'granted')
+        .where('client_id', '=', issuer.clientId)
+        .where('token_url', '=', issuer.tokenUrl)
         .where((eb) =>
           eb.or([
             eb('lease_expires_at', 'is', null),

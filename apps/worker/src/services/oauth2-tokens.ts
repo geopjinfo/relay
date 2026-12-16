@@ -246,7 +246,9 @@ export function createOAuth2Tokens(deps: {
         }
         if (!grant.leaseHeld) {
           const owner = newOwner();
-          const claimed = await gtx((r) => r.claim(workspaceId, name, owner));
+          // The issuer checked above, matched again in the claim against a consent replacing it.
+          const issuer = { clientId: grant.clientId, tokenUrl: grant.tokenUrl };
+          const claimed = await gtx((r) => r.claim(workspaceId, name, owner, issuer));
           // The claim's own copy: another worker may have rotated it since the read above.
           if (claimed !== null) {
             const out = await refresh(owner, claimed.refresh);
