@@ -99,7 +99,7 @@ export async function pullCases(
       mkdirInside(root, dir);
     } catch (err) {
       if (!(err instanceof ConfinedWriteError)) throw err;
-      io.err(`test cases of ${workflowId} not written: ${err.message}`);
+      io.err(`test cases of ${workflowId} ${err.message}`);
       return EXIT.failed;
     }
   }

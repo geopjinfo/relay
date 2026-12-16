@@ -9,9 +9,10 @@ import type {
 } from '../schema/tables.js';
 import {
   auditSealHash,
+  DEFAULT_PARTITION_KEY,
   monthCounts,
-  sealedRowColumns,
-  type SealedAuditRow,
+  placedRowColumns,
+  type PlacedAuditRow,
 } from './audit-repository.js';
 import { DEFAULT_SCOPE, type WorkspaceScope } from './tenancy.js';
 
@@ -346,12 +347,13 @@ async function oldestKeptMonth(db: Kysely<Database>): Promise<string | null> {
 
 /**
  * Whether a seal's rows are what its recorded month counts leave once every month before the
- * oldest kept one is dropped: none from those months, all from the rest.
+ * oldest kept one is dropped: none from those months, all from the rest. Rows it counted in the
+ * default partition are never dropped, however old, so all of them must still be there.
  */
 function onlyDroppedMonths(
   recorded: unknown,
   eventCount: number,
-  list: readonly SealedAuditRow[],
+  list: readonly PlacedAuditRow[],
   oldest: string | null,
 ): boolean {
   if (oldest === null || !isJsonObject(recorded)) return false;
@@ -361,7 +363,8 @@ function onlyDroppedMonths(
   for (const [month, n] of Object.entries(recorded)) {
     if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 1) return false;
     total += n;
-    if ((present[month] ?? 0) !== (month < kept ? 0 : n)) return false;
+    const dropped = month !== DEFAULT_PARTITION_KEY && month < kept;
+    if ((present[month] ?? 0) !== (dropped ? 0 : n)) return false;
   }
   // A row in a month the seal never recorded is not one the sealer hashed.
   return total === eventCount && Object.keys(present).every((m) => m in recorded);
@@ -493,14 +496,14 @@ async function verifyChain(
 
   // Every row of the window's seals in one read, as the sealer read them, then split by seal.
   const rows = (
-    await sql<SealedAuditRow>`
-      SELECT ${sealedRowColumns} FROM audit_events
+    await sql<PlacedAuditRow>`
+      SELECT ${placedRowColumns} FROM audit_events
        WHERE workspace_id = ${ws}
          AND tx_id >= ${first.tx_from}::xid8 AND tx_id < ${last.tx_to}::xid8
        ORDER BY id`.execute(db)
   ).rows;
   const starts = seals.map((x) => BigInt(x.tx_from));
-  const buckets: SealedAuditRow[][] = seals.map(() => []);
+  const buckets: PlacedAuditRow[][] = seals.map(() => []);
   for (const r of rows) {
     const tx = BigInt(r.tx_id);
     let lo = 0;

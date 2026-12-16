@@ -418,9 +418,29 @@ describe('template assets', () => {
       return result.events.flatMap((e) => (e.type === 'approval' ? [e.node_id] : []));
     };
     // The refund carries no amount, so the order service refunds the whole order.
-    expect(await gatesFor(50, 1000)).toEqual(['manager_gate']);
+    expect(await gatesFor(50, 1000)).toEqual(['mismatch_gate']);
     expect(await gatesFor(150, 150)).toEqual(['agent_gate']);
     expect(await gatesFor(420, 420)).toEqual(['manager_gate']);
+  });
+
+  it('REQ-507: the refund showcase tells the manager both the amount asked and the order total when they differ', async () => {
+    const raw: unknown = JSON.parse(
+      readFileSync(new URL('../../../pack/data/node_catalog.json', import.meta.url), 'utf8'),
+    );
+    const refund = readTemplates().find(({ manifest }) => manifest.id === 'wf_refund_once');
+    const mismatch = refund?.manifest.samples.find(
+      (s) => s.name === 'Amount is not the order total',
+    );
+    if (refund === undefined || mismatch === undefined) throw new Error('no mismatch sample');
+    const result = await simulateRequest(
+      loadCatalog(raw),
+      { ...mismatch.fixtures, definition: refund.manifest.definition },
+      simulationFor(refund.manifest),
+    );
+    if (!result.ok) throw new Error(`refused (${result.refusal.code})`);
+    const asked = result.events.flatMap((e) => (e.type === 'approval' ? [e] : []));
+    expect(asked.map((e) => e.node_id)).toEqual(['mismatch_gate']);
+    expect(asked[0]?.message).toContain("asks for $50, but the order's total is $210");
   });
 
   it('REQ-507: a credential header may be a $secret reference, and that needs RELAY_SECRETS', () => {

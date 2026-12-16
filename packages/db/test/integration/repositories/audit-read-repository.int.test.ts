@@ -497,3 +497,53 @@ describe('audit reader with a kept seal that lost rows', () => {
     });
   });
 });
+
+describe('audit reader with imported history in the default partition', () => {
+  let imported: TestDatabase;
+  afterAll(async () => {
+    await imported.drop();
+  });
+
+  it('REQ-215b: an old row that sat in the default partition is never retired, so deleting it breaks the chain', async () => {
+    imported = await createTestDatabase();
+    const kdb = createDb(imported.pool);
+    await ensureAuditPartitions(kdb);
+    // An org import keeps each row's own occurred_at; no monthly partition covers one this old,
+    // so it lands in the default partition, which retention never drops.
+    const client = await imported.pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const [when, action] of [
+        ['2024-03-10T09:00:00Z', 'imported_old'],
+        [new Date().toISOString(), 'imported_new'],
+      ] as const)
+        await client.query(
+          `INSERT INTO audit_events (occurred_at, workspace_id, actor_type, actor_id, channel,
+             area, action, target_type, target_id, outcome, summary)
+           VALUES ($1, 'ws_default', 'system', NULL, 'cli', 'platform', $2, NULL, NULL,
+             'success', '{}')`,
+          [when, action],
+        );
+      await client.query('COMMIT');
+    } finally {
+      client.release();
+    }
+    for (let i = 0; i < 200; i += 1) {
+      await sealAuditEvents(kdb);
+      const left = await imported.pool.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM audit_events
+          WHERE tx_id >= (SELECT coalesce(max(tx_to), '0'::xid8) FROM audit_seals)`,
+      );
+      if (left.rows[0]?.n === 0) break;
+      await sleep(25);
+    }
+    const r = createAuditReadRepository(kdb);
+    expect(await r.verify({}, 100_000)).toMatchObject({ status: 'verified', sealsRetired: 0 });
+    await imported.pool.query(`DELETE FROM audit_events WHERE action = 'imported_old'`);
+    expect(await r.verify({}, 100_000)).toMatchObject({
+      status: 'broken',
+      sealsRetired: 0,
+      broken: { seq: 1, reason: 'rows_missing' },
+    });
+  });
+});

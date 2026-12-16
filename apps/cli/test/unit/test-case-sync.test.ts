@@ -200,7 +200,7 @@ describe('relay pull and deploy carry test cases (REQ-337)', () => {
     const res = await run(['pull', 'wf_cli'], api.fetch, { cwd });
     expect(res.code).toBe(EXIT.failed);
     expect(res.err).toEqual([
-      `test cases of wf_cli not written: not written: ${join('relay', 'tests')} leads outside the checkout`,
+      `test cases of wf_cli not written: ${join('relay', 'tests')} leads outside the checkout`,
     ]);
     expect(readdirSync(outside)).toEqual([]);
   });

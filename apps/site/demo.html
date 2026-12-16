@@ -78,20 +78,29 @@
               <path class="dag-edge" data-edge="check_policy>in_policy" d="M310 24 H340" />
               <path class="dag-edge" data-edge="in_policy>over_limit" d="M480 24 H510" />
               <path class="dag-edge" data-edge="in_policy>explain_decline" d="M410 48 V94 H510" />
-              <path class="dag-edge" data-edge="over_limit>manager_gate" d="M650 24 H1020" />
-              <path class="dag-edge" data-edge="over_limit>load_order" d="M650 24 H680" />
-              <path class="dag-edge" data-edge="manager_gate>issue_refund" d="M1160 24 H1190" />
-              <path class="dag-edge" data-edge="load_order>total_matches" d="M820 24 H850" />
+              <path class="dag-edge" data-edge="over_limit>manager_gate" d="M650 24 H680" />
+              <path class="dag-edge" data-edge="over_limit>load_order" d="M580 48 V94 H680" />
+              <path class="dag-edge" data-edge="manager_gate>issue_refund" d="M820 24 H1190" />
               <path
                 class="dag-edge"
-                data-edge="issue_refund>email_customer"
-                d="M1260 48 V94 H1020"
+                data-edge="load_order>total_matches"
+                d="M820 94 H835 V24 H850"
               />
-              <path class="dag-edge" data-edge="total_matches>agent_gate" d="M920 48 V164 H1020" />
-              <path class="dag-edge" data-edge="total_matches>manager_gate" d="M990 24 H1020" />
+              <path class="dag-edge" data-edge="issue_refund>email_customer" d="M1330 24 H1020" />
+              <path class="dag-edge" data-edge="total_matches>agent_gate" d="M920 48 V94 H1020" />
+              <path
+                class="dag-edge"
+                data-edge="total_matches>mismatch_gate"
+                d="M920 48 V164 H1020"
+              />
               <path
                 class="dag-edge"
                 data-edge="agent_gate>issue_refund"
+                d="M1160 94 H1175 V24 H1190"
+              />
+              <path
+                class="dag-edge"
+                data-edge="mismatch_gate>issue_refund"
                 d="M1160 164 H1175 V24 H1190"
               />
               <g class="dag-node" data-state="done">
@@ -120,14 +129,14 @@
                 <text class="kind" x="521" y="109">Notify: email</text>
               </g>
               <g class="dag-node" data-node="manager_gate" data-state="skipped">
-                <rect x="1021" y="1" width="140" height="48" />
-                <text x="1031" y="21">manager_gate</text>
-                <text class="kind" x="1031" y="39">Approval</text>
+                <rect x="681" y="1" width="140" height="48" />
+                <text x="691" y="21">manager_gate</text>
+                <text class="kind" x="691" y="39">Approval</text>
               </g>
               <g class="dag-node" data-node="load_order" data-state="done">
-                <rect x="681" y="1" width="140" height="48" />
-                <text x="691" y="21">load_order</text>
-                <text class="kind" x="691" y="39">HTTP request</text>
+                <rect x="681" y="71" width="140" height="48" />
+                <text x="691" y="91">load_order</text>
+                <text class="kind" x="691" y="109">HTTP request</text>
               </g>
               <g class="dag-node" data-node="issue_refund" data-state="done">
                 <rect x="1191" y="1" width="140" height="48" />
@@ -140,13 +149,18 @@
                 <text class="kind" x="861" y="39">Condition</text>
               </g>
               <g class="dag-node" data-node="email_customer" data-state="done">
-                <rect x="1021" y="71" width="140" height="48" />
-                <text x="1031" y="91">email_customer</text>
-                <text class="kind" x="1031" y="109">Notify: email</text>
+                <rect x="1021" y="1" width="140" height="48" />
+                <text x="1031" y="21">email_customer</text>
+                <text class="kind" x="1031" y="39">Notify: email</text>
               </g>
               <g class="dag-node" data-node="agent_gate" data-state="done">
+                <rect x="1021" y="71" width="140" height="48" />
+                <text x="1031" y="91">agent_gate</text>
+                <text class="kind" x="1031" y="109">Approval</text>
+              </g>
+              <g class="dag-node" data-node="mismatch_gate" data-state="skipped">
                 <rect x="1021" y="141" width="140" height="48" />
-                <text x="1031" y="161">agent_gate</text>
+                <text x="1031" y="161">mismatch_gate</text>
                 <text class="kind" x="1031" y="179">Approval</text>
               </g>
             </svg>

@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { RelayClient } from '@relay/sdk';
 import { GIT_PULL_REQUEST_MAX, GIT_PULL_REQUEST_PATTERN } from '@relay/contract';
 import { ApiFailure, EXIT, UsageError, type ExitCode } from './common.js';
-import { redactLocal } from './definition-json.js';
+import { hiddenValues } from './definition-json.js';
 import { GitHub, mergedPullRequest, type Fetch, type GitHubEnv } from './github-api.js';
 import { gitDeployOf, gitOutput, repoSettings } from './git-repo.js';
 import { deploy, type FileIo } from './workflow-commands.js';
@@ -98,17 +98,15 @@ const parsedObject = (text: string | null): Record<string, unknown> | null => {
 };
 
 /**
- * Whether the file changed since `since` only in what redaction hides (a trigger secret or a
+ * Whether the file changed since `since` in what redaction hides (a trigger secret or a
  * credential header). Deploy compares redacted forms, so such a change would read as unchanged
- * and be linked without the new secret ever being sent.
+ * whenever the server already has the file's other edits, and the new secret would never be sent.
  */
-function secretOnlyChange(root: string, since: string, path: string): boolean {
+function secretChanged(root: string, since: string, path: string): boolean {
   const before = parsedObject(gitOutput(root, ['show', `${since}:${path}`]));
   const now = parsedObject(readFileSync(join(root, path), 'utf8'));
   if (before === null || now === null) return false;
-  return (
-    !isDeepStrictEqual(before, now) && isDeepStrictEqual(redactLocal(before), redactLocal(now))
-  );
+  return !isDeepStrictEqual(hiddenValues(before), hiddenValues(now));
 }
 
 /**
@@ -267,8 +265,8 @@ export async function deployChanged(
       }
       const git = gitDeployOf(file, opts.ref);
       if (git === null) throw new UsageError(`${change.path} is not in a configured repository`);
-      const rotated = since !== null && secretOnlyChange(root, since, change.path);
-      if (rotated) io.out(`${JSON.stringify(change.path)} changed only in a secret; deploying it`);
+      const rotated = since !== null && secretChanged(root, since, change.path);
+      if (rotated) io.out(`${JSON.stringify(change.path)} changed in a secret; deploying it`);
       const code = await deploy(writer(git.commit, pullRequest), io, file, rotated, git);
       if (code !== EXIT.ok) failed += 1;
     } catch (err) {

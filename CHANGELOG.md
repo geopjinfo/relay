@@ -10,15 +10,15 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - `relay preview` redacts a credential header at any depth, such as an agent tool's `request.headers`, before its diff reaches a report or comment (REQ-505, D-3458, #1618).
 - `relay pull` and `pull --all` no longer write through a symlink out of the checkout, nor make a test case folder through one; such a file or folder is named and skipped. An explicit `--out` is unchanged (REQ-502, D-3458, #1618).
 - A Git deploy whose file differs from the commit it would record, such as an edit hidden by skip-worktree, is refused like an uncommitted edit (REQ-504, D-3458, #1618).
-- `relay deploy-changed` deploys a commit that only rotates a trigger secret or credential header instead of reporting it unchanged and linking the commit without sending the new secret (REQ-506, D-3458, #1618).
-- Audit verify no longer counts a seal of kept-month rows as retired when its first row is deleted: each new seal records its rows per month (migration 0229), and only rows from dropped months may be missing (REQ-215b, D-3458, #1618).
+- `relay deploy-changed` deploys a commit that rotates a trigger secret or credential header, alone or with edits the server already has, instead of reporting it unchanged and linking the commit without sending the new secret (REQ-506, D-3458, #1618).
+- Audit verify no longer counts a seal of kept-month rows as retired when its first row is deleted: each new seal records its rows per month (migration 0229), and only rows from dropped months may be missing; rows in the default partition, such as imported history, may never be (REQ-215b, D-3458, #1618).
 - TrustDesk refuses a plain-http `TRUSTDESK_RELAY_URL` unless the host is loopback or named in the new `TRUSTDESK_RELAY_HTTP_HOSTS`, which `compose.yaml` sets to its private `api` (REQ-541, D-3458, #1618).
 - `eval:suites --api`, the triage and TrustDesk evals and the support desk bridge refuse a plain-http target outside loopback, and the bridge now passes the console tab's selected workspace to both Relay checks (REQ-500, REQ-116, REQ-549, REQ-548, D-3458, #1618).
 - The chaos controller and gate answer 400 to a request target that is not a URL instead of exiting; the gate takes one kill at a time, counts its gap from the kill, and retries a failed restart with a doubling delay (REQ-491, REQ-490, D-3458, #1618).
 - An org import refuses a row line holding two row objects and a workspace with no default project, and in multi mode a suspended org's webhook deliveries stay pending until the hold is lifted (REQ-769, REQ-780, D-3458, #1618).
 - OpenAPI import no longer charges skipped operations against the output cap, and its diff reports any edit to `oneOf` branches, or to a def a branch refers to, as breaking (REQ-493, REQ-495, D-3458, #1618).
-- The refund showcase no longer lets a request that claims a small `amount_usd` refund a larger order after only the agent's approval: the agent gate is reached only when the claim is the order's own total, read from the order service first; anything else goes to the manager (REQ-507, D-3458, #1618).
-- The simulated model in `relay test` and previews meets every `allOf` branch, so a schema whose later branch tightens a bound no longer fails its own preview (REQ-333, D-3458, #1618).
+- The refund showcase no longer lets a request that claims a small `amount_usd` refund a larger order after only the agent's approval: the agent gate is reached only when the claim is the order's own total, read from the order service first; anything else goes to a manager, who sees the order total when the claim differs from it (REQ-507, D-3458, #1618).
+- The simulated model in `relay test` and previews meets every `allOf` branch, so a schema whose later branch tightens a bound no longer fails its own preview, and it answers a GET of every seeded mock-world order, not only `ord_2001` (REQ-333, D-3458, #1618).
 
 ## [v2.0.2] - 2026-12-16
 

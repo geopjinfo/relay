@@ -51,7 +51,7 @@ const WORLD_TYPES = new Set(['notify', 'order_action']);
 const GATES: Readonly<Record<string, readonly string[]>> = {
   'wf_refund_once/Refund approved': ['agent_gate'],
   'wf_refund_once/Over the limit, manager approves': ['manager_gate'],
-  'wf_refund_once/Amount is not the order total': ['manager_gate'],
+  'wf_refund_once/Amount is not the order total': ['mismatch_gate'],
   'wf_refund_once/Refund rejected at the gate': ['agent_gate'],
   'wf_refund_once/Outside the policy': [],
   'wf_refund_once/Order service refuses the refund': ['manager_gate'],

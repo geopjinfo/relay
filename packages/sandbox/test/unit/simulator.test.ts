@@ -341,6 +341,52 @@ describe('simulate (REQ-333)', () => {
     expect(end.error?.message).toMatch(/max_steps|cap/i);
   });
 
+  it('REQ-333: a GET of any seeded mock-world order answers with that order, as the mock world does', async () => {
+    const getOrder = (orderId: string): WorkflowDefinition => {
+      const definition = seed('wf_runaway');
+      const poll = definition.nodes.find((node) => node.id === 'check_order');
+      if (poll === undefined) throw new Error('missing check_order node');
+      return {
+        ...definition,
+        entry: poll.id,
+        nodes: [
+          {
+            ...poll,
+            params: { method: 'GET', url: `http://localhost:9210/orders/${orderId}` },
+            next: null,
+          },
+        ],
+      };
+    };
+    const bodies = [];
+    for (const orderId of ['ord_2002', 'ord_2003']) {
+      const events = await run(getOrder(orderId));
+      bodies.push(steps(events).find((step) => step.node_id === 'check_order')?.output);
+    }
+    expect(bodies).toEqual([
+      {
+        status: 200,
+        body: {
+          order_id: 'ord_2002',
+          status: 'delivered',
+          amount_usd: 45.5,
+          customer_email: 'arjun@example.com',
+          item: 'Bluetooth speaker',
+        },
+      },
+      {
+        status: 200,
+        body: {
+          order_id: 'ord_2003',
+          status: 'processing',
+          amount_usd: 210,
+          customer_email: 'lena@example.com',
+          item: 'Standing desk',
+        },
+      },
+    ]);
+  });
+
   it('REQ-333: a loop compiles its AI output schema once and repairs each visit', async () => {
     const definition = seed('wf_support_triage');
     const classify = definition.nodes.find((node) => node.id === 'classify');
