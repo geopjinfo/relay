@@ -299,6 +299,7 @@ Behaviour the SAD designs that the entries above don't spell out.
 - `resolved_input` in the trace redacts `authorization`-like and `x-relay-secret` headers.
 - The webhook still authenticates against the stored secret.
 - A wrong-secret error body echoes neither the sent nor the stored value.
+- A credential header inside another header's value is redacted too, and a `[Redacted]` there is kept on a PUT as at any other depth. A kept credential also needs every node its templated URL reads (and the nodes those read) unchanged, on a PUT and a draft save alike, since an upstream edit can move where the URL resolves (D-3436, #1608).
 
 ### REQ-046 Health endpoint (G, SAD §5.9)
 - `GET /health` returns 200 without auth and carries no data beyond liveness.
@@ -354,6 +355,7 @@ REQ-101's criteria cover the endpoint, catalog-only output, approval before `ord
 ### REQ-105 Compiler output can't set identity or secrets (A, addons.md §2)
 - The server sets the workflow id, name and webhook secret (`crypto.randomBytes`). Values the model returns for them are ignored.
 - A description that contains a secret-looking string never yields a draft with that secret.
+- A description secret is matched against the answer's decoded strings, keys included, so an echo of one holding a backslash or quote is refused `secret_copied` too (D-3436, #1608).
 
 ### REQ-106 Bounded repair loop and draft creation (A, addons.md §2)
 - Validation errors go back to the model at most `maxRepairs` times (a constant, 1 or 2, not decided). After that the route returns 422 `compile_failed` with the last errors.
@@ -3049,6 +3051,7 @@ Depends on the NL compiler (REQ-101), the builder canvas (REQ-315) and REQ-562. 
 - Undo and redo step through edits one at a time, 100 deep. A new edit after an undo drops the redo stack.
 - The canvas offers these as: "+" on every forward edge (a loop is changed from its source's actions), a palette of the catalog's steps (`GET /catalog`), a step actions panel for the selection with Connect to… and "Add a step" for each way out, Set as entry, and Delete with the branch choice, Shift+click or Shift+Enter multi-select, Ctrl/Cmd+C and V (pasting after the one selected step, or at the start when none is), Ctrl/Cmd+Z, Shift+Z and Y, and Undo and Redo buttons, all by keyboard (the "+" itself is pointer-only since REQ-326; its keyboard twins are the step actions and the Steps list). Shortcuts act only with focus on the canvas, and each result or refusal is announced in a status line.
 - An edit that empties or removes a collapsed branch forgets that it was collapsed, so a branch filled again later comes back open.
+- Copy redacts, and paste blanks, credential headers in every `headers` and `header` group at any depth, a call_operation's `header` and an agent tool's `request.headers` included (D-3436, #1608).
 
 ### REQ-317 Steps list editor (v2 Must, G7b)
 - The builder has a Steps pane listing every step in run order from the entry, one row per step with its category, plain name, id, type, what it does (the narrator's sentence) and where each way out goes (Then, or Yes and No; End; a step already listed by its id). A condition's branch steps are nested under it, Yes before No. A step already listed isn't listed again. Steps the trigger never reaches follow under "Never runs", and a second step with a repeated id is flagged.
@@ -3375,6 +3378,7 @@ Moves are edits (D-1759):
 - Commit refuses a draft that isn't a definition yet (400 `invalid_request`, nothing written) and a stale one (409 `workflow_changed`, nothing written). `commit_unpublishes` says ahead of time whether commit takes a published workflow back to draft.
 - `DELETE /workflows/{id}/builder/draft` with `If-Match` discards it (204), and a stale revision is 409.
 - An unknown workflow is 404, and the graded profile has none of these routes.
+- A draft reads back with credential headers redacted whatever its shape: params that are an array, or nodes that are not a list (D-3436, #1608).
 
 ### REQ-334 Samples and pins store (v2 Must, G7b)
 - Migration `0035_workflow_samples` adds `workflow_samples` (`id`, `kind` trigger or pin, `node_id` for a pin only, `name`, `data`, `contains_personal_data`, `source_run_id`, `created_by`, timestamps, `expires_at`), FK to the workflow that cascades, at most one pin per step, RLS on `workspace_id`, and select, insert, update and delete for the api role only; the worker has no grant.
@@ -3688,6 +3692,7 @@ Depends on REQ-220 and REQ-221. Decision D-1700. Each deployment serves one work
 - `POST /workflows/{workflowId}/versions/{version}/export` (`workflows:read`) answers a `relay.promotion/1` bundle: the source environment, workflow, version, time and exporter; the version's definition without the trigger's webhook `secret`; the sha256 of that definition as canonical JSON; and the secret and connection names it references, the trigger's `signing_secret` name included.
 - A credential held as a value is refused with 422 `promotion_refused`, each place in `details` by path, without the value: a credential header (as REQ-045 matches it) at any depth of a node's params, an agent tool's request headers included, that is not a `$secret` or `$connection` reference; a credential-named query key with a fixed value in a `query` map or a url (a template filled from run data passes); and userinfo in a url. Other literals, such as a password in a request body or code, travel as the version history shows them. An unknown workflow or version is 404, and no `RELAY_ENVIRONMENT` is 409 `environment_not_set`.
 - Each export is audited as `promotion_exported` on the workflow with the version, environment and hash. Under graded, or without the flag, the routes don't exist and the graded OpenAPI document is unchanged.
+- Only a value made entirely of templates counts as run data: a fixed credential beside a template is refused, and a url with a templated base is still searched for credential query keys and userinfo (D-3436, #1608).
 
 ### REQ-590 Environments and promotion, part two (v2 Should, G14, size M)
 
@@ -3727,6 +3732,7 @@ Depends on REQ-341. Decision D-1802. Part two lists workspace templates in the g
 - `GET /workspace-templates`, `GET /workspace-templates/{templateId}` (`workflows:read`) and `DELETE /workspace-templates/{templateId}` (`workflows:write`, audited) list, read and remove them.
 - Migration 0117 adds `workspace_templates` (workspace RLS, api SELECT, INSERT and DELETE, the source workflow as a plain id); the api caps a manifest at 256 KiB of JSON.
 - Console (D-1854): with the flag on, a workflow's page shows "Save as template…" to editors, admins and owners only. The dialog asks for a template id (suggested from the workflow id, checked against the id pattern before any call) and an optional name, then shows the preview: each stripped secret by pointer, each sample with how many values were replaced and its expected status, and what was left out and why. Save sends the previewed `preview_sha256`; a stale preview returns to the first step and asks for a new one, a taken id is a field error, and no runnable sample or the workspace limit is a plain message. On success the dialog closes and a status line names the saved template.
+- A URL query name is classified decoded (`%74oken` is `token`), keeping the name as written, and an `http_request` credential header may hold a `$connection` reference in the manifest (D-3436, #1608).
 
 ### REQ-345 Workspace templates, part two: the gallery (v2 Could, G14, size S)
 
@@ -4484,6 +4490,7 @@ Depends on REQ-502, REQ-504 and REQ-327. Decision D-1596. Part two is the `relay
 - The checkout is untrusted, fork pull requests included. A definition or case file is read only when it is a regular file of at most 1 MiB whose real path is inside the repository: a symlink, a folder, or a tests folder that leads outside is reported as invalid and never read. A file that fails in any other way (a definition nested deep enough to exhaust the stack, say) is reported as invalid without stopping the rest.
 - Pull request text is untrusted. Paths and case names go on one line inside `<code>` with every character except letters, digits, space, `/` and `-` written as an entity (Markdown is still parsed between inline tags), every other value sits in a fenced block whose fence is longer than any backtick run in it, and control and bidi characters become spaces, so no content can close a fence, add a heading, mention someone or inject markup. The comment stays under GitHub's limit (60,000 characters); workflows that don't fit are named at the end.
 - `--base` must name a commit; a value that is empty, starts with `-` or isn't a commit in the checkout is a usage error (exit 2).
+- The diff redacts credential headers in every `headers` and `header` group at any depth, as the api's reads do, before anything is printed (D-3436, #1608).
 
 ### REQ-506 Deploy on merge, part two: the Action's deploy mode (v2 Should, G12, size S)
 
@@ -5927,6 +5934,7 @@ Request and response schemas in `packages/contract` that the v3 console screens 
 - Console sign-in follows the app preview's flow and look (D-3180): step one is Work email and Password with "Forgot it?" beside the label, Continue as a full-width 44 px primary button, Google and GitHub as a two-column row with their marks, SSO as a ghost "Sign in with your company SSO", then "New to Relay? Create an account" and "Paste a token instead" as plain accent links. Continue posts nothing; step two, "Enter your code", takes the authenticator code in six single-digit boxes (one group labelled "Authenticator code", numeric, one-time-code autofill on the first, a pasted code fills all six, Backspace walks back) and posts email, password and code in the one `POST /auth/login`. A refusal shows the api's line under the boxes, clears them and focuses the first; Back returns to step one with the email kept and the password focused. The password lives only in component state, never in storage. The demo account (REQ-652) signs in from step one. There are no recovery codes: the code step says to ask an organization admin to reset two-step. The right column draws the preview's trace (time axis, category tiles, hatched approval wait, worker kill and same-key reclaim, result card), a band above the form on phones; the footer says "Status: all systems normal" when `GET /ready` answers and names the database when it answers 503.
 - The other signed-out pages follow the app preview too (D-3181): sign-up, verify, reset and invite each draw their own card art with the product's real limits as chips, use the sign-in frame (44 px full-width primary, plain accent links, preview copy), and keep their flows. Sign-up shows password strength from the start and a show/hide eye; verify lists the three steps with the current one marked and counts the resend down from 60 s; reset is request, "Check your email", "Choose a new password" (strength, "Type it again") and "Password changed"; the invite names inviter, org and roles in words and offers "Accept and create my account" or "Already have an account? Sign in", and a single "Accept invite" once signed in.
 - Sign-in's links take the preview's accent and weight (D-3310): "Forgot it?" and "Paste a token instead" carry no underline until hover; a link inside a sentence keeps the shared thin tinted underline, as colour alone can't mark it there (WCAG 1.4.1).
+- The request log matches protected paths after percent-decoding, so `/auth/%67oogle/start?invite=...` logs no query, and a path that won't decode logs nothing of its URL (D-3436, #1608).
 
 ### REQ-723 Password reset by email (v3 Must, T2)
 - `POST /auth/reset` takes an email and answers 202 every time, except 403 `sso_required` for an address in a domain whose org enforces its own provider (REQ-736, D-2204).
