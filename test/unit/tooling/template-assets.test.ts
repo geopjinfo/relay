@@ -443,6 +443,27 @@ describe('template assets', () => {
     expect(asked[0]?.message).toContain("asks for $50, but the order's total is $210");
   });
 
+  it('REQ-507: the refund showcase tells the manager that approving an over-limit claim refunds the whole order, whatever its total', async () => {
+    const raw: unknown = JSON.parse(
+      readFileSync(new URL('../../../pack/data/node_catalog.json', import.meta.url), 'utf8'),
+    );
+    const refund = readTemplates().find(({ manifest }) => manifest.id === 'wf_refund_once');
+    const over = refund?.manifest.samples.find(
+      (s) => s.name === 'Over the limit, manager approves',
+    );
+    if (refund === undefined || over === undefined) throw new Error('no over-limit sample');
+    const result = await simulateRequest(
+      loadCatalog(raw),
+      { ...over.fixtures, definition: refund.manifest.definition },
+      simulationFor(refund.manifest),
+    );
+    if (!result.ok) throw new Error(`refused (${result.refusal.code})`);
+    const asked = result.events.flatMap((e) => (e.type === 'approval' ? [e] : []));
+    expect(asked.map((e) => e.node_id)).toEqual(['manager_gate']);
+    // Over the limit the order total is never read, so the message can't quote it.
+    expect(asked[0]?.message).toContain('Approving refunds the whole order, whatever its total.');
+  });
+
   it('REQ-507: a credential header may be a $secret reference, and that needs RELAY_SECRETS', () => {
     const withHeader = (value: unknown) => ({
       ...manifest,

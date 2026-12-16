@@ -3,7 +3,7 @@
   "definition": {
     "id": "wf_refund_once",
     "name": "Refund with no double charge",
-    "description": "AI checks a refund request against the policy. The refund goes out for the whole order, so a person approves it only when the amount asked is the order's own total, and a manager approves anything over the limit or not matching the order; the refund then goes out once under its idempotency key before the customer gets an email.",
+    "description": "AI checks a refund request against the policy. The refund goes out for the whole order. Under the limit, a person approves it only when the amount asked is the order's own total, and otherwise a manager approves it seeing both figures; over the limit, a manager approves a full refund of the order; the refund then goes out once under its idempotency key before the customer gets an email.",
     "trigger": {
       "type": "webhook",
       "secret": "[Redacted]"
@@ -64,7 +64,7 @@
         "id": "manager_gate",
         "type": "approval",
         "params": {
-          "message": "Full refund on order {{trigger.body.order_id}} needs a manager: the request asks for ${{trigger.body.amount_usd}}, which is over the limit, and the order service refunds the whole order. {{nodes.check_policy.output.reason}}"
+          "message": "Refund of order {{trigger.body.order_id}} needs a manager: the request asks for ${{trigger.body.amount_usd}}, which is over the limit. Approving refunds the whole order, whatever its total. {{nodes.check_policy.output.reason}}"
         },
         "next": "issue_refund"
       },
