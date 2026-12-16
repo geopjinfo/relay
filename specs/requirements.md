@@ -5577,6 +5577,7 @@ Part one: versioned policies, N-of-M and named approvers (D-1280, D-1281). Part 
 - Under a version with a form, approve and reject need `form`. A missing form, or one that doesn't match, is 422 `input_invalid` with the first failing field as `form.<field>`, and stores no vote, answer or decision. A `form` sent to a gate whose version has none is 400. With the flag off the decision body has no `form` at all.
 - Each accepted approve or reject stores the decider's answers (author, decision, policy version) in the same transaction as its vote or decision; `GET /approvals/{approvalId}/votes` returns the gate's `form_schema` and its answers, oldest first.
 - Under `graded`, routes, responses and the graded OpenAPI document are unchanged.
+- Follow-up (#1604, D-3443): a policy write locks its workflow row before it inserts the version, so a run of that workflow started while the write is open commits only after it; a run therefore resolves to the same version for its decisions, votes, expiry, escalation and reminders however the two commits interleave.
 - Follow-up (#1604): the expiry sweep keeps its page cursor per workspace, so in multi mode a workspace whose gates keep failing to expire never hides another workspace's due gate.
 
 ### REQ-439 Approval policies (v2 Should, G9)
