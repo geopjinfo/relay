@@ -172,6 +172,24 @@ const FUNCTIONS = new Set([
   'skewy',
 ]);
 
+/**
+ * The names written before a `(`, lowercased. Each run of name characters is read once: a
+ * pattern that retries from every letter of the run is quadratic on a long one.
+ */
+function calledNames(value: string): string[] {
+  const names: string[] = [];
+  const run = /[A-Za-z0-9_-]+/g;
+  const open = /\s*\(/y;
+  for (const m of value.matchAll(run)) {
+    // A name can't start with a digit, so it begins at the run's first non-digit.
+    const start = m[0].search(/[A-Za-z_-]/);
+    if (start < 0) continue;
+    open.lastIndex = m.index + m[0].length;
+    if (open.test(value)) names.push(m[0].slice(start).toLowerCase());
+  }
+  return names;
+}
+
 /** A value may point only inside the file: `url(#id)`; never a scheme, a path or an escape. */
 function checkValue(name: string, value: string): string {
   const v = value.trim();
@@ -181,10 +199,10 @@ function checkValue(name: string, value: string): string {
   // With the u flag a surrogate pair is one code point, so only a lone half matches.
   if (/[\uD800-\uDFFF]/u.test(v)) refuse(`an unpaired surrogate in ${name}`);
   // An id is a name, never read as CSS, so `logo(1)` there is just text.
-  const calls = name === 'id' ? [] : v.matchAll(/([A-Za-z_-][A-Za-z0-9_-]*)\s*\(/g);
-  for (const call of calls) {
-    const fn = (call[1] ?? '').toLowerCase();
-    if (!FUNCTIONS.has(fn)) refuse(`the ${fn}() function in ${name}`);
+  if (name !== 'id') {
+    for (const fn of calledNames(v)) {
+      if (!FUNCTIONS.has(fn)) refuse(`the ${fn}() function in ${name}`);
+    }
   }
   const lower = v.toLowerCase();
   if (/(?:javascript|vbscript|data)\s*:/.test(lower) || lower.includes('expression('))

@@ -179,4 +179,16 @@ describe('REQ-511: integration mark sanitiser', () => {
       'the file is over 32 KiB once written out',
     );
   });
+
+  it('REQ-511: reads a long run of letters in a value once, and still names a function after it', () => {
+    const letters = 'a'.repeat(MARK_MAX_BYTES - 200);
+    const started = performance.now();
+    expect(sanitiseMark(wrap(`<path d="M0" fill="${letters}"/>`)).ok).toBe(true);
+    // A scan that restarts at every letter takes over a second on this input.
+    expect(performance.now() - started).toBeLessThan(250);
+    expect(problem(wrap(`<path d="M0" fill="9${letters.slice(0, 50)}9 (1)"/>`))).toBe(
+      `the ${letters.slice(0, 50)}9() function in fill`,
+    );
+    expect(ok(wrap('<path d="M0" fill="12 (3)"/>'))).toContain('fill="12 (3)"');
+  });
 });
