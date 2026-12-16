@@ -744,6 +744,7 @@ export function composeWorker(config: WorkerConfig, opts: ComposeOptions = {}): 
               config.secrets.orgs,
             ),
             fetchToken: oauth2TokenFetcher(config.mockWorld.timeoutMs, guard),
+            leaseSeconds: TOKEN_LEASE_SECONDS,
             grants: {
               uow: createUnitOfWork(
                 db,
