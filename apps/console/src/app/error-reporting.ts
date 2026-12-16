@@ -45,10 +45,16 @@ export function toClientErrorReport(source: Source, error: unknown): ClientError
   // A V8 header whose message changed after the stack was taken can't be measured, and an old
   // message line can be shaped exactly like a frame, so such a stack sends none. Firefox and
   // Safari stacks carry no header, so they are read whole.
-  const matched = stack.startsWith(head);
+  // The header must end where a line does: a message cut short leaves its old tail behind.
+  const matched =
+    stack.startsWith(head) && (stack.length === head.length || stack[head.length] === '\n');
   if (!matched && /^[\w$.]+(?::|\n|$)/.test(stack)) return { source, name, frames };
-  const body = matched ? stack.slice(head.length) : stack;
-  for (const line of body.split('\n')) {
+  const lines = (matched ? stack.slice(head.length) : stack).split('\n');
+  // Under a V8 header every line is an `    at` frame; any other line is an old message's rest.
+  if (matched && lines.some((line) => line !== '' && !/^ {4}at \S/.test(line))) {
+    return { source, name, frames };
+  }
+  for (const line of lines) {
     const frame = frameLine(line);
     if (frame !== null) frames.push(frame);
     if (frames.length === MAX_FRAMES) break;

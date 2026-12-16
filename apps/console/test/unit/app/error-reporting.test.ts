@@ -129,4 +129,22 @@ describe('console errors to Sentry (REQ-474)', () => {
     expect(report).toEqual({ source: 'page', name: 'Error', frames: [] });
     expect(JSON.stringify(report)).not.toContain('alice');
   });
+
+  it('REQ-474: a message shortened after the stack was taken leaves no old message line as a frame', () => {
+    const real = '    at real (https://h/a.js:1:2)';
+    // Cut inside a line: the rest of the old first line must not be read on its own.
+    const midLine = withStack('Error', 'x', `Error: row alice@evil.example:1:2\n${real}`);
+    midLine.message = 'row alice';
+    // Cut at a line end: the old second line follows a header that now matches.
+    const atLine = withStack('Error', 'x', `Error: row\nbob@evil.example:3:4\n${real}`);
+    atLine.message = 'row';
+    for (const err of [midLine, atLine]) {
+      const report = toClientErrorReport('page', err);
+      expect(report).toEqual({ source: 'page', name: 'Error', frames: [] });
+      expect(JSON.stringify(report)).not.toContain('evil');
+    }
+    // A header that matches up to a line end still sends its frames.
+    const whole = withStack('Error', 'row', `Error: row\n${real}`);
+    expect(toClientErrorReport('page', whole)?.frames).toEqual([real]);
+  });
 });
