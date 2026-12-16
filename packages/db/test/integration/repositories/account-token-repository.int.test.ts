@@ -158,6 +158,39 @@ describe('account tokens', () => {
     expect(await tokens.issuedSince('reset_password', { email: 'box@x.io' }, 600)).toBe(0);
   });
 
+  it('REQ-721: two resend checks at once for one account admit one send, as the lock comes before the count', async () => {
+    const kdb = createDb(apiPool);
+    const attempt = (subject: string, email: string) =>
+      kdb.transaction().execute(async (tx) => {
+        const t = createAccountTokenRepository(tx);
+        await t.admit('reset_password', { subject, email });
+        if ((await t.issuedSince('reset_password', { subject }, 60)) > 0) return false;
+        if ((await t.issuedSince('reset_password', { email }, 60)) > 0) return false;
+        // Room for the other check to count before this one's token commits.
+        await new Promise((r) => setTimeout(r, 100));
+        await t.issue({
+          id: `atk_${randomUUID()}`,
+          purpose: 'reset_password',
+          tokenSha256: sha(randomBytes(32).toString('base64url')),
+          subject,
+          email,
+          ttlSeconds: 3_600,
+        });
+        return true;
+      });
+    const bySubject = await Promise.all([
+      attempt('usr_admit', 'admit@example.com'),
+      attempt('usr_admit', 'admit@example.com'),
+    ]);
+    expect(bySubject.filter(Boolean)).toHaveLength(1);
+    // One inbox through two accounts is held to the same one send.
+    const byAddress = await Promise.all([
+      attempt('usr_admit_a', 'Shared@example.com'),
+      attempt('usr_admit_b', 'shared@EXAMPLE.com'),
+    ]);
+    expect(byAddress.filter(Boolean)).toHaveLength(1);
+  });
+
   it('REQ-721: the sweep deletes only tokens expired past the grace', async () => {
     const old = randomBytes(32).toString('base64url');
     const recent = randomBytes(32).toString('base64url');

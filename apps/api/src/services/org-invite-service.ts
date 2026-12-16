@@ -23,7 +23,10 @@ import { fail, ok, type Result } from './result.js';
 
 export interface OrgInviteRepositories {
   readonly invites: OrgInviteRepository;
-  readonly tokens: Pick<AccountTokenRepository, 'issue' | 'spend' | 'issuedSince' | 'peek'>;
+  readonly tokens: Pick<
+    AccountTokenRepository,
+    'issue' | 'spend' | 'issuedSince' | 'peek' | 'admit'
+  >;
   readonly outbox: Pick<EmailOutboxRepository, 'enqueue'>;
 }
 
