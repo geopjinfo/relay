@@ -323,6 +323,19 @@ describe('deny list (multi mode)', () => {
     expect(seen).toHaveLength(0);
   });
 
+  it('REQ-764: a denied NAT64 IPv6 range refuses its addresses, by literal and by resolved name', async () => {
+    const resolve = (): Promise<readonly LookupAddress[]> =>
+      Promise.resolve([{ address: '64:ff9b::a00:1', family: 6 }]);
+    // Unwrapped to 10.0.0.1 alone, these would miss the v6 range they sit in.
+    const client = guarded({ resolve, blocked: () => false, deny: ['64:ff9b::/96'] });
+    for (const host of ['[64:ff9b::a00:1]', 'nat64.test']) {
+      expect(await refusal(client, `http://${host}:${String(port)}/x`), host).toMatchObject({
+        code: 'destination_blocked',
+      });
+    }
+    expect(seen).toHaveLength(0);
+  });
+
   it('REQ-764: metadata host names are refused before any DNS lookup', async () => {
     let lookups = 0;
     const resolve = (): Promise<readonly LookupAddress[]> => {

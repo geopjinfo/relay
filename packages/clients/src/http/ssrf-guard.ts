@@ -258,10 +258,12 @@ export function createSsrfGuardedAgent(opts: SsrfGuardOptions): Agent {
     const family = isIP(address);
     if (family === 4) return deniedNets.check(address, 'ipv4');
     if (family !== 6) return false;
-    // BlockList matches the mapped form of a v4 entry but not NAT64, so unwrap both first.
+    // A v6 entry can cover the address itself (64:ff9b::/96), a v4 entry the IPv4 it carries;
+    // BlockList maps a v4 entry onto ::ffff: forms but not NAT64, so the v4 is unwrapped too.
+    if (deniedNets.check(address, 'ipv6')) return true;
     const h = hextets(address);
     const v4 = h === undefined ? undefined : embeddedV4(h);
-    return v4 !== undefined ? deniedNets.check(v4, 'ipv4') : deniedNets.check(address, 'ipv6');
+    return v4 !== undefined && deniedNets.check(v4, 'ipv4');
   };
   const isDefault = opts.blocked ?? isBlockedAddress;
   const blocked = (address: string): boolean => isDefault(address) || inDeniedNet(address);

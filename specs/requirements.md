@@ -5834,6 +5834,7 @@ Part one (D-2177) is crypto-shred; part two (D-2178) is per-org KEKs and one org
 - The AWS, Azure, GCP, Alibaba and Oracle metadata addresses, IPv4, IPv6 and mapped, are blocked with no configuration.
 - A refusal is the existing permanent `destination_blocked` failure; the worker logs the deny list at start next to the allowlist.
 - An allowlisted host name is resolved by the guard, and an answer in a `RELAY_SSRF_DENY` range refuses it as a denied literal is; the allowlist still lets it reach private ranges (D-3441).
+- A NAT64 or IPv4-mapped address is refused when an IPv6 `RELAY_SSRF_DENY` range covers it, or when an IPv4 range covers the address it carries (D-3441).
 - The api reads `RELAY_SSRF_DENY` with the worker's parser (a malformed entry stops it) and refuses it on every call to a URL a user picks: connection, token and MCP checks, the OAuth code exchange, `PUT /integrations` spec fetches, org SSO discovery and the Slack and Teams calls. In multi mode the hosts of its `DATABASE_URL`, `DATABASE_PURGE_URL`, `AI_BASE_URL`, `RELAY_REDIS_URL`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `AI_GATEWAY_ADMIN_URL`, `RELAY_BYOK_GATEWAY_URL` and `EMBEDDINGS_BASE_URL` (when set), its `METRICS_HOST` bind unless a wildcard, and the metadata names join the list (D-3420). It logs the list at start as `ssrf_deny` on the `outbound http` line.
 
 ### REQ-765 Shared runtime limits per org (v3 Must, T6)

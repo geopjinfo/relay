@@ -6,7 +6,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
-- `RELAY_SSRF_DENY` ranges now apply to the addresses an allowlisted host name resolves to, as they already did to a literal address, so an allowlist entry can no longer reach a denied address through DNS; the private-range pass the allowlist gives is unchanged (REQ-764, D-3441, #1612). With an org egress exception, a protected service on the requested port whose name fails to resolve now holds the call back as a transient, unsent network failure instead of letting an alias or address of that service through unchecked (REQ-719).
+- `RELAY_SSRF_DENY` ranges now apply to the addresses an allowlisted host name resolves to, as they already did to a literal address, so an allowlist entry can no longer reach a denied address through DNS; the private-range pass the allowlist gives is unchanged (REQ-764, D-3441, #1612). With an org egress exception, a protected service on the requested port whose name fails to resolve now holds the call back as a transient, unsent network failure instead of letting an alias or address of that service through unchecked (REQ-719). An IPv6 `RELAY_SSRF_DENY` range such as `64:ff9b::/96` now refuses the NAT64 and mapped addresses inside it, on the plain guard and the org exception alike; they used to be checked only by the IPv4 they carry (REQ-764, #1620).
 - `RELAY_ORG_EGRESS_ALLOW`, `RELAY_ORG_AI_BASE_URL` and `trial-org --org`/`--workspace` now accept the org and workspace ids sign-up makes (`org_` or `ws_` plus an uppercase ULID); an id with an uppercase letter used to stop the worker or the script, so no self-serve org could be named (REQ-719, D-3451, #1612).
 
 ## [v2.0.2] - 2026-12-16

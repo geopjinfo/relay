@@ -172,6 +172,23 @@ describe('org egress exception', () => {
     expect(hits).toBe(0);
   });
 
+  it('REQ-719: a listed name or literal in a denied NAT64 IPv6 range is refused', async () => {
+    current = 'org_trial';
+    const p = String(port);
+    const toNat64 = (): Promise<readonly LookupAddress[]> =>
+      Promise.resolve([{ address: '64:ff9b::a00:1', family: 6 }]);
+    const c = client([`nat64.test:${p}`, `64:ff9b::a00:1:${p}`], {
+      resolve: toNat64,
+      deny: ['64:ff9b::/96'],
+    });
+    for (const host of ['nat64.test', '[64:ff9b::a00:1]']) {
+      expect(await refusal(c, `http://${host}:${p}/x`), host).toMatchObject({
+        code: 'destination_blocked',
+      });
+    }
+    expect(hits).toBe(0);
+  });
+
   it('REQ-719: a listed alias or address that is a protected service is refused; the mock still answers', async () => {
     current = 'org_trial';
     const p = String(port);
