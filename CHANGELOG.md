@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- Durability races in the api and worker services are closed (REQ-066, REQ-233, REQ-234, REQ-235, REQ-237, REQ-267, REQ-284, REQ-285, REQ-338, REQ-463, REQ-466, REQ-587a, REQ-728, REQ-752, REQ-763, D-3454, #1614): a change-feed stream rechecks its credential during replay and drops a reader whose tail buffer passes the replay limit; Redis feed positions outside the Postgres columns are refused; email and Teams deliveries of a shredded workspace fail without leaving Relay, and a delivery pass settles every send before it fails; a result checkpoint queued when the lease deadline fires commits nothing; the drain deadline counts from the stop; account mail stays queued while its transport credential is missing; OAuth token calls and email sends get only what is left of their lease; expired child waits no longer take a result-batch slot; a wait event completes the waitpoint its scan found; no live sandbox call is sent after its simulation ends; schedule resume and startup reconcile no longer overwrite a racing publish; retention pages past held runs and rechecks the policy between batches; a limit cancel rechecks the queue TTL under the job lock; a write during a storage total refresh is no longer lost from the next total. The runbook's throttle-keys disable check now counts every unfinished run that needs them.
+
 ## [v2.0.2] - 2026-12-16
 
 ### Changed
