@@ -37,12 +37,29 @@ export function redactLocal(definition: Record<string, unknown>): Record<string,
 
 function redactNode(node: unknown): unknown {
   if (!isRecord(node) || !isRecord(node['params'])) return node;
-  const headers = node['params']['headers'];
-  if (!isRecord(headers)) return node;
-  const safe = Object.fromEntries(
-    Object.entries(headers).map(([k, v]) => [k, CREDENTIAL_HEADER.test(k) ? REDACTED : v]),
+  return { ...node, params: redactHeadersIn(node['params']) };
+}
+
+// The api's rule (apps/api/src/lib/redact.ts): an http_request's `headers`, a call_operation's
+// `header` params and an agent tool's `request.headers`, at any depth, by the same name test.
+const HEADER_GROUPS: readonly string[] = ['headers', 'header'];
+const MAX_DEPTH = 64;
+
+function redactHeadersIn(input: unknown, depth = 0): unknown {
+  // Fail closed, as the api does: a group this deep would otherwise print unredacted.
+  if (depth > MAX_DEPTH) return REDACTED;
+  if (Array.isArray(input)) return input.map((v) => redactHeadersIn(v, depth + 1));
+  if (!isRecord(input)) return input;
+  return Object.fromEntries(
+    Object.entries(input).map(([key, value]) => [
+      key,
+      HEADER_GROUPS.includes(key) && isRecord(value)
+        ? Object.fromEntries(
+            Object.entries(value).map(([k, v]) => [k, CREDENTIAL_HEADER.test(k) ? REDACTED : v]),
+          )
+        : redactHeadersIn(value, depth + 1),
+    ]),
   );
-  return { ...node, params: { ...node['params'], headers: safe } };
 }
 
 /** Nodes keyed by id, so reordering the node list is no change (as REQ-221's diff). */
