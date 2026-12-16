@@ -36,8 +36,8 @@ export function createProviderKeyStore(storage: Storage | null): ProviderKeyStor
         s.removeItem(KEY);
       }, undefined);
       // Read back rather than trust the removal: a refused one throws, and safe() swallows it.
-      // With no storage the key only ever lived in memory, which is now cleared.
-      return storage === null || safe((s) => s.getItem(KEY) === null, false);
+      // Storage that is absent or refuses reads holds no copy the page can use; memory is cleared.
+      return storage === null || safe((s) => s.getItem(KEY) === null, true);
     },
   };
 }

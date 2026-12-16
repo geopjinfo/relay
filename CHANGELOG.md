@@ -16,7 +16,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Forget key on the AI add-ons panel says so when the browser kept the key, instead of showing it as removed, and succeeds where the browser blocks storage (REQ-653, D-3442, #1620).
 - A password user is no longer linked to an org's SSO provider by email when the org lifts enforcement during the sign-in (REQ-736, D-3442, #1620).
 - An org's TOTP rule for owners and admins reaches sign-ins in every workspace of the org at once, not after the settings cache expires (REQ-450, D-3442, #1620).
-- A protected service written with a zero-padded port, such as `http://model:09212`, is now refused by address to an org egress destination (REQ-719, D-3442, #1620).
+- A protected service written with a zero-padded port, such as `http://model:0009212`, or an empty one, such as `http://model:/v1`, is now refused by address to an org egress destination (REQ-719, D-3442, #1620).
 - The api and worker refuse to start when OTLP export headers or a Sentry DSN would be sent over plain http to a host other than loopback or a one-word service name, and the api when a Redis password would (REQ-274, REQ-474, REQ-587, D-3442, #1620).
 - TrustDesk masks phone and card numbers written in full-width digits, and a phone written `+431234567` (REQ-547, D-3442, #1620).
 - A recordings file that has to be created again while the worker runs is owner-only (REQ-551, D-3442, #1620).
