@@ -1,6 +1,6 @@
 // REQ-575: run on a dedicated, running core compose stack from the repository root.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { api, compose, docker, lit, sql } from './drill-helpers.mjs';
 import { drillApiBase } from './drill-transport.mjs';
+import { activeComposeFiles, composeEnv, composeFlags, withOverride } from './scale-drill-plan.mjs';
 import { parseArms, reclaimsOf, summarize } from './takeover-drill-plan.mjs';
 
 // The workspace already installs Zod for @relay/contract.
@@ -120,10 +121,15 @@ async function world(path, body) {
   return response.json();
 }
 
+const read = (file) => readFileSync(file, 'utf8');
+// Pinned once, so worker discovery, SQL and cleanup (compose calls without -f) read the same files
+// as an arm, which only appends its overlay to them.
+Object.assign(process.env, composeEnv(process.env, existsSync, read));
+const active = activeComposeFiles(process.env, existsSync, read);
+
 function scale(count, overlay) {
-  const files = overlay ? ['-f', 'compose.yaml', '-f', overlay] : [];
   compose(
-    ...files,
+    ...composeFlags(overlay ? withOverride(active, overlay) : active),
     'up',
     '-d',
     '--no-build',

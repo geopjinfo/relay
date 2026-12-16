@@ -19,6 +19,7 @@ import { drillApiBase, drillTransportOk, LOCAL_API } from '../../../scripts/dril
 import {
   activeComposeFiles,
   collectResponse,
+  composeEnv,
   composeFlags,
   killExpectation,
   ledgerHash,
@@ -149,6 +150,46 @@ describe('scale-determinism drill compose files', () => {
     expect(
       activeComposeFiles({ COMPOSE_FILE: 'a.yaml;b.yaml', COMPOSE_PATH_SEPARATOR: ';' }, none),
     ).toEqual(['a.yaml', 'b.yaml']);
+  });
+
+  it('REQ-641: reads COMPOSE_FILE from .env as compose does, with the shell taking precedence', () => {
+    const dotEnv = (text: string) => ({
+      exists: (file: string) => file === '.env',
+      read: () => text,
+    });
+    const custom = dotEnv('# local stack\nCOMPOSE_FILE=custom.yaml:extra.yaml\n');
+    expect(activeComposeFiles({}, custom.exists, custom.read)).toEqual([
+      'custom.yaml',
+      'extra.yaml',
+    ]);
+    expect(activeComposeFiles({ COMPOSE_FILE: 'shell.yaml' }, custom.exists, custom.read)).toEqual([
+      'shell.yaml',
+    ]);
+    const windows = dotEnv('COMPOSE_FILE=a.yaml;b.yaml\nCOMPOSE_PATH_SEPARATOR=;\n');
+    expect(activeComposeFiles({}, windows.exists, windows.read)).toEqual(['a.yaml', 'b.yaml']);
+    const none = dotEnv('RELAY_DEMO_TOKEN=x\n');
+    expect(activeComposeFiles({}, none.exists, none.read)).toEqual(['compose.yaml']);
+  });
+
+  it('REQ-575, REQ-641: both drills pin one compose selection for SQL, worker scaling and cleanup', () => {
+    const windows = {
+      exists: (file: string) => file === '.env',
+      read: () => 'COMPOSE_FILE=a.yaml;b.yaml\nCOMPOSE_PATH_SEPARATOR=;\n',
+    };
+    // Implicit calls (the SQL helper, docker compose ps) then read exactly the files the arm extends.
+    expect(composeEnv({}, windows.exists, windows.read)).toEqual({
+      COMPOSE_FILE: 'a.yaml;b.yaml',
+      COMPOSE_PATH_SEPARATOR: ';',
+    });
+    for (const drill of ['scale-drill.mjs', 'takeover-drill.mjs']) {
+      const source = readFileSync(new URL(`../../../scripts/${drill}`, import.meta.url), 'utf8');
+      expect(source, drill).toMatch(
+        /Object\.assign\(process\.env, composeEnv\(process\.env, existsSync, read\)\)/,
+      );
+      expect(source, drill).toMatch(/activeComposeFiles\(process\.env, existsSync, read\)/);
+      // No hard-coded file list that would drop an active override or .env selection.
+      expect(source, drill).not.toMatch(/'-f', 'compose\.yaml'/);
+    }
   });
 
   it('REQ-641: appends the drain override last and turns the list into -f flags', () => {

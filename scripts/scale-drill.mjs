@@ -17,6 +17,7 @@ import {
 import { drillApiBase } from './drill-transport.mjs';
 import {
   activeComposeFiles,
+  composeEnv,
   composeFlags,
   killExpectation,
   ledgerHash,
@@ -385,7 +386,10 @@ async function run(options) {
   const temp = mkdtempSync(join(tmpdir(), 'relay-scale-drill-'));
   const overlay = join(temp, 'compose.yaml');
   // Never edit compose.yaml: the override is appended to whatever file list is already active.
-  const active = activeComposeFiles(process.env, existsSync);
+  const read = (file) => readFileSync(file, 'utf8');
+  // Pinned once, so the SQL helper's compose calls without -f read the files the scaling names.
+  Object.assign(process.env, composeEnv(process.env, existsSync, read));
+  const active = activeComposeFiles(process.env, existsSync, read);
   const files = withOverride(active, overlay);
   const errors = [];
   let summary;
