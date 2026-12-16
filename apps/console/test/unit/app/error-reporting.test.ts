@@ -107,17 +107,26 @@ describe('console errors to Sentry (REQ-474)', () => {
     );
     expect(report?.frames).toHaveLength(50);
     expect(report?.frames[0]).toHaveLength(500);
-    // The stack was taken before the message changed, so it no longer starts with it: the top
-    // frame stays, and an old message line shaped like a Safari frame is not read as one.
+    // The stack was taken before the message changed, so it no longer starts with it: an old
+    // message line shaped like a Safari frame is not read as one, and neither is any other line.
     const changed = withStack(
       'Error',
       'x',
       'Error: mail alice@host:1:2\n    at top (https://h/a.js:1:2)\n    at next (https://h/a.js:3:4)',
     );
     changed.message = 'two\nlines';
-    expect(toClientErrorReport('page', changed)?.frames).toEqual([
-      '    at top (https://h/a.js:1:2)',
-      '    at next (https://h/a.js:3:4)',
-    ]);
+    expect(toClientErrorReport('page', changed)?.frames).toEqual([]);
+  });
+
+  it('REQ-474: a stack whose header no longer matches sends no frames, as an old message line can read as one', () => {
+    const changed = withStack(
+      'Error',
+      'x',
+      'Error: row 7\n    at alice@example.com (https://h/a.js:1:2)\n    at top (https://h/a.js:3:4)',
+    );
+    changed.message = 'row 7, retried';
+    const report = toClientErrorReport('page', changed);
+    expect(report).toEqual({ source: 'page', name: 'Error', frames: [] });
+    expect(JSON.stringify(report)).not.toContain('alice');
   });
 });
