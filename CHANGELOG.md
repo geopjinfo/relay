@@ -5,6 +5,11 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- The RUNBOOK's KEK rotation, install-wide and for one org, now loads the new KEK on every api and worker as a previous key before any process makes it current, so a workspace key the api rewraps on a write or `secrets:rewrap` moves no longer leaves workers still on the old config unable to open it, with steps waiting in `retry_wait` on `secret_unavailable` (REQ-223, D-3437, #1611).
+- Confirming a TOTP set-up now seals the secret under the current KEK, so a set-up begun before a KEK rotation and confirmed after it no longer stores a credential under the old KEK that stops the person signing in once that KEK is removed (REQ-276, D-3437, #1611).
+- `user-create` and `secrets:rewrap` now exit 2 naming the variable when the env is one the api would refuse, such as `NODE_ENV=production` without `RELAY_PROFILE`, instead of treating it as `RELAY_SECRETS` off: `user-create` stored the TOTP secret raw and `secrets:rewrap` moved every key but left TOTP secrets under the old KEK (REQ-276, D-3437, #1611).
+
 ## [v2.0.2] - 2026-12-16
 
 ### Changed
