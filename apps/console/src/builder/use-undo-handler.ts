@@ -12,7 +12,7 @@ import {
   updateWorkflow,
 } from '../api/endpoints.js';
 import { queryKeys } from '../hooks/query-keys.js';
-import type { HandlerRead, StoredHandler } from './undo-model.js';
+import type { HandlerRead, StoredHandler, UndoSave } from './undo-model.js';
 
 /** Whether the stored definition differs from the serving version; false where versions aren't served. */
 async function draftChanged(
@@ -97,4 +97,23 @@ export function useUndoHandlerWrites(): {
       return workflow.updated_at;
     },
   };
+}
+
+/**
+ * Saves and publishes the handler `save` asks for, before anything that routes failures to it is
+ * stored (Describe's Keep); null when done, else why nothing should be stored yet.
+ */
+export async function writeUndoHandler(
+  writes: ReturnType<typeof useUndoHandlerWrites>,
+  handlerId: string,
+  save: UndoSave,
+): Promise<string | null> {
+  if (save.kind === 'refused') return save.message;
+  if (save.kind === 'unchanged') return null;
+  let at = save.revision;
+  if (save.write !== 'none') {
+    at = await writes.save(handlerId, save.handler, save.write === 'create', at);
+  }
+  await writes.publish(handlerId, at);
+  return null;
 }

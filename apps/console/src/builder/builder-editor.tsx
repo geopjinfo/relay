@@ -66,7 +66,7 @@ import { layoutGraph } from './layout.js';
 import { UndoSection } from './undo-section.js';
 import { handlerIdFor, undoModeOf, undoSaveOf, withUndoRouting } from './undo-model.js';
 import { useLayoutSave } from './use-layout-save.js';
-import { useUndoHandler } from './use-undo-handler.js';
+import { useUndoHandler, useUndoHandlerWrites, writeUndoHandler } from './use-undo-handler.js';
 import { renameAnswerRefs, renameChoiceCompares } from './composer-rename.js';
 import { copySteps, parseClip, pasteSteps } from './clipboard.js';
 import { unshownAt } from './approval-context.js';
@@ -294,6 +294,9 @@ export function BuilderEditor(props: {
     boot?.flags.some((f) => f.name === 'RELAY_FAILURE_ROUTING' && f.value) ?? false;
   const undoHandlerId = handlerIdFor(props.workflowId);
   const handlerRead = useUndoHandler(failureRouting ? undoHandlerId : null);
+  const handlerWrites = useUndoHandlerWrites();
+  // Set while Keep writes the undo handler, so a second click doesn't write it twice.
+  const keeping = useRef(false);
   // The definition as the server holds it, for the publish dialog's diff (REQ-323) and
   // the undo handler check (REQ-583).
   const [saved, setSaved] = useState(props.definition);
@@ -1223,22 +1226,47 @@ export function BuilderEditor(props: {
               seedNow,
               layoutGraph(buildGraph(definition)),
             );
-            void review.keep(definition, editorUi).then((kept) => {
-              if (kept === null) return;
-              beforeDraft.current = null;
-              // The kept review's marks are stored like a handoff's (REQ-328 part three).
-              // From the committed definition, so a step the server normalised isn't left unmarked.
-              const keptMarks = kept.definition.nodes.filter((n) => drafted.has(n.id));
-              setPrints((p) => ({
-                ...p,
-                ...Object.fromEntries(keptMarks.map((n) => [n.id, stepPrint(n)])),
-              }));
-              // What was sent, as publish does, so a reshape on commit can't hold saves (REQ-337).
-              setSaved(definition);
-              setRevision(kept.updated_at);
-              setStatus('Kept. The workflow now has what the editor shows.');
-              toHeading();
-            });
+            if (keeping.current) return;
+            keeping.current = true;
+            // As Publish does: the handler first, so the kept definition never routes failures
+            // to a handler that isn't stored and published.
+            const handlerFirst =
+              undoSave === null
+                ? Promise.resolve(null)
+                : writeUndoHandler(handlerWrites, undoSave.handlerId, undoSave.save);
+            void handlerFirst
+              .then(
+                (refused) => {
+                  if (refused === null) return review.keep(definition, editorUi);
+                  setStatus(refused);
+                  return null;
+                },
+                () => {
+                  setStatus(
+                    "The undo handler couldn't be saved, so the draft wasn't kept. Try again.",
+                  );
+                  return null;
+                },
+              )
+              .finally(() => {
+                keeping.current = false;
+              })
+              .then((kept) => {
+                if (kept === null) return;
+                beforeDraft.current = null;
+                // The kept review's marks are stored like a handoff's (REQ-328 part three).
+                // From the committed definition, so a step the server normalised isn't left unmarked.
+                const keptMarks = kept.definition.nodes.filter((n) => drafted.has(n.id));
+                setPrints((p) => ({
+                  ...p,
+                  ...Object.fromEntries(keptMarks.map((n) => [n.id, stepPrint(n)])),
+                }));
+                // What was sent, as publish does, so a reshape on commit can't hold saves (REQ-337).
+                setSaved(definition);
+                setRevision(kept.updated_at);
+                setStatus('Kept. The workflow now has what the editor shows.');
+                toHeading();
+              });
           }}
           onDiscard={() => {
             void review.discard().then((previous) => {
