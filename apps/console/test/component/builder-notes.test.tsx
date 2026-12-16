@@ -224,6 +224,35 @@ describe('notes on the builder canvas (REQ-326 part four)', () => {
     expect(lastSaved(calls).notes.map((n) => n.id)).toEqual(['n9']);
   });
 
+  it("REQ-326: a conflict retry that can't hold another tab's new note saves nothing and says why", async () => {
+    let first = true;
+    const many = Array.from({ length: NOTES_MAX - 1 }, (_, i) => ({
+      ...NOTE,
+      id: `n${String(i)}`,
+    }));
+    const stored: WorkflowUi = { ...STORED, notes: many };
+    const theirs: WorkflowUi = {
+      ...STORED,
+      notes: [...many, { id: 'n_theirs', x: 0, y: 0, w: 100, h: 40, text: 'From the other tab' }],
+    };
+    const { calls, user } = await openBuilder({
+      [SAVE]: () => {
+        if (first) {
+          first = false;
+          return apiError(409, 'revision_conflict', 'stale');
+        }
+        return json(200, { ui: theirs, revision: 9, updated_at: '2026-12-08T10:00:00Z' });
+      },
+      [`GET /workflows/${WF}/builder`]: () => (first ? view(4, stored) : view(8, theirs)),
+    });
+    await user.click(within(notesPanel()).getByRole('button', { name: 'Add a note' }));
+    await saved(calls, 1);
+    expect(await screen.findByText(/more than 200 notes/)).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 1_000));
+    // The other tab's note is never saved over.
+    expect(saves(calls)).toHaveLength(1);
+  });
+
   it("REQ-326: outside production notes aren't offered, since nothing would keep them", async () => {
     await openBuilder({}, 'graded');
     expect(screen.queryByRole('region', { name: 'Notes' })).toBeNull();

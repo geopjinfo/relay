@@ -49,7 +49,7 @@ import { DefinitionJsonPanel, useJsonViewPreference } from './definition-json-pa
 import type { AnswerRename } from './ask-ai-composer.js';
 import { Canvas, type CardMove } from './canvas.js';
 import { ComparePanel } from './compare-panel.js';
-import { newNotePlace, seedFromUi, uiFor, type LayoutSeed } from './layout-sidecar.js';
+import { newNotePlace, seedFromUi, uiFor, uiForSave, type LayoutSeed } from './layout-sidecar.js';
 import { NotesPanel } from './notes-panel.js';
 import { GroupsPanel } from './groups-panel.js';
 import {
@@ -559,7 +559,7 @@ export function BuilderEditor(props: {
     // Built when the save runs, from the definition as it is then.
     saveLayout((stored) => {
       const at = shownNow.current;
-      return uiFor(stored, at, seed, layoutGraph(buildGraph(at)));
+      return uiForSave(stored, at, seed, layoutGraph(buildGraph(at)));
     });
   }, [layoutKey, names, branchNames, pinned, notes, groups, groupOf, prints, saveLayout]);
   // Under 768 px the Steps list is the editor and the canvas waits behind a button (REQ-317).
