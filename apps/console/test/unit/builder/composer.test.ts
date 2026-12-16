@@ -248,7 +248,9 @@ describe('Ask AI renames (REQ-321)', () => {
   };
 
   it('REQ-321: renaming an answer moves every reference to it, nested params included', () => {
-    const next = renameAnswerRefs(definition, 'classify', 'category', 'kind');
+    const templatable = (type: string) =>
+      ({ condition: ['left', 'right'], http_request: ['url', 'body'] })[type];
+    const next = renameAnswerRefs(definition, 'classify', 'category', 'kind', templatable);
     expect(next.nodes[1]?.params?.['left']).toBe(' {{nodes.classify.output.kind}} ');
     expect(next.nodes[2]?.params).toEqual({
       method: 'POST',
@@ -256,7 +258,15 @@ describe('Ask AI renames (REQ-321)', () => {
       body: { a: ['{{nodes.classify.output.kind.code}}', '{{nodes.other.output.category}}'] },
     });
     expect(definition.nodes[1]?.params?.['left']).toBe(' {{nodes.classify.output.category}} ');
-    expect(renameAnswerRefs(definition, 'classify', 'x', 'x')).toBe(definition);
+    expect(renameAnswerRefs(definition, 'classify', 'x', 'x', templatable)).toBe(definition);
+  });
+
+  it('REQ-321: a rename leaves a step alone while its type has no templatable list yet', () => {
+    const next = renameAnswerRefs(definition, 'classify', 'category', 'kind', (type) =>
+      type === 'condition' ? ['left'] : undefined,
+    );
+    expect(next.nodes[1]?.params?.['left']).toBe(' {{nodes.classify.output.kind}} ');
+    expect(next.nodes[2]?.params).toEqual(definition.nodes[2]?.params);
   });
 
   it('REQ-321: a rename moves references only in templatable params, so code source keeps its text', () => {

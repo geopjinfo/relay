@@ -57,14 +57,14 @@ export function renameInText(text: string, id: string, from: string, to: string)
 /**
  * Every step's params with references to answer `from` of step `id` renamed to `to`. Only the
  * params `templatable` names for a type are rewritten (a code step's source is program text, not
- * a template); a type it doesn't know has every param rewritten.
+ * a template); a type it doesn't know, the catalog still loading too, has none rewritten.
  */
 export function renameAnswerRefs(
   definition: WorkflowDefinition,
   id: string,
   from: string,
   to: string,
-  templatable: (type: string) => readonly string[] | undefined = () => undefined,
+  templatable: (type: string) => readonly string[] | undefined,
 ): WorkflowDefinition {
   if (from === to) return definition;
   const rewrite = (t: string): string => renameInText(t, id, from, to);
@@ -73,7 +73,7 @@ export function renameAnswerRefs(
     nodes: definition.nodes.map((n) => {
       if (n.params === undefined) return n;
       const only = templatable(n.type);
-      if (only === undefined) return { ...n, params: mapObject(n.params, rewrite) };
+      if (only === undefined) return n;
       const params = { ...n.params };
       for (const key of only) {
         if (Object.hasOwn(params, key)) params[key] = mapStrings(params[key], rewrite);

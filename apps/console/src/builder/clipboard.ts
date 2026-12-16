@@ -201,7 +201,8 @@ function remapRefs(
   };
   const rewrite = (t: string): string => moveRefs(t, move);
   const params: Record<string, unknown> = { ...node.params };
-  for (const key of templatable(node.type) ?? Object.keys(params)) {
+  // A type the catalog doesn't name (or not yet) has no field known to be a template.
+  for (const key of templatable(node.type) ?? []) {
     if (Object.hasOwn(params, key)) params[key] = mapStrings(params[key], rewrite);
   }
   return { ...node, params };
@@ -213,7 +214,7 @@ function remapRefs(
  * paste empty: REQ-314 restores a `[Redacted]` by node id, and a fresh id can still be one a
  * stored or drafted step had, so a placeholder could bring back that step's token. A reference
  * to another pasted step's output reads its copy, in the params `templatable` names for the
- * step's type (every param for a type it doesn't know).
+ * step's type (none for a type it doesn't know).
  */
 export function pasteSteps(
   definition: WorkflowDefinition,

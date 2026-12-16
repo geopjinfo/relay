@@ -65,6 +65,7 @@ import { NOTE_SIZE, NOTES_MAX, newNoteId, noteCardId, notesRoom, type Note } fro
 import { layoutGraph } from './layout.js';
 import { UndoSection } from './undo-section.js';
 import { handlerIdFor, undoModeOf, undoSaveOf, withUndoRouting } from './undo-model.js';
+import { resetUndos, setUndo, startTrack, trackSteps, undosOf } from './undo-steps.js';
 import { useLayoutSave } from './use-layout-save.js';
 import { useUndoHandler, useUndoHandlerWrites, writeUndoHandler } from './use-undo-handler.js';
 import { renameAnswerRefs, renameChoiceCompares } from './composer-rename.js';
@@ -152,6 +153,7 @@ const CHOICES: readonly { value: BranchChoice; label: string }[] = [
   { value: 'keep_no', label: 'Keep the No branch' },
   { value: 'end', label: 'Keep neither: the path ends here' },
 ];
+const NO_UNDOS: Readonly<Record<string, UndoAction>> = {};
 const SMALL = 'px-2! py-0.5! text-xs';
 // The bar's tools row, as the app preview draws it: quiet buttons, icon-only for undo and redo.
 const TOOL = 'min-h-8 px-2! text-sm';
@@ -323,9 +325,13 @@ export function BuilderEditor(props: {
     () => undoModeOf(saved, present, failureRouting, handlerRead, requiresApproval),
     [saved, present, failureRouting, handlerRead, requiresApproval],
   );
-  const [undoEdits, setUndoEdits] = useState<Readonly<Record<string, UndoAction>> | null>(null);
+  const savedUndos = undoMode.kind === 'ours' ? undoMode.saved : NO_UNDOS;
+  // Kept up with the steps as they render, so a deleted step's undo leaves with it (REQ-583).
+  const [undoTrack, setUndoTrack] = useState(() => startTrack(present.nodes));
+  const tracked = trackSteps(undoTrack, present.nodes, savedUndos);
+  if (tracked !== undoTrack) setUndoTrack(tracked);
   const undos = useMemo(() => {
-    const all = undoEdits ?? (undoMode.kind === 'ours' ? undoMode.saved : {});
+    const all = undosOf(tracked, savedUndos);
     // A deleted step, or one whose type no longer sends anything, takes its undo with it.
     const outbound = new Set(
       present.nodes
@@ -333,7 +339,7 @@ export function BuilderEditor(props: {
         .map((n) => n.id),
     );
     return Object.fromEntries(Object.entries(all).filter(([id]) => outbound.has(id)));
-  }, [undoEdits, undoMode, present, catalogNodes]);
+  }, [tracked, savedUndos, present, catalogNodes]);
   const hasUndos = Object.keys(undos).length > 0;
   const routedHandler = undoMode.kind === 'ours' ? undoMode.handlerId : null;
   const definition = useMemo(
@@ -1591,10 +1597,7 @@ export function BuilderEditor(props: {
                     types={catalog.data.nodes}
                     onLeave={endTyping}
                     onChange={(next) => {
-                      const rest = Object.fromEntries(
-                        Object.entries(undos).filter(([id]) => id !== only.id),
-                      );
-                      setUndoEdits(next === undefined ? rest : { ...rest, [only.id]: next });
+                      setUndoTrack((t) => setUndo(t, savedUndos, only.id, next));
                     }}
                   />
                 )}
@@ -1851,7 +1854,7 @@ export function BuilderEditor(props: {
           setPublishing(false);
           setRevision(workflow.updated_at);
           // The handler as saved is now the starting point; the query reads it back.
-          setUndoEdits(null);
+          setUndoTrack(resetUndos);
           setStatus(
             'Published. New runs from triggers and hooks use this version; runs already started keep the one they began with.',
           );

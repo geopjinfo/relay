@@ -82,6 +82,8 @@ export function PublishDialog(props: {
     key: string;
     stage: 'stored' | 'published';
     revision: string | null;
+    /** The revision the read showed before that write: a read not caught up with it yet. */
+    from: string | null;
   } | null>(null);
   const [state, setState] = useState<
     | { kind: 'idle' | 'sending' }
@@ -119,10 +121,16 @@ export function PublishDialog(props: {
     try {
       // The handler goes first, so failures never route to a workflow that isn't there yet.
       if (undo !== null && undo.save.kind === 'save') {
-        const { key, write, handler } = undo.save;
-        const done = handlerDone?.key === key ? handlerDone.stage : null;
+        const { key, write, handler, revision: read } = undo.save;
+        // A write earlier in this dialog counts only while the read shows no one else's since.
+        const ours =
+          handlerDone !== null && (read === handlerDone.revision || read === handlerDone.from)
+            ? handlerDone
+            : null;
+        const done = ours?.key === key ? ours.stage : null;
         // A write earlier in this dialog moved the handler on from the revision it was read at.
-        let handlerAt = handlerDone?.revision ?? undo.save.revision;
+        let handlerAt = ours?.revision ?? read;
+        const from = ours?.from ?? read;
         if (done === null && write !== 'none') {
           // A create that went out earlier in this dialog left a workflow to update instead.
           handlerAt = await handlerWrites.save(
@@ -131,11 +139,11 @@ export function PublishDialog(props: {
             write === 'create' && handlerDone === null,
             handlerAt,
           );
-          setHandlerDone({ key, stage: 'stored', revision: handlerAt });
+          setHandlerDone({ key, stage: 'stored', revision: handlerAt, from });
         }
         if (done !== 'published') {
           const published = await handlerWrites.publish(undo.handlerId, handlerAt);
-          setHandlerDone({ key, stage: 'published', revision: published });
+          setHandlerDone({ key, stage: 'published', revision: published, from });
         }
       }
       let at = revision;

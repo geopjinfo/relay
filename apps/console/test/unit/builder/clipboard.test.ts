@@ -222,7 +222,9 @@ describe('builder copy and paste', () => {
       ),
     };
     const clip = clipOf(copySteps(def, ['issue_refund', 'notify_customer']));
-    const result = pasteSteps(def, clip, { from: 'notify_support', port: 'next' });
+    const result = pasteSteps(def, clip, { from: 'notify_support', port: 'next' }, (type) =>
+      type === 'notify' ? ['message'] : [],
+    );
     if (!result.ok) throw new Error(result.message);
     expect(node(result.definition, 'notify_customer_copy')?.params?.['message']).toBe(
       'Ref {{nodes.issue_refund_copy.output.reference_id}} for {{nodes.classify.output.summary}}, nodes.issue_refund.output',
@@ -231,6 +233,17 @@ describe('builder copy and paste', () => {
     const literal = pasteSteps(def, clip, { from: 'notify_support', port: 'next' }, () => []);
     if (!literal.ok) throw new Error(literal.message);
     expect(node(literal.definition, 'notify_customer_copy')?.params?.['message']).toContain(
+      '{{nodes.issue_refund.output.reference_id}}',
+    );
+    // A type the catalog doesn't name yet (still loading) has nothing rewritten either.
+    const unknown = pasteSteps(
+      def,
+      clip,
+      { from: 'notify_support', port: 'next' },
+      () => undefined,
+    );
+    if (!unknown.ok) throw new Error(unknown.message);
+    expect(node(unknown.definition, 'notify_customer_copy')?.params?.['message']).toContain(
       '{{nodes.issue_refund.output.reference_id}}',
     );
   });
