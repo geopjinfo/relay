@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Account, ErrorBody } from '@relay/contract';
 import { createArgon2Hasher } from '../../../src/lib/password.js';
-import { mintSessionToken, sessionCookie } from '../../../src/lib/session-token.js';
+import {
+  hashSessionToken,
+  mintSessionToken,
+  sessionCookie,
+} from '../../../src/lib/session-token.js';
 import { setTenancyMode } from '../../../src/tenancy/request-tenant.js';
 import { startApi, type ApiHarness } from '../../support/api-harness.js';
 
@@ -273,6 +277,33 @@ describe('account page in multi mode (REQ-726, D-2132)', () => {
       display_name: 'x'.repeat(121),
     });
     expect(res.statusCode).toBe(400);
+  });
+
+  it('REQ-211: a request on the account or org pages counts as use of the session, as a workspace request does', async () => {
+    const u = await loneUser(h);
+    const lastSeen = async (cookie: string) => {
+      const token = cookie.slice(cookie.indexOf('=') + 1);
+      const row = await h.db
+        .selectFrom('sessions')
+        .select('last_seen_at')
+        .where('token_sha256', '=', hashSessionToken(token))
+        .executeTakeFirstOrThrow();
+      return row.last_seen_at.getTime();
+    };
+    for (const url of ['/account', '/me/orgs']) {
+      const cookie = await sessionFor(h, u.id);
+      const idleSince = Date.now() - 20 * 60_000;
+      await h.db
+        .updateTable('sessions')
+        .set({ last_seen_at: new Date(idleSince) })
+        .where('token_sha256', '=', hashSessionToken(cookie.slice(cookie.indexOf('=') + 1)))
+        .execute();
+      expect((await call(h, 'GET', url, cookie)).statusCode).toBe(200);
+      // The touch is written after the answer, as the workspace routes write theirs.
+      await expect
+        .poll(() => lastSeen(cookie), { timeout: 2_000 })
+        .toBeGreaterThan(idleSince + 60_000);
+    }
   });
 
   it('REQ-726: the account routes need a session and the CSRF header', async () => {

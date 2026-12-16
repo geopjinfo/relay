@@ -284,6 +284,7 @@ import { installAccessRoutes, orgAccessRoutes } from './routes/access-policy-rou
 import { createAccessPolicyController } from './controllers/access-policy-controller.js';
 import { createAccessPolicyService } from './services/access-policy-service.js';
 import {
+  countingSessionUse,
   createLoginService,
   DEFAULT_LOGIN_THROTTLE,
   DEFAULT_SESSION_LIFETIMES,
@@ -1874,6 +1875,8 @@ export function wireApi(w: Wiring): WiredApi {
           },
         }),
   });
+  // Account, org and SSO pages count as use of the session too (REQ-211).
+  const usedSessions = countingSessionUse(loginService, sessions);
   const federatedLogin = (method: 'oidc' | 'saml', provider: OidcProvider) =>
     createOidcLoginService({
       provider,
@@ -2074,7 +2077,7 @@ export function wireApi(w: Wiring): WiredApi {
       ? [
           accountRoutes(
             createAccountController({
-              sessions: loginService,
+              sessions: usedSessions,
               totp: totpEnrolment,
               account: createAccountService({
                 uow: totpUow,
@@ -2506,7 +2509,7 @@ export function wireApi(w: Wiring): WiredApi {
   const orgTwoStep = production ? { twoStep: twoStep.twoStep } : {};
   // Who may join (REQ-729, D-2400): the install's policy in single mode, each org's in multi.
   const accessPolicyController = createAccessPolicyController({
-    sessions: loginService,
+    sessions: usedSessions,
     ...orgTwoStep,
     policies: createAccessPolicyService({
       multi: () => tenancyMode() === 'multi',
@@ -3042,7 +3045,7 @@ export function wireApi(w: Wiring): WiredApi {
         ? sessionLimited([
             orgRoutes(
               createOrgController({
-                sessions: loginService,
+                sessions: usedSessions,
                 ...orgTwoStep,
                 ...(orgInvites === undefined ? {} : { invites: orgInvites }),
                 orgs: createOrgService({
@@ -3102,7 +3105,7 @@ export function wireApi(w: Wiring): WiredApi {
         ? sessionLimited([
             orgSsoRoutes(
               createOrgSsoController({
-                sessions: loginService,
+                sessions: usedSessions,
                 ...orgTwoStep,
                 sso: createOrgSsoService({
                   orgs: orgStore,

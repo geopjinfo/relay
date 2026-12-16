@@ -11,7 +11,12 @@ import type {
 } from '@relay/db';
 import { RUNTIME_SETTINGS } from '@relay/contract';
 import type { PasswordHasher } from '../lib/password.js';
-import { hashSessionToken, mintSessionToken, type SessionTokenHash } from '../lib/session-token.js';
+import {
+  hashSessionToken,
+  mintSessionToken,
+  type SessionTokenHash,
+  type SessionVerifier,
+} from '../lib/session-token.js';
 import { verifyTotp } from '../lib/totp.js';
 import { createTotpVault, type TotpVault } from '../lib/totp-vault.js';
 import type { SecurityEvent } from '../observability/security-events.js';
@@ -123,6 +128,25 @@ export interface LoginService {
     /** Set when a new sign-in in the same browser ended it (REQ-276); goes in the row's summary. */
     reason?: 'replaced_on_sign_in',
   ): Promise<Result<{ readonly sessionId: string; readonly userId: string } | null>>;
+}
+
+/**
+ * The login service for routes outside the platform group (account, org, access policy, org
+ * SSO): a session they find is a use, as an allowed platform request is (REQ-211, D-290), so
+ * someone working only there isn't signed out at the idle limit.
+ */
+export function countingSessionUse<T extends Pick<LoginService, 'current'>>(
+  login: T,
+  sessions: Pick<SessionVerifier, 'touch'>,
+): T {
+  return {
+    ...login,
+    async current(token: string) {
+      const found = await login.current(token);
+      if (found.ok) sessions.touch(found.value.id);
+      return found;
+    },
+  };
 }
 
 /** The session's view, shared by every way of signing in. */
