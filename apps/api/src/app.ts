@@ -19,7 +19,7 @@ import { context, type Span } from '@opentelemetry/api';
 import { flagOn, type ErrorDetail } from '@relay/contract';
 import { DatabaseFailureError, SecretsUnavailableError } from '@relay/engine';
 import { providerSignInOn, signInOn, type ApiConfig } from './config.js';
-import { CONSOLE_CSP, CONSOLE_CSP_STRICT, registerConsole } from './console.js';
+import { CONSOLE_CSP, CONSOLE_CSP_STRICT, registerConsole, withCaptchaSources } from './console.js';
 import { registerDocs } from './docs.js';
 import { errorBody } from './controllers/http-result.js';
 import { ERROR_STATUS } from './controllers/error-map.js';
@@ -424,11 +424,13 @@ export function buildApi(config: ApiConfig, deps: ApiDeps): RelayFastify {
     production: config.profile === 'production',
   });
   if (deps.consoleDir !== undefined) {
+    const consoleCsp = securityHeaders ? CONSOLE_CSP_STRICT : CONSOLE_CSP;
     registerConsole(
       app,
       deps.consoleDir,
       deps.logger,
-      securityHeaders ? CONSOLE_CSP_STRICT : CONSOLE_CSP,
+      // Opened to Cloudflare only where sign-up has a challenge to show (REQ-724).
+      config.signup.turnstile === null ? consoleCsp : withCaptchaSources(consoleCsp),
     );
   }
 
