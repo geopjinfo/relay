@@ -1201,6 +1201,41 @@ describe('worker OTLP export config (REQ-274)', () => {
     ]);
   });
 
+  it('REQ-269: the model key and ORDER_ACTION_TOKEN go over https, or http only to loopback or a service name', () => {
+    for (const provider of ['direct', 'prism']) {
+      for (const url of ['https://api.openai.com/v1', 'http://prism-lite:8090/v1'])
+        expect(
+          loadWorkerConfig({ ...BASE, AI_PROVIDER: provider, AI_MODEL: 'fast', AI_BASE_URL: url })
+            .ai.baseUrl,
+        ).toBe(url);
+      expect(
+        errorFor({
+          ...BASE,
+          AI_PROVIDER: provider,
+          AI_MODEL: 'fast',
+          AI_BASE_URL: 'http://api.openai.com/v1',
+        }).variables,
+      ).toEqual(['AI_BASE_URL']);
+    }
+    // The mock provider sends no key, so its URL is not held to the rule.
+    expect(loadWorkerConfig({ ...BASE, AI_BASE_URL: 'http://model.example/v1' }).ai.baseUrl).toBe(
+      'http://model.example/v1',
+    );
+    const token = 'o'.repeat(32);
+    const remote = { ...BASE, MOCK_WORLD_URL: 'http://shop.example:9210' };
+    expect(loadWorkerConfig(remote).mockWorld.baseUrl).toBe(remote.MOCK_WORLD_URL);
+    expect(errorFor({ ...remote, ORDER_ACTION_TOKEN: token }).variables).toEqual([
+      'MOCK_WORLD_URL',
+    ]);
+    expect(
+      loadWorkerConfig({
+        ...BASE,
+        MOCK_WORLD_URL: 'http://mock-world:9210',
+        ORDER_ACTION_TOKEN: token,
+      }).mockWorld.orderActionToken,
+    ).toBe(token);
+  });
+
   it('REQ-545: ORDER_ACTION_TOKEN is off unless set, and must be at least 32 characters', () => {
     expect(loadWorkerConfig(BASE).mockWorld.orderActionToken).toBeNull();
     expect(

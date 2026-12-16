@@ -37,7 +37,7 @@ import {
   type TenancyMode,
 } from '@relay/contract';
 import type { DatabasePoolConfig } from '@relay/db';
-import type { NodeModels } from '@relay/engine';
+import { CREDENTIAL_TRANSPORT_RULE, credentialTransportOk, type NodeModels } from '@relay/engine';
 import { isHostPort, ORG_AI_ROUTES, ORG_EGRESS, orgAiRouteIssues } from './tenancy/org-routes.js';
 
 const int = (min = 1, max = Number.MAX_SAFE_INTEGER) => z.coerce.number().int().min(min).max(max);
@@ -341,6 +341,16 @@ export const WORKER_ENV_SCHEMA = z
     }
     if (env.RETRY_CAP_MS < env.RETRY_BASE_MS)
       issue('RETRY_CAP_MS', 'must be at least RETRY_BASE_MS');
+    // AI_API_KEY and ORDER_ACTION_TOKEN ride these as bearer headers (D-3438).
+    const keyed = env.AI_PROVIDER === 'direct' || env.AI_PROVIDER === 'prism';
+    if (keyed && URL.canParse(env.AI_BASE_URL) && !credentialTransportOk(env.AI_BASE_URL))
+      issue('AI_BASE_URL', `must be ${CREDENTIAL_TRANSPORT_RULE} while AI_PROVIDER sends a key`);
+    if (
+      env.ORDER_ACTION_TOKEN !== undefined &&
+      URL.canParse(env.MOCK_WORLD_URL) &&
+      !credentialTransportOk(env.MOCK_WORLD_URL)
+    )
+      issue('MOCK_WORLD_URL', `must be ${CREDENTIAL_TRANSPORT_RULE} with ORDER_ACTION_TOKEN set`);
     if (env.RELAY_EMAIL_TRANSPORT === 'smtp' && env.RELAY_SMTP_URL === undefined) {
       issue('RELAY_SMTP_URL', 'is required when RELAY_EMAIL_TRANSPORT is smtp');
     }
