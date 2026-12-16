@@ -103,7 +103,13 @@ function Palette(props: {
       const next = Math.max(0, Math.min(last, move));
       setActive(next);
       document.getElementById(optionId(next))?.scrollIntoView({ block: 'nearest' });
-    } else if (e.key === 'Enter' && chosen !== undefined) {
+    } else if (
+      e.key === 'Enter' &&
+      chosen !== undefined &&
+      // The Enter that confirms IME text belongs to the IME: Safari flags it only by keyCode 229.
+      !e.nativeEvent.isComposing &&
+      e.nativeEvent.keyCode !== 229
+    ) {
       e.preventDefault();
       props.onPick(chosen.id);
     }
