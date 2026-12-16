@@ -1507,7 +1507,7 @@ interface OrgBillingTable {
   past_due_since: Date | null;
   last_event_at: Date | null;
   updated_at: Generated<Date>;
-  /** The Checkout session last opened, set only through relay_checkout_opened. */
+  /** The Checkout session last opened, set only through relay_checkout_opened and relay_checkout_put_back. */
   checkout_session_id: string | null;
 }
 
