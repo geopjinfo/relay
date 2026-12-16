@@ -75,7 +75,24 @@ export interface WebhookSendRepository {
 /** `last_error` holds at most 500 characters. */
 const clip = (s: string): string => (s.length > 500 ? `${s.slice(0, 497)}...` : s);
 
-export function createWebhookSendRepository(db: Kysely<Database>): WebhookSendRepository {
+export interface WebhookSendOptions {
+  /**
+   * Multi mode passes over a suspended org's deliveries (REQ-780), as the job and eval claims do,
+   * so an org restored suspended (REQ-769) sends nothing until the operator lifts the hold.
+   */
+  readonly skipSuspendedOrgs?: boolean;
+}
+
+export function createWebhookSendRepository(
+  db: Kysely<Database>,
+  options: WebhookSendOptions = {},
+): WebhookSendRepository {
+  // Empty when off, so single mode sends the claim unchanged.
+  const notSuspended =
+    options.skipSuspendedOrgs === true
+      ? sql`
+             AND d.workspace_id <> ALL ((SELECT relay_suspended_workspace_ids())::text[])`
+      : sql``;
   return {
     async claim(owner, leaseSeconds, limit) {
       const res = await sql<{
@@ -94,7 +111,7 @@ export function createWebhookSendRepository(db: Kysely<Database>): WebhookSendRe
           SELECT d.id FROM webhook_deliveries d
             JOIN webhook_endpoints e ON e.id = d.endpoint_id AND e.workspace_id = d.workspace_id
            WHERE d.state = 'pending' AND d.next_attempt_at <= now() AND e.disabled_at IS NULL
-             AND (d.lease_expires_at IS NULL OR d.lease_expires_at <= now())
+             AND (d.lease_expires_at IS NULL OR d.lease_expires_at <= now())${notSuspended}
            ORDER BY d.next_attempt_at
            LIMIT ${limit}
              FOR UPDATE OF d SKIP LOCKED
