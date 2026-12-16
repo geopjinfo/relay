@@ -92,6 +92,29 @@ describe('OTLP export env (REQ-274)', () => {
     expect(JSON.stringify(res.error?.issues)).not.toContain('sk-secret-1');
   });
 
+  it('REQ-274: export headers go in the clear only to a loopback or one-word collector', () => {
+    const issues = (endpoint: string) => {
+      const res = parse({
+        OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
+        OTEL_EXPORTER_OTLP_HEADERS: 'x-api-key=k',
+      });
+      return res.ok ? otlpIssues(res.data) : null;
+    };
+    expect(issues('http://collector.example.com:4318')).toEqual([
+      {
+        path: 'OTEL_EXPORTER_OTLP_ENDPOINT',
+        message:
+          'must be https when OTEL_EXPORTER_OTLP_HEADERS is set (http only to loopback or a one-word service name)',
+      },
+    ]);
+    expect(issues('https://collector.example.com')).toEqual([]);
+    expect(issues('http://localhost:4318')).toEqual([]);
+    expect(issues('http://otel-collector:4318')).toEqual([]);
+    // Without headers there is nothing to read on the way.
+    const bare = parse({ OTEL_EXPORTER_OTLP_ENDPOINT: 'http://collector.example.com:4318' });
+    expect(bare.ok && otlpIssues(bare.data)).toEqual([]);
+  });
+
   it('REQ-274: a sampler arg only goes with a ratio sampler', () => {
     const res = parse({ OTEL_TRACES_SAMPLER: 'always_on', OTEL_TRACES_SAMPLER_ARG: '0.5' });
     expect(res.ok).toBe(true);

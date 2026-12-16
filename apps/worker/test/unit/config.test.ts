@@ -1543,6 +1543,31 @@ describe('org egress exception (REQ-719 part two)', () => {
     expect(c.orgEgress?.services).not.toContain('0.0.0.0:9464');
   });
 
+  it('REQ-719: a protected service keeps the port a connection uses when its URL pads it with zeros', () => {
+    const c = loadWorkerConfig({
+      ...MULTI,
+      AI_BASE_URL: 'http://model:09212/v1',
+      [VAR]: 'org_trial=mock-world:9210',
+    });
+    expect(c.orgEgress?.services).toContain('model:9212');
+    expect(c.orgEgress?.services).not.toContain('model:09212');
+    for (const [url, key] of [
+      ['http://model:0009212/v1', 'model:9212'],
+      ['http://model:000000000009212/v1', 'model:9212'],
+      ['http://model:/v1', 'model:80'],
+      ['https://model:/v1', 'model:443'],
+    ] as const) {
+      const padded = loadWorkerConfig({
+        ...MULTI,
+        AI_BASE_URL: url,
+        [VAR]: 'org_trial=mock-world:9210',
+      });
+      // An empty port is the scheme's default, as the URL parser reads it.
+      expect(padded.orgEgress?.services, url).toContain(key);
+      expect(padded.orgEgress?.services, url).not.toContain(url.split('/')[2]);
+    }
+  });
+
   it('REQ-719: a host REQ-764 protects is refused at start; the mock world and email relay are not', () => {
     const stack = {
       ...MULTI,

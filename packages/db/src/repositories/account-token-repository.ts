@@ -41,6 +41,10 @@ export type SpendOutcome =
 
 const secs = (n: number) => sql`make_interval(secs => ${n}::integer)`;
 
+// issue() takes the same key, so an admitted check and the issue it allows share one lock.
+const subjectLock = (purpose: AccountTokenPurpose, subject: string): string =>
+  `account_tokens:${purpose}:${subject}`;
+
 /**
  * Verify, reset and invite tokens (REQ-721, REQ-723, REQ-732, D-2050). Tokens belong to a person
  * or an invite, not a workspace, so like sessions there is no workspace scope here. Every time is
@@ -67,6 +71,14 @@ export interface AccountTokenRepository {
   ): Promise<{ readonly subject: string; readonly email: string } | null>;
   /** Retires every live token of this purpose for the subject, such as when an invite is revoked. */
   retire(purpose: AccountTokenPurpose, subject: string): Promise<number>;
+  /**
+   * Holds the subject's and the address's send lock for this purpose until the caller's
+   * transaction ends, so a resend check and the issue it allows can't interleave with another's.
+   */
+  admit(
+    purpose: AccountTokenPurpose,
+    by: { readonly subject: string; readonly email: string },
+  ): Promise<void>;
   /** Tokens of this purpose issued in the last `seconds` for the subject, or to the address. */
   issuedSince(
     purpose: AccountTokenPurpose,
@@ -84,7 +96,7 @@ export function createAccountTokenRepository(db: Kysely<Database>): AccountToken
         // Two issues for one subject at once would each miss the other's new row and leave two
         // live links; the lock makes the second wait, and its statement's fresh snapshot then
         // retires the first.
-        await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`account_tokens:${t.purpose}:${t.subject}`}, 0))`.execute(
+        await sql`SELECT pg_advisory_xact_lock(hashtextextended(${subjectLock(t.purpose, t.subject)}, 0))`.execute(
           tx,
         );
         // A data-modifying CTE runs on the same snapshot as the insert, so the retire never sees
@@ -152,6 +164,18 @@ export function createAccountTokenRepository(db: Kysely<Database>): AccountToken
         .where('expires_at', '>', sql<Date>`now()`)
         .executeTakeFirst();
       return Number(res.numUpdatedRows);
+    },
+
+    async admit(purpose, by) {
+      // Outside a transaction the lock would end with its own statement and guard nothing.
+      if (!db.isTransaction) throw new Error('account token admission needs a transaction');
+      // Subject first, then address, always, so two admissions can't wait on each other.
+      await sql`SELECT pg_advisory_xact_lock(hashtextextended(${subjectLock(purpose, by.subject)}, 0))`.execute(
+        db,
+      );
+      await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`account_tokens:${purpose}:email:`} || lower(${by.email}), 0))`.execute(
+        db,
+      );
     },
 
     async issuedSince(purpose, by, seconds) {

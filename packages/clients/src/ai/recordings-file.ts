@@ -23,5 +23,6 @@ export function openRecordingFile(file: string): (line: string) => Promise<void>
   const text = readFileSync(file, 'utf8');
   if (text !== '' && !text.endsWith('\n'))
     truncateSync(file, Buffer.byteLength(text.slice(0, text.lastIndexOf('\n') + 1)));
-  return (line) => appendFile(file, line);
+  // The mode only applies when the append has to create the file again, as after a rename.
+  return (line) => appendFile(file, line, { mode: 0o600 });
 }

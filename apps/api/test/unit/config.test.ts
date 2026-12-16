@@ -1112,6 +1112,26 @@ describe('api config', () => {
     ).toEqual(['RELAY_ADAPTERS']);
   });
 
+  it('REQ-587: a redis password goes in the clear only to a loopback or one-word host', () => {
+    const PROD = {
+      ...BASE,
+      RELAY_DEMO_TOKEN: STRONG,
+      RELAY_PROFILE: 'production',
+      RELAY_ADAPTERS: 'redis',
+    };
+    expect(
+      errorFor({ ...PROD, RELAY_REDIS_URL: 'redis://:pw@cache.example.com:6379' }).variables,
+    ).toEqual(['RELAY_REDIS_URL']);
+    for (const url of [
+      'rediss://:pw@cache.example.com:6380',
+      'redis://:pw@valkey:6379',
+      'redis://:pw@127.0.0.1:6379',
+      'redis://cache.example.com:6379',
+    ]) {
+      expect(loadApiConfig({ ...PROD, RELAY_REDIS_URL: url }).redis, url).toEqual({ url });
+    }
+  });
+
   it('REQ-070: every schema key has a line in .env.example', () => {
     const example = readFileSync(new URL('../../../../.env.example', import.meta.url), 'utf8');
     const lines = new Set(

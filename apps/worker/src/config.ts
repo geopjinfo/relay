@@ -1132,8 +1132,10 @@ function serviceKeys(e: WorkerEnv): readonly string[] {
       .replace(/^\[|\]$/g, '')
       .replace(/\.$/, '')
       .toLowerCase();
+    // The URL parser drops any number of leading zeros, so the key is spelled as connections are.
+    const p = port !== undefined && /^\d+$/.test(port) ? port.replace(/^0+(?=\d)/, '') : port;
     // A wildcard bind isn't an address anything connects to.
-    if (port !== undefined && h !== '' && h !== '0.0.0.0' && h !== '::') keys.add(`${h}:${port}`);
+    if (p !== undefined && h !== '' && h !== '0.0.0.0' && h !== '::') keys.add(`${h}:${p}`);
   };
   for (const raw of protectedServiceUrls(e)) {
     if (raw === undefined) continue;
@@ -1149,7 +1151,9 @@ function serviceKeys(e: WorkerEnv): readonly string[] {
       if (v6 !== null) add(v6[1] ?? '', v6[2] ?? fallback);
       else {
         const at = part.lastIndexOf(':');
-        add(at < 0 ? part : part.slice(0, at), at < 0 ? fallback : part.slice(at + 1));
+        // An empty port (`model:/v1`) is the scheme's default, as the URL parser reads it.
+        const port = at < 0 ? '' : part.slice(at + 1);
+        add(at < 0 ? part : part.slice(0, at), port === '' ? fallback : port);
       }
     }
   }

@@ -18,7 +18,10 @@ import { SSO_REQUIRED } from './login-service.js';
 import { fail, ok, type Result } from './result.js';
 
 export interface AccountEmailRepositories {
-  readonly tokens: Pick<AccountTokenRepository, 'issue' | 'spend' | 'issuedSince' | 'retire'>;
+  readonly tokens: Pick<
+    AccountTokenRepository,
+    'issue' | 'spend' | 'issuedSince' | 'retire' | 'admit'
+  >;
   readonly outbox: Pick<EmailOutboxRepository, 'enqueue'>;
   readonly users: Pick<UserRepository, 'findByEmail'>;
   readonly account: Pick<

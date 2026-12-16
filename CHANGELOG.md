@@ -27,6 +27,22 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - `user-create` and `secrets:rewrap` now exit 2 naming the variable when the env is one the api would refuse, such as `NODE_ENV=production` without `RELAY_PROFILE`, instead of treating it as `RELAY_SECRETS` off: `user-create` stored the TOTP secret raw and `secrets:rewrap` moved every key but left TOTP secrets under the old KEK (REQ-276, D-3437, #1611).
 - `RELAY_SSRF_DENY` ranges now apply to the addresses an allowlisted host name resolves to, as they already did to a literal address, so an allowlist entry can no longer reach a denied address through DNS; the private-range pass the allowlist gives is unchanged (REQ-764, D-3441, #1612). With an org egress exception, a protected service on the requested port whose name fails to resolve now holds the call back as a transient, unsent network failure instead of letting an alias or address of that service through unchecked (REQ-719). An IPv6 `RELAY_SSRF_DENY` range such as `64:ff9b::/96` now refuses the NAT64 and mapped addresses inside it, on the plain guard and the org exception alike; they used to be checked only by the IPv4 they carry (REQ-764, #1620).
 - `RELAY_ORG_EGRESS_ALLOW`, `RELAY_ORG_AI_BASE_URL` and `trial-org --org`/`--workspace` now accept the org and workspace ids sign-up makes (`org_` or `ws_` plus an uppercase ULID); an id with an uppercase letter used to stop the worker or the script, so no self-serve org could be named (REQ-719, D-3451, #1612).
+- An uploaded integration mark whose value holds a long run of letters is checked in linear time; one 32 KiB upload used to hold the api for about a second (REQ-511, D-3442, #1620).
+- A workspace template thumbnail is no longer kept in the browser cache, and a cached integration mark is no longer reused by the next session in the same browser (REQ-345, REQ-511, D-3442, #1620).
+- A member whose project grant caps them can no longer remove the loaded examples, which deleted drafts across the workspace (REQ-451, D-3442, #1620).
+- Two password reset or verification requests at once for one account or address queue one link, not two (REQ-721, D-3442, #1620).
+- `relay pull` no longer creates a test case folder outside the checkout when a parent of `relay/tests` is a link (REQ-337, D-3442, #1620).
+- A console error whose message changed after its stack was taken, shortened included, is reported without frames, so no old message line can reach Sentry (REQ-474, D-3442, #1620).
+- An operator change that answers after sign-out no longer puts the org's detail back in the console's cache (REQ-211, D-3442, #1620).
+- Forget key on the AI add-ons panel says so when the browser kept the key, instead of showing it as removed, and succeeds where the browser blocks storage (REQ-653, D-3442, #1620).
+- A password user is no longer linked to an org's SSO provider by email when the org lifts enforcement during the sign-in (REQ-736, D-3442, #1620).
+- An org's TOTP rule for owners and admins reaches sign-ins in every workspace of the org at once, not after the settings cache expires (REQ-450, D-3442, #1620).
+- A protected service written with a zero-padded port, such as `http://model:0009212`, or an empty one, such as `http://model:/v1`, is now refused by address to an org egress destination (REQ-719, D-3442, #1620).
+- The api and worker refuse to start when OTLP export headers or a Sentry DSN would be sent over plain http to a host other than loopback or a one-word service name, and the api when a Redis password would (REQ-274, REQ-474, REQ-587, D-3442, #1620).
+- TrustDesk masks phone and card numbers written in full-width digits, and a phone written `+431234567` (REQ-547, D-3442, #1620).
+- A recordings file that has to be created again while the worker runs is owner-only (REQ-551, D-3442, #1620).
+- A failed semantic cache read or write in Prism-lite logs the error code only, never text from the answer (REQ-524, D-3442, #1620).
+- Knowledge tables created by replaying migration 0105 by hand now hold the worker to its workspace: migration 0229 adds the policy, and the RUNBOOK replays it after 0105 (REQ-714, D-3452, #1620).
 
 ## [v2.0.2] - 2026-12-16
 

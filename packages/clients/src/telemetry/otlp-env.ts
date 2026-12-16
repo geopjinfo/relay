@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { plaintextCredentialHost } from '../http/plaintext-host.js';
 import {
   OTLP_PRESET_ENV_SHAPE,
   otlpPresetIssues,
@@ -151,6 +152,23 @@ export function otlpIssues(env: OtlpEnv): { path: string; message: string }[] {
     env.OTEL_TRACES_SAMPLER_ARG !== undefined && !env.OTEL_TRACES_SAMPLER.endsWith('traceidratio')
       ? [{ path: 'OTEL_TRACES_SAMPLER_ARG', message: 'is read only with a traceidratio sampler' }]
       : [];
+  // A collector over plain http would show the export headers, often an API key, to the path.
+  const endpoint =
+    env.OTEL_EXPORTER_OTLP_ENDPOINT === undefined
+      ? null
+      : URL.parse(env.OTEL_EXPORTER_OTLP_ENDPOINT);
+  if (
+    endpoint !== null &&
+    endpoint.protocol === 'http:' &&
+    Object.keys(env.OTEL_EXPORTER_OTLP_HEADERS ?? {}).length > 0 &&
+    !plaintextCredentialHost(endpoint.hostname)
+  ) {
+    issues.push({
+      path: 'OTEL_EXPORTER_OTLP_ENDPOINT',
+      message:
+        'must be https when OTEL_EXPORTER_OTLP_HEADERS is set (http only to loopback or a one-word service name)',
+    });
+  }
   const presetIssues = otlpPresetIssues(env);
   issues.push(...presetIssues);
   if (env.RELAY_OTLP_PRESET === undefined || presetIssues.length > 0) return issues;
