@@ -1,5 +1,6 @@
 import { CREDENTIAL_HEADER, REDACTED, type RedactedDefinition } from '@relay/contract';
-import { isJsonObject, type WorkflowDefinition } from '@relay/engine';
+import { isJsonObject, templateReferences, type WorkflowDefinition } from '@relay/engine';
+import { canonicalJson } from './canonical-json.js';
 
 type NodeDef = WorkflowDefinition['nodes'][number];
 
@@ -17,7 +18,13 @@ const HEADER_GROUPS: readonly string[] = ['headers', 'header'];
 const isHeaderGroup = (key: string): boolean => HEADER_GROUPS.includes(key);
 
 /** What a node sends to: its method and URL, or a call_operation's pinned operation (REQ-494). */
-const DESTINATION_KEYS = ['method', 'url', 'integration', 'version', 'operation'] as const;
+const DESTINATION_KEYS: readonly string[] = [
+  'method',
+  'url',
+  'integration',
+  'version',
+  'operation',
+];
 
 /** Past this depth a params subtree is hidden whole on reads and can't carry `[Redacted]` on writes. */
 const MAX_DEPTH = 64;
@@ -61,6 +68,75 @@ export function redactDefinition(def: WorkflowDefinition): RedactedDefinition {
   };
 }
 
+/** Strings held under a destination key at any depth: a node's URL and its agent tools' URLs. */
+function destinationTexts(value: unknown): string[] {
+  const out: string[] = [];
+  const pending: unknown[] = [value];
+  while (pending.length > 0) {
+    const next = pending.pop();
+    if (Array.isArray(next)) for (const item of next) pending.push(item);
+    else if (isJsonObject(next)) {
+      for (const [key, item] of Object.entries(next)) {
+        if (DESTINATION_KEYS.includes(key) && typeof item === 'string') out.push(item);
+        else pending.push(item);
+      }
+    }
+  }
+  return out;
+}
+
+/** Every string in a value, so an upstream node's whole params count toward what it returns. */
+function allTexts(value: unknown): string[] {
+  const out: string[] = [];
+  const pending: unknown[] = [value];
+  while (pending.length > 0) {
+    const next = pending.pop();
+    if (typeof next === 'string') out.push(next);
+    else if (Array.isArray(next)) for (const item of next) pending.push(item);
+    else if (isJsonObject(next)) for (const item of Object.values(next)) pending.push(item);
+  }
+  return out;
+}
+
+function nodeIdsIn(texts: readonly string[]): string[] {
+  return texts.flatMap((t) =>
+    templateReferences(t).flatMap((r) => (r.kind === 'node' ? [r.nodeId] : [])),
+  );
+}
+
+function byId(nodes: unknown): Map<string, Readonly<Record<string, unknown>>> {
+  const out = new Map<string, Readonly<Record<string, unknown>>>();
+  if (!Array.isArray(nodes)) return out;
+  for (const n of nodes) if (isJsonObject(n) && typeof n['id'] === 'string') out.set(n['id'], n);
+  return out;
+}
+
+// Credential headers are compared as shown, so a node read back with `[Redacted]` still matches.
+const shown = (node: Readonly<Record<string, unknown>> | undefined): string =>
+  node === undefined ? '' : canonicalJson(redactHeadersIn(node));
+
+/**
+ * True when every node a destination template reads, and every node those read in turn, is the
+ * same as before. A templated URL resolves from upstream outputs, so an edit there can send a kept
+ * credential somewhere new while the node holding it is unchanged.
+ */
+function upstreamUnchanged(params: unknown, nodes: unknown, before: unknown): boolean {
+  const now = byId(nodes);
+  const then = byId(before);
+  const seen = new Set<string>();
+  const pending = nodeIdsIn(destinationTexts(params));
+  while (pending.length > 0) {
+    const id = pending.pop();
+    if (id === undefined || seen.has(id)) continue;
+    seen.add(id);
+    const current = now.get(id);
+    if (shown(current) !== shown(then.get(id))) return false;
+    if (current !== undefined)
+      for (const up of nodeIdsIn(allTexts(current['params']))) pending.push(up);
+  }
+  return true;
+}
+
 export type RestoreOutcome =
   | { readonly ok: true; readonly definition: WorkflowDefinition }
   | { readonly ok: false; readonly path: string; readonly reason: string };
@@ -75,7 +151,8 @@ function storedHeader(headers: unknown, name: string): unknown {
 
 /**
  * A credential is only kept for the destination it was given for: the same node id, type,
- * method and URL as stored. Anything else would let an edit send a stored token somewhere new.
+ * method and URL as stored, and the same nodes behind any template in that URL. Anything else
+ * would let an edit send a stored token somewhere new.
  */
 function sameDestination(node: NodeDef, before: NodeDef | undefined): boolean {
   if (before === undefined || before.type !== node.type) return false;
@@ -87,7 +164,8 @@ function sameDestination(node: NodeDef, before: NodeDef | undefined): boolean {
  * value means "keep the stored one" (D-132):
  * - `trigger.secret`, kept from the stored trigger;
  * - a credential header, kept only when its node has the same id, type, method and URL as the
- *   stored node, so a stored token can never follow an edited URL.
+ *   stored node, and the nodes a templated URL reads are unchanged, so a stored token can never
+ *   follow an edited URL.
  * The placeholder with nothing that qualifies behind it is refused, so the literal `[Redacted]`
  * can never become a secret.
  */
@@ -112,7 +190,9 @@ export function restoreRedacted(
     const before = stored?.nodes.find((n) => n.id === node.id);
     const outcome = restoreIn(node.params, before?.params, {
       sameNode: before !== undefined && before.type === node.type,
-      topDestination: sameDestination(node, before),
+      topDestination:
+        sameDestination(node, before) &&
+        upstreamUnchanged(node.params, incoming.nodes, stored?.nodes),
       path: `body.nodes.${String(i)}.params`,
       lenient: false,
       depth: 0,
@@ -288,7 +368,9 @@ export function keepDraftSecrets(
       const kept = restoreIn(params, beforeParams, {
         sameNode,
         topDestination:
-          sameNode && DESTINATION_KEYS.every((k) => keyOf(beforeParams, k) === keyOf(params, k)),
+          sameNode &&
+          DESTINATION_KEYS.every((k) => keyOf(beforeParams, k) === keyOf(params, k)) &&
+          upstreamUnchanged(params, next['nodes'], prev['nodes']),
         path: 'params',
         lenient: true,
         depth: 0,
