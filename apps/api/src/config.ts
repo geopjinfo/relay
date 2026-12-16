@@ -16,7 +16,12 @@ import {
 import type { DatabasePoolConfig, LoginThrottlePolicy } from '@relay/db';
 import type { OidcSettings } from './lib/oidc-client.js';
 import { DEFAULT_SAML_MFA_CONTEXTS, samlCerts, type SamlSettings } from './lib/saml-client.js';
-import { HOSTNAME, OIDC_PRESETS, parseGroupRoles, presetIssuer } from './lib/oidc-presets.js';
+import {
+  OIDC_PRESETS,
+  oidcPresetIssues,
+  parseGroupRoles,
+  presetIssuer,
+} from './lib/oidc-presets.js';
 import {
   DEFAULT_ORG_RATE_LIMIT,
   DEFAULT_SESSION_RATE_LIMIT,
@@ -1885,7 +1890,7 @@ function oidcIssues(e: ApiEnv): { path: string; message: string }[] {
     path: name,
     message: 'is required when RELAY_OIDC_LOGIN=true',
   }));
-  issues.push(...presetIssues(e));
+  issues.push(...oidcPresetIssues(e));
   if (e.RELAY_OIDC_ISSUER !== undefined) {
     const issuer = new URL(e.RELAY_OIDC_ISSUER);
     if (!secureOrLoopback(issuer) || issuer.search !== '' || issuer.hash !== '') {
@@ -1908,44 +1913,6 @@ function oidcIssues(e: ApiEnv): { path: string; message: string }[] {
         message: `must be the api's https URL ending in ${OIDC_CALLBACK_PATH} (http only on localhost)`,
       });
     }
-  }
-  return issues;
-}
-
-function presetIssues(e: ApiEnv): { path: string; message: string }[] {
-  const issues: { path: string; message: string }[] = [];
-  const preset = e.RELAY_OIDC_PRESET;
-  if (preset !== undefined) {
-    const found = presetIssuer({
-      preset,
-      issuer: e.RELAY_OIDC_ISSUER,
-      tenant: e.RELAY_OIDC_TENANT,
-      domain: e.RELAY_OIDC_DOMAIN,
-    });
-    if (!found.ok) issues.push({ path: found.path, message: found.message });
-  }
-  if (e.RELAY_OIDC_HOSTED_DOMAIN !== undefined && preset !== 'google')
-    issues.push({
-      path: 'RELAY_OIDC_HOSTED_DOMAIN',
-      message: 'is the Google Workspace domain, so it needs RELAY_OIDC_PRESET=google',
-    });
-  else if (e.RELAY_OIDC_HOSTED_DOMAIN !== undefined && !HOSTNAME.test(e.RELAY_OIDC_HOSTED_DOMAIN))
-    issues.push({
-      path: 'RELAY_OIDC_HOSTED_DOMAIN',
-      message: 'must be a domain name, such as acme.example',
-    });
-  if (e.RELAY_OIDC_GROUP_ROLES !== undefined) {
-    if (preset === 'google')
-      issues.push({
-        path: 'RELAY_OIDC_GROUP_ROLES',
-        message: "can't be used with RELAY_OIDC_PRESET=google: Google ID tokens carry no groups",
-      });
-    else if (parseGroupRoles(e.RELAY_OIDC_GROUP_ROLES) === null)
-      issues.push({
-        path: 'RELAY_OIDC_GROUP_ROLES',
-        message:
-          'must be a JSON object of 1 to 100 group names or ids to admin, editor, approver or viewer',
-      });
   }
   return issues;
 }
