@@ -18,6 +18,7 @@ import {
 import type { CliConfig, SavedLogin } from './config.js';
 import { diffLines, redactLocal, stableJson } from './definition-json.js';
 import { repoSettings, type GitDeploy } from './git-repo.js';
+import { secureOrLoopback } from './secure-url.js';
 import { deployCases, pullCases } from './test-case-sync.js';
 
 /** What the server runs for a workflow, as `pull`, `diff` and `deploy` read it (REQ-502). */
@@ -109,9 +110,14 @@ export interface FileIo {
   readonly cwd?: string;
 }
 
-export async function login(io: FileIo, url: string): Promise<ExitCode> {
+export async function login(io: FileIo, given: string | undefined): Promise<ExitCode> {
+  const url = given ?? io.config.url;
   if (!/^https?:\/\//.test(url) || !URL.canParse(url)) {
     throw new UsageError('--url must be an http or https url');
+  }
+  // The configured url passed this rule when the config loaded.
+  if (given !== undefined && !secureOrLoopback(given)) {
+    throw new UsageError('--url must use https unless it is loopback');
   }
   if (io.readStdin === undefined) throw new UsageError('pipe the token in on standard input');
   const token = (await io.readStdin()).trim();

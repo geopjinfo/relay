@@ -2,10 +2,14 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { secureOrLoopback } from './secure-url.js';
 
 // The CLI's environment. Nothing else in apps/cli reads process.env.
 const CLI_ENV_SCHEMA = z.object({
-  RELAY_URL: z.url().optional(),
+  RELAY_URL: z
+    .url()
+    .refine(secureOrLoopback, 'RELAY_URL must use https unless it is loopback')
+    .optional(),
   RELAY_TOKEN: z.string().min(1).optional(),
   XDG_CONFIG_HOME: z.string().min(1).optional(),
   // Read by `relay preview-comment` only, which checks them; an odd value must not stop the
@@ -17,7 +21,10 @@ const CLI_ENV_SCHEMA = z.object({
 });
 
 /** What `relay login` saves (REQ-502). */
-export const SAVED_LOGIN = z.strictObject({ url: z.url(), token: z.string().min(1) });
+export const SAVED_LOGIN = z.strictObject({
+  url: z.url().refine(secureOrLoopback),
+  token: z.string().min(1),
+});
 export type SavedLogin = z.infer<typeof SAVED_LOGIN>;
 
 const DEFAULT_URL = 'http://localhost:8080';

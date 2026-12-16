@@ -155,6 +155,35 @@ describe('relay CLI workflow files', () => {
     ]);
   });
 
+  it('REQ-502: a token is never sent over plain http to a remote host', async () => {
+    const XDG_CONFIG_HOME = tmp();
+    const loginFile = join(XDG_CONFIG_HOME, 'relay', 'config.json');
+    const remote = loadCliConfig({ XDG_CONFIG_HOME, RELAY_URL: 'http://relay.example:8080' });
+    expect(remote).toEqual({
+      ok: false,
+      message: 'RELAY_URL: RELAY_URL must use https unless it is loopback',
+    });
+    for (const url of ['http://localhost:8080', 'http://127.0.0.1:8080', 'http://[::1]:8080']) {
+      expect(loadCliConfig({ XDG_CONFIG_HOME, RELAY_URL: url }).ok).toBe(true);
+    }
+    mkdirSync(join(XDG_CONFIG_HOME, 'relay'), { recursive: true });
+    writeFileSync(loginFile, JSON.stringify({ url: 'http://relay.example', token: 'tok_saved' }));
+    const saved = loadCliConfig({ XDG_CONFIG_HOME });
+    if (!saved.ok) throw new Error('config refused');
+    expect(saved.config.token).toBeUndefined();
+    expect(saved.config.loginProblem).toMatch(/^ignoring /);
+    const refused = fakeApi({ 'GET /workflows': json([]) });
+    const res = await run(['login', '--url', 'http://relay.example'], refused.fetch, {
+      config: testConfig(join(tmp(), 'relay', 'config.json')),
+      readStdin: () => Promise.resolve('tok'),
+    });
+    expect([res.code, res.err]).toEqual([
+      EXIT.usage,
+      ['relay: --url must use https unless it is loopback', 'Run relay help for usage.'],
+    ]);
+    expect(refused.calls).toEqual([]);
+  });
+
   it('REQ-502: the saved login is read back, env wins, and its token only goes to its url', () => {
     const XDG_CONFIG_HOME = tmp();
     const loginFile = join(XDG_CONFIG_HOME, 'relay', 'config.json');
