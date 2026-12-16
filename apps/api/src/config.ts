@@ -48,6 +48,12 @@ import {
   secureGatewayAdminUrl,
   type GatewayAdminSettings,
 } from './adapters/gateway-admin-client.js';
+import {
+  hasQueryOrFragment,
+  MAX_TIMER_MS,
+  secretList,
+  usableSecretList,
+} from './lib/config-values.js';
 
 /** `10.0.0.5`, `10.0.0.0/8`, `::1` or `fd00::/8`. */
 function isAddressOrRange(entry: string): boolean {
@@ -106,7 +112,7 @@ export const API_ENV_SCHEMA = z
     API_METRICS_PORT: int(1, 65_535).default(9_465),
     // Loopback unless compose sets 0.0.0.0 inside its network; the port is never published.
     METRICS_HOST: z.string().min(1).default('127.0.0.1'),
-    API_DRAIN_MS: int().default(8_000),
+    API_DRAIN_MS: int(1, MAX_TIMER_MS).default(8_000),
     ENGINE_MAX_STEPS_CEILING: int(51).default(DEFAULT_STEP_CEILING),
     // The worker's retry rule, read with the worker's defaults so the api can explain it (REQ-386).
     HTTP_MAX_RETRIES: int(0, 10).default(5),
@@ -123,7 +129,7 @@ export const API_ENV_SCHEMA = z
     AI_BASE_URL: z.url().default('http://localhost:9001/v1'),
     AI_MODEL: z.string().min(1).optional(),
     AI_API_KEY: z.string().min(1).optional(),
-    AI_TIMEOUT_MS: int().default(30_000),
+    AI_TIMEOUT_MS: int(1, MAX_TIMER_MS).default(30_000),
     // A whole workflow is longer than a step's answer.
     AI_MAX_TOKENS: int().default(4_096),
     // The public demo replays the compiler's recorded answers with no model key (REQ-551).
@@ -250,7 +256,11 @@ export const API_ENV_SCHEMA = z
     // Slack interactive approvals (REQ-461); required and used only with RELAY_SLACK_APPROVALS on.
     RELAY_SLACK_SIGNING_SECRET: z.string().min(16).max(256).optional(),
     // Stripe billing (REQ-771); required with RELAY_BILLING on. Comma-separated while rotating.
-    STRIPE_WEBHOOK_SECRET: z.string().min(16).max(1_024).optional(),
+    STRIPE_WEBHOOK_SECRET: z
+      .string()
+      .max(1_024)
+      .refine((v) => usableSecretList(v, 16), 'must be secrets of at least 16 characters each')
+      .optional(),
     // Checkout and the Customer Portal (REQ-771 part three); optional, both or neither.
     STRIPE_SECRET_KEY: z.string().min(20).max(256).optional(),
     // Metered usage (REQ-772): `meter=stripe_event_name` pairs, comma-separated, e.g.
@@ -314,6 +324,8 @@ export const API_ENV_SCHEMA = z
         (v) => !URL.canParse(v) || (new URL(v).username === '' && new URL(v).password === ''),
         'must not carry a user or password',
       )
+      // Paths are joined onto it; a `?` or `#` would swallow them and drop the mount.
+      .refine((v) => !URL.canParse(v) || !hasQueryOrFragment(new URL(v)), 'must not carry ? or #')
       .optional(),
     AI_GATEWAY_TRUSTED_LOCAL_ADMIN_ORIGIN: z
       .url({ protocol: /^http$/ })
@@ -1162,6 +1174,8 @@ export function loadApiConfig(
           lockTimeoutMs: e.DATABASE_LOCK_TIMEOUT_MS,
         };
   const errors = errorReportingConfig(e, profile.profile);
+  // Slack, Teams and Checkout append routes to it, so all of them read the one validated form.
+  const publicUrl = publicUrlOf(e.RELAY_PUBLIC_URL);
   return Object.freeze({
     nodeEnv: e.NODE_ENV,
     profile: profile.profile,
@@ -1271,12 +1285,12 @@ export function loadApiConfig(
       e.RELAY_TEAMS_APP_ID !== undefined &&
       e.RELAY_TEAMS_APP_PASSWORD !== undefined &&
       e.RELAY_TEAMS_TENANT_ID !== undefined &&
-      e.RELAY_PUBLIC_URL !== undefined
+      publicUrl !== null
         ? {
             appId: e.RELAY_TEAMS_APP_ID.toLowerCase(),
             appPassword: e.RELAY_TEAMS_APP_PASSWORD,
             tenantId: e.RELAY_TEAMS_TENANT_ID.toLowerCase(),
-            publicUrl: e.RELAY_PUBLIC_URL.replace(/\/+$/, ''),
+            publicUrl,
           }
         : null,
     secrets: keks?.ok === true ? keks.keks : null,
@@ -1293,7 +1307,7 @@ export function loadApiConfig(
     oidc: flagOn(profile.flags, 'RELAY_OIDC_LOGIN') ? oidcSettings(e) : null,
     signInProviders: signInProvidersOf(e, profile.profile === 'production'),
     saml: flagOn(profile.flags, 'RELAY_SAML_LOGIN') ? samlSettings(e) : null,
-    publicUrl: publicUrlOf(e.RELAY_PUBLIC_URL),
+    publicUrl,
     termsVersion: e.RELAY_TERMS_VERSION,
     accessPolicy: accessPolicyOf(e),
     signup: {
@@ -1311,19 +1325,13 @@ export function loadApiConfig(
     slack:
       flagOn(profile.flags, 'RELAY_SLACK_APPROVALS') &&
       e.RELAY_SLACK_SIGNING_SECRET !== undefined &&
-      e.RELAY_PUBLIC_URL !== undefined
-        ? {
-            signingSecret: e.RELAY_SLACK_SIGNING_SECRET,
-            // The console route is appended to it, so one trailing slash or none reads the same.
-            publicUrl: e.RELAY_PUBLIC_URL.replace(/\/+$/, ''),
-          }
+      publicUrl !== null
+        ? { signingSecret: e.RELAY_SLACK_SIGNING_SECRET, publicUrl }
         : null,
     billing:
       flagOn(profile.flags, 'RELAY_BILLING') && e.STRIPE_WEBHOOK_SECRET !== undefined
         ? {
-            webhookSecrets: e.STRIPE_WEBHOOK_SECRET.split(',')
-              .map((s) => s.trim())
-              .filter((s) => s.length > 0),
+            webhookSecrets: secretList(e.STRIPE_WEBHOOK_SECRET),
             checkout: checkoutOf(e),
           }
         : null,
@@ -1659,7 +1667,7 @@ function accessPolicyOf(e: Parameters<typeof accessPolicyInput>[0]): AccessPolic
  */
 function publicUrlOf(raw: string | undefined): string | null {
   const url = raw === undefined ? null : URL.parse(raw);
-  if (url === null || !secureOrLoopback(url) || url.search !== '' || url.hash !== '') return null;
+  if (url === null || !secureOrLoopback(url) || hasQueryOrFragment(url)) return null;
   return url.href.replace(/\/+$/, '');
 }
 
