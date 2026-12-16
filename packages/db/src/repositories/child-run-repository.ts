@@ -120,6 +120,9 @@ export function createChildRunRepository(
         .where('w.status', '=', 'pending')
         .$if(ws !== undefined, (qb) => qb.where('w.workspace_id', '=', ws ?? ''))
         .where('child.status', 'in', ENDED)
+        // Before the limit: expired waits stay pending until the worker settles them, and would
+        // fill the batch ahead of a wait still owed its result. Delivery checks the clock again.
+        .where(sql<boolean>`w.deadline_at > clock_timestamp()`)
         .orderBy('w.created_at')
         .limit(limit)
         .execute();

@@ -379,4 +379,33 @@ describe('child-run router (REQ-285)', () => {
     expect((await waitpointOf(cancelled)).status).toBe('closed');
     expect((await waitpointOf(timedOut)).status).toBe('timed_out');
   });
+
+  it('REQ-285: an expired wait never takes a slot in the result batch, so a live wait behind it is delivered', async () => {
+    const expired = await parked();
+    await router().pass();
+    const live = await parked();
+    await router().pass();
+    for (const parent of [expired, live]) {
+      const [child] = await childOf(parent);
+      if (child === undefined) throw new Error('no child');
+      // The previous claim pushed every other ready job a day out.
+      await h.db
+        .updateTable('jobs')
+        .set({ run_at: sql<Date>`now()` })
+        .where('run_id', '=', child.id)
+        .execute();
+      await w().end(await w().claim(child.id), 'succeeded', { parent });
+    }
+    // Past its deadline, still pending until the worker's settle marks it timed out.
+    await h.db
+      .updateTable('waitpoints')
+      .set({ deadline_at: sql<Date>`now() - interval '1 minute'` })
+      .where('run_id', '=', expired)
+      .execute();
+    const batch = await createChildRunRepository(h.db).endedChildren(1);
+    expect(batch.map((r) => r.parentRunId)).toEqual([live]);
+    await router().pass();
+    expect((await waitpointOf(live)).status).toBe('received');
+    expect((await waitpointOf(expired)).status).toBe('pending');
+  });
 });
