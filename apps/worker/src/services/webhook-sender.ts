@@ -69,6 +69,17 @@ export interface WebhookSenderRepos {
   readonly secretReads: SecretReader;
 }
 
+/**
+ * The gate visit a waiting-for-approval notice may act on (REQ-461, REQ-462, REQ-464, D-3433):
+ * the pending approval at the node, only while the run is still at the event that parked it.
+ */
+export type PendingGateReader = (
+  workspaceId: string,
+  runId: string,
+  nodeId: string,
+  eventSeq: number,
+) => Promise<{ readonly stepSeq: number; readonly openedAt: Date } | null>;
+
 export interface ApprovalLinks {
   /** The console's origin, without /console. */
   readonly publicUrl: string;
@@ -81,12 +92,11 @@ export interface ApprovalLinks {
     readonly email: string;
     readonly expiresAt: number;
   }): string;
-  /** The pending gate's step_seq and when it opened, or null once decided, closed or never reached. */
-  pendingGate(
-    workspaceId: string,
-    runId: string,
-    nodeId: string,
-  ): Promise<{ readonly stepSeq: number; readonly openedAt: Date } | null>;
+  /**
+   * The gate visit's step_seq and when it opened, while the run still waits at event `eventSeq`;
+   * null once decided, closed, looped past or never reached.
+   */
+  readonly pendingGate: PendingGateReader;
 }
 
 export interface WebhookSenderDeps {
@@ -106,6 +116,8 @@ export interface WebhookSenderDeps {
   };
   /** RELAY_SLACK_APPROVALS: Slack channels get Approve and Reject buttons on a pending approval. */
   readonly slackApprovals?: boolean;
+  /** The gate visit chat buttons name (D-3433); without it a pending approval has no buttons. */
+  readonly pendingGate?: PendingGateReader;
   /** Relay's Teams bot (REQ-462); without it a teams_bot delivery fails as unavailable. */
   readonly teams?: { readonly tokens: TeamsBotTokens; readonly shutdown?: AbortSignal };
   /** Email channels (REQ-463); without it an email delivery fails as having no transport. */
@@ -237,8 +249,16 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
       return { kind: 'failed', status: null, error: 'the workspace key was shredded' };
     if (key === 'corrupt')
       return { kind: 'failed', status: null, error: 'the signing secret does not open; rotate it' };
+    const slackApprovals = deps.slackApprovals === true;
+    let gateStep: number | null;
+    try {
+      gateStep = d.kind === 'slack' && slackApprovals ? await chatGateStep(d) : null;
+    } catch (err) {
+      key.fill(0);
+      return gateReadFailed(d, err);
+    }
     // jsonb hands back the same content each time; this string is what is signed and sent.
-    const body = renderBody(d.kind, d.payload, { slackApprovals: deps.slackApprovals === true });
+    const body = renderBody(d.kind, d.payload, { slackApprovals, gateStep });
     try {
       const res = await deps.post({
         url: d.url,
@@ -261,6 +281,30 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
     } finally {
       key.fill(0);
     }
+  }
+
+  /**
+   * The step_seq of the gate visit a waiting-for-approval delivery's buttons may decide: read for
+   * the event's own visit, so a notice for one that ended goes out without buttons (D-3433).
+   */
+  async function chatGateStep(d: ClaimedDelivery): Promise<number | null> {
+    const gate = approvalGateOf(d.payload);
+    if (gate === null || deps.pendingGate === undefined) return null;
+    const open = await deps.pendingGate(d.workspaceId, gate.runId, gate.nodeId, gate.eventSeq);
+    return open?.stepSeq ?? null;
+  }
+
+  /**
+   * A failed gate read is retried on the delivery's backoff like any failed send, so a lasting
+   * database fault dead-letters the delivery instead of failing the pass forever.
+   */
+  function gateReadFailed(d: ClaimedDelivery, err: unknown): Attempt {
+    deps.log.warn(
+      { webhook_id: d.endpointId, delivery_id: d.id, err },
+      'approval gate read failed',
+    );
+    const what = d.kind === 'email' ? 'approval_links_unavailable' : 'approval_gate_unavailable';
+    return { kind: 'failed', status: null, error: `${what}: gate read failed` };
   }
 
   /**
@@ -299,17 +343,7 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
     try {
       links = await approvalLinksFor(d, to);
     } catch (err) {
-      // A failed gate read is retried on the delivery's backoff like any failed send, so a lasting
-      // database fault dead-letters the delivery instead of failing the pass forever.
-      deps.log.warn(
-        { webhook_id: d.endpointId, delivery_id: d.id, err },
-        'approval link gate read failed',
-      );
-      return {
-        kind: 'failed',
-        status: null,
-        error: 'approval_links_unavailable: gate read failed',
-      };
+      return gateReadFailed(d, err);
     }
     const consoleUrl = deps.approvalLinks?.publicUrl ?? null;
     let facts: RunEmailFacts | null;
@@ -402,14 +436,15 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
     const links = deps.approvalLinks;
     const gate = links === undefined ? null : approvalGateOf(d.payload);
     if (links === undefined || gate === null) return null;
-    const open = await links.pendingGate(d.workspaceId, gate.runId, gate.nodeId);
+    const open = await links.pendingGate(d.workspaceId, gate.runId, gate.nodeId, gate.eventSeq);
     if (open === null) return null;
     const { stepSeq } = open;
     const expiresAt = Math.floor(open.openedAt.getTime() / 1_000) + links.ttlSeconds;
     if (d.attempts === 0 && expiresAt <= Math.floor(now() / 1_000)) return null;
     const url = (decision: 'approve' | 'reject') =>
       `${links.publicUrl}/console/#/approvals/confirm?t=${links.sign({
-        ...gate,
+        runId: gate.runId,
+        nodeId: gate.nodeId,
         stepSeq,
         decision,
         email: to,
@@ -431,6 +466,12 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
    */
   async function sendTeams(d: ClaimedDelivery): Promise<Attempt> {
     const teams = deps.teams;
+    let gateStep: number | null;
+    try {
+      gateStep = await chatGateStep(d);
+    } catch (err) {
+      return gateReadFailed(d, err);
+    }
     if (teams === undefined)
       return {
         kind: 'failed',
@@ -455,7 +496,7 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
       const res = await deps.post({
         url: d.url,
         headers: { authorization: `Bearer ${token}`, 'user-agent': 'Relay-Webhooks/1' },
-        body: renderBody('teams_bot', d.payload),
+        body: renderBody('teams_bot', d.payload, { gateStep }),
       });
       if (res.status >= 200 && res.status < 300) return { kind: 'sent', status: res.status };
       if (res.status === 401) teams.tokens.drop(token);

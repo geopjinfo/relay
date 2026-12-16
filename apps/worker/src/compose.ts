@@ -45,9 +45,9 @@ import {
   type JobRepository,
   type QueueDepth,
   type OperatorUsage,
+  createApprovalRepository,
   createSecretReader,
   createUnitOfWork,
-  createApprovalRepository,
   createWebhookSendRepository,
   createEvalWorkRepository,
   createEmailOutboxRepository,
@@ -71,6 +71,7 @@ import { createEvalRunner, type EvalRunnerDeps } from './services/eval-runner.js
 import {
   createWebhookSender,
   type ApprovalLinks,
+  type PendingGateReader,
   type WebhookEmail,
   WEBHOOK_BATCH,
   WEBHOOK_LEASE_SECONDS,
@@ -929,27 +930,34 @@ export const WEBHOOK_RETENTION_SECONDS = 30 * 24 * 3_600;
 /** How long an emailed approval link stays usable (REQ-464); the verifier caps it at 7 days. */
 const APPROVAL_LINK_TTL_SECONDS = 72 * 3_600;
 
-function approvalLinksFor(
-  links: { readonly secret: string; readonly publicUrl: string },
+/** Reads a notice's gate visit in the delivery's own workspace, as other tenant reads do. */
+function pendingGateReader(
   db: ReturnType<typeof createDb>,
   hooks: Parameters<typeof createUnitOfWork>[2],
+): PendingGateReader {
+  return async (workspaceId, runId, nodeId, eventSeq) => {
+    const uow = createUnitOfWork(
+      db,
+      (ex) => ({ approvals: createApprovalRepository(ex, { workspaceId }) }),
+      { ...hooks, workspaceId },
+    );
+    const { value } = await uow.transaction(async ({ approvals }) => ({
+      ok: true,
+      value: await approvals.pendingGateAt(runId, nodeId, eventSeq),
+    }));
+    return value;
+  };
+}
+
+function approvalLinksFor(
+  links: { readonly secret: string; readonly publicUrl: string },
+  pendingGate: PendingGateReader,
 ): ApprovalLinks {
   return {
     publicUrl: links.publicUrl,
     ttlSeconds: APPROVAL_LINK_TTL_SECONDS,
     sign: (claims) => signApprovalLink(links.secret, claims),
-    async pendingGate(workspaceId, runId, nodeId) {
-      const uow = createUnitOfWork(
-        db,
-        (ex) => ({ approvals: createApprovalRepository(ex, { workspaceId }) }),
-        { ...hooks, workspaceId },
-      );
-      const { value } = await uow.transaction(async ({ approvals }) => ({
-        ok: true,
-        value: await approvals.pendingGateAt(runId, nodeId),
-      }));
-      return value;
-    },
+    pendingGate,
   };
 }
 
@@ -968,11 +976,13 @@ function startWebhooks(
   // delivery is given back with no attempt counted and goes out after the restart.
   const abort = new AbortController();
   const teams = config.teams;
+  const pendingGate = pendingGateReader(db, hooks);
   const sender = createWebhookSender({
     slackApprovals: flagOn(config.flags, 'RELAY_SLACK_APPROVALS'),
+    pendingGate,
     ...(config.approvalLinks === null
       ? {}
-      : { approvalLinks: approvalLinksFor(config.approvalLinks, db, hooks) }),
+      : { approvalLinks: approvalLinksFor(config.approvalLinks, pendingGate) }),
     ...(teams === null
       ? {}
       : {

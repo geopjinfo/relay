@@ -105,7 +105,8 @@ export interface ApprovalPolicyRepository {
   listCurrent(workflowId: string): Promise<ApprovalPolicy[]>;
   /**
    * Appends version `expected + 1` if the newest version is still `expected` (0 for none);
-   * undefined when another write got there first.
+   * undefined when another write got there first. Locks the workflow row first, so a run of it
+   * started while the write is open commits after it and follows the new version for good.
    */
   put(
     workflowId: string,
@@ -264,6 +265,15 @@ export function createApprovalPolicyRepository(
     },
 
     async put(workflowId, nodeId, expected, policy, actor) {
+      // FOR UPDATE conflicts with the KEY SHARE a run insert's foreign key takes on this row, so
+      // no run can start after this version's created_at and commit before it does (D-3443).
+      await db
+        .selectFrom('workflows')
+        .select('id')
+        .where('id', '=', workflowId)
+        .where('workspace_id', '=', ws)
+        .forUpdate()
+        .executeTakeFirst();
       // The PRIMARY KEY makes two writers of the same next version collide; the WHERE makes a
       // writer that read an older version find nothing to insert.
       const row = await db

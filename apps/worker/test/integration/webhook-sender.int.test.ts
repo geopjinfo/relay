@@ -16,6 +16,7 @@ import {
   verifyApprovalLink,
 } from '@relay/clients';
 import {
+  createApprovalRepository,
   createDb,
   createPool,
   createSecretReader,
@@ -38,6 +39,7 @@ import {
   RETRY_DELAYS_SECONDS,
   emailKey,
   type ApprovalLinks,
+  type PendingGateReader,
   type WebhookEmail,
   type WebhookPost,
   type WebhookSender,
@@ -213,6 +215,7 @@ function sender(
     email?: WebhookEmail;
     slackApprovals?: boolean;
     approvalLinks?: ApprovalLinks;
+    pendingGate?: PendingGateReader;
     teams?: { tokens: TeamsBotTokens; shutdown?: AbortSignal };
     post?: (req: WebhookPost) => Promise<{ status: number }>;
   } = {},
@@ -247,6 +250,7 @@ function sender(
     ...(opts.email === undefined ? {} : { email: opts.email }),
     ...(opts.slackApprovals === undefined ? {} : { slackApprovals: opts.slackApprovals }),
     ...(opts.approvalLinks === undefined ? {} : { approvalLinks: opts.approvalLinks }),
+    ...(opts.pendingGate === undefined ? {} : { pendingGate: opts.pendingGate }),
     ...(opts.teams === undefined ? {} : { teams: opts.teams }),
     owner: opts.owner ?? 'worker-a',
     log,
@@ -364,15 +368,18 @@ describe('webhook sender', () => {
         data: {
           run_id: 'run_1',
           workflow_id: 'wf_pay',
+          seq: 3,
           to_status: 'waiting_approval',
           error_code: null,
           current_node_id: 'gate',
         },
       },
     ]);
+    const pendingGate: PendingGateReader = () =>
+      Promise.resolve({ stepSeq: 2, openedAt: new Date() });
     try {
       await db.pool.query(`UPDATE webhook_endpoints SET kind = 'slack' WHERE id = $1`, [ENDPOINT]);
-      expect(await sender({ slackApprovals: true }).pass()).toBe(1);
+      expect(await sender({ slackApprovals: true, pendingGate }).pass()).toBe(1);
     } finally {
       await db.pool.query(`UPDATE webhook_endpoints SET kind = 'standard' WHERE id = $1`, [
         ENDPOINT,
@@ -380,7 +387,7 @@ describe('webhook sender', () => {
     }
     const got = received.at(-1);
     if (got === undefined) throw new Error('nothing received');
-    const value = JSON.stringify({ r: 'run_1', n: 'gate' });
+    const value = JSON.stringify({ r: 'run_1', n: 'gate', s: 2 });
     expect(JSON.parse(got.body)).toMatchObject({
       text: 'Run run_1 of workflow wf_pay is waiting for approval at step gate.',
       blocks: [
@@ -662,6 +669,7 @@ describe('webhook sender', () => {
           data: {
             run_id: 'run_7',
             workflow_id: 'wf_pay',
+            seq: 2,
             to_status: 'waiting_approval',
             current_node_id: 'gate',
           },
@@ -766,7 +774,12 @@ describe('webhook sender', () => {
       {
         type: 'run.waiting_approval',
         timestamp: '2026-12-05T00:00:00.000Z',
-        data: { run_id: 'run_9', to_status: 'waiting_approval', current_node_id: 'gate' },
+        data: {
+          run_id: 'run_9',
+          seq: 2,
+          to_status: 'waiting_approval',
+          current_node_id: 'gate',
+        },
       },
     ]);
     expect(await sender({ email, approvalLinks }).pass()).toBe(1);
@@ -817,7 +830,12 @@ describe('webhook sender', () => {
         {
           type: 'run.waiting_approval',
           timestamp: '2026-12-05T00:00:00.000Z',
-          data: { run_id: 'run_8', to_status: 'waiting_approval', current_node_id: 'gate' },
+          data: {
+            run_id: 'run_8',
+            seq: 2,
+            to_status: 'waiting_approval',
+            current_node_id: 'gate',
+          },
         },
       ]);
       const due = () =>
@@ -1056,6 +1074,7 @@ describe('webhook sender', () => {
         data: {
           run_id: 'run_1',
           workflow_id: 'wf_pay',
+          seq: 3,
           to_status: 'waiting_approval',
           error_code: null,
           current_node_id: 'gate',
@@ -1074,6 +1093,7 @@ describe('webhook sender', () => {
       expect(
         await sender({
           teams: { tokens },
+          pendingGate: () => Promise.resolve({ stepSeq: 2, openedAt: new Date() }),
           post: (req) => {
             posted.push(req);
             return Promise.resolve({ status: 201 });
@@ -1098,12 +1118,12 @@ describe('webhook sender', () => {
               {
                 type: 'Action.Execute',
                 verb: 'relay.approve',
-                data: { r: 'run_1', n: 'gate' },
+                data: { r: 'run_1', n: 'gate', s: 2 },
               },
               {
                 type: 'Action.Execute',
                 verb: 'relay.reject',
-                data: { r: 'run_1', n: 'gate' },
+                data: { r: 'run_1', n: 'gate', s: 2 },
               },
             ],
           },
@@ -1112,6 +1132,152 @@ describe('webhook sender', () => {
     });
     expect(dropped).toEqual([]);
     expect(received).toHaveLength(0);
+  });
+
+  it('REQ-461: chat buttons and email links on a waiting-approval notice name the gate visit its event parked the run at, and a notice for an earlier visit gets none', async () => {
+    const LINK_SECRET = 'approval-link-secret-for-worker-tests-0123';
+    const runId = `run_${randomBytes(6).toString('hex')}`;
+    await realRun(runId);
+    const eventSeq = async () =>
+      (
+        await db.pool.query<{ event_seq: number }>('SELECT event_seq FROM runs WHERE id = $1', [
+          runId,
+        ])
+      ).rows[0]?.event_seq ?? 0;
+    const park = async (stepSeq: number) => {
+      await db.pool.query(`UPDATE runs SET status = 'running' WHERE id = $1`, [runId]);
+      await db.pool.query(
+        `INSERT INTO steps (run_id, step_seq, node_id, node_type, status, attempt, idempotency_key)
+         VALUES ($1, $2::int, 'gate', 'approval', 'waiting', 1, $1 || ':' || $2::text)`,
+        [runId, stepSeq],
+      );
+      await db.pool.query(
+        `INSERT INTO approvals (id, run_id, node_id, step_seq, message)
+         VALUES ('apr_' || $1 || '_' || $2::text, $1, 'gate', $2::int, 'Pay?')`,
+        [runId, stepSeq],
+      );
+      await db.pool.query(
+        `UPDATE runs SET status = 'waiting_approval', current_node_id = 'gate' WHERE id = $1`,
+        [runId],
+      );
+      return eventSeq();
+    };
+    // The first visit is decided in the console, then the run loops back to the same gate.
+    const first = await park(1);
+    await db.pool.query(
+      `UPDATE approvals SET status = 'approved', decided_by = 'ana', decided_at = now()
+        WHERE run_id = $1 AND step_seq = 1`,
+      [runId],
+    );
+    await db.pool.query(
+      `UPDATE steps SET status = 'succeeded' WHERE run_id = $1 AND step_seq = 1`,
+      [runId],
+    );
+    const second = await park(3);
+    const notice = async (seq: number) => {
+      const id = await delivery({}, 'run.waiting_approval');
+      await db.pool.query(`UPDATE webhook_deliveries SET payload = $2 WHERE id = $1`, [
+        id,
+        {
+          type: 'run.waiting_approval',
+          timestamp: '2026-12-05T00:00:00.000Z',
+          data: {
+            run_id: runId,
+            workflow_id: 'wf_pay',
+            seq,
+            to_status: 'waiting_approval',
+            current_node_id: 'gate',
+          },
+        },
+      ]);
+    };
+    // As compose reads it: in the delivery's workspace, as the worker role.
+    const pendingGate: PendingGateReader = async (workspaceId, run, node, seq) => {
+      const uow = createUnitOfWork(
+        createDb(workerPool),
+        (ex) => ({ approvals: createApprovalRepository(ex, { workspaceId }) }),
+        { workspaceId },
+      );
+      const read = await uow.transaction(async ({ approvals }) => ({
+        ok: true,
+        gate: await approvals.pendingGateAt(run, node, seq),
+      }));
+      return read.gate;
+    };
+    const sentChat = async (): Promise<string[]> => {
+      const bodies: string[] = [];
+      for (const seq of [first, second]) {
+        await notice(seq);
+        expect(
+          await sender({
+            slackApprovals: true,
+            pendingGate,
+            teams: { tokens: { get: () => Promise.resolve('t'), drop: () => undefined } },
+            post: (req) => {
+              bodies.push(req.body);
+              return Promise.resolve({ status: 200 });
+            },
+          }).pass(),
+        ).toBe(1);
+      }
+      return bodies;
+    };
+    try {
+      await db.pool.query(`UPDATE webhook_endpoints SET kind = 'slack' WHERE id = $1`, [ENDPOINT]);
+      const [oldSlack, newSlack] = await sentChat();
+      expect(oldSlack).not.toContain('relay_approve');
+      expect(newSlack).toContain(JSON.stringify(JSON.stringify({ r: runId, n: 'gate', s: 3 })));
+    } finally {
+      await db.pool.query(`UPDATE webhook_endpoints SET kind = 'standard' WHERE id = $1`, [
+        ENDPOINT,
+      ]);
+    }
+    await asTeamsBot(async () => {
+      const [oldCard, newCard] = await sentChat();
+      expect(oldCard).not.toContain('relay.approve');
+      expect(newCard).toContain('"s":3');
+    });
+    const mails: EmailMessage[] = [];
+    const email: WebhookEmail = {
+      transport: {
+        name: 'fake',
+        send: (message) => {
+          mails.push(message);
+          return Promise.resolve({ messageId: 'em_v', status: 200, replayed: false });
+        },
+      },
+      from: 'relay@example.com',
+      credential: 're_test_only',
+      allowedDomains: [],
+      timeoutMs: 2_000,
+      templates: TEMPLATES,
+    };
+    const approvalLinks: ApprovalLinks = {
+      publicUrl: 'https://relay.example.com',
+      ttlSeconds: 3_600,
+      sign: (claims) => signApprovalLink(LINK_SECRET, claims),
+      pendingGate,
+    };
+    await db.pool.query(
+      `UPDATE webhook_endpoints SET kind = 'email', url = 'mailto:ops@example.com' WHERE id = $1`,
+      [ENDPOINT],
+    );
+    try {
+      for (const seq of [first, second]) {
+        await notice(seq);
+        expect(await sender({ email, approvalLinks }).pass()).toBe(1);
+      }
+    } finally {
+      await db.pool.query(
+        `UPDATE webhook_endpoints SET kind = 'standard', url = $2 WHERE id = $1`,
+        [ENDPOINT, `${base}/hook?token=t`],
+      );
+    }
+    const [oldMail, newMail] = mails;
+    expect(oldMail?.text).not.toContain('approvals/confirm');
+    const token = /approvals\/confirm\?t=([\w.-]+)/.exec(newMail?.text ?? '')?.[1] ?? '';
+    const claims = verifyApprovalLink(LINK_SECRET, token, Math.floor(Date.now() / 1_000));
+    expect(claims.ok && claims.claims.stepSeq).toBe(3);
   });
 
   it("REQ-462: a teams_bot delivery fails without the bot, off Microsoft's hosts, without a token, and a 401 drops the token", async () => {

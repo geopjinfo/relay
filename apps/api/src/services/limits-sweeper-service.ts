@@ -1,6 +1,7 @@
 import type { CancelReason, OverLimitKey, RunRepository, UnitOfWork } from '@relay/db';
 import type { AuditSource } from '../lib/audit-source.js';
 import type { Logger } from '../observability/logger.js';
+import { currentWorkspaceId } from '../tenancy/request-tenant.js';
 import type { CancelService } from './cancel-service.js';
 
 /** The sweeper's own audit source: no person and no request asked for these cancels. */
@@ -45,7 +46,8 @@ const MAX_ROUNDS = 10;
  * and a run already terminal or already flagged is simply skipped.
  */
 export function createLimitsSweeper(opts: LimitsSweeperOptions): LimitsSweeper {
-  let resumeAt: OverLimitKey | undefined;
+  // One cursor per workspace: the multi-mode loop runs this sweeper once for each in turn.
+  const resumeAt = new Map<string, OverLimitKey>();
 
   async function round(
     after: OverLimitKey | undefined,
@@ -88,16 +90,17 @@ export function createLimitsSweeper(opts: LimitsSweeperOptions): LimitsSweeper {
 
   async function sweep(): Promise<number> {
     let total = 0;
+    const ws = currentWorkspaceId();
     // Each round pages past the last, and a pass that stops early resumes there next time, so
     // runs that keep failing can never hide newer ones; the end of the list starts over.
     for (let i = 0; i < MAX_ROUNDS; i += 1) {
-      const r = await round(resumeAt);
+      const r = await round(resumeAt.get(ws));
       total += r.acted;
-      if (r.seen < opts.batch) {
-        resumeAt = undefined;
+      if (r.seen < opts.batch || r.last === undefined) {
+        resumeAt.delete(ws);
         break;
       }
-      resumeAt = r.last;
+      resumeAt.set(ws, r.last);
     }
     return total;
   }
