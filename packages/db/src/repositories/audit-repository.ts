@@ -271,12 +271,23 @@ async function sealPass(db: Kysely<Database>): Promise<SealOutcome> {
             last_id: end.id,
             prev_hash: prev,
             hash: auditSealHash(prev, list),
+            month_counts: JSON.stringify(monthCounts(list)),
           })
           .execute();
         seals += 1;
       }
       return { ran: true, seals, events: rows.rows.length };
     });
+}
+
+/** How many rows fall in each UTC month, keyed `YYYY-MM` as the row's `occurred_at` starts. */
+export function monthCounts(rows: readonly SealedAuditRow[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const r of rows) {
+    const month = r.occurred_at.slice(0, 7);
+    counts[month] = (counts[month] ?? 0) + 1;
+  }
+  return counts;
 }
 
 /** Creates this month's audit partition and the next `monthsAhead` (REQ-215); returns how many. */

@@ -1564,7 +1564,7 @@ It prints each partition it dropped. The seals stay, so the retired range is sti
 
 **Reading and checking the trail (REQ-215b).** Owners and admins can page it with `GET /audit-events` (filters: `from`, `to`, `actorType`, `actorId`, `area`, `action`, `targetType`, `targetId`, `channel`, `outcome`), export it with `GET /audit-events/export?format=csv` or `jsonl`, and check it with `GET /audit-events/verify?from=...&to=...`. If verify says `broken`, its `broken.seq` names the first seal whose rows no longer hash to it:
 - `hash_mismatch` or `count_mismatch` means a row was changed or added after sealing, which only the owner role can do. Treat it as an incident and compare with a backup.
-- `rows_missing` means rows were deleted after sealing. Seals at the start of the kept range that lost their oldest rows to retention are not an error: verify links them, skips rehashing them and counts them in `seals_retired`. That needs a seal written before the oldest kept month, so a fresh install never retires one.
+- `rows_missing` means rows were deleted after sealing. Seals at the start of the kept range that lost rows to retention are not an error: verify links them, skips rehashing them and counts them in `seals_retired`. Each seal records its rows per month (migration 0229), so a seal is retired only when exactly its dropped months' rows are gone; a seal written before that migration needs a seal written before the oldest kept month, so a fresh install never retires one.
 - `pending` means the sealer hasn't reached those events yet. Check the worker is up and `AUDIT_SEAL_MS`.
 
 A range of more than 100,000 events, or an export of more than 50,000, is refused with `range_too_large`: split it by `from` and `to`.

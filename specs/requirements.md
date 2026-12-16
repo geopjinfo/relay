@@ -894,7 +894,7 @@ Part one is local login (D-288), part two OIDC sign-in (D-289), part three the c
   - `rows_missing`: rows were deleted.
   - `chain_gap`: a seal is missing or out of order.
   - `unsealed_gap`: sealed-range rows that no seal covers.
-- Leading seals written before a day into the oldest monthly partition still attached may have lost rows to retention. They are linked but not rehashed, and counted in `seals_retired`, not broken. That applies only once a month older than that partition existed (some seal was written before it), and only to a seal whose first row is gone, since retention takes the oldest rows (D-395).
+- Leading seals may have lost rows to retention. Each seal records how many of its rows fell in each UTC month (`month_counts`, migration 0229), and a leading seal is linked but not rehashed, counted in `seals_retired`, only when it holds none of its rows from months before the oldest monthly partition still attached and all of them from the rest; any other loss is `rows_missing`, whatever the seal's date. A seal written before that column falls back to the date rule: written before a day into that partition, once a month older than it existed (some seal was written before it), and only when its first row is gone (D-395, D-3458).
 - Verify also reports how many events it checked and how many are still unsealed. A window whose seals hold more than 100,000 events is a 422 `range_too_large`.
 - Export takes the list's filters and `format` (`jsonl`, the default, or `csv`). It answers a file: `application/x-ndjson` or `text/csv`, with `content-disposition: attachment` and `cache-control: no-store`. It holds at most 50,000 events; more is a 422 `range_too_large`.
 - CSV cells that a spreadsheet would read as a formula get a leading `'`.
