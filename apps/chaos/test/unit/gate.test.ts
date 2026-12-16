@@ -25,8 +25,12 @@ function rawStatus(port: number, target: string): Promise<string> {
       socket.write(`GET ${target} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`);
     });
     let text = '';
-    socket.on('data', (d: Buffer) => (text += d.toString()));
-    socket.on('end', () => resolve(text.split('\r\n')[0] ?? ''));
+    socket.on('data', (d: Buffer) => {
+      text += d.toString();
+    });
+    socket.on('end', () => {
+      resolve(text.split('\r\n')[0] ?? '');
+    });
     socket.on('error', reject);
   });
 }
@@ -225,7 +229,12 @@ describe('REQ-491: chaos gate', () => {
     g.clock.t += 2_000;
 
     let release: () => void = () => undefined;
-    listing = () => new Promise((r) => (release = () => r([WORKER])));
+    listing = () =>
+      new Promise((r) => {
+        release = () => {
+          r([WORKER]);
+        };
+      });
     const first = g.call('POST', '/kill/abc123def456');
     await new Promise((r) => setTimeout(r, 50));
     g.clock.t += 60_000;

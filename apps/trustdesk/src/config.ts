@@ -48,7 +48,7 @@ export const TRUSTDESK_ENV_SCHEMA = z
   })
   .superRefine((e, ctx) => {
     if (!URL.canParse(e.TRUSTDESK_RELAY_URL)) return;
-  const u = new URL(e.TRUSTDESK_RELAY_URL);
+    const u = new URL(e.TRUSTDESK_RELAY_URL);
     const allowed = ['localhost', '127.0.0.1', '[::1]', ...e.TRUSTDESK_RELAY_HTTP_HOSTS];
     if (u.protocol === 'http:' && !allowed.includes(u.hostname)) {
       ctx.addIssue({

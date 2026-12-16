@@ -26,8 +26,12 @@ function rawStatus(port: number, target: string): Promise<string> {
       socket.write(`GET ${target} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`);
     });
     let text = '';
-    socket.on('data', (d: Buffer) => (text += d.toString()));
-    socket.on('end', () => resolve(text.split('\r\n')[0] ?? ''));
+    socket.on('data', (d: Buffer) => {
+      text += d.toString();
+    });
+    socket.on('end', () => {
+      resolve(text.split('\r\n')[0] ?? '');
+    });
     socket.on('error', reject);
   });
 }

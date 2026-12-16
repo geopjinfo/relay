@@ -103,8 +103,13 @@ function boundedNumber(schema: Record<string, unknown>, integer: boolean): numbe
   return lower === -Infinity ? Math.min(0, upper) : lower;
 }
 
-const LOWER = ['minimum', 'exclusiveMinimum', 'minLength', 'minItems'] as const;
-const UPPER = ['maximum', 'exclusiveMaximum', 'maxLength'] as const;
+const LOWER: ReadonlySet<string> = new Set([
+  'minimum',
+  'exclusiveMinimum',
+  'minLength',
+  'minItems',
+]);
+const UPPER: ReadonlySet<string> = new Set(['maximum', 'exclusiveMaximum', 'maxLength']);
 
 /**
  * One schema an answer must meet for every `allOf` branch and the keywords beside it: the
@@ -132,9 +137,9 @@ function mergeAllOf(
   const items: unknown[] = [];
   for (const part of parts) {
     for (const [key, value] of Object.entries(part)) {
-      if ((LOWER as readonly string[]).includes(key) && typeof value === 'number') {
+      if (LOWER.has(key) && typeof value === 'number') {
         merged[key] = Math.max(num(merged[key]) ?? -Infinity, value);
-      } else if ((UPPER as readonly string[]).includes(key) && typeof value === 'number') {
+      } else if (UPPER.has(key) && typeof value === 'number') {
         merged[key] = Math.min(num(merged[key]) ?? Infinity, value);
       } else if (key === 'properties' && isRecord(value)) {
         for (const [name, sub] of Object.entries(value)) (props[name] ??= []).push(sub);
