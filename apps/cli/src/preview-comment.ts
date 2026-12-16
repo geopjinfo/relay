@@ -1,4 +1,5 @@
 import { appendFileSync, readFileSync, statSync } from 'node:fs';
+import { CREDENTIAL_TRANSPORT_RULE, credentialTransportOk } from '@relay/engine';
 import { ApiFailure, EXIT, UsageError, type ExitCode } from './common.js';
 import { field, GitHub, REPO, SHA, type Fetch, type GitHubEnv } from './github-api.js';
 import { PREVIEW_MARKER, renderPreview } from './preview-markdown.js';
@@ -125,6 +126,9 @@ export async function previewComment(
   } catch {
     throw new UsageError('GITHUB_API_URL must be a URL');
   }
+  // The Actions job token rides every call as a bearer header.
+  if (!credentialTransportOk(env.apiUrl))
+    throw new UsageError(`GITHUB_API_URL must be ${CREDENTIAL_TRANSPORT_RULE}`);
   const report = readReport(opts.report);
   const markdown = renderPreview({
     base: report.base,

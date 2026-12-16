@@ -155,6 +155,28 @@ describe('relay CLI workflow files', () => {
     ]);
   });
 
+  it('REQ-269: the token never goes to a public http url from env, login or a saved login', async () => {
+    const XDG_CONFIG_HOME = tmp();
+    const loginFile = join(XDG_CONFIG_HOME, 'relay', 'config.json');
+    expect(loadCliConfig({ XDG_CONFIG_HOME, RELAY_URL: 'http://relay.example' }).ok).toBe(false);
+    for (const url of ['http://localhost:8080', 'http://relay:8080', 'https://relay.example'])
+      expect(loadCliConfig({ XDG_CONFIG_HOME, RELAY_URL: url }).ok, url).toBe(true);
+    const api = fakeApi({ 'GET /workflows': json([]) });
+    const plain = await run(['login', '--url', 'http://relay.example'], api.fetch, {
+      config: testConfig(loginFile),
+      readStdin: () => Promise.resolve('tok'),
+    });
+    expect(plain.code).toBe(EXIT.usage);
+    expect(api.calls).toEqual([]);
+    mkdirSync(join(XDG_CONFIG_HOME, 'relay'), { recursive: true });
+    writeFileSync(loginFile, JSON.stringify({ url: 'http://relay.example', token: 'tok_saved' }));
+    const saved = loadCliConfig({ XDG_CONFIG_HOME });
+    expect(saved.ok ? [saved.config.url, saved.config.token] : null).toEqual([
+      'http://localhost:8080',
+      undefined,
+    ]);
+  });
+
   it('REQ-502: the saved login is read back, env wins, and its token only goes to its url', () => {
     const XDG_CONFIG_HOME = tmp();
     const loginFile = join(XDG_CONFIG_HOME, 'relay', 'config.json');
@@ -502,7 +524,7 @@ describe('relay CLI workflow files', () => {
     expect([res.code, res.err]).toEqual([
       EXIT.failed,
       [
-        "relay: can't reach http://relay.test: fetch failed",
+        "relay: can't reach https://relay.test: fetch failed",
         'restored wf_cli version 2, which served before',
       ],
     ]);

@@ -1,11 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { CREDENTIAL_TRANSPORT_RULE, credentialTransportOk } from '@relay/engine';
 import { z } from 'zod';
 
 // The CLI's environment. Nothing else in apps/cli reads process.env.
 const CLI_ENV_SCHEMA = z.object({
-  RELAY_URL: z.url().optional(),
+  // The token rides every request as a bearer header (D-3438).
+  RELAY_URL: z
+    .url()
+    .refine(credentialTransportOk, `must be ${CREDENTIAL_TRANSPORT_RULE}`)
+    .optional(),
   RELAY_TOKEN: z.string().min(1).optional(),
   XDG_CONFIG_HOME: z.string().min(1).optional(),
   // Read by `relay preview-comment` only, which checks them; an odd value must not stop the
@@ -17,7 +22,10 @@ const CLI_ENV_SCHEMA = z.object({
 });
 
 /** What `relay login` saves (REQ-502). */
-export const SAVED_LOGIN = z.strictObject({ url: z.url(), token: z.string().min(1) });
+export const SAVED_LOGIN = z.strictObject({
+  url: z.url().refine(credentialTransportOk),
+  token: z.string().min(1),
+});
 export type SavedLogin = z.infer<typeof SAVED_LOGIN>;
 
 const DEFAULT_URL = 'http://localhost:8080';
