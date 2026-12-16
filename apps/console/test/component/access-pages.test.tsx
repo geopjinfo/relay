@@ -55,7 +55,8 @@ const PREVIEW: InvitePreview = {
   email: 'grace@acme.io',
   org_role: 'member',
   workspaces: [{ name: 'Production', role: 'editor' }],
-  expires_at: '2026-12-16T10:00:00.000Z',
+  // Three days from the run, so the invite is still open whenever the suite runs.
+  expires_at: new Date(Date.now() + 3 * 24 * 3_600_000).toISOString(),
 };
 
 /** Lets the last test's hashchange fire first, so it can't re-route this test's page. */
