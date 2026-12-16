@@ -93,7 +93,9 @@ function operationField(f: OperationField): FormField {
   return {
     key: `${f.group}.${f.name}`,
     label: plainText(`${GROUP_LABEL[f.group]}: ${f.name}`),
-    kind: f.options.length > 0 ? 'select' : f.type === 'json' ? 'json' : 'text',
+    kind:
+      f.options.length > 0 ? 'select' : f.type === 'json' || f.type === 'array' ? 'json' : 'text',
+    ...(f.type === 'array' ? { list: true } : {}),
     required: f.required,
     options: f.options.map((v) => ({ value: v, label: plainText(v) })),
     ...(f.description === undefined ? {} : { help: plainText(f.description) }),
