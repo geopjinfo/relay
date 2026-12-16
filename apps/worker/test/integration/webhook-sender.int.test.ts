@@ -215,6 +215,7 @@ function sender(
     approvalLinks?: ApprovalLinks;
     teams?: { tokens: TeamsBotTokens; shutdown?: AbortSignal };
     post?: (req: WebhookPost) => Promise<{ status: number }>;
+    now?: () => number;
   } = {},
 ): WebhookSender {
   const kdb = createDb(workerPool);
@@ -251,6 +252,7 @@ function sender(
     owner: opts.owner ?? 'worker-a',
     log,
     random: () => 0.5,
+    ...(opts.now === undefined ? {} : { now: opts.now }),
     ...(opts.abort === undefined ? {} : { stopping: () => opts.abort?.signal.aborted === true }),
   });
 }
@@ -994,6 +996,67 @@ describe('webhook sender', () => {
       };
       expect(await sender({ cipher: down, email: ok }).pass()).toBe(1);
       expect(await row(sent)).toMatchObject({ state: 'succeeded', last_status: 250 });
+    } finally {
+      await db.pool.query(
+        `UPDATE webhook_endpoints SET kind = 'standard', url = $2 WHERE id = $1`,
+        [ENDPOINT, `${base}/hook?token=t`],
+      );
+    }
+  });
+
+  it('REQ-463: an email whose preparation used up the delivery lease is given back unsent; the send gets only what is left', async () => {
+    const sends: AbortSignal[] = [];
+    const ok: WebhookEmail = {
+      transport: {
+        name: 'smtp',
+        send: (_message, { signal }) => {
+          sends.push(signal);
+          return Promise.resolve({ messageId: 'em_l', status: 250, replayed: false });
+        },
+      },
+      from: 'relay@example.com',
+      credential: null,
+      allowedDomains: [],
+      timeoutMs: 50_000,
+      templates: TEMPLATES,
+    };
+    /** A clock that jumps `ms` once the claim has read it. */
+    const after = (ms: number) => {
+      let reads = 0;
+      return () => Date.now() + (reads++ === 0 ? 0 : ms);
+    };
+    await db.pool.query(
+      `UPDATE webhook_endpoints SET kind = 'email', url = 'mailto:ops@example.com' WHERE id = $1`,
+      [ENDPOINT],
+    );
+    try {
+      const late = await delivery();
+      expect(await sender({ email: ok, now: after(55_000) }).pass()).toBe(1);
+      expect(sends).toHaveLength(0);
+      expect(await row(late)).toMatchObject({ state: 'pending', attempts: 0, lease_owner: null });
+      await db.pool.query(`UPDATE webhook_deliveries SET state = 'dead' WHERE id = $1`, [late]);
+
+      // 47 s gone: the send may run the 3 s left before the margin, not its own 50 s cap.
+      const tight = await delivery();
+      const hang: WebhookEmail = {
+        ...ok,
+        transport: {
+          name: 'smtp',
+          send: (_message, { signal }) =>
+            new Promise((_resolve, reject) => {
+              sends.push(signal);
+              signal.addEventListener('abort', () => {
+                reject(new UpstreamError('upstream_timeout', 'transient', 'cut short'));
+              });
+            }),
+        },
+      };
+      const started = Date.now();
+      expect(await sender({ email: hang, now: after(47_000) }).pass()).toBe(1);
+      expect(Date.now() - started).toBeLessThan(5_000);
+      expect(sends).toHaveLength(1);
+      expect(await row(tight)).toMatchObject({ attempts: 1, lease_owner: null });
+      await db.pool.query(`UPDATE webhook_deliveries SET state = 'dead' WHERE id = $1`, [tight]);
     } finally {
       await db.pool.query(
         `UPDATE webhook_endpoints SET kind = 'standard', url = $2 WHERE id = $1`,
