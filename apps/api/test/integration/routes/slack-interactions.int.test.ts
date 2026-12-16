@@ -95,6 +95,8 @@ interface Press {
   readonly action: 'relay_approve' | 'relay_reject' | 'something_else';
   readonly runId: string;
   readonly nodeId?: string;
+  /** The gate's step_seq the message was posted for; null sends a value from before the binding. */
+  readonly stepSeq?: number | null;
   readonly reason?: string;
   readonly responseUrl?: string;
 }
@@ -109,7 +111,11 @@ function body(p: Press): string {
       {
         action_id: p.action,
         block_id: 'relay_decide',
-        value: JSON.stringify({ r: p.runId, n: p.nodeId ?? GATE }),
+        value: JSON.stringify({
+          r: p.runId,
+          n: p.nodeId ?? GATE,
+          ...(p.stepSeq === null ? {} : { s: p.stepSeq ?? 1 }),
+        }),
       },
     ],
     state: {
@@ -488,6 +494,42 @@ describe('/integrations/slack/interactions (production, RELAY_SLACK_APPROVALS on
     expect((await approval(approvalId)).status).toBe('rejected');
   });
 
+  it('REQ-461: a button from an earlier visit to a gate the run looped back to decides nothing there and says how its own visit ended', async () => {
+    await linked('approver', 'U0LOOP');
+    const { runId, approvalId } = await pending();
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/approvals/${approvalId}/approve`,
+      headers: { ...AUTH, ...JSON_TYPE },
+      payload: JSON.stringify({}),
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    // The worker moves past the first visit's gate step before the run loops back to it.
+    await h.db
+      .updateTable('steps')
+      .set({ status: 'succeeded' })
+      .where('run_id', '=', runId)
+      .where('step_seq', '=', 1)
+      .execute();
+    const again = `apr_loop_${String((seq += 1))}`;
+    await pauseAtApproval(h.db, runId, { approvalId: again, stepSeq: 3 });
+    await press({ slackUser: 'U0LOOP', action: 'relay_reject', runId, stepSeq: 1, reason: 'old' });
+    expect((await lastReply()).reply).toEqual({
+      kind: 'final',
+      text: `Approval for run ${runId} of workflow ${EXPENSE} at step ${GATE}: approved in Relay.`,
+    });
+    expect((await approval(again)).status).toBe('pending');
+    // A message from before the binding names no visit, so it decides nothing either.
+    replies.length = 0;
+    await press({ slackUser: 'U0LOOP', action: 'relay_approve', runId, stepSeq: null });
+    expect((await lastReply()).reply.kind).toBe('private');
+    expect((await approval(again)).status).toBe('pending');
+    replies.length = 0;
+    await press({ slackUser: 'U0LOOP', action: 'relay_approve', runId, stepSeq: 3 });
+    expect((await lastReply()).reply.text).toMatch(/^Approved by <@U0LOOP>/);
+    expect((await approval(again)).status).toBe('approved');
+  });
+
   it('REQ-461: a reply Slack fails to take leaves the 200 and the decision in place', async () => {
     await linked('approver', 'U0DOWN');
     const { runId, approvalId } = await pending();
@@ -534,7 +576,7 @@ describe('/integrations/slack/interactions (production, RELAY_SLACK_APPROVALS on
           actions: actions.map((a) => ({
             ...a,
             action_id: 'relay_approve',
-            value: JSON.stringify({ r: runId, n: GATE }),
+            value: JSON.stringify({ r: runId, n: GATE, s: 1 }),
           })),
         }),
       }).toString();

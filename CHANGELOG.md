@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- A Slack button, Teams card or approval email from an earlier visit to a gate can no longer decide the run's later visit to the same gate (REQ-461, D-3433, #1604). Buttons and card actions now carry the gate's step, a press or Teams refresh on an older message shows how its own visit ended, and a notice sent after its visit ended has no buttons or links. Slack and Teams messages posted before this release decide nothing; decide those approvals in the console.
+
 ## [v2.0.2] - 2026-12-16
 
 ### Changed

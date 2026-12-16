@@ -202,6 +202,7 @@ export function slackInteractionRoutes(deps: {
               action: kind,
               runId: target.data.r,
               nodeId: target.data.n,
+              stepSeq: target.data.s ?? null,
               ...(() => {
                 const reason = reasonOf(p.state);
                 return reason === undefined ? {} : { reason };
