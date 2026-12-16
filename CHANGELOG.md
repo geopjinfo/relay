@@ -11,9 +11,13 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - A member whose project grant caps them can no longer remove the loaded examples, which deleted drafts across the workspace (REQ-451, D-3442, #1620).
 - Two password reset or verification requests at once for one account or address queue one link, not two (REQ-721, D-3442, #1620).
 - `relay pull` no longer creates a test case folder outside the checkout when a parent of `relay/tests` is a link (REQ-337, D-3442, #1620).
-- A console error whose message changed after its stack was taken is reported without frames, so no old message line can reach Sentry (REQ-474, D-3442, #1620).
+- A console error whose message changed after its stack was taken, shortened included, is reported without frames, so no old message line can reach Sentry (REQ-474, D-3442, #1620).
 - An operator change that answers after sign-out no longer puts the org's detail back in the console's cache (REQ-211, D-3442, #1620).
-- Forget key on the AI add-ons panel says so when the browser kept the key, instead of showing it as removed (REQ-653, D-3442, #1620).
+- Forget key on the AI add-ons panel says so when the browser kept the key, instead of showing it as removed, and succeeds where the browser blocks storage (REQ-653, D-3442, #1620).
+- A password user is no longer linked to an org's SSO provider by email when the org lifts enforcement during the sign-in (REQ-736, D-3442, #1620).
+- An org's TOTP rule for owners and admins reaches sign-ins in every workspace of the org at once, not after the settings cache expires (REQ-450, D-3442, #1620).
+- A protected service written with a zero-padded port, such as `http://model:09212`, is now refused by address to an org egress destination (REQ-719, D-3442, #1620).
+- The api and worker refuse to start when OTLP export headers or a Sentry DSN would be sent over plain http to a host other than loopback or a one-word service name, and the api when a Redis password would (REQ-274, REQ-474, REQ-587, D-3442, #1620).
 - TrustDesk masks phone and card numbers written in full-width digits, and a phone written `+431234567` (REQ-547, D-3442, #1620).
 - A recordings file that has to be created again while the worker runs is owner-only (REQ-551, D-3442, #1620).
 - A failed semantic cache read or write in Prism-lite logs the error code only, never text from the answer (REQ-524, D-3442, #1620).
