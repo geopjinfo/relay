@@ -3,6 +3,9 @@
 -- SSO sign-in (0172) added people to an org past its plan's members limit: the join and the
 -- create now answer 'plan_full' when the person would be one more than the limit allows, checked
 -- under the same workspace member lock the join already holds.
+-- The worker's AI spend check (0182) read the base plan alone, so an operator's override never
+-- capped a step, and it summed run-step spend alone, so operator-key calls outside runs
+-- (ai_operator_usage, 0180) that the usage page shows never counted against the limit.
 SET lock_timeout = '5s';
 
 DO $$
@@ -124,6 +127,56 @@ BEGIN
       INSERT INTO org_memberships (user_id, org_id, role) VALUES (p_user, p_org_id, 'member');
       INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES (v_ws, p_user, v_role);
       RETURN 'created';
+    END
+    $body$
+  $f$, current_schema());
+
+  -- As 0182, with the effective limit and off-run operator spend.
+  EXECUTE format($f$
+    CREATE OR REPLACE FUNCTION relay_plan_ai_spend(
+      p_workspace_id text, p_run_id text, p_step_seq integer, p_attempt integer)
+      RETURNS TABLE (readable boolean, plan_limit bigint, spent bigint, held bigint)
+      LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, %I, pg_temp
+    AS $body$
+    DECLARE
+      v_org text;
+      v_raw jsonb;
+      v_limit bigint;
+      v_month timestamptz := date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC';
+    BEGIN
+      IF p_workspace_id IS DISTINCT FROM current_setting('relay.workspace_id', true) THEN
+        RAISE EXCEPTION 'relay_plan_ai_spend: %% is not the transaction''s workspace', p_workspace_id
+          USING ERRCODE = '42501';
+      END IF;
+      -- The override wins key by key, an explicit null included, as org-plan-repository reads it.
+      SELECT w.org_id,
+             (p.limits || coalesce(p.limits_override, '{}'::jsonb)) -> 'ai_spend_micros_per_month'
+        INTO v_org, v_raw
+        FROM workspaces w LEFT JOIN org_plans p ON p.org_id = w.org_id
+       WHERE w.id = p_workspace_id;
+      IF v_raw IS NULL OR jsonb_typeof(v_raw) = 'null' THEN
+        RETURN;
+      END IF;
+      IF jsonb_typeof(v_raw) <> 'number' OR NOT (v_raw #>> '{}') ~ '^[0-9]{1,18}$' THEN
+        RETURN QUERY SELECT false, NULL::bigint, NULL::bigint, NULL::bigint;
+        RETURN;
+      END IF;
+      v_limit := (v_raw #>> '{}')::bigint;
+      PERFORM pg_advisory_xact_lock(hashtextextended('relay.ai_plan_holds:' || v_org, 0));
+      RETURN QUERY
+        SELECT true, v_limit,
+          (SELECT coalesce(sum(l.cost_micros), 0)::bigint
+             FROM workspaces w JOIN ai_cost_ledger l ON l.workspace_id = w.id
+            WHERE w.org_id = v_org AND l.created_at >= v_month AND l.operator_key)
+          -- Calls outside runs are booked only on the operator's key (0180).
+          + (SELECT coalesce(sum(o.cost_micros), 0)::bigint
+               FROM workspaces w JOIN ai_operator_usage o ON o.workspace_id = w.id
+              WHERE w.org_id = v_org AND o.created_at >= v_month),
+          (SELECT coalesce(sum(h.hold_micros), 0)::bigint
+             FROM workspaces w JOIN ai_budget_holds h ON h.workspace_id = w.id
+            WHERE w.org_id = v_org AND h.plan_hold AND h.expires_at > now()
+              AND NOT (h.run_id = p_run_id AND h.step_seq = p_step_seq
+                       AND h.attempt = p_attempt));
     END
     $body$
   $f$, current_schema());

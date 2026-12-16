@@ -139,7 +139,8 @@ beforeEach(async () => {
   ownerWs = 'ws_default';
   await db.pool.query(`UPDATE jobs SET state = 'done', lease_owner = NULL, lease_expires_at = NULL;
     DELETE FROM ai_budget_holds; DELETE FROM ai_budgets; DELETE FROM ai_cost_ledger;
-    UPDATE org_plans SET limits = '{}' WHERE org_id = 'org_default'`);
+    DELETE FROM ai_operator_usage;
+    UPDATE org_plans SET limits = '{}', limits_override = NULL WHERE org_id = 'org_default'`);
 });
 afterAll(async () => {
   for (const p of pools) await p.end();
@@ -641,6 +642,51 @@ describe('plan AI spend limit in the worker (REQ-752)', () => {
     const next = await trigger(definition());
     await runOnce(next, new FakeAiProvider({ mode: 'canned' }), { multi: true });
     expect((await state(next)).run?.error?.code).toBe('plan_limit_reached');
+  });
+
+  it("REQ-752: the operator's AI spend override caps the step when the base plan has no cap", async () => {
+    await db.pool.query(
+      `UPDATE org_plans SET limits_override = '{"ai_spend_micros_per_month": 5000}'
+        WHERE org_id = 'org_default'`,
+    );
+    await booked('ws_sibling', 4_999);
+    const provider = new FakeAiProvider({ mode: 'canned' });
+    const runId = await trigger(definition());
+    await runOnce(runId, provider, { multi: true });
+    expect(provider.calls).toHaveLength(0);
+    expect((await state(runId)).run).toMatchObject({
+      status: 'failed',
+      error: { code: 'plan_limit_reached' },
+    });
+    // An explicit null override lifts a base cap, as the plan gate reads it.
+    await planLimit(5_000);
+    await db.pool.query(
+      `UPDATE org_plans SET limits_override = '{"ai_spend_micros_per_month": null}'
+        WHERE org_id = 'org_default'`,
+    );
+    const lifted = await trigger(definition());
+    await runOnce(lifted, provider, { multi: true });
+    expect((await state(lifted)).run?.status).toBe('succeeded');
+  });
+
+  it('REQ-752: operator-key spend booked outside runs this month counts against the plan', async () => {
+    // Room for one step's hold alone, not with the off-run spend on top.
+    await planLimit(10_000);
+    await db.pool.query(
+      `INSERT INTO ai_operator_usage (workspace_id, origin, ref, model, prompt_tokens,
+         completion_tokens, cost_micros, created_at)
+       VALUES ('ws_sibling', 'embedding', 'kb_1', 'm', 1, 1, 4999, now()),
+              ('ws_sibling', 'compile', 'req_old', 'm', 1, 1, 9999999,
+               date_trunc('month', now()) - interval '1 day'),
+              ('ws_other', 'eval', 'ev_1', 'm', 1, 1, 9999999, now())`,
+    );
+    const provider = new FakeAiProvider({ mode: 'canned' });
+    const runId = await trigger(definition());
+    await runOnce(runId, provider, { multi: true });
+    expect(provider.calls).toHaveLength(0);
+    const s = await state(runId);
+    expect(s.run).toMatchObject({ status: 'failed', error: { code: 'plan_limit_reached' } });
+    expect(s.run?.error?.message).toContain('$0.004999 spent');
   });
 
   it("REQ-752: relay_plan_ai_spend answers only for the transaction's own workspace", async () => {
