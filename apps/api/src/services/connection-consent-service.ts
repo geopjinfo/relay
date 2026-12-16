@@ -15,7 +15,12 @@ import {
   type SecretCipher,
 } from '@relay/engine';
 import type { AuditSource } from '../lib/audit-source.js';
-import { codeChallenge, newConsentFlow, type ConsentFlow } from '../lib/oauth-consent-flow.js';
+import {
+  CONSENT_CALLBACK_PATH,
+  codeChallenge,
+  newConsentFlow,
+  type ConsentFlow,
+} from '../lib/oauth-consent-flow.js';
 import { recordAudit } from './audit.js';
 import { fail, ok, type Result } from './result.js';
 import { workspaceOf, type WorkspaceRef } from '../tenancy/request-tenant.js';
@@ -98,7 +103,7 @@ export function createConnectionConsentService(deps: {
   const { cipher } = deps;
   // Read when used, so each request acts in its own workspace (REQ-711).
   const ws = (): string => workspaceOf(deps.workspaceId);
-  const redirectUri = (base: string) => `${base}/connections/oauth/callback`;
+  const redirectUri = (base: string) => `${base}${CONSENT_CALLBACK_PATH}`;
 
   /** The current version of a consent connection that may be consented to, or why not. */
   async function consentable(connections: ConnectionRepository, name: string) {
@@ -131,7 +136,7 @@ export function createConnectionConsentService(deps: {
       const clientId = config['client_id'];
       if (authorize === null || clientId === undefined)
         throw new Error(`connection ${name} version ${String(version)} has no authorize_url`);
-      const flow = newConsentFlow(name, version);
+      const flow = newConsentFlow(name, version, ws());
       const params = authorize.searchParams;
       params.set('response_type', 'code');
       params.set('client_id', clientId);
@@ -156,6 +161,9 @@ export function createConnectionConsentService(deps: {
       if (flow === null) return refused('consent_state_mismatch', 'no consent cookie', null);
       if (callback.state === undefined || callback.state !== flow.state)
         return refused('consent_state_mismatch', 'state differs from the cookie');
+      // A request that named another workspace than the one that started this consent.
+      if (flow.workspaceId !== ws())
+        return refused('consent_state_mismatch', 'started in another workspace');
       if (callback.error !== undefined) return refused('consent_denied', 'provider answered error');
       if (callback.code === undefined || callback.code === '')
         return refused('consent_exchange_failed', 'no code');
