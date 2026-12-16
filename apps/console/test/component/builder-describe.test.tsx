@@ -414,7 +414,7 @@ describe('describe into a builder draft', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it("REQ-562: the builder palette offers no Publish while a draft waits for review", async () => {
+  it('REQ-562: the builder palette offers no Publish while a draft waits for review', async () => {
     const { canvas, user } = await openBuilder({
       [`POST /workflows/${WF}/builder/draft/compile`]: () => json(200, described(1)),
     });
@@ -603,6 +603,35 @@ describe('describe into a builder draft', () => {
     ).ui;
     expect(put.nodes['refund_gate']).toMatchObject({ x: 1234, y: 567 });
     expect(put.notes).toEqual(UI.notes);
+  });
+
+  it('REQ-562: Discard brings back the name of a step the draft left out', async () => {
+    const named: WorkflowUi = {
+      schema: 1,
+      nodes: { notify_support: { x: 0, y: 0, label: 'Ask finance first' } },
+      notes: [],
+      groups: [],
+    };
+    const { canvas, user } = await openBuilder({
+      [`GET /workflows/${WF}/builder`]: () =>
+        json(200, { workflow, ui: named, revision: 1, updated_at: null }),
+      [`PUT /workflows/${WF}/builder/ui`]: (req) =>
+        json(200, {
+          ui: WorkflowUiRequest.parse(JSON.parse(req.body ?? '{}')).ui,
+          revision: 2,
+          updated_at: null,
+        }),
+      [`POST /workflows/${WF}/builder/draft/compile`]: () => json(200, described(1)),
+      [`DELETE /workflows/${WF}/builder/draft`]: () => new Response(null, { status: 204 }),
+    });
+    expect(await within(canvas).findByText('Ask finance first')).toBeTruthy();
+    const review = await draftIt(user);
+    await waitFor(() => {
+      expect(canvas.querySelector('[data-id="notify_support"]')).toBeNull();
+    });
+    await user.click(within(review).getByRole('button', { name: 'Discard' }));
+    await screen.findByText('Discarded. The editor shows what it had before.');
+    expect(await within(canvas).findByText('Ask finance first')).toBeTruthy();
   });
 
   it('REQ-562: after Discard, undo never goes back to the drafted definition', async () => {

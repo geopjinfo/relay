@@ -1283,11 +1283,14 @@ export function BuilderEditor(props: {
               if (previous === null) return;
               const was = beforeDraft.current;
               beforeDraft.current = null;
-              setHistory((h) => {
-                const back = withDefinition(h, previous);
-                // Undo goes on from before the draft, never back to it (its secret is a marker).
-                return was === null ? back : { past: was.past, present: back.present, future: [] };
-              });
+              setHistory((h) =>
+                // The snapshot from before the draft, so a step the draft left out comes back with
+                // its name, place, branch names and group. Undo goes on from there, never back to
+                // the draft (its secret is a marker).
+                was === null
+                  ? withDefinition(h, previous)
+                  : { past: was.past, present: was.present, future: [] },
+              );
               setStatus('Discarded. The editor shows what it had before.');
               toHeading();
             });
