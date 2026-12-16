@@ -3375,6 +3375,7 @@ Moves are edits (D-1759):
 - `POST /workflows/{id}/builder/draft/commit` with `If-Match` writes the definition through `PUT /workflows/{id}`'s path (D-024, or REQ-220 under `RELAY_LIVE_EDIT`; redaction placeholders restored; audit) and the layout into the sidecar in one transaction, then deletes the draft. A layout keyed by renamed node ids lands with the definition that renames them.
 - Commit refuses a draft that isn't a definition yet (400 `invalid_request`, nothing written) and a stale one (409 `workflow_changed`, nothing written). `commit_unpublishes` says ahead of time whether commit takes a published workflow back to draft.
 - `DELETE /workflows/{id}/builder/draft` with `If-Match` discards it (204), and a stale revision is 409.
+- A draft made again after a discard or commit starts one revision above any the workflow's deleted drafts reached, so an `If-Match` read before the delete is 409 `revision_conflict` on save, compile, commit and discard (D-3453, #1613).
 - An unknown workflow is 404, and the graded profile has none of these routes.
 
 ### REQ-334 Samples and pins store (v2 Must, G7b)
@@ -4441,6 +4442,7 @@ Part two (D-1655), production profile only:
 
 - `PUT /workflows/{id}/test-cases/{name}` with `{case, revision?}` saves one case, where `case` is exactly a case file (fixtures plus optional `expect`, no `definition`) and `name` is its file name without `.json` (1 to 100 letters, digits, `_` or `-`). `revision: 0` creates only, the revision read replaces only that one, and none writes whatever is there; another revision is 409 `revision_conflict`. A workflow keeps at most 20 cases (`relay preview`'s cap): a new 21st is 409 `test_case_limit_reached`. A case is at most 64 KiB of JSON (413). Unknown keys are `invalid_request`.
 - `GET /workflows/{id}/test-cases` lists the cases by name, each as the case file it was saved as with its revision; `DELETE /workflows/{id}/test-cases/{name}` removes one (404 when there is none). Deleting the workflow deletes its cases.
+- A case made again after a delete starts one revision above any the workflow's deleted cases reached, so a `revision` read before the delete is 409 `revision_conflict` and never overwrites the new case (D-3453, #1613).
 - `POST /workflows/{id}/test-cases/run` simulates every saved case against the workflow's stored definition with the same checker as `relay test`, and answers `passed`, `failed` and per case `status` (`passed`, `failed`, or `invalid` when the case or the definition can't run), the mismatch lines, the end status and the steps run. Nothing is sent and nothing is stored. A full simulator is 429 for the whole call.
 - Reads and runs take `workflows:read`, writes take `workflows:write`. No run, worker or hook reads a case. The graded profile serves none of these routes.
 

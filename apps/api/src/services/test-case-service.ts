@@ -116,7 +116,10 @@ export function createTestCaseService(deps: {
 
     remove: (workflowId, name) =>
       uow.transaction(async (repos) => {
-        if ((await repos.workflows.get(workflowId)) === null) return workflowNotFound(workflowId);
+        // Locked as save locks it, so a case made again reads the floor this delete raises.
+        if ((await repos.workflows.getForUpdate(workflowId)) === null) {
+          return workflowNotFound(workflowId);
+        }
         return (await repos.testCases.remove(workflowId, name))
           ? ok(null)
           : fail<null>('not_found', `Workflow ${workflowId} has no test case ${name}`);
