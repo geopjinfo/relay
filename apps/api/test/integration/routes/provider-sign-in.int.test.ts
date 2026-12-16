@@ -365,3 +365,68 @@ describe('Google and GitHub sign-in elsewhere (REQ-722)', () => {
     }
   });
 });
+
+describe('Google sign-in as the only way in (REQ-722)', () => {
+  let h: ApiHarness;
+  beforeAll(async () => {
+    setTenancyMode('multi');
+    h = await startApi({
+      env: {
+        RELAY_PROFILE: 'production',
+        RELAY_TENANCY: 'multi',
+        RELAY_DEMO_TOKEN: '',
+        RELAY_DEMO_TOKEN_DISABLED: 'true',
+        RELAY_LOCAL_LOGIN: 'false',
+      },
+      signInProviders: [fakeGoogle],
+    });
+  });
+  afterAll(async () => {
+    setTenancyMode('single');
+    await h.close();
+  });
+
+  it('REQ-722: a provider-only install still answers the session, methods and logout routes', async () => {
+    const u = await newUser(h, { password: false });
+    const start = await h.app.inject({ method: 'GET', url: '/auth/google/start' });
+    expect(start.statusCode, start.body).toBe(302);
+    const state = new URL(String(start.headers.location)).searchParams.get('state') ?? '';
+    const flow = pair(named(setCookies(start), '__Host-relay_provider'));
+    const res = await h.app.inject({
+      method: 'GET',
+      url: `/auth/google/callback?code=${googleAccount(u.email)}&state=${state}`,
+      headers: { cookie: flow },
+    });
+    expect(res.headers.location).toBe('/console/');
+    const session = pair(named(setCookies(res), '__Host-relay_session'));
+    expect(session).not.toBe('');
+
+    const methods = await h.app.inject({ method: 'GET', url: '/auth/methods' });
+    expect(methods.statusCode, methods.body).toBe(200);
+    const current = await h.app.inject({
+      method: 'GET',
+      url: '/auth/session',
+      headers: { cookie: session },
+    });
+    expect(current.statusCode, current.body).toBe(200);
+    const orgs = await h.app.inject({
+      method: 'GET',
+      url: '/me/orgs',
+      headers: { cookie: session },
+    });
+    expect(orgs.statusCode, orgs.body).toBe(200);
+
+    const out = await h.app.inject({
+      method: 'POST',
+      url: '/auth/logout',
+      headers: { cookie: session, ...CSRF },
+    });
+    expect(out.statusCode, out.body).toBeLessThan(300);
+    const after = await h.app.inject({
+      method: 'GET',
+      url: '/account',
+      headers: { cookie: session },
+    });
+    expect(after.statusCode).toBe(401);
+  });
+});

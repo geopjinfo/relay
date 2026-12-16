@@ -306,6 +306,31 @@ describe('account page in multi mode (REQ-726, D-2132)', () => {
     }
   });
 
+  it('REQ-211: a refused request on the account or org pages does not count as use of the session', async () => {
+    const u = await loneUser(h);
+    const cookie = await sessionFor(h, u.id);
+    const hash = hashSessionToken(cookie.slice(cookie.indexOf('=') + 1));
+    const idleSince = new Date(Date.now() - 20 * 60_000);
+    await h.db
+      .updateTable('sessions')
+      .set({ last_seen_at: idleSince })
+      .where('token_sha256', '=', hash)
+      .execute();
+    // Found the session, then refused: an org the caller isn't in, and a change without CSRF.
+    expect(
+      (await call(h, 'GET', `/orgs/nobody-${randomUUID().slice(0, 8)}/members`, cookie)).statusCode,
+    ).toBe(404);
+    const noCsrf = await h.app.inject({ method: 'POST', url: '/orgs', headers: { cookie } });
+    expect(noCsrf.statusCode).toBe(403);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const row = await h.db
+      .selectFrom('sessions')
+      .select('last_seen_at')
+      .where('token_sha256', '=', hash)
+      .executeTakeFirstOrThrow();
+    expect(row.last_seen_at.getTime()).toBe(idleSince.getTime());
+  });
+
   it('REQ-726: the account routes need a session and the CSRF header', async () => {
     expect((await h.app.inject({ method: 'GET', url: '/account', headers: CSRF })).statusCode).toBe(
       401,

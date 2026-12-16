@@ -6,12 +6,12 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
-- A multi install whose only sign-in is Google or GitHub now reads the session cookie those providers set, and starts with the demo token off and no API keys, instead of answering 401 after every provider sign-in (REQ-722, D-3434, #1605).
+- A multi install whose only sign-in is Google or GitHub now reads the session cookie those providers set, starts with the demo token off and no API keys, and serves `/auth/methods`, `/auth/session`, Sign out, the org switcher, org pages, who-may-join and org SSO settings, instead of answering 401 or 404 after every provider sign-in (REQ-722, D-3434, #1605).
 - Signing in again through SAML now ends the session the browser held, install and org SAML alike, though the IdP's cross-site POST drops the session cookie (REQ-737, D-3434, #1605).
 - A Google or GitHub link started on the account page now finishes only under the session that started it; a sign-in as someone else in another tab before the provider returns no longer receives the identity (REQ-722, D-3434, #1605).
 - A SAML `TimeSyncToken` sign-in no longer counts as MFA by default; list it in `RELAY_SAML_MFA_CONTEXTS` if your IdP uses it as a second factor (REQ-737, D-3434, #1605).
 - Changing an org SSO provider's issuer or client ID now needs its client secret again, so the old secret is never sent to the new provider (REQ-736, D-3434, #1605; migration 0221).
-- Using only the account, org, access policy or org SSO pages now keeps a session alive, as workspace pages do, instead of signing you out at the idle limit (REQ-211, D-3434, #1605).
+- Using only the account, org, access policy or org SSO pages now keeps a session alive, as workspace pages do, instead of signing you out at the idle limit; as there, a refused request doesn't count (REQ-211, D-3434, #1605).
 - With a Turnstile site key set, the sign-up form now shows the check and sends its token, instead of every email sign-up being refused (REQ-724, D-3434, #1605).
 
 ## [v2.0.2] - 2026-12-16

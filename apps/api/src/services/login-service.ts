@@ -17,6 +17,7 @@ import {
   type SessionTokenHash,
   type SessionVerifier,
 } from '../lib/session-token.js';
+import { noteSessionUse } from '../lib/session-use.js';
 import { verifyTotp } from '../lib/totp.js';
 import { createTotpVault, type TotpVault } from '../lib/totp-vault.js';
 import type { SecurityEvent } from '../observability/security-events.js';
@@ -132,8 +133,9 @@ export interface LoginService {
 
 /**
  * The login service for routes outside the platform group (account, org, access policy, org
- * SSO): a session they find is a use, as an allowed platform request is (REQ-211, D-290), so
- * someone working only there isn't signed out at the idle limit.
+ * SSO): a session they find is a use once the request is allowed, as on the platform routes
+ * (REQ-211, D-290), so someone working only there isn't signed out at the idle limit. The route
+ * scope's response hook counts it; outside such a scope the lookup counts at once.
  */
 export function countingSessionUse<T extends Pick<LoginService, 'current'>>(
   login: T,
@@ -143,7 +145,7 @@ export function countingSessionUse<T extends Pick<LoginService, 'current'>>(
     ...login,
     async current(token: string) {
       const found = await login.current(token);
-      if (found.ok) sessions.touch(found.value.id);
+      if (found.ok && !noteSessionUse(found.value.id)) sessions.touch(found.value.id);
       return found;
     },
   };
