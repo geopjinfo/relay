@@ -46,24 +46,32 @@ export function renameInText(text: string, id: string, from: string, to: string)
     .join('');
 }
 
-/** Every step's params with references to answer `from` of step `id` renamed to `to`. */
+/**
+ * Every step's params with references to answer `from` of step `id` renamed to `to`. Only the
+ * params `templatable` names for a type are rewritten (a code step's source is program text, not
+ * a template); a type it doesn't know has every param rewritten.
+ */
 export function renameAnswerRefs(
   definition: WorkflowDefinition,
   id: string,
   from: string,
   to: string,
+  templatable: (type: string) => readonly string[] | undefined = () => undefined,
 ): WorkflowDefinition {
   if (from === to) return definition;
+  const rewrite = (t: string): string => renameInText(t, id, from, to);
   return {
     ...definition,
-    nodes: definition.nodes.map((n) =>
-      n.params === undefined
-        ? n
-        : {
-            ...n,
-            params: mapObject(n.params, (t) => renameInText(t, id, from, to)),
-          },
-    ),
+    nodes: definition.nodes.map((n) => {
+      if (n.params === undefined) return n;
+      const only = templatable(n.type);
+      if (only === undefined) return { ...n, params: mapObject(n.params, rewrite) };
+      const params = { ...n.params };
+      for (const key of only) {
+        if (Object.hasOwn(params, key)) params[key] = mapStrings(params[key], rewrite);
+      }
+      return { ...n, params };
+    }),
   };
 }
 
@@ -96,12 +104,17 @@ export function renameChoiceCompares(
   if (from === to) return definition;
   return {
     ...definition,
-    nodes: definition.nodes.map((n) =>
-      n.type === 'condition' &&
-      n.params?.['right'] === from &&
-      readsAnswer(n.params['left'], id, field)
-        ? { ...n, params: { ...n.params, right: to } }
-        : n,
-    ),
+    nodes: definition.nodes.map((n) => {
+      if (n.type !== 'condition' || n.params === undefined) return n;
+      const { left, right } = n.params;
+      // Either side can hold the answer; the literal on the other side is the one renamed.
+      if (right === from && readsAnswer(left, id, field)) {
+        return { ...n, params: { ...n.params, right: to } };
+      }
+      if (left === from && readsAnswer(right, id, field)) {
+        return { ...n, params: { ...n.params, left: to } };
+      }
+      return n;
+    }),
   };
 }

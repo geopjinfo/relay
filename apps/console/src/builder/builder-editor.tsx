@@ -843,7 +843,13 @@ export function BuilderEditor(props: {
   const renameAnswer = (id: string, rename: AnswerRename, schema: unknown): void => {
     const moved =
       rename.kind === 'answer'
-        ? renameAnswerRefs(definition, id, rename.from, rename.to)
+        ? renameAnswerRefs(
+            definition,
+            id,
+            rename.from,
+            rename.to,
+            (type) => catalogNodes?.find((c) => c.type === type)?.templatable,
+          )
         : renameChoiceCompares(definition, id, rename.field, rename.from, rename.to);
     apply(setParam(moved, id, 'output_schema', schema), `Renamed ${rename.from} to ${rename.to}.`);
   };
