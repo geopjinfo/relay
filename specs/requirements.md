@@ -1106,6 +1106,7 @@ Part two, "Undo with" in the builder (D-1690):
 - Publish stops warning `limit_not_enforced` for each limit that is enforced, and `ai_token_budget_zero` says the step fails before calling the model.
 - Run timeout and queue TTL (part two, D-381): the api checks every `RELAY_LIMITS_SWEEP_SECONDS` (15). A run still live `limits.timeout_seconds` after it started, or still `queued` and never started `RELAY_QUEUE_TTL_SECONDS` (86,400; 0 turns it off) after it was created, is cancelled through the cancel path with reason `run_timeout` or `queue_ttl_expired`: a run no worker holds ends `cancelled` at once and its pending approval moves to `closed` (D-020); a leased run is flagged and its worker ends it at the next checkpoint. The run's error code, and that of any step row the cancel closes, is the reason; a person's cancel stays `cancelled`. The first request's reason is kept, like its time, in `runs.cancel_reason` (migration `0025_run_cancel_reason.sql`).
 - The cancel is audited as `runs cancelled` (or `cancel_requested` for a leased run) with actor `system`, channel `system`, and the reason in the summary.
+- Follow-up (#1604): the sweep keeps its page cursor per workspace, so in multi mode a workspace whose runs keep failing to cancel never hides another workspace's overdue run.
 
 ### REQ-235 Change feed (v2 Must, G3, GR)
 - Every run status change, including the insert of a run, writes one `run_events` row in the same transaction, from a trigger on `runs`, with the run's workspace, workflow, a per-run `seq` starting at 1, the old and new status, the current node and the error code. A change that rolls back writes nothing. Updates that leave the status alone write nothing (D-335).
@@ -5576,6 +5577,7 @@ Part one: versioned policies, N-of-M and named approvers (D-1280, D-1281). Part 
 - Under a version with a form, approve and reject need `form`. A missing form, or one that doesn't match, is 422 `input_invalid` with the first failing field as `form.<field>`, and stores no vote, answer or decision. A `form` sent to a gate whose version has none is 400. With the flag off the decision body has no `form` at all.
 - Each accepted approve or reject stores the decider's answers (author, decision, policy version) in the same transaction as its vote or decision; `GET /approvals/{approvalId}/votes` returns the gate's `form_schema` and its answers, oldest first.
 - Under `graded`, routes, responses and the graded OpenAPI document are unchanged.
+- Follow-up (#1604): the expiry sweep keeps its page cursor per workspace, so in multi mode a workspace whose gates keep failing to expire never hides another workspace's due gate.
 
 ### REQ-439 Approval policies (v2 Should, G9)
 

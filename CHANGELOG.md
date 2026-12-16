@@ -7,6 +7,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ### Fixed
 - A Slack button, Teams card or approval email from an earlier visit to a gate can no longer decide the run's later visit to the same gate (REQ-461, D-3433, #1604). Buttons and card actions now carry the gate's step, a press or Teams refresh on an older message shows how its own visit ended, and a notice sent after its visit ended has no buttons or links. Slack and Teams messages posted before this release decide nothing; decide those approvals in the console.
+- In multi mode, the approval expiry sweep and the run timeout and queue TTL sweep no longer skip a workspace's due gates or overdue runs after another workspace filled a whole pass (REQ-287, REQ-234, #1604). Each keeps its page cursor per workspace.
 
 ## [v2.0.2] - 2026-12-16
 
