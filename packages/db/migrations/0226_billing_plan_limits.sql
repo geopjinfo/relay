@@ -6,6 +6,11 @@
 -- The worker's AI spend check (0182) read the base plan alone, so an operator's override never
 -- capped a step, and it summed run-step spend alone, so operator-key calls outside runs
 -- (ai_operator_usage, 0180) that the usage page shows never counted against the limit.
+-- The plan gate's run count (0165, 0179) took a missing daily counter as zero runs, and the
+-- usage page (0192) switched every closed day to counters once any counter of the month existed,
+-- so after a rollup outage longer than its lookback the uncounted days dropped out of both. Now
+-- each day before the live window counts its counter only once the rollup closed it; a day it
+-- never closed counts its stored rows live, and never less than a partial counter it left.
 SET lock_timeout = '5s';
 
 DO $$
@@ -177,6 +182,206 @@ BEGIN
             WHERE w.org_id = v_org AND h.plan_hold AND h.expires_at > now()
               AND NOT (h.run_id = p_run_id AND h.step_seq = p_step_seq
                        AND h.attempt = p_attempt));
+    END
+    $body$
+  $f$, current_schema());
+
+  -- As 0179, with runs counted day by day before the live window.
+  EXECUTE format($f$
+    CREATE OR REPLACE FUNCTION relay_plan_usage(p_metric text, p_counters boolean DEFAULT false)
+      RETURNS bigint
+      LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, %I, pg_temp
+    AS $body$
+    DECLARE
+      v_org text;
+      v_month date := date_trunc('month', now() AT TIME ZONE 'UTC')::date;
+      v_live date := CASE WHEN p_counters
+                       THEN greatest(v_month, (now() AT TIME ZONE 'UTC')::date - 1)
+                       ELSE v_month END;
+    BEGIN
+      SELECT org_id INTO v_org FROM workspaces
+       WHERE id = current_setting('relay.workspace_id', true);
+      IF v_org IS NULL THEN
+        RAISE EXCEPTION 'relay_plan_usage needs relay.workspace_id' USING ERRCODE = '42501';
+      END IF;
+      IF p_metric = 'runs' THEN
+        -- Only an unclosed day pays for a live count, one day of runs by workflow index.
+        RETURN (SELECT coalesce(sum(CASE WHEN u.closed THEN u.value
+                  ELSE greatest(coalesce(u.value, 0), (
+                    SELECT count(*) FROM workflows f
+                      JOIN workspaces w ON w.id = f.workspace_id
+                      JOIN runs r ON r.workflow_id = f.id
+                     WHERE w.org_id = v_org
+                       AND r.created_at >= g.day::timestamp AT TIME ZONE 'UTC'
+                       AND r.created_at < (g.day + 1)::timestamp AT TIME ZONE 'UTC'))
+                  END), 0)
+                  FROM generate_series(v_month, v_live - 1, interval '1 day') g0
+                  CROSS JOIN LATERAL (SELECT g0::date AS day) g
+                  LEFT JOIN org_usage_daily u
+                    ON u.org_id = v_org AND u.meter = 'runs' AND u.day = g.day)
+             + (SELECT count(*) FROM workflows f
+                  JOIN workspaces w ON w.id = f.workspace_id
+                  JOIN runs r ON r.workflow_id = f.id
+                 WHERE w.org_id = v_org
+                   AND r.created_at >= v_live::timestamp AT TIME ZONE 'UTC');
+      ELSIF p_metric = 'workflows' THEN
+        RETURN (SELECT count(*) FROM workflows f JOIN workspaces w ON w.id = f.workspace_id
+                 WHERE w.org_id = v_org);
+      ELSIF p_metric = 'members' THEN
+        RETURN (SELECT count(*) FROM (
+                  SELECT user_id FROM org_memberships WHERE org_id = v_org
+                  UNION
+                  SELECT m.user_id FROM workspace_memberships m
+                    JOIN workspaces w ON w.id = m.workspace_id
+                   WHERE w.org_id = v_org) people);
+      ELSIF p_metric = 'workspaces' THEN
+        RETURN (SELECT count(*) FROM workspaces WHERE org_id = v_org);
+      END IF;
+      RAISE EXCEPTION 'unknown plan metric %%', p_metric USING ERRCODE = '22023';
+    END
+    $body$
+  $f$, current_schema());
+
+  -- As 0192, with steps and AI spend counted day by day before the live window, and runs
+  -- through relay_plan_usage's same rule.
+  EXECUTE format($f$
+    CREATE OR REPLACE FUNCTION relay_org_usage(p_user text, p_counters boolean, p_ai_meter text)
+      RETURNS TABLE (metric text, workspace_id text, used bigint)
+      LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, %I, pg_temp
+    AS $body$
+    #variable_conflict use_column
+    DECLARE
+      v_org text;
+      v_month date := date_trunc('month', now() AT TIME ZONE 'UTC')::date;
+      v_live date;
+      v_month_at timestamptz := v_month::timestamp AT TIME ZONE 'UTC';
+      v_live_at timestamptz;
+      v_operator boolean;
+      v_kb jsonb := '{}';
+    BEGIN
+      IF p_ai_meter IS NULL OR p_ai_meter NOT IN ('ai_spend_micros', 'ai_operator_spend_micros') THEN
+        RAISE EXCEPTION 'unknown AI meter %%', p_ai_meter USING ERRCODE = '22023';
+      END IF;
+      v_operator := p_ai_meter = 'ai_operator_spend_micros';
+      SELECT w.org_id INTO v_org FROM workspaces w
+       WHERE w.id = current_setting('relay.workspace_id', true);
+      IF v_org IS NULL THEN
+        RAISE EXCEPTION 'relay_org_usage needs relay.workspace_id' USING ERRCODE = '42501';
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM org_memberships om
+                      WHERE om.org_id = v_org AND om.user_id = p_user
+                        AND om.role IN ('owner', 'admin')) THEN
+        RAISE EXCEPTION 'only the org''s owners and admins read its usage' USING ERRCODE = '42501';
+      END IF;
+      v_live := CASE WHEN p_counters
+                  THEN greatest(v_month, (now() AT TIME ZONE 'UTC')::date - 1)
+                  ELSE v_month END;
+      v_live_at := v_live::timestamp AT TIME ZONE 'UTC';
+      -- Knowledge bases exist only on a pgvector server (0105), so their tables may be missing.
+      IF to_regclass('kb_chunks') IS NOT NULL THEN
+        EXECUTE $kb$
+          SELECT coalesce(jsonb_object_agg(k.workspace_id, k.n), '{}')
+            FROM (SELECT c.workspace_id,
+                         sum(pg_column_size(c.text) + pg_column_size(c.embedding))::bigint AS n
+                    FROM kb_chunks c JOIN workspaces w ON w.id = c.workspace_id
+                   WHERE w.org_id = $1
+                   GROUP BY c.workspace_id) k
+        $kb$ INTO v_kb USING v_org;
+      END IF;
+
+      RETURN QUERY
+      WITH ws AS (
+        SELECT w.id FROM workspaces w WHERE w.org_id = v_org
+      ), spend AS (
+        SELECT l.workspace_id, l.cost_micros, l.created_at
+          FROM ai_cost_ledger l
+         WHERE l.workspace_id IN (SELECT id FROM ws) AND l.created_at >= v_month_at
+           AND (l.operator_key OR NOT v_operator)
+        UNION ALL
+        -- As relay_usage_count (0180) counts both AI meters: calls outside runs are booked only
+        -- on the operator's key, so each meter's counter holds them, and the live part must too.
+        SELECT o.workspace_id, o.cost_micros, o.created_at
+          FROM ai_operator_usage o
+         WHERE o.workspace_id IN (SELECT id FROM ws) AND o.created_at >= v_month_at
+      ), live_steps AS (
+        SELECT s.workspace_id, s.started_at FROM steps s
+         WHERE s.workspace_id IN (SELECT id FROM ws) AND s.started_at >= v_month_at
+           AND s.carried_from_run_id IS NULL
+      ), live_day AS (
+        SELECT 'steps'::text AS meter, (s.started_at AT TIME ZONE 'UTC')::date AS day,
+               count(*)::bigint AS n
+          FROM live_steps s WHERE s.started_at < v_live_at GROUP BY 2
+        UNION ALL
+        SELECT p_ai_meter, (s.created_at AT TIME ZONE 'UTC')::date,
+               coalesce(sum(s.cost_micros), 0)::bigint
+          FROM spend s WHERE s.created_at < v_live_at GROUP BY 2
+      ), counted AS (
+        -- As relay_plan_usage counts runs: a closed counter stands for its day; a day the
+        -- rollup never closed is its stored rows, never less than a partial counter.
+        SELECT m.meter, coalesce(sum(CASE WHEN u.closed THEN u.value
+                 ELSE greatest(coalesce(u.value, 0), coalesce(l.n, 0)) END), 0)::bigint AS n
+          FROM generate_series(v_month, v_live - 1, interval '1 day') g
+         CROSS JOIN (VALUES ('steps'::text), (p_ai_meter)) m (meter)
+          LEFT JOIN org_usage_daily u
+            ON u.org_id = v_org AND u.day = g::date AND u.meter = m.meter
+          LEFT JOIN live_day l ON l.meter = m.meter AND l.day = g::date
+         GROUP BY m.meter
+      ), split AS (
+        SELECT 'runs'::text AS m, w.id AS ws_id,
+               (SELECT count(*) FROM runs r
+                 WHERE r.workspace_id = w.id AND r.created_at >= v_month_at)::bigint AS n
+          FROM ws w
+        UNION ALL
+        SELECT 'steps', w.id,
+               (SELECT count(*) FROM live_steps s WHERE s.workspace_id = w.id)::bigint
+          FROM ws w
+        UNION ALL
+        SELECT 'ai_spend_micros', w.id,
+               (SELECT coalesce(sum(s.cost_micros), 0) FROM spend s WHERE s.workspace_id = w.id)::bigint
+          FROM ws w
+        UNION ALL
+        SELECT 'members', w.id,
+               (SELECT count(*) FROM workspace_memberships m WHERE m.workspace_id = w.id)::bigint
+          FROM ws w
+        UNION ALL
+        SELECT 'workflows', w.id,
+               (SELECT count(*) FROM workflows f WHERE f.workspace_id = w.id)::bigint
+          FROM ws w
+        UNION ALL
+        SELECT 'storage_bytes', w.id,
+               (coalesce((SELECT sum(pg_column_size(r.input)) FROM runs r
+                           WHERE r.workspace_id = w.id), 0)
+              + coalesce((SELECT sum(pg_column_size(s.output)) FROM runs r
+                            JOIN steps s ON s.run_id = r.id
+                           WHERE r.workspace_id = w.id), 0)
+              + coalesce((SELECT sum(pg_column_size(x.data)) FROM workflow_samples x
+                           WHERE x.workspace_id = w.id), 0)
+              + coalesce((v_kb ->> w.id)::bigint, 0))::bigint
+          FROM ws w
+      )
+      SELECT t.m, NULL::text, t.n FROM (
+        SELECT 'runs'::text AS m, relay_plan_usage('runs', p_counters) AS n
+        UNION ALL
+        SELECT 'steps',
+               coalesce((SELECT c.n FROM counted c WHERE c.meter = 'steps'), 0)
+             + (SELECT count(*) FROM live_steps s WHERE s.started_at >= v_live_at)
+        UNION ALL
+        SELECT 'ai_spend_micros',
+               coalesce((SELECT c.n FROM counted c WHERE c.meter = p_ai_meter), 0)
+             + (SELECT coalesce(sum(s.cost_micros), 0) FROM spend s
+                 WHERE s.created_at >= v_live_at)::bigint
+        UNION ALL
+        SELECT 'members', relay_plan_usage('members', p_counters)
+        UNION ALL
+        SELECT 'workspaces', relay_plan_usage('workspaces', p_counters)
+        UNION ALL
+        SELECT 'workflows', relay_plan_usage('workflows', p_counters)
+        UNION ALL
+        SELECT 'storage_bytes', (SELECT coalesce(sum(s.n), 0) FROM split s
+                                  WHERE s.m = 'storage_bytes')::bigint
+      ) t
+      UNION ALL
+      SELECT s.m, s.ws_id, s.n FROM split s;
     END
     $body$
   $f$, current_schema());

@@ -73,6 +73,43 @@ describe('plan usage (REQ-752)', () => {
     expect(await usedIn('ws_p2', 'runs')).toBe(countedDays * 10 + 2);
   });
 
+  it('REQ-752: a day the rollup never closed is counted live, a closed counter stands for its day, and a partial counter never lowers the count', async () => {
+    await db.pool.query(`INSERT INTO organizations (id, name) VALUES ('org_g', 'G');
+      INSERT INTO workspaces (id, org_id, name) VALUES ('ws_g1', 'org_g', 'G1')`);
+    const clock = await db.pool.query<{ now: Date }>('SELECT now() AS now');
+    const now = (clock.rows[0] ?? { now: new Date() }).now.getTime();
+    const today = Date.parse(isoDay(now));
+    const monthStart = Date.parse(`${isoDay(now).slice(0, 8)}01`);
+    const live = Math.max(monthStart, today - DAY_MS);
+    // Days of the month before yesterday, as the rollup left them after an outage: the first
+    // never counted (three runs), the second counted mid-day and never closed (one of three
+    // runs), the rest closed at 7 with their runs since purged. Early in a month there are
+    // fewer such days, and the expectation follows the layout.
+    let expected = 0;
+    let index = 0;
+    for (let d = monthStart; d < live; d += DAY_MS, index += 1) {
+      if (index < 2) {
+        for (let i = 0; i < 3; i += 1) await run('ws_g1', new Date(d + 3_600_000));
+        if (index === 1) {
+          await db.pool.query(
+            `INSERT INTO org_usage_daily (org_id, day, meter, value) VALUES ('org_g', $1, 'runs', 1)`,
+            [isoDay(d)],
+          );
+        }
+        expected += 3;
+      } else {
+        await db.pool.query(
+          `INSERT INTO org_usage_daily (org_id, day, meter, value, closed)
+           VALUES ('org_g', $1, 'runs', 7, true)`,
+          [isoDay(d)],
+        );
+        expected += 7;
+      }
+    }
+    await run('ws_g1', new Date(now));
+    expect(await usedIn('ws_g1', 'runs')).toBe(expected + 1);
+  });
+
   it("REQ-752: with metering off, runs this month are a live count of the org's whole month and no counter", async () => {
     expect(await usedIn('ws_p1', 'runs', false)).toBe(2 + earlierThisMonth);
     expect(await usedIn('ws_q1', 'runs', false)).toBe(1);

@@ -302,6 +302,44 @@ describe('org usage (REQ-755)', () => {
     expect(byWs(x.get('runs'))).toEqual({ ws_x1: 2 });
   });
 
+  it('REQ-755: with metering on, a recent counter leaves an earlier uncounted day live, so the total never falls below the split', async () => {
+    await db.pool.query(`INSERT INTO organizations (id, name) VALUES ('org_y', 'Y');
+      INSERT INTO workspaces (id, org_id, name) VALUES ('ws_y1', 'org_y', 'Y1');
+      INSERT INTO users (id, email) VALUES ('usr_y_owner', 'yo@example.test');
+      INSERT INTO org_memberships (user_id, org_id, role) VALUES ('usr_y_owner', 'org_y', 'owner')`);
+    const wfY = await insertWorkflow(db.pool, { workspaceId: 'ws_y1' });
+    // The first of the month never counted (a rollup outage); the last day before yesterday
+    // closed by the rollup after it came back. Both are the same day on the 1st and 2nd.
+    const yesterday = Date.parse(isoDay(Date.now())) - DAY_MS;
+    const lastCounted = yesterday - DAY_MS;
+    const r = await run('ws_y1', wfY, new Date(monthStart + 3_600_000), '{"y": 1}');
+    await step('ws_y1', r, 1, '{"y": 1}');
+    await spend('ws_y1', wfY, 0, true);
+    await db.pool.query(
+      `UPDATE ai_cost_ledger SET cost_micros = 50, created_at = $1 WHERE workspace_id = 'ws_y1'`,
+      [new Date(monthStart + 3_600_000)],
+    );
+    const later = lastCounted > monthStart ? 1 : 0;
+    if (later === 1) {
+      await run('ws_y1', wfY, new Date(lastCounted + 3_600_000), '{"y": 2}');
+      await db.pool.query(
+        `INSERT INTO org_usage_daily (org_id, day, meter, value, closed)
+         SELECT 'org_y', $1::date, c.meter, c.value, true FROM relay_usage_count($1::date) c
+          WHERE c.org_id = 'org_y'`,
+        [isoDay(lastCounted)],
+      );
+    }
+    const y = await usage('ws_y1', { user: 'usr_y_owner', counters: true });
+    for (const m of ['runs', 'steps', 'ai_spend_micros'] as const) {
+      const total = y.get(m)?.used ?? 0;
+      const split = Object.values(byWs(y.get(m))).reduce((a, b) => a + b, 0);
+      expect([m, total]).toEqual([m, split]);
+    }
+    expect(y.get('runs')?.used).toBe(1 + later);
+    expect(y.get('steps')?.used).toBe(1);
+    expect(y.get('ai_spend_micros')?.used).toBe(50);
+  });
+
   it('REQ-755: storage counts a large value as stored, after compression, not as its text length', async () => {
     const big = JSON.stringify({ text: 'relay '.repeat(20_000) });
     const before = (await usage('ws_u1')).get('storage_bytes')?.used ?? 0;
