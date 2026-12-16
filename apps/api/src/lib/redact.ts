@@ -3,12 +3,11 @@ import { isJsonObject, type WorkflowDefinition } from '@relay/engine';
 
 type NodeDef = WorkflowDefinition['nodes'][number];
 
-/** A `headers` object with every credential value replaced; anything else is returned as is. */
-function redactHeaders(headers: unknown): unknown {
-  if (!isJsonObject(headers)) return headers;
+/** A `headers` object with every credential value replaced, and other values searched in turn. */
+function redactHeaders(headers: Record<string, unknown>, depth: number): unknown {
   const out: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(headers)) {
-    out[name] = CREDENTIAL_HEADER.test(name) ? REDACTED : value;
+    out[name] = CREDENTIAL_HEADER.test(name) ? REDACTED : redactHeadersIn(value, depth + 1);
   }
   return out;
 }
@@ -37,7 +36,7 @@ export function redactHeadersIn(input: unknown, depth = 0): unknown {
   for (const [key, value] of Object.entries(input)) {
     out[key] =
       isHeaderGroup(key) && isJsonObject(value)
-        ? redactHeaders(value)
+        ? redactHeaders(value, depth + 1)
         : redactHeadersIn(value, depth + 1);
   }
   return out;
@@ -179,7 +178,7 @@ function restoreIn(incoming: unknown, stored: unknown, walk: RestoreWalk): Resto
             before !== undefined &&
             before['method'] === incoming['method'] &&
             before['url'] === incoming['url']));
-      const r = restoreHeaders(value, before?.[key], destination, path, walk.lenient);
+      const r = restoreHeaders(value, before?.[key], destination, { ...walk, path });
       if (!r.ok) return r;
       out[key] = r.value;
       continue;
@@ -195,17 +194,23 @@ function restoreHeaders(
   headers: Record<string, unknown>,
   stored: unknown,
   destination: boolean,
-  at: string,
-  lenient: boolean,
+  walk: RestoreWalk,
 ): Restored {
-  if (!Object.values(headers).includes(REDACTED)) return { ok: true, value: headers };
+  const { lenient } = walk;
   const restored: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(headers)) {
+    const path = `${walk.path}.${name}`;
     if (value !== REDACTED) {
-      restored[name] = value;
+      // A non-credential value can hold a header group of its own, which reads redact too.
+      const r = restoreIn(value, storedHeader(stored, name), {
+        ...walk,
+        path,
+        depth: walk.depth + 2,
+      });
+      if (!r.ok) return r;
+      restored[name] = r.value;
       continue;
     }
-    const path = `${at}.${name}`;
     const kept = storedHeader(stored, name);
     let reason: string | null = null;
     if (!CREDENTIAL_HEADER.test(name)) reason = 'not a credential header';
@@ -222,6 +227,9 @@ function restoreHeaders(
   return { ok: true, value: restored };
 }
 
+const keyOf = (value: unknown, key: string): unknown =>
+  isJsonObject(value) ? value[key] : undefined;
+
 const nodesOf = (def: Record<string, unknown>): unknown[] =>
   Array.isArray(def['nodes']) ? def['nodes'] : [];
 
@@ -230,22 +238,13 @@ const nodesOf = (def: Record<string, unknown>): unknown[] =>
  * loosely because a draft may be half built.
  */
 export function redactDraftDefinition(def: Record<string, unknown>): Record<string, unknown> {
-  const trigger = def['trigger'];
-  return {
-    ...def,
-    ...(isJsonObject(trigger) && trigger['secret'] !== undefined
-      ? { trigger: { ...trigger, secret: REDACTED } }
-      : {}),
-    ...(Array.isArray(def['nodes'])
-      ? {
-          nodes: nodesOf(def).map((n) =>
-            isJsonObject(n) && isJsonObject(n['params'])
-              ? { ...n, params: redactHeadersIn(n['params']) }
-              : n,
-          ),
-        }
-      : {}),
-  };
+  // Every value, whatever its shape: a half-built draft's params can be an array or nodes a map.
+  const redacted = redactHeadersIn(def);
+  const out = isJsonObject(redacted) ? { ...redacted } : {};
+  const trigger = out['trigger'];
+  return isJsonObject(trigger) && trigger['secret'] !== undefined
+    ? { ...out, trigger: { ...trigger, secret: REDACTED } }
+    : out;
 }
 
 /**
@@ -280,20 +279,21 @@ export function keepDraftSecrets(
   return {
     ...out,
     nodes: nodesOf(next).map((n) => {
-      if (!isJsonObject(n) || typeof n['id'] !== 'string' || !isJsonObject(n['params'])) return n;
+      if (!isJsonObject(n) || typeof n['id'] !== 'string' || n['params'] === undefined) return n;
       const params = n['params'];
       const before = prevNodes.get(n['id']);
-      if (before === undefined || !isJsonObject(before['params'])) return n;
+      if (before === undefined || before['params'] === undefined) return n;
       const beforeParams = before['params'];
       const sameNode = before['type'] === n['type'];
       const kept = restoreIn(params, beforeParams, {
         sameNode,
-        topDestination: sameNode && DESTINATION_KEYS.every((k) => beforeParams[k] === params[k]),
+        topDestination:
+          sameNode && DESTINATION_KEYS.every((k) => keyOf(beforeParams, k) === keyOf(params, k)),
         path: 'params',
         lenient: true,
         depth: 0,
       });
-      return kept.ok && isJsonObject(kept.value) ? { ...n, params: kept.value } : n;
+      return kept.ok ? { ...n, params: kept.value } : n;
     }),
   };
 }
