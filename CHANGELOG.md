@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- Plan limits and billing now hold when their inputs arrive late or not at all (REQ-752, REQ-755, REQ-771, REQ-772, REQ-773, D-3455, #1615). Signing in through an org's SSO provider can no longer take an org past its plan's members limit; the worker's AI spend check reads the operator's override and counts operator-key calls made outside runs; a day the usage rollup never closed is counted from its stored rows by the plan gate and the usage page instead of as zero; the payment grace starts at the `past_due` event's own time; a Stripe meter event first sent 23 hours ago is no longer resent and is logged for reconciling, and a capped reporting pass resumes where it stopped; usage reporting starts without a Checkout price; and the console shows 5 ISK as ISK 5, not 500 (migration 0226).
+
 ## [v2.0.2] - 2026-12-16
 
 ### Changed
