@@ -64,6 +64,7 @@ import { startWebhookLoop, type WebhookLoop } from './runner/webhook-loop.js';
 import {
   ACCOUNT_EMAIL_BATCH,
   ACCOUNT_EMAIL_RETENTION_SECONDS,
+  accountEmailNeedsCredential,
   createAccountEmailSender,
 } from './services/account-email-sender.js';
 import { createAiKeyPolicy, withOrgRoutes, type AiKeyPolicy } from './services/ai-key-policy.js';
@@ -744,6 +745,7 @@ export function composeWorker(config: WorkerConfig, opts: ComposeOptions = {}): 
               config.secrets.orgs,
             ),
             fetchToken: oauth2TokenFetcher(config.mockWorld.timeoutMs, guard),
+            leaseSeconds: TOKEN_LEASE_SECONDS,
             grants: {
               uow: createUnitOfWork(
                 db,
@@ -1069,6 +1071,7 @@ function startAccountEmail(
     transport,
     from: config.email.from,
     credential: config.email.channelCredential,
+    credentialRequired: accountEmailNeedsCredential(config.email.transport, config.email.smtp.url),
     // SMTP's whole-send deadline is three waits; both stay inside the 60 s lease.
     timeoutMs: Math.min(
       config.email.transport === 'smtp' ? config.email.smtp.timeoutMs * 3 : WEBHOOK_TIMEOUT_MS,

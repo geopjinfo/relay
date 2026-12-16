@@ -859,6 +859,7 @@ function oauthService(
       })),
       cipher,
       tokens: createOAuth2Tokens({
+        leaseSeconds: 30,
         uow: createUnitOfWork(kysely, (ex) => ({
           connectionTokens: createConnectionTokenRepository(ex),
         })),
@@ -1020,6 +1021,7 @@ describe('oauth2 client-credentials connections (REQ-466)', () => {
     );
     const endpoint = tokenEndpoint();
     const tokens = createOAuth2Tokens({
+      leaseSeconds: 30,
       uow: createUnitOfWork(kysely, (ex) => ({
         connectionTokens: createConnectionTokenRepository(ex),
       })),
@@ -1493,6 +1495,7 @@ describe('oauth2 authorization-code connections (REQ-466 part two)', () => {
     );
     const endpoint = refreshEndpoint();
     const tokens = createOAuth2Tokens({
+      leaseSeconds: 30,
       uow: createUnitOfWork(kysely, (ex) => ({
         connectionTokens: createConnectionTokenRepository(ex),
       })),

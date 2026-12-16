@@ -333,6 +333,55 @@ describe('schedules (REQ-233)', () => {
     expect(await scheduler.reconcile(log)).toEqual({ added: 0, removed: 0 });
   });
 
+  /** Runs `held` in a transaction on its own connection, commits it once `during` is under way. */
+  async function whileHeld(held: string, during: () => Promise<unknown>): Promise<void> {
+    await prod.db.connection().execute(async (conn) => {
+      await sql`BEGIN`.execute(conn);
+      await sql.raw(held).execute(conn);
+      const running = during();
+      // Long enough for `during` to read and reach the held row lock.
+      await new Promise((r) => setTimeout(r, 300));
+      await sql`COMMIT`.execute(conn);
+      await running;
+    });
+  }
+
+  it('REQ-233: a resume that races a publish of a new cron resumes on the published cron', async () => {
+    await publish('wf_s_race_resume', { cron: '0 0 * * *' });
+    expect(
+      (await send(prod, 'POST', '/workflows/wf_s_race_resume/schedule/pause')).statusCode,
+    ).toBe(200);
+    // A publish changing the cron to every minute, mid-flight: the pause survives it.
+    await whileHeld(
+      `UPDATE schedules SET cron = '* * * * *', next_fire_at = date_trunc('minute', now()) + interval '1 minute'
+        WHERE workflow_id = 'wf_s_race_resume'`,
+      () => send(prod, 'POST', '/workflows/wf_s_race_resume/schedule/resume'),
+    );
+    const after = await scheduleOf('wf_s_race_resume');
+    expect(after.paused).toBe(false);
+    expect(new Date(after.next_fire_at ?? 0).getTime()).toBeLessThan(Date.now() + 120_000);
+  });
+
+  it('REQ-233: a startup reconcile that races a publish keeps the published cron', async () => {
+    const scheduler = prod.scheduler;
+    if (scheduler === undefined) throw new Error('the production harness has no scheduler');
+    await publish('wf_s_race_rec', { cron: '0 0 * * *' });
+    // The publish of a minute cron, mid-flight: the workflow row locked, a new version serving,
+    // and the schedule row written, none of it committed yet.
+    await whileHeld(
+      `SELECT 1 FROM workflows WHERE id = 'wf_s_race_rec' FOR NO KEY UPDATE;
+       INSERT INTO workflow_versions (workspace_id, workflow_id, version, definition)
+         SELECT workspace_id, workflow_id, version + 1,
+                jsonb_set(definition, '{trigger,cron}', '"* * * * *"')
+           FROM workflow_versions WHERE workflow_id = 'wf_s_race_rec'
+          ORDER BY version DESC LIMIT 1;
+       UPDATE workflows SET published_version = published_version + 1 WHERE id = 'wf_s_race_rec';
+       UPDATE schedules SET cron = '* * * * *' WHERE workflow_id = 'wf_s_race_rec';`,
+      () => scheduler.reconcile(log),
+    );
+    expect((await scheduleOf('wf_s_race_rec')).cron).toBe('* * * * *');
+  });
+
   it('REQ-233: publish refuses a bad cron, zone or policy with the error at its path', async () => {
     const cases: [Record<string, unknown>, string, string][] = [
       [{ cron: '61 * * * *' }, 'invalid_cron', 'trigger.cron'],

@@ -232,11 +232,19 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
     return out;
   }
 
-  async function attempt(d: ClaimedDelivery, key: SigningKey | undefined): Promise<Attempt> {
+  async function attempt(
+    d: ClaimedDelivery,
+    key: SigningKey | undefined,
+    claimedAt: number,
+  ): Promise<Attempt> {
+    // The org was crypto-shredded: nothing of the workspace may leave Relay on any channel, and
+    // nothing will ever sign this again, so don't keep retrying (REQ-763).
+    if (key === 'shredded')
+      return { kind: 'failed', status: null, error: 'the workspace key was shredded' };
     // An email channel signs nothing, so its secret's state doesn't hold it back (REQ-463).
     if (d.kind === 'email') {
       if (Buffer.isBuffer(key)) key.fill(0);
-      return sendEmail(d);
+      return sendEmail(d, claimedAt);
     }
     // The bot authenticates with its own app token, not the endpoint's signature (REQ-462).
     if (d.kind === 'teams_bot') {
@@ -244,9 +252,6 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
       return sendTeams(d);
     }
     if (key === 'unavailable' || key === undefined) return { kind: 'release' };
-    // The org was crypto-shredded; nothing will ever sign this again, so don't keep retrying.
-    if (key === 'shredded')
-      return { kind: 'failed', status: null, error: 'the workspace key was shredded' };
     if (key === 'corrupt')
       return { kind: 'failed', status: null, error: 'the signing secret does not open; rotate it' };
     const slackApprovals = deps.slackApprovals === true;
@@ -313,7 +318,7 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
    * the Message-ID. A refusal that a retry can't fix still counts as an attempt, so the endpoint
    * is disabled as failing like any other, and the reason shows on the delivery.
    */
-  async function sendEmail(d: ClaimedDelivery): Promise<Attempt> {
+  async function sendEmail(d: ClaimedDelivery, claimedAt: number): Promise<Attempt> {
     const email = deps.email;
     if (email?.transport == null || email.from === null)
       return {
@@ -379,16 +384,18 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
         error: `template_failed: ${err instanceof Error ? err.message : 'render failed'}`,
       };
     }
+    // The lease began at the claim, not here: the lookups above spent some of it, and an SMTP
+    // send still running when another worker reclaims the delivery can't be taken back.
+    const left = claimedAt + (WEBHOOK_LEASE_SECONDS - 10) * 1_000 - now();
+    if (left < 1_000) return { kind: 'release' };
+    const budget = AbortSignal.timeout(Math.min(email.timeoutMs, left));
     try {
       const receipt = await email.transport.send(
         { from: email.from, to, subject: `Relay: ${text}`.slice(0, 200), ...body },
         {
           idempotencyKey: emailKey(d, to),
           credential: email.credential,
-          signal:
-            email.shutdown === undefined
-              ? AbortSignal.timeout(email.timeoutMs)
-              : AbortSignal.any([email.shutdown, AbortSignal.timeout(email.timeoutMs)]),
+          signal: email.shutdown === undefined ? budget : AbortSignal.any([email.shutdown, budget]),
         },
       );
       return { kind: 'sent', status: receipt.status };
@@ -559,6 +566,8 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
 
   return {
     async pass() {
+      // Read before the claim's transaction stamps the lease, so the lease ends no earlier.
+      const claimedAt = now();
       const { batch } = await deps.uow.transaction(async ({ webhookSends }) => ({
         ok: true,
         batch: await webhookSends.claim(deps.owner, WEBHOOK_LEASE_SECONDS, WEBHOOK_BATCH),
@@ -572,11 +581,15 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
       // One line a pass, however many deliveries wait on the key.
       if (released > 0)
         deps.log.warn({ released }, "webhooks not sent: the workspace key can't be opened now");
-      await Promise.all(
+      // Settle every claimed delivery before failing the pass, so shutdown can't close the pool
+      // under a sibling that is still recording its outcome.
+      const settled = await Promise.allSettled(
         batch.map(async (d) => {
-          await record(d, await attempt(d, keys.get(d.id)));
+          await record(d, await attempt(d, keys.get(d.id), claimedAt));
         }),
       );
+      const failed = settled.find((r) => r.status === 'rejected');
+      if (failed !== undefined) throw failed.reason;
       return batch.length;
     },
     async purge(olderThanSeconds, limit) {

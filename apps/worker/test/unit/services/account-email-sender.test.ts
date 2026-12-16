@@ -4,6 +4,7 @@ import { pino } from 'pino';
 import { describe, expect, it } from 'vitest';
 import {
   ACCOUNT_EMAIL_RETRY_SECONDS,
+  accountEmailNeedsCredential,
   createAccountEmailSender,
 } from '../../../src/services/account-email-sender.js';
 
@@ -170,5 +171,47 @@ describe('account email sender', () => {
     ).toBe(0);
     expect(calls).toEqual([]);
     expect(t.sends).toEqual([]);
+  });
+
+  it('REQ-728: a transport that needs RELAY_EMAIL_CHANNEL_CREDENTIAL and has none claims nothing, so emails wait', async () => {
+    const { outbox, calls } = fakeOutbox([email()]);
+    let claims = 0;
+    const counted: typeof outbox = {
+      ...outbox,
+      claim: (...args) => ((claims += 1), outbox.claim(...args)),
+    };
+    const lines: string[] = [];
+    const t = transport(() => Promise.resolve({ messageId: 'm' }));
+    const waiting = createAccountEmailSender({
+      ...base,
+      credential: null,
+      credentialRequired: true,
+      outbox: counted,
+      transport: t.transport,
+      log: pino({ level: 'warn' }, { write: (line: string) => void lines.push(line) }),
+    });
+    expect(await waiting.pass()).toBe(0);
+    expect(await waiting.pass()).toBe(0);
+    expect({ claims, calls, sends: t.sends }).toEqual({ claims: 0, calls: [], sends: [] });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('RELAY_EMAIL_CHANNEL_CREDENTIAL');
+
+    // Unauthenticated SMTP needs no credential and still sends.
+    const open = createAccountEmailSender({
+      ...base,
+      credential: null,
+      credentialRequired: false,
+      outbox: counted,
+      transport: t.transport,
+    });
+    expect(await open.pass()).toBe(1);
+    expect(t.sends).toHaveLength(1);
+  });
+
+  it('REQ-728: Resend and SMTP with a user need the credential; SMTP without one does not', () => {
+    expect(accountEmailNeedsCredential('resend', null)).toBe(true);
+    expect(accountEmailNeedsCredential('smtp', 'smtps://relay%40corp@mail.example:465')).toBe(true);
+    expect(accountEmailNeedsCredential('smtp', 'smtp://mail.example:25')).toBe(false);
+    expect(accountEmailNeedsCredential('none', null)).toBe(false);
   });
 });

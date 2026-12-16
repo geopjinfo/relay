@@ -343,19 +343,23 @@ export function startPollLoop(settings: PollLoopSettings, deps: PollLoopDeps): P
     async stop(drainMs = 0) {
       stopping.abort();
       clearTimeout(wakeTimer);
-      await loop;
-      const settled = Promise.all([...held.values()].map((h) => h.done));
+      // Armed before waiting on the claim loop: a slow claim and its release mustn't stretch
+      // an active handler's drain past drainMs.
       const deadline = new AbortController();
-      const timedOut = await Promise.race([
-        settled.then(() => false),
-        sleep(drainMs, true, { signal: deadline.signal }),
-      ]);
-      deadline.abort();
-      if (timedOut) {
-        logger.warn({ held: held.size, drain_ms: drainMs }, 'drain deadline reached');
-        for (const h of held.values()) h.controller.abort(new DrainDeadlineError());
-      }
+      const expiry = sleep(drainMs, undefined, { signal: deadline.signal }).then(
+        () => {
+          if (held.size === 0) return;
+          logger.warn({ held: held.size, drain_ms: drainMs }, 'drain deadline reached');
+          for (const h of held.values()) h.controller.abort(new DrainDeadlineError());
+        },
+        (err: unknown) => {
+          if (!(err instanceof Error && err.name === 'AbortError')) throw err;
+        },
+      );
+      await loop;
       await Promise.all([...held.values()].map((h) => h.done));
+      deadline.abort();
+      await expiry;
     },
   };
 }

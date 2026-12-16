@@ -116,6 +116,7 @@ function service(o: ServiceOptions = {}) {
         ? {}
         : {
             tokens: createOAuth2Tokens({
+              leaseSeconds: 30,
               uow: createUnitOfWork(kysely, (ex) => ({
                 connectionTokens: createConnectionTokenRepository(ex),
               })),

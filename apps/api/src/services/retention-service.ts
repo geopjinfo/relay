@@ -2,6 +2,7 @@ import type {
   AuditRepository,
   OrgPlanRepository,
   PurgeBatch,
+  PurgeCursor,
   PurgeRepository,
   RetentionRepository,
   UnitOfWork,
@@ -172,23 +173,38 @@ export function createRetentionJob(opts: RetentionJobOptions): RetentionJob {
     }
   }
 
-  async function pass(): Promise<number> {
+  async function policy() {
     const setting = await opts.apiUow.transaction(async ({ retention }) => ({
       ok: true,
       days: await retention.runRetentionDays(),
     }));
     const from = { workspaceDays: setting.days, planDays: await planRetentionDays() };
-    const days = effectiveRetentionDays(from.workspaceDays, from.planDays);
+    return { from, days: effectiveRetentionDays(from.workspaceDays, from.planDays) };
+  }
+
+  async function pass(): Promise<number> {
+    const { from, days } = await policy();
     let total = 0;
+    let after: PurgeCursor | null = null;
     for (let i = 0; days !== null && i < RETENTION_MAX_ROUNDS && !stopping; i += 1) {
-      const b = await opts.purgeUow.transaction(async ({ purge }) => ({
-        ok: true,
-        batch: await purge.purgeBatch(days, opts.batch),
-      }));
+      // Checked at each batch: an admin who lengthens the retention mid-pass stops the deletes
+      // the old one would still make. The next pass starts over on the new one.
+      if (i > 0 && (await policy()).days !== days) break;
+      const page: { readonly after: PurgeCursor | null } = { after };
+      const b: { ok: true; batch: PurgeBatch } = await opts.purgeUow.transaction(
+        async ({ purge }) => ({
+          ok: true as const,
+          batch: await purge.purgeBatch(days, opts.batch, page),
+        }),
+      );
       await audited(days, from, b.batch);
       total += b.batch.purged;
-      // A short batch means the backlog is done; a full one with nothing deleted is all held.
-      if (!b.batch.full || b.batch.purged === 0) break;
+      // A short batch means the backlog is done. A full one moves on past its held runs; one
+      // that can't say where it ended stops when it deleted nothing, so held runs aren't spun on.
+      if (!b.batch.full) break;
+      if (b.batch.last == null) {
+        if (b.batch.purged === 0) break;
+      } else after = b.batch.last;
     }
     if (total > 0) opts.log.info({ purged: total, older_than_days: days }, 'runs purged');
     // Prism's fixed windows still apply when neither the workspace nor the plan sets a retention.

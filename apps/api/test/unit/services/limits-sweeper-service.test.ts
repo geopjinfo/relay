@@ -38,8 +38,8 @@ function setup(rows: OverLimit[], refuse: Record<string, Refusal> = {}, batch = 
   const uow: UnitOfWork<{ readonly runs: Pick<RunRepository, 'overLimits'> }> = {
     transaction: (fn) => fn({ runs }),
   };
-  const cancel: Pick<CancelService, 'cancel'> = {
-    cancel: (runId, _log, source, reason) => {
+  const cancel: Pick<CancelService, 'cancelForLimit'> = {
+    cancelForLimit: (runId, _log, source, reason) => {
       calls.push({ runId, reason, source });
       const r = refuse[runId];
       if (r === 'throw') return Promise.reject(new Error('db down'));

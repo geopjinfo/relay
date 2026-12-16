@@ -16,7 +16,7 @@ export const LIMITS_SOURCE: AuditSource = {
 export interface LimitsSweeperOptions {
   readonly uow: UnitOfWork<{ readonly runs: Pick<RunRepository, 'overLimits'> }>;
   /** The run cancel path, so a limit ends a run exactly as a person's cancel would (D-381). */
-  readonly cancel: Pick<CancelService, 'cancel'>;
+  readonly cancel: Pick<CancelService, 'cancelForLimit'>;
   /** A queued run never started this long after creation is cancelled; 0 turns that off. */
   readonly queueTtlSeconds: number;
   /** RELAY_INTAKE_HOLD (REQ-385): held runs don't expire, released ones count from release. */
@@ -75,8 +75,12 @@ export function createLimitsSweeper(opts: LimitsSweeperOptions): LimitsSweeper {
 
   async function cancelOne(runId: string, reason: CancelReason): Promise<boolean> {
     try {
-      const res = await opts.cancel.cancel(runId, opts.log, LIMITS_SOURCE, reason);
-      if (res.ok) return true;
+      const res = await opts.cancel.cancelForLimit(runId, opts.log, LIMITS_SOURCE, reason, {
+        seconds: opts.queueTtlSeconds,
+        ...(opts.intakeHold === true ? { intakeHold: true } : {}),
+      });
+      // Null: held, released or claimed since the scan, so no longer queue-expired.
+      if (res.ok) return res.value !== null;
       // Ended or deleted between the scan and the lock: nothing left to enforce.
       if (res.error.code === 'run_already_terminal' || res.error.code === 'not_found') return false;
       opts.log.warn({ run_id: runId, reason, code: res.error.code }, 'limit cancel refused');

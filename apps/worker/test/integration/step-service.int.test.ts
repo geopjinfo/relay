@@ -921,6 +921,29 @@ describe('step service checkpoints', () => {
     expect(s.job).toMatchObject({ state: 'leased' });
   });
 
+  it('REQ-066: a lease deadline that fires while the result checkpoint waits behind a beat commits nothing', async () => {
+    const runId = await trigger(definition([say('only', 'hi')]));
+    const controller = new AbortController();
+    let calls = 0;
+    const context: RunHandlerContext = {
+      signal: controller.signal,
+      log,
+      exclusive: async (fn) => {
+        calls += 1;
+        // The result checkpoint queued behind a beat; the deadline aborted the run meanwhile.
+        if (calls === 2) controller.abort();
+        return fn();
+      },
+    };
+    await service().runHandler(await claim(runId), context);
+
+    const s = await readState(runId);
+    expect(client.sent).toHaveLength(1);
+    expect(s.steps).toMatchObject([{ step_seq: 1, status: 'dispatching', attempt: 1 }]);
+    expect(s.run).toMatchObject({ status: 'running' });
+    expect(s.job).toMatchObject({ state: 'leased' });
+  });
+
   it('REQ-021: stored input has credential headers redacted while the call sends the real values', async () => {
     const runId = await trigger(
       definition([

@@ -174,6 +174,9 @@ const NO_PRIOR: Prior = { stepSeq: null, attempts: [], tokens: null };
  */
 type Checkpointed = { readonly done: boolean; readonly aborted?: true };
 
+/** A result checkpoint that never started: the run was aborted while it waited its turn. */
+const ABORTED = Symbol('aborted');
+
 /** How a run-ending checkpoint ends the run when no cancel overrides it. */
 interface RunEnding {
   readonly status: 'succeeded' | 'failed';
@@ -764,43 +767,47 @@ export function createStepService(deps: StepServiceDeps): { readonly runHandler:
       (deps.aiBudgets !== undefined || deps.planAiSpend !== undefined) && isModelStep(planned);
     const pin = routePinOf(p, planned, result);
     const res = await ctx.exclusive(
-      () =>
-        uow.transaction(async (repos) => {
-          await repos.jobs.fence(lease);
-          // The first answer from a route decides its version for the rest of the run (REQ-416).
-          if (pin !== undefined) await repos.runs.pinRoute(lease, pin.route, pin.version);
-          // Read right after the fence (SAD 9h): the attempt is recorded as it ended, then the run
-          // ends cancelled; a wait never parks and a failure never retries.
-          const cancelled = await repos.runs.cancelRequested(lease);
-          // Booked on both paths, in the transaction that adds the tokens to the run.
-          if (calls.length > 0) await repos.costLedger.record(lease, calls);
-          // The real cost is on the books now, so the attempt's hold stops counting (REQ-417).
-          if (holds) await repos.aiBudgetHolds.release(lease, planned.stepSeq, attempt);
-          if (cancelled) {
-            const err = await cancelError(repos, lease);
-            const outcome = await repos.steps.write(lease, {
-              ...base,
-              ...cancelledRow(result, err),
-            });
-            await endCancelled(repos, lease, outcome === 'inserted', spent, err);
-            return {
-              ok: true,
-              done: true,
-              inserted: outcome === 'inserted',
-              cancelled: true,
-              retryDelayMs: null,
-            };
-          }
-          const retryDelayMs = await retryDelay(repos);
-          return {
-            ok: true,
-            cancelled: false,
-            retryDelayMs,
-            ...(await checkpoint(repos, retryDelayMs)),
-          };
-        }),
-      { final: (r) => r.done },
+      // Aborted while queued behind a beat: the fence would still match our lease (REQ-066).
+      async () =>
+        isAborted(ctx)
+          ? ABORTED
+          : uow.transaction(async (repos) => {
+              await repos.jobs.fence(lease);
+              // The first answer from a route decides its version for the rest of the run (REQ-416).
+              if (pin !== undefined) await repos.runs.pinRoute(lease, pin.route, pin.version);
+              // Read right after the fence (SAD 9h): the attempt is recorded as it ended, then the run
+              // ends cancelled; a wait never parks and a failure never retries.
+              const cancelled = await repos.runs.cancelRequested(lease);
+              // Booked on both paths, in the transaction that adds the tokens to the run.
+              if (calls.length > 0) await repos.costLedger.record(lease, calls);
+              // The real cost is on the books now, so the attempt's hold stops counting (REQ-417).
+              if (holds) await repos.aiBudgetHolds.release(lease, planned.stepSeq, attempt);
+              if (cancelled) {
+                const err = await cancelError(repos, lease);
+                const outcome = await repos.steps.write(lease, {
+                  ...base,
+                  ...cancelledRow(result, err),
+                });
+                await endCancelled(repos, lease, outcome === 'inserted', spent, err);
+                return {
+                  ok: true,
+                  done: true,
+                  inserted: outcome === 'inserted',
+                  cancelled: true,
+                  retryDelayMs: null,
+                };
+              }
+              const retryDelayMs = await retryDelay(repos);
+              return {
+                ok: true,
+                cancelled: false,
+                retryDelayMs,
+                ...(await checkpoint(repos, retryDelayMs)),
+              };
+            }),
+      { final: (r) => r !== ABORTED && r.done },
     );
+    if (res === ABORTED) return { done: true, aborted: true };
     if (res.inserted) p.stepsExecuted += 1;
     p.aiTokensUsed += spent;
     if (pin !== undefined) p.routePins[pin.route] = pin.version;
