@@ -87,16 +87,21 @@ export function undoModeOf(
   const stored = handler.workflow.definition;
   const read = readUndoHandler(stored);
   if (!read.ok) return { kind: 'edited', handlerId };
-  const gives = (source: WorkflowDefinition): boolean => {
+  const compiles = (source: WorkflowDefinition): 'same' | 'differs' | 'stale' => {
     const again = compileUndoHandler(source, read.undos, { id: handlerId, requiresApproval });
-    return again.ok && shape(again.definition) === shape(stored);
+    if (!again.ok) return 'stale';
+    return shape(again.definition) === shape(stored) ? 'same' : 'differs';
   };
+  const gives = (source: WorkflowDefinition): boolean => compiles(source) === 'same';
   // What runs is the saved source: its undos are in force only while it routes to the handler.
   // The edit's on_failure to our handler is derived from the undos, so it isn't consulted. An idle
-  // handler in the compiled shape may name steps since deleted; nothing runs it, so it's ours to
-  // overwrite.
+  // handler that names steps since deleted can't compile again; nothing runs it, so it's ours to
+  // overwrite. One that compiles to another shape was changed by hand, routed or not.
   if (saved.on_failure?.workflow_id !== handlerId) {
-    return { kind: 'ours', handlerId, saved: {}, handler: handler.workflow };
+    const idle = [compiles(saved), compiles(present)];
+    return idle.includes('differs') && !idle.includes('same')
+      ? { kind: 'edited', handlerId }
+      : { kind: 'ours', handlerId, saved: {}, handler: handler.workflow };
   }
   if (!gives(saved) && !gives(present)) return { kind: 'edited', handlerId };
   return { kind: 'ours', handlerId, saved: read.undos, handler: handler.workflow };
