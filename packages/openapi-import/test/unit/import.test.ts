@@ -532,6 +532,47 @@ describe('importOpenApi', () => {
     expect(performance.now() - started).toBeLessThan(3000);
   });
 
+  it('REQ-493: an operation skipped for an invalid schema costs nothing against the output cap', () => {
+    const big = Object.fromEntries(
+      Array.from({ length: 4000 }, (_, i) => [`p${String(i)}`, { type: 'string' }]),
+    );
+    const paths: Record<string, unknown> = Object.fromEntries(
+      Array.from({ length: 1999 }, (_, i) => [
+        `/p${String(i)}`,
+        { get: { responses: { '200': { $ref: '#/components/responses/Bad' } } } },
+      ]),
+    );
+    paths['/ok'] = {
+      get: {
+        operationId: 'ok',
+        responses: {
+          '200': {
+            description: 'ok',
+            content: { 'application/json': { schema: { type: 'string' } } },
+          },
+        },
+      },
+    };
+    const text = spec({
+      paths,
+      components: {
+        responses: {
+          Bad: {
+            description: 'bad',
+            content: {
+              'application/json': {
+                schema: { type: 'object', properties: big, minProperties: -1 },
+              },
+            },
+          },
+        },
+      },
+    });
+    const s = imported(importOpenApi(text));
+    expect(s.operations.map((o) => o.id)).toEqual(['ok']);
+    expect(s.skipped).toHaveLength(1999);
+  });
+
   it('REQ-493: drops keywords Ajv strict mode would refuse or that cost n² to check, so every step compiles', () => {
     const s = imported(
       importOpenApi(

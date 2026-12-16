@@ -237,11 +237,10 @@ function importDocument(doc: JsonObject): ImportedSpec {
   for (const c of candidates) {
     const label = `${c.method.toUpperCase()} ${c.path}`;
     const ctx: SchemaContext = { version, defName, refs: new Set(), warn, cache };
+    const before = budget;
     try {
       const params = paramsSchema(doc, c, ctx);
       const output = outputSchema(doc, c.operation, ctx);
-      spend(params);
-      spend(output);
       const reached = closure(new Set(ctx.refs), defs);
       for (const n of reached) {
         const problem = defs.get(n)?.problem;
@@ -252,6 +251,9 @@ function importDocument(doc: JsonObject): ImportedSpec {
         const invalid = invalidOf(piece);
         if (invalid !== undefined) throw new SchemaProblem('invalid_schema', invalid);
       }
+      // Charged once valid: a skipped operation is never returned, so it must not use the cap.
+      spend(params);
+      spend(output);
       const paramsCheck = checkSchema(params, defSchemas, checks);
       const outCheck = outputCheck(output);
       spend(paramsCheck);
@@ -282,6 +284,7 @@ function importDocument(doc: JsonObject): ImportedSpec {
       });
     } catch (err) {
       if (!(err instanceof SchemaProblem)) throw err;
+      budget = before;
       skipped.push({ operation: label, reason: err.code, message: err.message });
     }
   }
