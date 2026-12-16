@@ -192,6 +192,15 @@ describe('db:restore', () => {
     expect(provision).toBeGreaterThanOrEqual(0);
     expect(restore).toBeGreaterThan(provision);
   });
+
+  it('REQ-719: provisions the demo mock ledger role before restoring the policies that name it', () => {
+    const r = run('scripts/db-restore.sh', [dump(), '--yes']);
+    expect(r.code).toBe(0);
+    expect(r.provisioningSql).toMatch(/CREATE ROLE relay_demo_mock NOLOGIN;/);
+    const provision = r.calls.findIndex((call) => call.includes(' psql '));
+    const restore = r.calls.findIndex((call) => call.includes(' pg_restore '));
+    expect(restore).toBeGreaterThan(provision);
+  });
 });
 
 describe('fired triggers', () => {
