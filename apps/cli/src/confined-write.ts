@@ -20,13 +20,30 @@ function kind(path: string): 'missing' | 'dir' | 'file' | 'other' {
  * link a checkout already holds would otherwise send a pulled definition anywhere on disk.
  */
 export function writeInside(root: string, target: string, text: string): void {
-  const rel = relative(root, target);
-  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) {
-    throw new ConfinedWriteError(`not written: ${target} is outside the checkout`);
+  const rel = relativeInside(root, target);
+  makeDirsInside(root, rel.split(sep).slice(0, -1));
+  if (!['missing', 'file'].includes(kind(target))) {
+    throw new ConfinedWriteError(`not written: ${rel} is not a regular file`);
   }
-  const parts = rel.split(sep);
+  writeFileSync(target, text);
+}
+
+/** Makes `dir` and the folders above it below `root` the same way, never through a link. */
+export function mkdirInside(root: string, dir: string): void {
+  makeDirsInside(root, relativeInside(root, dir).split(sep));
+}
+
+function relativeInside(root: string, path: string): string {
+  const rel = relative(root, path);
+  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) {
+    throw new ConfinedWriteError(`not written: ${path} is outside the checkout`);
+  }
+  return rel;
+}
+
+function makeDirsInside(root: string, parts: readonly string[]): void {
   let dir = root;
-  for (const part of parts.slice(0, -1)) {
+  for (const part of parts) {
     dir = join(dir, part);
     const found = kind(dir);
     if (found === 'missing') mkdirSync(dir);
@@ -36,8 +53,4 @@ export function writeInside(root: string, target: string, text: string): void {
       );
     }
   }
-  if (!['missing', 'file'].includes(kind(target))) {
-    throw new ConfinedWriteError(`not written: ${rel} is not a regular file`);
-  }
-  writeFileSync(target, text);
 }

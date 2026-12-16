@@ -8,7 +8,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ### Fixed
 - The `relay` CLI no longer sends a token over plain http to a remote host: `RELAY_URL`, a saved login, `relay login --url` and `GITHUB_API_URL` need `https` unless the host is loopback (REQ-502, REQ-505, D-3458, #1618).
 - `relay preview` redacts a credential header at any depth, such as an agent tool's `request.headers`, before its diff reaches a report or comment (REQ-505, D-3458, #1618).
-- `relay pull` and `pull --all` no longer write through a symlink out of the checkout; such a file or folder is named and skipped. An explicit `--out` is unchanged (REQ-502, D-3458, #1618).
+- `relay pull` and `pull --all` no longer write through a symlink out of the checkout, nor make a test case folder through one; such a file or folder is named and skipped. An explicit `--out` is unchanged (REQ-502, D-3458, #1618).
 - A Git deploy whose file differs from the commit it would record, such as an edit hidden by skip-worktree, is refused like an uncommitted edit (REQ-504, D-3458, #1618).
 - `relay deploy-changed` deploys a commit that only rotates a trigger secret or credential header instead of reporting it unchanged and linking the commit without sending the new secret (REQ-506, D-3458, #1618).
 - Audit verify no longer counts a seal of kept-month rows as retired when its first row is deleted: each new seal records its rows per month (migration 0229), and only rows from dropped months may be missing (REQ-215b, D-3458, #1618).
