@@ -69,6 +69,28 @@ describe('trustdesk config', () => {
     ).toBe('https://r.example');
   });
 
+  it('REQ-541: a remote Relay URL needs https unless TRUSTDESK_RELAY_HTTP_HOSTS names its host', () => {
+    const load = (env: Record<string, string>) =>
+      loadTrustdeskConfig({ TRUSTDESK_DATABASE_URL: URL_OK, ...env });
+    let err: unknown;
+    try {
+      load({ TRUSTDESK_RELAY_URL: 'http://relay.example:8080' });
+    } catch (e) {
+      err = e;
+    }
+    if (!(err instanceof ConfigError)) throw new Error('expected a ConfigError');
+    expect(err.variables).toEqual(['TRUSTDESK_RELAY_URL']);
+    expect(() =>
+      load({ TRUSTDESK_RELAY_URL: 'http://api:8080', TRUSTDESK_RELAY_HTTP_HOSTS: 'other' }),
+    ).toThrow(ConfigError);
+    for (const url of ['http://localhost:8080', 'http://[::1]:8080', 'https://relay.example'])
+      expect(load({ TRUSTDESK_RELAY_URL: url }).relay.baseUrl).toBe(url);
+    expect(
+      load({ TRUSTDESK_RELAY_URL: 'http://api:8080', TRUSTDESK_RELAY_HTTP_HOSTS: 'db, api' }).relay
+        .baseUrl,
+    ).toBe('http://api:8080');
+  });
+
   it('REQ-545: the tool token is off unless set, and must be at least 32 characters', () => {
     expect(loadTrustdeskConfig({ TRUSTDESK_DATABASE_URL: URL_OK }).toolToken).toBeNull();
     expect(
