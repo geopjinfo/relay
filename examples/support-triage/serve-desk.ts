@@ -27,9 +27,11 @@ const handle = createDeskReadHandler({
 
 const server = createServer((req, res) => {
   const { authorization, cookie } = req.headers;
+  const workspace = req.headers['x-relay-workspace'];
   void handle(req.method, req.url, {
     ...(authorization === undefined ? {} : { authorization }),
     ...(cookie === undefined ? {} : { cookie }),
+    ...(typeof workspace === 'string' ? { workspace } : {}),
   }).then(({ status, body }) => {
     res.writeHead(status, {
       'cache-control': 'no-store',
