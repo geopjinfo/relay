@@ -9,6 +9,7 @@ import {
   demoSweepProblem,
   loadApiConfig,
   MIN_TOKEN_LENGTH,
+  providerSignInOn,
   purgeDatabaseOf,
   secretToolValueFromProcess,
 } from '../../src/config.js';
@@ -2037,6 +2038,22 @@ describe('Google and GitHub sign-in config (REQ-722)', () => {
     ).toContain('RELAY_GOOGLE_CLIENT_ID');
     const graded = loadApiConfig({ ...READY, RELAY_PROFILE: 'graded' });
     expect(graded.signInProviders).toEqual({ google: null, github: null });
+  });
+
+  it('REQ-722: on a multi install Google or GitHub alone is a way in, so the demo token can be off without keys', () => {
+    const multiGoogle = {
+      ...without(READY, 'RELAY_DEMO_TOKEN', 'RELAY_GITHUB_CLIENT_ID', 'RELAY_GITHUB_CLIENT_SECRET'),
+      RELAY_TENANCY: 'multi',
+      RELAY_DEMO_TOKEN_DISABLED: 'true',
+      RELAY_API_KEYS: 'false',
+    };
+    const c = loadApiConfig(multiGoogle);
+    expect(providerSignInOn(c)).toBe(true);
+    // Single mode never wires the provider routes, so they are no way in there.
+    expect(errorFor({ ...multiGoogle, RELAY_TENANCY: 'single' }).variables).toEqual([
+      'RELAY_DEMO_TOKEN_DISABLED',
+    ]);
+    expect(providerSignInOn(loadApiConfig(READY))).toBe(false);
   });
 });
 

@@ -18,7 +18,7 @@ import {
 import { context, type Span } from '@opentelemetry/api';
 import { flagOn, type ErrorDetail } from '@relay/contract';
 import { DatabaseFailureError, SecretsUnavailableError } from '@relay/engine';
-import type { ApiConfig } from './config.js';
+import { providerSignInOn, signInOn, type ApiConfig } from './config.js';
 import { CONSOLE_CSP, CONSOLE_CSP_STRICT, registerConsole } from './console.js';
 import { registerDocs } from './docs.js';
 import { errorBody } from './controllers/http-result.js';
@@ -400,11 +400,8 @@ export function buildApi(config: ApiConfig, deps: ApiDeps): RelayFastify {
   if (keysOn && deps.apiKeys === undefined) {
     throw new Error('RELAY_API_KEYS is on but the api was built without an API key store');
   }
-  // Every way of signing in makes sessions; the cookie is read only then (REQ-211, REQ-737).
-  const sessionsOn =
-    flagOn(config.flags, 'RELAY_LOCAL_LOGIN') ||
-    flagOn(config.flags, 'RELAY_OIDC_LOGIN') ||
-    flagOn(config.flags, 'RELAY_SAML_LOGIN');
+  // Every way of signing in makes sessions; the cookie is read only then (REQ-211, REQ-722, REQ-737).
+  const sessionsOn = signInOn(config.flags) || providerSignInOn(config);
   if (sessionsOn && deps.sessions === undefined) {
     throw new Error('sign-in is on but the api was built without a session store');
   }

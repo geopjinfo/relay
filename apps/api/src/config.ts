@@ -873,12 +873,19 @@ export function loadApiConfig(
     ...(profile.ok &&
     flagOn(profile.flags, 'RELAY_DEMO_TOKEN_DISABLED') &&
     !flagOn(profile.flags, 'RELAY_API_KEYS') &&
-    !signInOn(profile.flags)
+    !signInOn(profile.flags) &&
+    !(
+      parsed.success &&
+      providerSignInOn({
+        tenancy: multi ? 'multi' : 'single',
+        signInProviders: signInProvidersOf(parsed.data, profile.profile === 'production'),
+      })
+    )
       ? [
           {
             path: 'RELAY_DEMO_TOKEN_DISABLED',
             message:
-              'needs RELAY_API_KEYS, RELAY_LOCAL_LOGIN, RELAY_OIDC_LOGIN or RELAY_SAML_LOGIN on, or nothing could sign in',
+              'needs RELAY_API_KEYS, RELAY_LOCAL_LOGIN, RELAY_OIDC_LOGIN or RELAY_SAML_LOGIN on, or Google or GitHub sign-in on a multi install, or nothing could sign in',
           },
         ]
       : []),
@@ -1486,6 +1493,13 @@ export function signInOn(flags: Parameters<typeof flagOn>[0]): boolean {
     flagOn(flags, 'RELAY_LOCAL_LOGIN') ||
     flagOn(flags, 'RELAY_OIDC_LOGIN') ||
     flagOn(flags, 'RELAY_SAML_LOGIN')
+  );
+}
+/** Google or GitHub sign-in issues session cookies: wired only on a production multi install (REQ-722). */
+export function providerSignInOn(c: Pick<ApiConfig, 'tenancy' | 'signInProviders'>): boolean {
+  return (
+    c.tenancy === 'multi' &&
+    (c.signInProviders.google !== null || c.signInProviders.github !== null)
   );
 }
 export const SAML_ACS_PATH = '/auth/saml/acs';
