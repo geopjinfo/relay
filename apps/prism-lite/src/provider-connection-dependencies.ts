@@ -7,6 +7,7 @@ export {
   DataControls,
   exchange,
   loadLocalKeks,
+  MAX_TIMER_MS,
   ProviderAllowlist,
   ProviderConnection,
   ProviderConnectionEnabled,

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const read = (path: string): string =>
@@ -141,5 +141,36 @@ describe('apps/worker/Dockerfile healthcheck', () => {
     expect(check).toBeDefined();
     expect(check).toMatch(/CMD \["node", "-e", ".*\/health/);
     expect(check).toMatch(/WORKER_METRICS_PORT \|\| '9464'/);
+  });
+});
+
+describe('NOTICE and the images', () => {
+  const apps = readdirSync(new URL('../../../apps', import.meta.url), { withFileTypes: true })
+    .filter(
+      (d) =>
+        d.isDirectory() &&
+        existsSync(new URL(`../../../apps/${d.name}/Dockerfile`, import.meta.url)),
+    )
+    .map((d) => d.name)
+    .sort();
+
+  it('REQ-485: every image NOTICE speaks for carries LICENSE, NOTICE and THIRD_PARTY_NOTICES.md', () => {
+    expect(apps).toContain('prism-lite');
+    for (const app of apps) {
+      const lines = instructions(read(`apps/${app}/Dockerfile`));
+      const runtime = lines.slice(lines.findLastIndex((l) => l.startsWith('FROM ')));
+      expect(runtime, app).toContain(
+        'COPY --from=build /src/LICENSE /src/NOTICE /src/THIRD_PARTY_NOTICES.md /relay/',
+      );
+    }
+  });
+
+  it('REQ-485: NOTICE names exactly the images that contain pack/data', () => {
+    const withPack = apps.filter((app) =>
+      instructions(read(`apps/${app}/Dockerfile`)).some((l) => l.includes('/src/pack/data ')),
+    );
+    expect(withPack).toEqual(['api', 'worker']);
+    const notice = read('NOTICE').replace(/\s+/g, ' ');
+    expect(notice).toContain('The api and worker images also contain pack/data');
   });
 });

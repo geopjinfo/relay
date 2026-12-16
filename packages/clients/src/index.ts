@@ -80,6 +80,7 @@ export {
   type ExchangeOptions,
   type ExchangeRequest,
   type ExchangeResponse,
+  MAX_TIMER_MS,
 } from './http/exchange.js';
 export {
   HttpSideEffectClient,

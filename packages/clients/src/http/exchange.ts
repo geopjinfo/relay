@@ -44,8 +44,8 @@ const REQUEST_CODES = new Set([
   'UND_ERR_NOT_SUPPORTED',
 ]);
 
-// The largest delay a Node timer takes.
-const MAX_TIMER_MS = 2_147_483_647;
+/** The largest delay setTimeout and AbortSignal.timeout take; past it they misfire or throw. */
+export const MAX_TIMER_MS = 2_147_483_647;
 
 const TIMEOUT_CODES = new Set([
   'UND_ERR_HEADERS_TIMEOUT',
