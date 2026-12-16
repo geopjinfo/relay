@@ -63,6 +63,7 @@ import { GroupFrame } from './group-frame.js';
 import { ConditionFrame } from './condition-frame.js';
 import {
   frameDescription,
+  frameDomKey,
   frameLabel,
   conditionGroupFrames,
   type Box,
@@ -71,7 +72,7 @@ import { groupFrames, groupName, type Group } from './groups.js';
 import { movedNotes, noteCardId, noteCards, noteIdOf, type Note } from './notes.js';
 
 // A step id may hold a space, which would split the id list in aria-describedby.
-const spanId = (flowId: string, key: string): string => `${flowId}-cond-${encodeURIComponent(key)}`;
+const spanId = (flowId: string, key: string): string => `${flowId}-cond-${frameDomKey(key)}`;
 
 const NODE_TYPES: NodeTypes = {
   step: StepCard,
