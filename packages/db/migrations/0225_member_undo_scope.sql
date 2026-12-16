@@ -8,9 +8,16 @@
 --   are kept on the removal and put back for projects and workflows that still exist.
 -- * The removal's id comes from the caller and the undo may name it, so an undo offered for one
 --   removal can't reverse a later removal of the same person.
+-- * A rejoin of the org or any of its workspaces another way marks the person's open removals
+--   (rejoined_at), and the undo refuses a marked one: after a workspace-only rejoin and a
+--   workspace removal it would otherwise bring back the org role and every other workspace.
+-- * Removals still open at deploy are closed: they kept no caps or grants, and their undo would
+--   put the member back without them.
 -- And an org admin lowering someone's workspace role revokes their keys there holding a scope
 -- the new role could not use (D-3422's rule, passed in by the api per workspace).
 -- Locks are 0157's and 0199's, in the same order; the new writes all come after the removal row.
+-- The rejoin trigger writes removal rows under the inserting path's workspace member lock (every
+-- path that adds a membership holds one of the org's), which the removal and undo take before.
 SET lock_timeout = '5s';
 
 ALTER TABLE api_keys ADD COLUMN removal_id text;
@@ -20,12 +27,12 @@ ALTER TABLE org_member_removals
     CHECK (jsonb_typeof(project_caps) = 'array'),
   -- [{"workspace_id", "workflow_id", "role", "created_at"}]
   ADD COLUMN workflow_grants jsonb NOT NULL DEFAULT '[]'::jsonb
-    CHECK (jsonb_typeof(workflow_grants) = 'array');
+    CHECK (jsonb_typeof(workflow_grants) = 'array'),
+  -- Set when the person comes back to the org or one of its workspaces while this is open.
+  ADD COLUMN rejoined_at timestamptz;
 
--- Removals still open keep their keys' way back, on 0199's terms.
-UPDATE api_keys k SET removal_id = r.id
-  FROM org_member_removals r
- WHERE r.closed_at IS NULL AND k.id = ANY (r.revoked_key_ids) AND k.revoked_at = r.removed_at;
+-- Fails safe: an undo of these would skip the caps and grants they never kept.
+UPDATE org_member_removals SET closed_at = now() WHERE closed_at IS NULL;
 
 DROP FUNCTION relay_remove_org_member(text, text, text);
 DROP FUNCTION relay_undo_org_member_removal(text, text, text);
@@ -199,6 +206,10 @@ BEGIN
       THEN
         RETURN 'already_member';
       END IF;
+      -- Back and gone again since: what this removal kept is no longer what they had.
+      IF v_removal.rejoined_at IS NOT NULL THEN
+        RETURN 'not_found';
+      END IF;
       IF v_removal.org_role IS NOT NULL THEN
         INSERT INTO org_memberships (user_id, org_id, role, created_at)
         VALUES (p_target, p_org_id, v_removal.org_role, v_removal.org_joined_at);
@@ -259,7 +270,11 @@ BEGIN
       IF p_org_role IS NOT NULL AND p_org_role NOT IN ('admin', 'member') THEN
         RAISE EXCEPTION 'org role %% can not be granted here', p_org_role USING ERRCODE = '22023';
       END IF;
+      -- First, before any row is read: every change to one person in one org queues here, a
+      -- workspace-only member (no org row to lock) included, so the roles read next are current.
       PERFORM pg_advisory_xact_lock(hashtextextended('relay.org_member:' || p_org_id || ':' || p_target, 0));
+      -- Then the order account deletion takes (D-2212): every workspace member lock of the org in
+      -- id order, the two users rows in id order, and after the org_memberships rows, the org row.
       FOR v_ws IN SELECT id FROM workspaces WHERE org_id = p_org_id ORDER BY id LOOP
         PERFORM pg_advisory_xact_lock(hashtextextended('relay.members:' || v_ws, 0));
       END LOOP;
@@ -297,6 +312,7 @@ BEGIN
           RETURN 'invalid_workspace';
         END IF;
         BEGIN
+          -- A workspace they lose takes their keys and remembered pick with it, as removal does.
           WITH dropped AS (
             DELETE FROM workspace_memberships m
              USING workspaces w
@@ -329,6 +345,8 @@ BEGIN
              AND jsonb_typeof(e->'revoke_key_scopes') = 'array'
              AND k.scopes && ARRAY(SELECT jsonb_array_elements_text(e->'revoke_key_scopes'));
         EXCEPTION WHEN check_violation THEN
+          -- 0043's trigger raises with no constraint name: this would leave a workspace with no
+          -- owner. A named CHECK failing is a real error and stays one.
           GET STACKED DIAGNOSTICS v_constraint = CONSTRAINT_NAME;
           IF v_constraint <> '' THEN
             RAISE;
@@ -345,8 +363,35 @@ BEGIN
     END
     $body$
   $f$, current_schema());
+
+  -- The api holds no grant on the removals, so the trigger runs as the owner. Each statement is
+  -- planned when it first runs, so the branch for the other table never reads a missing column.
+  EXECUTE format($f$
+    CREATE FUNCTION relay_member_rejoined() RETURNS trigger
+      LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, %I, pg_temp
+    AS $body$
+    BEGIN
+      IF TG_TABLE_NAME = 'org_memberships' THEN
+        UPDATE org_member_removals SET rejoined_at = now()
+         WHERE org_id = NEW.org_id AND user_id = NEW.user_id
+           AND closed_at IS NULL AND rejoined_at IS NULL;
+      ELSE
+        UPDATE org_member_removals r SET rejoined_at = now()
+          FROM workspaces w
+         WHERE w.id = NEW.workspace_id AND r.org_id = w.org_id AND r.user_id = NEW.user_id
+           AND r.closed_at IS NULL AND r.rejoined_at IS NULL;
+      END IF;
+      RETURN NULL;
+    END
+    $body$
+  $f$, current_schema());
 END
 $$;
+REVOKE ALL ON FUNCTION relay_member_rejoined() FROM PUBLIC;
+CREATE TRIGGER org_memberships_rejoined AFTER INSERT ON org_memberships
+  FOR EACH ROW EXECUTE FUNCTION relay_member_rejoined();
+CREATE TRIGGER workspace_memberships_rejoined AFTER INSERT ON workspace_memberships
+  FOR EACH ROW EXECUTE FUNCTION relay_member_rejoined();
 REVOKE ALL ON FUNCTION relay_remove_org_member(text, text, text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION relay_undo_org_member_removal(text, text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION relay_remove_org_member(text, text, text, text) TO relay_api;

@@ -30,7 +30,8 @@ export interface NewApiKey {
   readonly tenant?: string;
 }
 
-export type RevokeOutcome = 'revoked' | 'already_revoked' | 'not_found';
+/** `held_revoked`: revoked already by an org removal, which this revoke keeps from undoing it. */
+export type RevokeOutcome = 'revoked' | 'held_revoked' | 'already_revoked' | 'not_found';
 
 export interface ApiKeyRepository {
   /** A new key in the scope's workspace. */
@@ -148,31 +149,34 @@ export function createApiKeyRepository(
     },
 
     async revoke(id) {
-      const res = await db
-        .updateTable('api_keys')
-        .set({ revoked_at: sql<Date>`now()` })
+      // The row first, so a concurrent undo that commits before this sees its own result here,
+      // not a mix of before and after. Key rows are the last locks the removal and undo take.
+      const row = await db
+        .selectFrom('api_keys')
+        .select(['revoked_at', 'removal_id'])
         .where('id', '=', id)
         .where('workspace_id', '=', ws)
-        .where('revoked_at', 'is', null)
+        .forUpdate()
         .executeTakeFirst();
-      if (Number(res.numUpdatedRows) === 1) return 'revoked';
+      if (row === undefined) return 'not_found';
+      if (row.revoked_at === null) {
+        await db
+          .updateTable('api_keys')
+          .set({ revoked_at: sql<Date>`now()` })
+          .where('id', '=', id)
+          .where('workspace_id', '=', ws)
+          .execute();
+        return 'revoked';
+      }
+      if (row.removal_id === null) return 'already_revoked';
       // Revoked by an org removal already: this revoke still counts, so its undo can't bring it back.
-      const held = await db
+      await db
         .updateTable('api_keys')
         .set({ removal_id: null })
         .where('id', '=', id)
         .where('workspace_id', '=', ws)
-        .where('revoked_at', 'is not', null)
-        .where('removal_id', 'is not', null)
-        .executeTakeFirst();
-      if (Number(held.numUpdatedRows) === 1) return 'already_revoked';
-      const found = await db
-        .selectFrom('api_keys')
-        .select('id')
-        .where('id', '=', id)
-        .where('workspace_id', '=', ws)
-        .executeTakeFirst();
-      return found === undefined ? 'not_found' : 'already_revoked';
+        .execute();
+      return 'held_revoked';
     },
 
     async touch(id, debounceSeconds) {

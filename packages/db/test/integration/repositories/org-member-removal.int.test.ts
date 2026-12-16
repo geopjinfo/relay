@@ -373,7 +373,11 @@ describe('member removal undo keeps to what the removal took (REQ-733, D-3440)',
     const outcome = await withWorkspace(createDb(apiPool), 'ws_r_a', (trx) =>
       createApiKeyRepository(trx, { workspaceId: 'ws_r_a' }).revoke('key_r_kay1'),
     );
-    expect(outcome).toBe('already_revoked');
+    expect(outcome).toBe('held_revoked');
+    const again = await withWorkspace(createDb(apiPool), 'ws_r_a', (trx) =>
+      createApiKeyRepository(trx, { workspaceId: 'ws_r_a' }).revoke('key_r_kay1'),
+    );
+    expect(again).toBe('already_revoked');
     expect(await orgs.undoRemoval(ADM, 'org_r', KAY)).toBe('done');
     expect(await revoked('key_r_kay1')).toBe(true);
     expect(await revoked('key_r_kay2')).toBe(false);
@@ -437,6 +441,30 @@ describe('member removal undo keeps to what the removal took (REQ-733, D-3440)',
       TWI,
     ]);
     expect(ws.rows).toEqual([{ role: 'viewer' }]);
+  });
+
+  it('REQ-733: a rejoin since the removal stales it, so a later workspace removal cannot bring back the org role', async () => {
+    const ARI = 'usr_r_ari';
+    await db.pool.query(`INSERT INTO users (id, email) VALUES ($1, $1 || '@example.com')`, [ARI]);
+    await db.pool.query(
+      `INSERT INTO org_memberships (user_id, org_id, role) VALUES ($1, 'org_r', 'admin')`,
+      [ARI],
+    );
+    await db.pool.query(
+      `INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ('ws_r_a', $1, 'admin')`,
+      [ARI],
+    );
+    expect(await orgs.removeMember(OWN, 'org_r', ARI, 'rmv_r_ari')).toBe('done');
+    // Added back to one workspace only, then removed from it there.
+    await db.pool.query(
+      `INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ('ws_r_b', $1, 'viewer')`,
+      [ARI],
+    );
+    expect(await orgs.undoRemoval(ADM, 'org_r', ARI)).toBe('already_member');
+    await db.pool.query(`DELETE FROM workspace_memberships WHERE user_id = $1`, [ARI]);
+    expect(await orgs.undoRemoval(ADM, 'org_r', ARI, 'rmv_r_ari')).toBe('not_found');
+    expect(await orgs.undoRemoval(ADM, 'org_r', ARI)).toBe('not_found');
+    expect(await rolesOf(ARI)).toEqual({ org: null, ws: null });
   });
 
   it('REQ-733: an org admin lowering a workspace role revokes the keys beyond the new role', async () => {
