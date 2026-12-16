@@ -209,7 +209,11 @@ export function createBuilderService(deps: {
       }),
     saveDraft: (id, draft, expected, source, basedOn) =>
       uow.transaction(async (repos) => {
-        const wf = await repos.workflows.get(id);
+        // A new draft reads the revision floor a discard or commit raises, so both lock first;
+        // NO KEY UPDATE still lets runs start meanwhile.
+        const wf = await (expected === 0
+          ? repos.workflows.getForNoKeyUpdate(id)
+          : repos.workflows.get(id));
         if (wf === null) return notFound<BuilderDraftView>(id);
         if (basedOn !== undefined && definitionSha(basedOn) !== definitionSha(wf.definition)) {
           return fail<BuilderDraftView>(
@@ -271,7 +275,7 @@ export function createBuilderService(deps: {
       }),
     discardDraft: (id, expected) =>
       uow.transaction(async (repos) => {
-        if ((await repos.workflows.get(id)) === null) return notFound<null>(id);
+        if ((await repos.workflows.getForNoKeyUpdate(id)) === null) return notFound<null>(id);
         if (await repos.builderDrafts.remove(id, expected)) return ok(null);
         return draftConflict<null>(id, expected, await repos.builderDrafts.get(id));
       }),

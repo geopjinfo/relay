@@ -48,6 +48,8 @@ export interface WorkflowsTable {
   published_version: number | null;
   /** The definition's own id, unique per workspace; equals `id` in single mode (REQ-705). */
   slug: Defaulted<string>;
+  /** Highest revision a deleted builder draft or test case reached; new ones start above it. */
+  revision_floor: Defaulted<string>;
 }
 
 export interface RunsTable {

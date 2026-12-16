@@ -24,7 +24,7 @@ const SIZE_BASELINE: Readonly<Record<string, number>> = {
   'apps/worker/src/config.ts': 1400,
   'apps/worker/src/compose.ts': 1350,
   'apps/api/src/services/trigger-service.ts': 1300,
-  'apps/api/src/services/workflow-service.ts': 1250,
+  'apps/api/src/services/workflow-service.ts': 1248,
   'packages/db/src/repositories/run-repository.ts': 1250,
   'packages/db/src/repositories/job-repository.ts': 1250,
   'packages/contract/src/index.ts': 1100,
