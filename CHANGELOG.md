@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-15 -->
+<!-- doc: vetted 2026-12-16 -->
 # Changelog
 
 All notable changes are listed here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [SemVer](https://semver.org/).
@@ -6,6 +6,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ## [v2.0.2] - 2026-12-16
+
+### Changed
+- The published proof is re-recorded for v2.0.2 (REQ-484, REQ-594, D-3432, no issue): the gate's duplicate count (0 in 32 sends) and the Must Have coverage (318 of 318) come from the 2026-12-16 graded gate run on `4feefdca` (verification report section 11), the ignores-key drill (10 repeats from 10 kills) from 2026-12-16 on `1413bb94` against the stand-in (E-025), and the 20 test proofs from `1413bb94`.
 
 ### Fixed
 - The api now refuses `RELAY_SSRF_DENY` addresses too (REQ-764, D-3420, #1544). Connection checks, OAuth code exchanges, `PUT /integrations` spec fetches, org SSO discovery and the Slack and Teams calls used to reach a public address on the list, such as the host's own, that the worker refused; in multi mode the api's service hosts and the metadata names are denied as the worker denies its own. `compose.multi.yaml` and `values-multi.yaml` now pass `RELAY_SSRF_DENY` to the api.

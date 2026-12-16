@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-15 -->
+<!-- doc: vetted 2026-12-16 -->
 # Decisions
 
 Short entries, newest last. Larger choices get an ADR in `docs/adr/` and a one-line entry here. An entry is never edited after it's accepted. Supersede it with a new one.
@@ -10556,3 +10556,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the route takes an optional key with the trigger's shape, behind the same `RELAY_TRIGGER_IDEMPOTENCY` flag, and claims it in `trigger_idempotency_keys` in the re-run's transaction before the new run exists, under the source run's workflow as `rerun:{source run id}:{sha256 of the key}`. The digest covers `input`, `version` and `acknowledge_repeats`, and with `RELAY_SECRET_BINDINGS` the re-run's tenant as a trigger's does (REQ-384); a key of another tenant is refused 403 before any replay. `rerun:` joins the reserved prefixes a trigger key may not use. The console's Re-run keeps one key until a re-run is confirmed started and reuses it while the choices are the same, as Run now does. No migration.
 - **Why:** the trigger's claim already gives the 24 h window, the concurrent-duplicate wait and the rollback on refusal; reusing its table and repository adds no schema or grant. The source run in the stored key scopes it so the same key on another run starts that run's own re-run, and the hash keeps any 255-character key inside the column's limit.
 - **Alternatives:** a new table keyed by source run (a migration and grants for the same behaviour); a key per dialog open (a reopen after a timeout would mint a new key and start the duplicate the key is there to stop).
+
+## D-3432 The v2.0.2 published proof is gated on the commit before the release cut
+- **Date:** 2026-12-16
+- **Context:** REQ-594 fails any claim whose dated proof is older than the last release in CHANGELOG.md. Cutting `[v2.0.2] - 2026-12-16` made every 2026-12-15 proof stale, and `pnpm gate:graded` runs that same check in `test:graded`, so a gate on the cut commit can't pass until its own record exists.
+- **Decision:** the 20 test proofs are re-recorded by `pnpm proof:update` on the cut commit `1413bb94`; the graded gate and `req:coverage --strict` run on `4feefdca`, the v2.0.2 code one commit before the cut, whose only difference is CHANGELOG.md; the ignores-key drill runs on `1413bb94` against the loopback stand-in. All dated 2026-12-16.
+- **Why:** the recorded commit stays the code that passed, and the gate still runs its full suite rather than `--skip-suite`.
+- **Trade-off:** the gate record names a commit one before the tag. The Stripe row keeps its 2026-12-09 run, since no sandbox key is set up in the environment that ran the drill.
