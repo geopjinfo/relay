@@ -18,6 +18,11 @@ export function mintSessionToken(): MintedSession {
   return { token, tokenSha256: hashSessionToken(token) };
 }
 
+/** A session named by its token's hash alone, where only the hash may be kept (REQ-276). */
+export interface SessionTokenHash {
+  readonly tokenSha256: Buffer;
+}
+
 export function hashSessionToken(token: string): Buffer {
   return createHash('sha256').update(token, 'utf8').digest();
 }

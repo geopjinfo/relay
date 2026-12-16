@@ -18,8 +18,8 @@ import {
 import { context, type Span } from '@opentelemetry/api';
 import { flagOn, type ErrorDetail } from '@relay/contract';
 import { DatabaseFailureError, SecretsUnavailableError } from '@relay/engine';
-import type { ApiConfig } from './config.js';
-import { CONSOLE_CSP, CONSOLE_CSP_STRICT, registerConsole } from './console.js';
+import { providerSignInOn, signInOn, type ApiConfig } from './config.js';
+import { CONSOLE_CSP, CONSOLE_CSP_STRICT, registerConsole, withCaptchaSources } from './console.js';
 import { registerDocs } from './docs.js';
 import { errorBody } from './controllers/http-result.js';
 import { ERROR_STATUS } from './controllers/error-map.js';
@@ -400,11 +400,8 @@ export function buildApi(config: ApiConfig, deps: ApiDeps): RelayFastify {
   if (keysOn && deps.apiKeys === undefined) {
     throw new Error('RELAY_API_KEYS is on but the api was built without an API key store');
   }
-  // Every way of signing in makes sessions; the cookie is read only then (REQ-211, REQ-737).
-  const sessionsOn =
-    flagOn(config.flags, 'RELAY_LOCAL_LOGIN') ||
-    flagOn(config.flags, 'RELAY_OIDC_LOGIN') ||
-    flagOn(config.flags, 'RELAY_SAML_LOGIN');
+  // Every way of signing in makes sessions; the cookie is read only then (REQ-211, REQ-722, REQ-737).
+  const sessionsOn = signInOn(config.flags) || providerSignInOn(config);
   if (sessionsOn && deps.sessions === undefined) {
     throw new Error('sign-in is on but the api was built without a session store');
   }
@@ -427,11 +424,13 @@ export function buildApi(config: ApiConfig, deps: ApiDeps): RelayFastify {
     production: config.profile === 'production',
   });
   if (deps.consoleDir !== undefined) {
+    const consoleCsp = securityHeaders ? CONSOLE_CSP_STRICT : CONSOLE_CSP;
     registerConsole(
       app,
       deps.consoleDir,
       deps.logger,
-      securityHeaders ? CONSOLE_CSP_STRICT : CONSOLE_CSP,
+      // Opened to Cloudflare only where sign-up has a challenge to show (REQ-724).
+      config.signup.turnstile === null ? consoleCsp : withCaptchaSources(consoleCsp),
     );
   }
 

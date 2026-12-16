@@ -111,6 +111,44 @@ describe('v3 sign-up (REQ-720)', () => {
     expect(await axeViolations(document.body)).toEqual([]);
   });
 
+  it('REQ-724: with a captcha configured, sign-up waits for the check and sends its token', async () => {
+    const rendered: { sitekey: string; callback: (token: string) => void }[] = [];
+    vi.stubGlobal('turnstile', {
+      render: (_el: HTMLElement, opts: { sitekey: string; callback: (token: string) => void }) => {
+        rendered.push(opts);
+        return 'w1';
+      },
+      remove: () => undefined,
+    });
+    try {
+      const user = userEvent.setup();
+      const view = await open('#/signup', {
+        'GET /auth/options': () => json(200, { ...OPTIONS, captcha_site_key: 'site-key' }),
+        'POST /signup': () => json(202, { status: 'verification_sent' }),
+      });
+      await user.type(await screen.findByLabelText('Full name'), 'Ada');
+      await user.type(screen.getByLabelText('Work email'), 'ada@example.com');
+      await user.type(screen.getByLabelText('Password'), 'correct horse battery');
+      await user.click(screen.getByRole('checkbox'));
+      await user.click(screen.getByRole('button', { name: 'Create account' }));
+      expect(
+        await screen.findByText('Complete the security check to create your account.'),
+      ).toBeInTheDocument();
+      expect(view.calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+      expect(rendered.map((r) => r.sitekey)).toEqual(['site-key']);
+      act(() => {
+        rendered[0]?.callback('captcha-token-1');
+      });
+      await user.click(screen.getByRole('button', { name: 'Create account' }));
+      await screen.findByRole('heading', { name: 'Check your inbox' });
+      expect(body(view.calls.find((c) => c.method === 'POST'))).toMatchObject({
+        captcha_token: 'captcha-token-1',
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('REQ-720: a short password or unticked terms is caught before anything is sent', async () => {
     const user = userEvent.setup();
     const view = await open('#/signup', { 'GET /auth/options': () => json(200, OPTIONS) });
