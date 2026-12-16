@@ -25,6 +25,7 @@ import {
 import type { SettingsEnv } from './services/settings-service.js';
 import { DEFAULT_TERMS_VERSION } from './services/terms-service.js';
 import { DEFAULT_STEP_CEILING } from '@relay/sandbox';
+import { CREDENTIAL_TRANSPORT_RULE, credentialTransportOk } from '@relay/engine';
 import {
   EMBEDDINGS_ENV_SHAPE,
   embeddingsSettings,
@@ -120,7 +121,10 @@ export const API_ENV_SCHEMA = z
     NL_COMPILER_ENABLED: bool.default(false),
     // The compiler's model, the same variables as the worker's. Always parsed, but required and
     // used only when the flag is on, so the api starts without AI_API_KEY by default (REQ-107).
-    AI_BASE_URL: z.url().default('http://localhost:9001/v1'),
+    AI_BASE_URL: z
+      .url()
+      .refine(credentialTransportOk, `must be ${CREDENTIAL_TRANSPORT_RULE}`)
+      .default('http://localhost:9001/v1'),
     AI_MODEL: z.string().min(1).optional(),
     AI_API_KEY: z.string().min(1).optional(),
     AI_TIMEOUT_MS: int().default(30_000),
@@ -318,6 +322,8 @@ export const API_ENV_SCHEMA = z
     AI_GATEWAY_TRUSTED_LOCAL_ADMIN_ORIGIN: z
       .url({ protocol: /^http$/ })
       .refine((value) => URL.parse(value)?.origin === value, 'must be an exact HTTP origin')
+      // Trusted means on this host or its private network, never a name others can route to.
+      .refine(credentialTransportOk, `must be ${CREDENTIAL_TRANSPORT_RULE}`)
       .optional(),
     AI_GATEWAY_ADMIN_TOKEN: z.string().min(32).optional(),
     AI_GATEWAY_TIMEOUT_MS: int(100, 60_000).default(5_000),
@@ -332,6 +338,7 @@ export const API_ENV_SCHEMA = z
           const u = URL.parse(v);
           return u !== null && u.username === '' && u.password === '';
         }, 'must not carry a user or password')
+        .refine(credentialTransportOk, `must be ${CREDENTIAL_TRANSPORT_RULE}`)
         .optional(),
     ),
     RELAY_BYOK_GATEWAY_KEY: z.preprocess(blankIsUnset, z.string().min(32).max(256).optional()),
