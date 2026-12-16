@@ -808,6 +808,7 @@ Part one is local login (D-288), part two OIDC sign-in (D-289), part three the c
 - The console asks `GET /auth/methods` once, when a tab starts without a token. A 404 (the graded profile, or both flags off) or any failure keeps the v1 token prompt, and a tab that starts with a token never asks, so its calls are v1's. Otherwise it reads `GET /auth/session`: signed in, it opens as usual with a "Sign out" button naming the user; signed out, it shows the sign-in page.
 - The sign-in page offers "Sign in with SSO" (a link to `/auth/oidc/start`) when OIDC is on, and an email, password and authenticator-code form when local login is on, plus "Use an API token instead". The fields are labelled, accept paste and carry `username`, `current-password` and `one-time-code` autocomplete. A refused login shows the api's message and clears the code. At `#/sign-in?error=…` it says in words why a provider sign-in didn't finish, and an unknown code gets one generic line, never the code itself. The page has no axe violations.
 - Every console request carries `x-relay-csrf: 1`. A 401 on a data call while signed in by cookie returns to the sign-in page saying the session ended, and empties the query cache; "Sign out" posts `/auth/logout` and does the same once the api has answered, and stays signed in with "Couldn't sign out. Try again." when it hasn't. The probe, login and logout send no bearer token, so a token typed meanwhile is never cleared by their 401. The console stores nothing about the session: the cookie is `HttpOnly`.
+- A mutation still in flight when the session ends loses its callbacks, operator changes included, so its answer can't put the old session's data back in the emptied cache (D-3442).
 
 ### REQ-217 CSRF on cookie routes (v2 Must, G1)
 - The session cookie is `SameSite=Lax` (REQ-211), so a cross-site POST doesn't carry it.
@@ -1771,6 +1772,7 @@ Dependencies REQ-486, REQ-560, REQ-520. Decisions D-1970 onward. The NL compiler
 - The console shows the add-ons on the Try page (visitor token) and at `#/ai/addons` (signed-in, linked as AI add-ons only with `RELAY_BYOK` on under production). Beside the key field it says that the key stays in this browser tab, is sent over HTTPS to the gateway for each call and passed to the provider for that call only, is never saved, logged or cached by Relay, and is billed for the calls, with the hourly limit. The key is kept in sessionStorage only (never localStorage, a cookie or the page's markup, which shows its last four characters), is sent only on add-on calls, and Forget key removes it. A server that answers the offer with 404, or a viewer's 403, shows no panel.
 - The panel follows the app preview (D-2491): the key and model in one titled panel, the compiler and the chat in panels of their own side by side on a wide screen, under a page header on `#/ai/addons`.
 - On the shared VPS the add-ons come with the demo account: Prism-lite runs with only its byok key and allowlist, publishes no port, and both apis turn `RELAY_BYOK` on with the models the env file lists. The trial-images workflow builds and tags a `prism-lite` image with the others.
+- Forget key reads the store back; when the key is still there the panel keeps showing it and says it could not be removed (D-3442).
 
 ### REQ-652 Demo account on the hosted trial (v2 Should, G11)
 Dependency REQ-486. Decisions D-1971 onward. Graders sign in to the full console with a shared editor login, on data of their own that is rebuilt every night, without touching what the anonymous Try page runs.
@@ -2439,6 +2441,7 @@ Decision D-1773. Off unless `SENTRY_DSN` is set on the api.
 - One page load sends at most ten reports, each distinct error (type and first frame) once. A failed send is ignored and never touches the session.
 - Admin > System shows Traces (off, on to the endpoint variable, or on to the preset's backend) and Error reports (off, or on with the Sentry environment) for the answering api process, from a new optional `instance.telemetry` block on `GET /ops/health`. It never shows a key, a DSN or a host. An api from before this part shows neither row.
 - Traces and Error reports show on the System health landing, with the rest of the instance facts (D-3220).
+- A V8 stack whose header no longer reads `name: message` sends no frames, since an old message line can be shaped exactly like one (D-3442).
 
 ### REQ-442 Limits, api part (v2 Should, G9, size S)
 
@@ -2711,6 +2714,7 @@ Part two, streamed calls (D-1724):
 - Streamed calls take part on the same terms (showcase key with `semantic_cache` on, temperature 0, no provider connection). `stream` and `stream_options` are left out of the scope, so a streamed and a plain call with the same params share entries both ways.
 - A streamed hit answers 200 with `x-prism-cache: hit` and `x-prism-cost-usd: 0.000000`, and writes three events: one `chat.completion.chunk` whose first choice's delta is the whole stored message (tool calls carry their index) with its finish reason, the `prism.usage` event with the stored tokens and `cost_usd` `0.000000` (`estimated` true when a token count wasn't stored), then `[DONE]`. Its hold is settled at 0 before the replay starts, and its request log row is written once the replay ends: `client_stalled` when the client stops reading past the idle limit (the stream is closed), `client_closed` when it leaves before the replay ends, `internal` when the write fails otherwise.
 - A streamed miss that runs to `[DONE]` stores its text as the body a plain call would have returned (`chat.completion`, the assistant message, the last finish reason, and `usage` when the provider sent it). A stream that carried a tool call, broke, was left by its client or produced no text stores nothing. The store runs after the stream is settled and logged; the response doesn't wait on it.
+- A failed semantic cache read or write logs only the error code (a SQLSTATE or the error's type), never its message (D-3442).
 
 ### REQ-525 Embedding port and pinned local model (v2 Must, G13)
 - The gateway turns text into vectors through one `Embedder` port (`model`, `dimensions`, `embed(text)`, `close()`). A vector is unit length, so two texts compare by dot product. `model` names the model and the first 12 hex of its file's sha256, so the semantic cache (REQ-524) never compares vectors from two models.
@@ -2796,6 +2800,7 @@ Depends on REQ-532. Decision D-1728.
 - `GET /tickets/{id}` keeps the customer's text as received, for audit.
 - `findPiiLeaks(text)` names each kind of unmasked data in a text (`email`, `phone`, `card`); it is what the draft check (REQ-543) uses to fail a draft. Masking and the leak check take linear time, so a long hostile text can't stall them. Masked forms never count as a leak.
 - No seeded ticket's context contains a leak (test over every ticket).
+- Full-width and other compatibility digits and phone separators are read as ASCII before masking and the leak check, and a `+cc` written in one group with the number sets aside one digit, so `+431234567` is masked (D-3442).
 
 ### REQ-542 KB ingestion and retrieval (v2 Must, G13)
 - Migrate splits each knowledge-base document into chunks at its `## ` headings: one chunk per section, holding the heading and its text (an empty section is kept, so its heading stays searchable, and a `## ` inside a code fence is text, a fence closing only on the same character at least as long), with id `<doc_id>#<n>` numbered from 1 in document order. Text between the header lines and the first section comes first, as a chunk headed by the title, and a document without `## ` sections is that one chunk. The title and header lines are in no chunk's text. Chunks are rebuilt from the document on every seed, so an edited document leaves no stale chunk behind.
@@ -2883,6 +2888,7 @@ Part two, the workflow (`examples/support-triage/trustdesk-workflow.json`, `wf_t
 - The console's model-call view shows "Answer: Recorded on <slug>, <date> (a replay, no model was called)" for each replayed call.
 - Recording the demo tickets and compiler prompts on the pinned model needs a real-model key and is done by hand, then committed as data with the demo.
 - The owner-only check is tested on every OS: the opener is seen asking for `0600`, and the file then reads `0600` on Linux and macOS and writable (not read-only) on Windows, since NTFS keeps no POSIX mode bits and Node shows only the read-only flag there.
+- An append that has to create the recordings file again creates it `0600` (D-3442).
 
 ### REQ-552 TrustDesk docs, brief checklist and video (v2 Must, G13)
 - `docs/showcases/trustdesk.md` is the TrustDesk entry point: setup on the compose stack, the API TrustDesk serves, the architecture with where each step shows in Relay's trace, the design decisions with their D-entries, the eval flow from `pnpm eval:trustdesk` to a published page, and known limitations.
@@ -3738,6 +3744,7 @@ Depends on REQ-345 part one. Decision D-1803. The console's gallery card and Sav
 - Instantiate treats any string that holds `[Redacted]` as a value to fill, not only one that is exactly the marker. A partly masked URL is filled by sending the whole new string for its pointer; a value that still holds the marker is refused as missing.
 - With the flag off, the gallery is the checked-in set, even if rows exist.
 - Console (D-1856): the gallery shows saved templates in their own "Saved in this workspace" group after the showcases, and their cards say they were saved with secrets stripped and samples anonymised instead of claiming the repo's sample tests. The use form prefills a partly masked string and refuses it while it still holds `[Redacted]`; a whole stripped value that isn't a header is a hidden value with no stored-secret choice.
+- A thumbnail is sent `private, no-store`: it names the workspace's workflow, and a browser cache outlives a sign-out (D-3442).
 
 ## v2 G14 failed-run recovery
 
@@ -4158,6 +4165,7 @@ Depends on part one and REQ-493. Decisions D-1791 (design) and D-1792 (SQL sign-
 - List and get carry `mark: {sha256, has_dark}` when an integration has one, left out otherwise. Marks live in their own table, one row per integration, held to the api's workspace by row-level security like every tenant table.
 - The console's Imported APIs list (a signed-in page, so the session cookie authorises each `<img>`) shows the files by a URL carrying the hash, and the monogram where there are none and when a file fails to load. Owners and admins get a Change mark control: two file pickers, Upload mark and, when there is a mark, Remove mark. A file that isn't SVG or is over 32 KiB is stopped before any call, and the api's `invalid_mark` message is shown as written.
 - In the builder, a `call_operation` card and its Steps row show the uploaded mark of the integration the step names, read with one list call for the whole page and only where imports are on (the boot flags the shell already read); first-party steps keep their vendor's monogram. Read-only graphs keep the monogram.
+- The mark scanner reads each run of name characters in a value once, so a value of 32 KiB of letters is checked in linear time; a pinned mark varies on `Cookie` and `Authorization`, so a browser never reuses one session's cached file for another (D-3442).
 
 ### REQ-477 Integration test suite and drills (v2 Must, G10, size M)
 
@@ -4460,6 +4468,7 @@ Part three (D-1756), the console's Tests page, production profile only:
 - The builder's Simulation panel saves the result on screen as a test case (D-1757): a name (1 to 100 letters, digits, `_` or `-`, checked before any call) and "Save as a test case" store the fixtures that run used (no definition) with an `expect` of its end status, the steps that succeeded in order, and the sends it tried by the api's rule (left out when the catalog hasn't loaded). Saves create only: a name already taken says so and changes nothing. The form shows only under the production profile and only for a whole or up-to-a-step run whose draft hasn't changed since. Saved cases run against the definition the server holds, so when the draft differs from it the panel says to publish first and offers no form. A saved case links to the Tests page.
 - A case over 64 KiB is refused with what to trim (big pins or the trigger body), not the raw `payload_too_large`. A "Saved the sample." note clears when the next run or sample save starts (D-1817).
 - The save form follows the publish and Keep that make the draft the stored workflow (D-2906): once an edited draft is published, the result on screen can be saved without running again, and after a describe review is kept the gate compares the draft with what was sent, so a server that reshapes the definition on commit (a default filled in) doesn't hold the form closed until a reload. The request behind a result is kept with the result the builder holds, so the form stays when the panel mounts again while the builder still shows that result.
+- Pull checks the nearest existing folder on the case path before creating any, so a linked parent never gets a folder made outside the root (D-3442).
 
 ### REQ-378 Git sync via the CLI (v2 Should, G12, size M)
 
@@ -4760,6 +4769,7 @@ Part four, the console screen for caps (D-1185):
 - In Settings > Admin > Projects, each project has an "Access for {name}" section for admins and owners. It reads the project's caps only when opened, lists each capped member with their cap, and lets an admin change a cap, remove it, or add one for a member below admin who has no cap there yet. Admins and owners are not offered.
 - Saving a cap that didn't change sends nothing and says so. A refused write shows the api's message and reads the caps and the member list again. Members without admin access see no access sections.
 - New project is a button in the All projects panel's bar (D-3302) that opens the name and Inside fields in a dialog. A created project closes it and its status line takes focus; a refusal stays in the dialog; Cancel returns focus to the button. The dialog stays open while its create is in flight.
+- `DELETE /examples` removes drafts across the workspace, so a session a project grant narrows is refused it, as it is the bulk actions (D-3442).
 
 ## v2 G8 AI gateway
 
@@ -5748,6 +5758,7 @@ The token store behind verify (REQ-721), reset (REQ-723) and invite (REQ-732) li
 - Issuing a token retires the subject's live tokens of the same purpose. Expiry is 24 h to verify, 1 h to reset and 7 days for an invite.
 - A resend waits 60 s after the last one, and at most 5 go per subject and 5 per address (any case) an hour.
 - The api may spend or retire a token (`used_at` is its only UPDATE grant) and delete long-expired rows; the worker and purge can't read the table.
+- The resend check takes the subject's and the address's send lock before it counts and holds it until the link's transaction commits, so two requests at once queue one link (D-3442).
 
 ### REQ-725 TOTP from the account page (v3 Must, T2)
 Part one (D-2130): setting TOTP up and turning it off. Requiring it before an org's second member, an admin role or a BYOK key is the org routes' check (T3).
@@ -6499,6 +6510,7 @@ Part three (D-2019): the worker role is held to that workspace.
 - The worker-role half of the database leak suite (REQ-761, its own PR) is the acceptance test: as a `relay_worker` login with workspace A set it sees only A's rows and can't write B's.
 - A batch claim ends each run past the reclaim cap in its own transaction, in that run's workspace, so capped runs from two workspaces in one batch both end `failed`; an end that fails skips only that run.
 - The composed worker, connected as a `relay_worker` login, still runs leases in two workspaces to their gates. The policy cost is measured in E-035.
+- Migration 0229 gives the knowledge tables 0178's worker policy where it is missing; the RUNBOOK replays it after a hand replay of 0105, so those tables end as a normal install has them (D-3452).
 
 ### REQ-717 Tenant ids in logs and spans (v3 Must, T1)
 Part one (D-2010): api log lines.

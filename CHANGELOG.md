@@ -5,6 +5,20 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- An uploaded integration mark whose value holds a long run of letters is checked in linear time; one 32 KiB upload used to hold the api for about a second (REQ-511, D-3442, #1620).
+- A workspace template thumbnail is no longer kept in the browser cache, and a cached integration mark is no longer reused by the next session in the same browser (REQ-345, REQ-511, D-3442, #1620).
+- A member whose project grant caps them can no longer remove the loaded examples, which deleted drafts across the workspace (REQ-451, D-3442, #1620).
+- Two password reset or verification requests at once for one account or address queue one link, not two (REQ-721, D-3442, #1620).
+- `relay pull` no longer creates a test case folder outside the checkout when a parent of `relay/tests` is a link (REQ-337, D-3442, #1620).
+- A console error whose message changed after its stack was taken is reported without frames, so no old message line can reach Sentry (REQ-474, D-3442, #1620).
+- An operator change that answers after sign-out no longer puts the org's detail back in the console's cache (REQ-211, D-3442, #1620).
+- Forget key on the AI add-ons panel says so when the browser kept the key, instead of showing it as removed (REQ-653, D-3442, #1620).
+- TrustDesk masks phone and card numbers written in full-width digits, and a phone written `+431234567` (REQ-547, D-3442, #1620).
+- A recordings file that has to be created again while the worker runs is owner-only (REQ-551, D-3442, #1620).
+- A failed semantic cache read or write in Prism-lite logs the error code only, never text from the answer (REQ-524, D-3442, #1620).
+- Knowledge tables created by replaying migration 0105 by hand now hold the worker to its workspace: migration 0229 adds the policy, and the RUNBOOK replays it after 0105 (REQ-714, D-3452, #1620).
+
 ## [v2.0.2] - 2026-12-16
 
 ### Changed
