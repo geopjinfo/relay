@@ -92,6 +92,8 @@ export interface BillingAccountRepository {
   current(): Promise<BillingAccount>;
   /** Records the Checkout session just opened; the one it replaces, if any. */
   checkoutOpened(sessionId: string): Promise<string | null>;
+  /** Stores a paid session in place of `ownId` only while `ownId` is still stored; whether it did. */
+  checkoutPutBack(paidId: string, ownId: string): Promise<boolean>;
 }
 
 export function createBillingAccountRepository(
@@ -126,6 +128,12 @@ export function createBillingAccountRepository(
     async checkoutOpened(sessionId) {
       const res = await sql`SELECT relay_checkout_opened(${sessionId}) AS previous`.execute(db);
       return z.object({ previous: z.string().nullable() }).parse(res.rows[0]).previous;
+    },
+    async checkoutPutBack(paidId, ownId) {
+      const res = await sql`SELECT relay_checkout_put_back(${paidId}, ${ownId}) AS done`.execute(
+        db,
+      );
+      return z.object({ done: z.boolean() }).parse(res.rows[0]).done;
     },
   };
 }

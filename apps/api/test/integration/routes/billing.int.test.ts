@@ -211,6 +211,49 @@ describe('billing routes (REQ-771 part three)', () => {
     }
   });
 
+  it("REQ-771: a paid session goes back only while the stored one is still the caller's own", async () => {
+    const client = await owner.tdb.pool.connect();
+    const stored = async () =>
+      (
+        await client.query<{ id: string | null }>(
+          `SELECT checkout_session_id AS id FROM org_billing WHERE org_id = 'org_default'`,
+        )
+      ).rows[0]?.id;
+    const putBack = async (paid: string, own: string) =>
+      (
+        await client.query<{ done: boolean }>('SELECT relay_checkout_put_back($1, $2) AS done', [
+          paid,
+          own,
+        ])
+      ).rows[0]?.done;
+    try {
+      await client.query('BEGIN');
+      await client.query('SET LOCAL ROLE relay_api');
+      await client.query("SELECT set_config('relay.workspace_id', 'ws_default', true)");
+      // A third tab stored its session after this request's: the paid one must not replace it.
+      await client.query("SELECT relay_checkout_opened('cs_mine')");
+      await client.query("SELECT relay_checkout_opened('cs_third')");
+      expect(await putBack('cs_paid', 'cs_mine')).toBe(false);
+      expect(await stored()).toBe('cs_third');
+      expect(await putBack('cs_paid', 'cs_third')).toBe(true);
+      expect(await stored()).toBe('cs_paid');
+      await client.query('RESET ROLE');
+      const grants = await client.query<{ role: string; can: boolean }>(
+        `SELECT r.rolname AS role,
+                has_function_privilege(r.rolname, 'relay_checkout_put_back(text,text)', 'EXECUTE') AS can
+           FROM (VALUES ('relay_api'), ('relay_worker'), ('public')) r (rolname) ORDER BY 1`,
+      );
+      expect(grants.rows).toEqual([
+        { role: 'public', can: false },
+        { role: 'relay_api', can: true },
+        { role: 'relay_worker', can: false },
+      ]);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  });
+
   it('REQ-771: a live subscription refuses a second checkout and opens the portal', async () => {
     await owner.tdb.pool.query(
       `INSERT INTO org_billing (org_id, stripe_customer_id, stripe_subscription_id, status)

@@ -73,7 +73,10 @@ export const PRORATION_MAX_AGE_SECONDS = 15 * 60;
 export const CHECKOUT_WINDOW_MS = 10 * 60_000;
 
 export interface BillingRepositories {
-  readonly billingAccounts: Pick<BillingAccountRepository, 'current' | 'checkoutOpened'>;
+  readonly billingAccounts: Pick<
+    BillingAccountRepository,
+    'current' | 'checkoutOpened' | 'checkoutPutBack'
+  >;
   readonly audit: Pick<AuditRepository, 'append'>;
 }
 
@@ -289,10 +292,11 @@ export function createBillingService(deps: {
         raced !== session.id &&
         (await closeEarlier(raced, acct, log))
       ) {
-        // The paid one goes back in place of this one, so a retry before its event is refused.
+        // The paid one goes back in place of this one, so a retry before its event is refused;
+        // a session a third tab stored since stays, since it is the one still open.
         await deps.uow.transaction(async (r) => ({
           ok: true,
-          value: await r.billingAccounts.checkoutOpened(raced),
+          value: await r.billingAccounts.checkoutPutBack(raced, session.id),
         }));
         await stripeCall(log, 'checkout expire', () =>
           deps.stripe.expireCheckoutSession(session.id),

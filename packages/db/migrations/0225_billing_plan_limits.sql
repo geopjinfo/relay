@@ -42,7 +42,7 @@ CREATE INDEX IF NOT EXISTS org_usage_daily_closed_day_idx ON org_usage_daily (da
 
 -- The Checkout session last opened for the org, so opening another expires it first: two open
 -- sessions could both be paid, into two subscriptions. Read as org_billing is (0138); written
--- only by relay_checkout_opened. After the index build: the ADD COLUMN holds org_billing's
+-- only by relay_checkout_opened and relay_checkout_put_back. After the index build: the ADD COLUMN holds org_billing's
 -- exclusive lock until commit, and every trigger admission reads org_billing for read-only.
 ALTER TABLE org_billing ADD COLUMN checkout_session_id text
   CHECK (checkout_session_id ~ '^cs_[A-Za-z0-9_]{1,250}$');
@@ -594,6 +594,28 @@ BEGIN
     $body$
   $f$, current_schema());
 
+  -- Puts a session another tab opened and already paid back in place of the caller's own, so a
+  -- retry before its event is refused; only while the caller's is still stored, so a session a
+  -- third tab opened since is never replaced. Answers whether it was put back.
+  EXECUTE format($f$
+    CREATE FUNCTION relay_checkout_put_back(p_paid_id text, p_own_id text) RETURNS boolean
+      LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, %I, pg_temp
+    AS $body$
+    DECLARE
+      v_org text;
+    BEGIN
+      SELECT org_id INTO v_org FROM workspaces
+       WHERE id = current_setting('relay.workspace_id', true);
+      IF v_org IS NULL THEN
+        RAISE EXCEPTION 'relay_checkout_put_back needs relay.workspace_id' USING ERRCODE = '42501';
+      END IF;
+      UPDATE org_billing SET checkout_session_id = p_paid_id
+       WHERE org_id = v_org AND checkout_session_id = p_own_id;
+      RETURN FOUND;
+    END
+    $body$
+  $f$, current_schema());
+
   -- Counters sent at least once, past the window and never recorded: Stripe may or may not have
   -- them, so an operator checks before recording or resending. Oldest first, at most 100.
   EXECUTE format($f$
@@ -623,6 +645,8 @@ REVOKE ALL ON FUNCTION relay_meter_attempt_clear(text, date, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION relay_meter_attempt_clear(text, date, text) TO relay_api;
 REVOKE ALL ON FUNCTION relay_checkout_opened(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION relay_checkout_opened(text) TO relay_api;
+REVOKE ALL ON FUNCTION relay_checkout_put_back(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION relay_checkout_put_back(text, text) TO relay_api;
 REVOKE ALL ON FUNCTION relay_meter_unresolved(date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION relay_meter_unresolved(date) TO relay_api;
 REVOKE ALL ON FUNCTION relay_org_members_full(text) FROM PUBLIC;

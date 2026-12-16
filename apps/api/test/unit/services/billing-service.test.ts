@@ -51,6 +51,7 @@ function setup(
 ) {
   const calls: { method: string; args: unknown[] }[] = [];
   const opened: string[] = [];
+  const putBack: [string, string][] = [];
   const audit = fakeAudit();
   const repos: BillingRepositories = {
     billingAccounts: {
@@ -67,6 +68,10 @@ function setup(
       checkoutOpened: (id) => {
         opened.push(id);
         return Promise.resolve(opts.replaced ?? account.checkoutSessionId ?? null);
+      },
+      checkoutPutBack: (paid, own) => {
+        putBack.push([paid, own]);
+        return Promise.resolve(true);
       },
     },
     audit,
@@ -123,7 +128,7 @@ function setup(
     returnUrl: RETURN,
     now: opts.now ?? (() => NOW_MS),
   });
-  return { service, calls, opened, audited: audit.events };
+  return { service, calls, opened, putBack, audited: audit.events };
 }
 
 // Price and subscription reads are checks, not Stripe writes.
@@ -255,7 +260,7 @@ describe('billing checkout and portal (REQ-771 part three)', () => {
   });
 
   it('REQ-771: a session another tab opened and already paid is stored back, so a retry before its event is refused', async () => {
-    const { service, calls, opened, audited } = setup({ customerId: 'cus_a' }, undefined, {
+    const { service, calls, opened, putBack, audited } = setup({ customerId: 'cus_a' }, undefined, {
       replaced: 'cs_tab2',
       earlierState: { status: 'complete', subscriptionId: 'sub_new' },
     });
@@ -268,7 +273,9 @@ describe('billing checkout and portal (REQ-771 part three)', () => {
       ['expireCheckoutSession', 'cs_tab2'],
       ['expireCheckoutSession', 'cs_1'],
     ]);
-    expect(opened).toEqual(['cs_1', 'cs_tab2']);
+    // Put back only over this request's own session, so a third tab's newer one stays (REQ-771).
+    expect(opened).toEqual(['cs_1']);
+    expect(putBack).toEqual([['cs_tab2', 'cs_1']]);
     expect(audited).toEqual([]);
   });
 
