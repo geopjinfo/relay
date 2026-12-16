@@ -22,7 +22,7 @@ export interface BillingGateway {
   /** Stripe refuses a session that is no longer open; `getCheckoutSession` then says why. */
   expireCheckoutSession(sessionId: string): Promise<void>;
   getCheckoutSession(sessionId: string): Promise<{
-    readonly status: 'open' | 'complete' | 'expired';
+    readonly status: 'open' | 'complete' | 'expired' | 'missing';
     readonly subscriptionId: string | null;
   }>;
   createPortalSession(
@@ -222,7 +222,8 @@ export function createBillingService(deps: {
       const state = await stripeCall(log, 'checkout session read', () =>
         deps.stripe.getCheckoutSession(id),
       );
-      if (state.status === 'expired') return false;
+      // Missing: made under another key or account (a test-to-live switch), so nobody can pay it.
+      if (state.status === 'expired' || state.status === 'missing') return false;
       if (state.status === 'complete') return state.subscriptionId !== acct.subscriptionId;
       log.error({ err }, 'stripe checkout expire failed');
       throw err;
@@ -288,6 +289,11 @@ export function createBillingService(deps: {
         raced !== session.id &&
         (await closeEarlier(raced, acct, log))
       ) {
+        // The paid one goes back in place of this one, so a retry before its event is refused.
+        await deps.uow.transaction(async (r) => ({
+          ok: true,
+          value: await r.billingAccounts.checkoutOpened(raced),
+        }));
         await stripeCall(log, 'checkout expire', () =>
           deps.stripe.expireCheckoutSession(session.id),
         );

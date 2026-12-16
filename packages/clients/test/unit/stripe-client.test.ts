@@ -199,6 +199,21 @@ describe('Stripe client (REQ-771)', () => {
     await expect(stripe().expireCheckoutSession('cs_done')).rejects.toMatchObject({ status: 400 });
   });
 
+  it('REQ-771: a Checkout session Stripe answers resource_missing for reads as missing; other 404s still throw', async () => {
+    reply(
+      '/v1/checkout/sessions/cs_test_gone',
+      404,
+      { error: { code: 'resource_missing', message: 'No such checkout.session' } },
+      'GET',
+    );
+    expect(await stripe().getCheckoutSession('cs_test_gone')).toEqual({
+      status: 'missing',
+      subscriptionId: null,
+    });
+    reply('/v1/checkout/sessions/cs_odd', 404, { error: { message: 'Not found' } }, 'GET');
+    await expect(stripe().getCheckoutSession('cs_odd')).rejects.toMatchObject({ status: 404 });
+  });
+
   it("REQ-771: Stripe's error message is cut to 300 characters", async () => {
     reply('/v1/customers', 400, {
       error: { code: 'parameter_invalid', message: 'x'.repeat(1_000) },

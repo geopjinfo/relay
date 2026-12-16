@@ -41,7 +41,10 @@ function setup(
     priceFails?: number;
     wrongInterval?: boolean;
     /** The earlier session is no longer open: expiring it fails and its state is read. */
-    earlierState?: { status: 'open' | 'complete' | 'expired'; subscriptionId: string | null };
+    earlierState?: {
+      status: 'open' | 'complete' | 'expired' | 'missing';
+      subscriptionId: string | null;
+    };
     /** What the store answers it replaced, when another tab opened one meanwhile. */
     replaced?: string;
   } = {},
@@ -249,6 +252,40 @@ describe('billing checkout and portal (REQ-771 part three)', () => {
       ['createCheckoutSession', null],
       ['expireCheckoutSession', 'cs_tab2'],
     ]);
+  });
+
+  it('REQ-771: a session another tab opened and already paid is stored back, so a retry before its event is refused', async () => {
+    const { service, calls, opened, audited } = setup({ customerId: 'cus_a' }, undefined, {
+      replaced: 'cs_tab2',
+      earlierState: { status: 'complete', subscriptionId: 'sub_new' },
+    });
+    const res = await service.checkout('team', log, TEST_SOURCE);
+    expect(res.ok ? null : res.error.code).toBe('invalid_request');
+    expect(
+      writes(calls).map((c) => [c.method, c.method === 'expireCheckoutSession' ? c.args[0] : null]),
+    ).toEqual([
+      ['createCheckoutSession', null],
+      ['expireCheckoutSession', 'cs_tab2'],
+      ['expireCheckoutSession', 'cs_1'],
+    ]);
+    expect(opened).toEqual(['cs_1', 'cs_tab2']);
+    expect(audited).toEqual([]);
+  });
+
+  it('REQ-771: an earlier session Stripe no longer knows (another key or account) lets a new checkout start', async () => {
+    const { service, calls, opened } = setup(
+      { customerId: 'cus_a', checkoutSessionId: 'cs_old' },
+      undefined,
+      {
+        earlierState: { status: 'missing', subscriptionId: null },
+      },
+    );
+    expect((await service.checkout('team', log, TEST_SOURCE)).ok).toBe(true);
+    expect(writes(calls).map((c) => c.method)).toEqual([
+      'expireCheckoutSession',
+      'createCheckoutSession',
+    ]);
+    expect(opened).toEqual(['cs_1']);
   });
 
   it('REQ-771: the portal opens for a customer and returns to the billing page; without one it is 404', async () => {

@@ -124,7 +124,8 @@ export interface MeterEvent {
 
 /** Where a Checkout session stands; `subscriptionId` is the one a completed session made. */
 export interface CheckoutState {
-  readonly status: 'open' | 'complete' | 'expired';
+  /** `missing` when Stripe has no such session under this key (made in test mode, or another account). */
+  readonly status: 'open' | 'complete' | 'expired' | 'missing';
   readonly subscriptionId: string | null;
 }
 
@@ -305,10 +306,16 @@ export function createStripeClient(config: StripeClientConfig): StripeClient {
       );
     },
     async getCheckoutSession(sessionId) {
-      const s = parsed(
-        checkoutState,
-        await call(`/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, null, null),
-      );
+      let body: unknown;
+      try {
+        body = await call(`/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, null, null);
+      } catch (err) {
+        if (err instanceof StripeError && err.status === 404 && err.code === 'resource_missing') {
+          return { status: 'missing', subscriptionId: null };
+        }
+        throw err;
+      }
+      const s = parsed(checkoutState, body);
       return { status: s.status, subscriptionId: s.subscription };
     },
     async getPrice(priceId) {

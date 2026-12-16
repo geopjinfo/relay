@@ -36,15 +36,16 @@ CREATE POLICY stripe_meter_attempts_api_org ON stripe_meter_attempts AS RESTRICT
   USING (org_id IN (SELECT org_id FROM workspaces WHERE id = current_setting('relay.workspace_id', true)))
   WITH CHECK (org_id IN (SELECT org_id FROM workspaces WHERE id = current_setting('relay.workspace_id', true)));
 
--- The Checkout session last opened for the org, so opening another expires it first: two open
--- sessions could both be paid, into two subscriptions. Read as org_billing is (0138); written
--- only by relay_checkout_opened.
-ALTER TABLE org_billing ADD COLUMN checkout_session_id text
-  CHECK (checkout_session_id ~ '^cs_[A-Za-z0-9_]{1,250}$');
-
 -- The plan gate and usage page ask whether the rollup closed a day, for any org. On a large
 -- table build it first with CREATE INDEX CONCURRENTLY (RUNBOOK "Indexes on a large table").
 CREATE INDEX IF NOT EXISTS org_usage_daily_closed_day_idx ON org_usage_daily (day) WHERE closed;
+
+-- The Checkout session last opened for the org, so opening another expires it first: two open
+-- sessions could both be paid, into two subscriptions. Read as org_billing is (0138); written
+-- only by relay_checkout_opened. After the index build: the ADD COLUMN holds org_billing's
+-- exclusive lock until commit, and every trigger admission reads org_billing for read-only.
+ALTER TABLE org_billing ADD COLUMN checkout_session_id text
+  CHECK (checkout_session_id ~ '^cs_[A-Za-z0-9_]{1,250}$');
 
 DO $$
 BEGIN

@@ -331,6 +331,7 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS jobs_leased_run_at_idx ON jobs (run_at) 
     WHERE action = 'ai_gateway_key_revoked' AND target_type = 'ai_gateway_key';
   ALTER INDEX audit_events_gateway_key_revoked ATTACH PARTITION <partition>_gateway_key_revoked;
   ```
+- Migration 0226 (REQ-765, D-3455) adds `CREATE INDEX CONCURRENTLY IF NOT EXISTS org_usage_daily_closed_day_idx ON org_usage_daily (day) WHERE closed;`. Without the prebuild, the rollup and meter writes to `org_usage_daily` wait for the build. It adds `org_billing.checkout_session_id` only after the index, so run admissions, which read `org_billing`, wait just for that short step.
 - Prism-lite migrations 0008 and 0027 (REQ-419, D-2678) index `prism.requests`; the statements are under AI gateway (production), "Search its request log". Under production `prism-migrate` refuses to start either one until its indexes are prebuilt. On the shared VPS, `deploy.sh up` with the demo account on runs the 0027 prebuild itself (Demo account and add-ons on the VPS).
 - The migration uses `CREATE INDEX IF NOT EXISTS`, so it then finds them and finishes at once.
 - A failed concurrent build leaves an `INVALID` index under the same name, which the migration would skip. Check `SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;`, drop any it lists and build them again.
