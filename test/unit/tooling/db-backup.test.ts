@@ -211,6 +211,20 @@ describe('fired triggers', () => {
     expect(existsSync(join(repo, 'backups'))).toBe(false);
   });
 
+  it('REQ-205: a dump written to any directory is ignored by git and kept out of image builds', () => {
+    // `pnpm db:backup my-backup` writes outside backups/, so the file name is ignored too.
+    for (const path of [
+      'backups/relay-20260101T000000Z.dump',
+      'my-backup/relay-20260101T000000Z.dump',
+    ]) {
+      const r = spawnSync('git', ['check-ignore', '-q', '--no-index', path], { cwd: repo });
+      expect(r.status, path).toBe(0);
+    }
+    const docker = read('.dockerignore').split('\n');
+    expect(docker).toContain('backups');
+    expect(docker).toContain('**/relay-*.dump');
+  });
+
   it('REQ-205: ci:local fails on a Must Have with no test', () => {
     expect(read('scripts/ci-local.sh')).toContain('pnpm run --silent req:coverage --strict');
   });
