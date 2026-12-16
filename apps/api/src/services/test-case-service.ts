@@ -116,8 +116,8 @@ export function createTestCaseService(deps: {
 
     remove: (workflowId, name) =>
       uow.transaction(async (repos) => {
-        // Locked as save locks it, so a case made again reads the floor this delete raises.
-        if ((await repos.workflows.getForUpdate(workflowId)) === null) {
+        // Serializes with save's lock, so a case made again reads the floor this delete raises.
+        if ((await repos.workflows.getForNoKeyUpdate(workflowId)) === null) {
           return workflowNotFound(workflowId);
         }
         return (await repos.testCases.remove(workflowId, name))

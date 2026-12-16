@@ -131,6 +131,8 @@ export interface WorkflowRepository {
   get(id: string): Promise<WorkflowRecord | null>;
   /** `get` with the row locked FOR UPDATE: an api edit that reads stored values before it writes. */
   getForUpdate(id: string): Promise<WorkflowRecord | null>;
+  /** `get` locked FOR NO KEY UPDATE: serializes with edits, but a run insert's KEY SHARE goes on. */
+  getForNoKeyUpdate(id: string): Promise<WorkflowRecord | null>;
   /**
    * The definition a trigger would run, read with the workflow (REQ-220). `slug` finds it by its
    * slug in the workspace, as a definition names another workflow (REQ-705), or by its id when no
@@ -339,6 +341,17 @@ export function createWorkflowRepository(
         .where('id', '=', id)
         .where(inWorkspace)
         .forUpdate()
+        .executeTakeFirst();
+      return row === undefined ? null : toWorkflow(row);
+    },
+
+    async getForNoKeyUpdate(id) {
+      const row = await db
+        .selectFrom('workflows')
+        .select(COLUMNS)
+        .where('id', '=', id)
+        .where(inWorkspace)
+        .forNoKeyUpdate()
         .executeTakeFirst();
       return row === undefined ? null : toWorkflow(row);
     },

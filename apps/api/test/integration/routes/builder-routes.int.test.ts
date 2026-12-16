@@ -287,9 +287,14 @@ describe('workflow writes against the revision the builder read', () => {
       await sql`UPDATE workflows SET updated_at = updated_at + interval '1 second'
                  WHERE id = 'wf_b_ifm_race'`.execute(trx);
       waiting = publish(prod, 'wf_b_ifm_race', `"${read.updated_at}"`);
+      const held = await sql<{ pid: number }>`SELECT pg_backend_pid() AS pid`.execute(trx);
+      const holder = held.rows[0]?.pid ?? 0;
       for (let i = 0; i < 100; i += 1) {
+        // Only publish's own row lock, waiting on this transaction, counts.
         const row = await sql<{ n: number }>`SELECT count(*)::int AS n FROM pg_stat_activity
-          WHERE wait_event_type = 'Lock'`.execute(prod.db);
+          WHERE datname = current_database() AND wait_event_type = 'Lock'
+            AND ${holder}::int = ANY (pg_blocking_pids(pid))
+            AND query ILIKE '%from "workflows"%for no key update%'`.execute(prod.db);
         if ((row.rows[0]?.n ?? 0) > 0) return;
         await new Promise((r) => setTimeout(r, 50));
       }

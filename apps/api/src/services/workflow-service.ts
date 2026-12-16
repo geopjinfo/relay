@@ -665,18 +665,14 @@ export function createWorkflowService(deps: {
     };
   };
 
+  const { codeCheck, mcpConnections, operationReads, knowledgeBaseReads: kbReads } = deps;
+  const readsDefinition = [codeCheck, mcpConnections, operationReads, kbReads].some(Boolean);
   /** A stored definition for `optionsFor`; skipped when it has no code checks, MCP or operation reads. */
   const definitionFor = async (
     read: (repos: Repositories) => Promise<WorkflowDefinition | null>,
     log: Logger,
   ): Promise<StoredDefinition> => {
-    if (
-      deps.codeCheck === undefined &&
-      deps.mcpConnections === undefined &&
-      deps.operationReads === undefined &&
-      deps.knowledgeBaseReads === undefined
-    )
-      return null;
+    if (!readsDefinition) return null;
     try {
       const res = await uow.transaction(async (repos) => ok(await read(repos)));
       return res.ok ? res.value : UNREAD;
@@ -795,9 +791,11 @@ export function createWorkflowService(deps: {
     // Unlocked read: publish's locked step compares the definition and the revision again.
     const moved = revisionConflict<PublishedWorkflow>(wf, expected);
     if (moved !== undefined) return moved;
+    const changed = () =>
+      fail('workflow_changed', `Workflow ${id} changed while publishing; publish again`);
     const preRead = typeof readFor === 'object' ? readFor : null;
     if (preRead !== null && canonicalJson(preRead) !== canonicalJson(wf.definition))
-      return fail('workflow_changed', `Workflow ${id} changed while publishing; publish again`);
+      return changed();
     const frozen = await freezePrompts(repos, wf.definition);
     if (!frozen.ok) return frozen;
     const checked = validateDefinition(frozen.value, catalog, checks);
@@ -806,6 +804,8 @@ export function createWorkflowService(deps: {
       const details: ErrorDetail[] = checked.errors.map((e) => ({ ...e }));
       return fail(first.code, first.message, details);
     }
+    // A pre-read that found no workflow checked nothing, so a row made since can't go out.
+    if (readFor === null) return changed();
     // The org's plan may leave extension types out (REQ-765); refuse here, not at the step.
     const outside = await typesOutsideOrgPlanOf(repos, frozen.value, deps.extension);
     if (outside !== undefined) return outside;
@@ -848,9 +848,7 @@ export function createWorkflowService(deps: {
     );
     if (res.kind === 'not_found') return notFound(id);
     if (res.kind === 'revision_moved') return revisionMoved(id, res.updatedAt, expected);
-    if (res.kind === 'changed') {
-      return fail('workflow_changed', `Workflow ${id} changed while publishing; publish again`);
-    }
+    if (res.kind === 'changed') return changed();
     // After publish took the workflow row's lock, so a link set meanwhile is seen; a refusal
     // rolls the publish back with the transaction.
     if (deps.gitWorkflows === true) {
@@ -1074,7 +1072,7 @@ export function createWorkflowService(deps: {
           reviewNeeded,
           undefined,
           expected,
-          read,
+          readsDefinition ? read : undefined,
         ),
       );
     },

@@ -289,9 +289,14 @@ describe('schedules (REQ-233)', () => {
       await sql`UPDATE schedules SET next_fire_at = now() - interval '10 minutes'
                  WHERE workflow_id = 'wf_s_draft_race'`.execute(trx);
       waiting = send(prod, 'POST', '/workflows/wf_s_draft_race/publish');
+      const held = await sql<{ pid: number }>`SELECT pg_backend_pid() AS pid`.execute(trx);
+      const holder = held.rows[0]?.pid ?? 0;
       for (let i = 0; i < 100; i += 1) {
+        // Only publish's own row lock, waiting on this transaction, counts.
         const row = await sql<{ n: number }>`SELECT count(*)::int AS n FROM pg_stat_activity
-          WHERE wait_event_type = 'Lock'`.execute(prod.db);
+          WHERE datname = current_database() AND wait_event_type = 'Lock'
+            AND ${holder}::int = ANY (pg_blocking_pids(pid))
+            AND query ILIKE '%from "workflows"%for no key update%'`.execute(prod.db);
         if ((row.rows[0]?.n ?? 0) > 0) return;
         await new Promise((r) => setTimeout(r, 50));
       }
