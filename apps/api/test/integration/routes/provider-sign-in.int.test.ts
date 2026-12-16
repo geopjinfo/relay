@@ -130,6 +130,8 @@ describe('Google and GitHub sign-in in multi mode (REQ-722, D-2134)', () => {
       intent?: string;
       invite?: string;
       cookie?: string;
+      /** The session the browser holds when the provider sends it back, if it changed. */
+      callbackCookie?: string;
       tamper?: boolean;
       callbackAt?: 'google' | 'github';
     } = {},
@@ -146,7 +148,9 @@ describe('Google and GitHub sign-in in multi mode (REQ-722, D-2134)', () => {
     expect(start.statusCode, start.body).toBe(302);
     const state = new URL(String(start.headers.location)).searchParams.get('state') ?? '';
     const flow = pair(named(setCookies(start), '__Host-relay_provider'));
-    const cookie = [flow, opts.cookie].filter((c) => c !== undefined && c !== '').join('; ');
+    const cookie = [flow, opts.callbackCookie ?? opts.cookie]
+      .filter((c) => c !== undefined && c !== '')
+      .join('; ');
     return h.app.inject({
       method: 'GET',
       url: `/auth/${opts.callbackAt ?? 'google'}/callback?code=${code}&state=${opts.tamper === true ? (state.startsWith('x') ? 'y' : 'x') + state.slice(1) : state}`,
@@ -280,6 +284,25 @@ describe('Google and GitHub sign-in in multi mode (REQ-722, D-2134)', () => {
     // And a user with a Google link can't add a second Google account.
     const second = await signIn(googleAccount('ada.work@gmail.com'), { intent: 'link', cookie });
     expect(second.headers.location).toBe('/console/#/settings/account?error=identity_taken');
+  });
+
+  it('REQ-722: a link finishes only under the session that started it', async () => {
+    const a = await newUser(h);
+    const b = await newUser(h);
+    const code = googleAccount('ada.switched@gmail.com');
+    // A starts the link; another tab signs in as B before the provider sends the browser back.
+    const switched = await signIn(code, {
+      intent: 'link',
+      cookie: await sessionFor(h, a.id),
+      callbackCookie: await sessionFor(h, b.id),
+    });
+    expect(switched.headers.location).toBe('/console/#/settings/account?error=sso_failed');
+    const identities = await h.db
+      .selectFrom('user_identities')
+      .select('user_id')
+      .where('user_id', 'in', [a.id, b.id])
+      .execute();
+    expect(identities).toEqual([]);
   });
 
   it('REQ-722: unlinking keeps at least one way to sign in', async () => {
