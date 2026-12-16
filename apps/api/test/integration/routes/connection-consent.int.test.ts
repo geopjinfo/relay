@@ -100,6 +100,42 @@ async function grantRow(name: string) {
   return res.rows[0];
 }
 
+/** A new user in the default workspace and a session cookie for them. */
+async function signedIn(email: string, role: 'owner' | 'admin') {
+  const users = createUserAdminService({
+    uow: createUnitOfWork(h.db, (ex) => ({
+      users: createUserRepository(ex),
+      audit: createAuditRepository(ex),
+    })),
+    hasher: {
+      hash: () => Promise.reject(new Error('unused')),
+      verify: () => Promise.resolve(false),
+    },
+  });
+  const made = await users.createSsoOnly({
+    email,
+    displayName: null,
+    orgId: DEFAULT_ORG_ID,
+    orgRole: role,
+    workspaceId: DEFAULT_SCOPE.workspaceId,
+    workspaceRole: role,
+  });
+  if (!made.ok) throw new Error(made.error.message);
+  const minted = mintSessionToken();
+  await createSessionRepository(h.db).create({
+    id: `ses_${made.value.userId}`,
+    tokenSha256: hashSessionToken(minted.token),
+    userId: made.value.userId,
+    method: 'oidc',
+    expiresAt: new Date(Date.now() + 600_000),
+    userAgent: null,
+  });
+  return {
+    userId: made.value.userId,
+    session: { cookie: `__Host-relay_session=${minted.token}`, 'x-relay-csrf': '1' },
+  };
+}
+
 beforeAll(async () => {
   h = await startApi({
     env: ENV,
@@ -112,36 +148,7 @@ beforeAll(async () => {
       return answer;
     },
   });
-  const users = createUserAdminService({
-    uow: createUnitOfWork(h.db, (ex) => ({
-      users: createUserRepository(ex),
-      audit: createAuditRepository(ex),
-    })),
-    hasher: {
-      hash: () => Promise.reject(new Error('unused')),
-      verify: () => Promise.resolve(false),
-    },
-  });
-  const made = await users.createSsoOnly({
-    email: 'consent@example.com',
-    displayName: null,
-    orgId: DEFAULT_ORG_ID,
-    orgRole: 'owner',
-    workspaceId: DEFAULT_SCOPE.workspaceId,
-    workspaceRole: 'owner',
-  });
-  if (!made.ok) throw new Error(made.error.message);
-  userId = made.value.userId;
-  const minted = mintSessionToken();
-  await createSessionRepository(h.db).create({
-    id: 'ses_consent',
-    tokenSha256: hashSessionToken(minted.token),
-    userId,
-    method: 'oidc',
-    expiresAt: new Date(Date.now() + 600_000),
-    userAgent: null,
-  });
-  session = { cookie: `__Host-relay_session=${minted.token}`, 'x-relay-csrf': '1' };
+  ({ userId, session } = await signedIn('consent@example.com', 'owner'));
 });
 afterAll(async () => {
   await h.close();
@@ -415,6 +422,24 @@ describe('OAuth2 consent (REQ-466 part two)', () => {
     );
     expect(back.headers.location).toContain('consent=granted');
     expect((await grantRow('FENCE'))?.status).toBe('granted');
+  });
+
+  it('REQ-466: a callback from another person signed in to the same workspace in the same browser stores nothing and calls no provider', async () => {
+    await put('HANDOFF');
+    const { url, cookie } = await start('HANDOFF');
+    // The first person signs out and a teammate signs in; the browser still holds the flow cookie.
+    const other = await signedIn('teammate@example.com', 'admin');
+    exchanged.length = 0;
+    const res = await h.app.inject({
+      method: 'GET',
+      url: `${CALLBACK}?code=c&state=${url.searchParams.get('state') ?? ''}`,
+      headers: { ...other.session, cookie: `${other.session.cookie}; ${cookie}` },
+    });
+    expect(res.headers.location).toBe(
+      `${PUBLIC}/console/#/integrations?connection=HANDOFF&consent=consent_state_mismatch`,
+    );
+    expect(exchanged).toEqual([]);
+    expect(await grantRow('HANDOFF')).toBeUndefined();
   });
 
   it('REQ-466: a connection of another type takes no consent, and its read has no consent field', async () => {

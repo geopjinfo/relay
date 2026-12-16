@@ -151,8 +151,9 @@ function registerConsent(app: RelayFastify, consent: ConnectionConsentController
       },
     },
     async (req, reply) => {
-      if (actorOf(req)?.kind !== 'session') return sendResult(reply, sessionRequired);
-      return sendResult(reply, await consent.start(req.params.name, req.log));
+      const actor = actorOf(req);
+      if (actor?.kind !== 'session') return sendResult(reply, sessionRequired);
+      return sendResult(reply, await consent.start(req.params.name, actor.userId, req.log));
     },
   );
   // The provider sends the person's browser here; every outcome redirects to the console.

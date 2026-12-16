@@ -18,6 +18,7 @@ import type { AuditSource } from '../lib/audit-source.js';
 import {
   CONSENT_CALLBACK_PATH,
   codeChallenge,
+  consentStarter,
   newConsentFlow,
   type ConsentFlow,
 } from '../lib/oauth-consent-flow.js';
@@ -73,7 +74,7 @@ export type ConsentOutcome =
 
 export interface ConnectionConsentService {
   /** Where to send the person, and the flow the cookie carries back. */
-  start(name: string): Promise<Result<{ authorizeUrl: string; flow: ConsentFlow }>>;
+  start(name: string, userId: string): Promise<Result<{ authorizeUrl: string; flow: ConsentFlow }>>;
   finish(
     callback: ConsentCallback,
     flow: ConsentFlow | null,
@@ -120,7 +121,7 @@ export function createConnectionConsentService(deps: {
   }
 
   return {
-    async start(name) {
+    async start(name, userId) {
       const base = deps.publicUrl;
       if (base === null)
         return fail(
@@ -136,7 +137,7 @@ export function createConnectionConsentService(deps: {
       const clientId = config['client_id'];
       if (authorize === null || clientId === undefined)
         throw new Error(`connection ${name} version ${String(version)} has no authorize_url`);
-      const flow = newConsentFlow(name, version, ws());
+      const flow = newConsentFlow(name, version, ws(), userId);
       const params = authorize.searchParams;
       params.set('response_type', 'code');
       params.set('client_id', clientId);
@@ -164,6 +165,9 @@ export function createConnectionConsentService(deps: {
       // A request that named another workspace than the one that started this consent.
       if (flow.workspaceId !== ws())
         return refused('consent_state_mismatch', 'started in another workspace');
+      // Someone else signed in to this browser since the consent began.
+      if (flow.starter !== consentStarter(userId))
+        return refused('consent_state_mismatch', 'started by another user');
       if (callback.error !== undefined) return refused('consent_denied', 'provider answered error');
       if (callback.code === undefined || callback.code === '')
         return refused('consent_exchange_failed', 'no code');

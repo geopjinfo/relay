@@ -6,7 +6,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
-- An OAuth2 consent now finishes in the workspace that started it (REQ-466, D-3435, #1606). In multi mode the provider's redirect used to act in the last-used workspace, so a consent started in one workspace could store its grant in another with a connection of the same name; a callback that names another workspace is now refused before the code is exchanged. A disconnect that lands while a consent's code exchange is under way now wins instead of being overwritten by the grant (approving at the provider after disconnecting is still a fresh consent), and a worker no longer sends a refresh token from a consent for another client id or token URL that replaced the grant mid-refresh.
+- An OAuth2 consent now finishes in the workspace that started it (REQ-466, D-3435, #1606). In multi mode the provider's redirect used to act in the last-used workspace, so a consent started in one workspace could store its grant in another with a connection of the same name; a callback that names another workspace, or comes from another person signed in to the same browser since the consent began, is now refused before the code is exchanged. A disconnect that lands while a consent's code exchange is under way now wins instead of being overwritten by the grant (approving at the provider after disconnecting is still a fresh consent), and a worker no longer sends a refresh token from a consent for another client id or token URL that replaced the grant mid-refresh.
 
 ## [v2.0.2] - 2026-12-16
 
