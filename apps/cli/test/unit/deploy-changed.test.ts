@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { REDACTED } from '@relay/contract';
 import { describe, expect, it } from 'vitest';
 import { EXIT } from '../../src/cli.js';
 import { fakeApi, run, testConfig, type Call } from '../support/fake-api.js';
@@ -282,6 +283,77 @@ describe('relay deploy-changed', () => {
         expect(c.headers.get('relay-git-commit')).toBe(head);
         expect(c.headers.get('relay-git-pull-request')).toBeNull();
       }
+    }
+  });
+
+  it('REQ-506: a commit that only rotates the trigger secret is deployed, not marked unchanged', async () => {
+    for (const mode of ['base', 'link'] as const) {
+      const { root } = repo();
+      const hooked = (secret: string) => ({
+        ...definition('wf_a', 'a'),
+        trigger: { type: 'webhook', secret },
+      });
+      const put = (secret: string) => {
+        writeFileSync(
+          join(root, 'relay', 'workflows', 'wf_a.json'),
+          JSON.stringify(hooked(secret)),
+        );
+      };
+      put('whsec_old_0000000000000000');
+      git(root, 'add', 'relay');
+      git(root, 'commit', '-q', '-m', 'Hook');
+      const before = git(root, 'rev-parse', 'HEAD');
+      put('whsec_new_0000000000000000');
+      git(root, 'add', 'relay');
+      git(root, 'commit', '-q', '-m', 'Rotate');
+      // What the server serves reads the same once redacted, as both files do.
+      const served = hooked(REDACTED);
+      const api = server({
+        'GET /workflows/wf_a': json({ ...workflow('wf_a', 'published'), definition: served }),
+        'GET /workflows/wf_a/versions': json({
+          workflow_id: 'wf_a',
+          published_version: 1,
+          draft_changed: false,
+          versions: [],
+          next_before: null,
+        }),
+        'GET /workflows/wf_a/versions/1': json({
+          version: 1,
+          created_at: '2026-12-08T00:00:00.000Z',
+          serving: true,
+          workflow_id: 'wf_a',
+          definition: served,
+        }),
+        'PUT /workflows/wf_a': json(workflow('wf_a', 'draft')),
+        'GET /workflows/wf_a/git-source': json({
+          git: {
+            workflow_id: 'wf_a',
+            repository: 'https://github.com/acme/flows',
+            path: 'relay/workflows/wf_a.json',
+            ref: 'main',
+            commit: before,
+            file_url: null,
+            updated_by: 'key_x',
+            updated_at: '2026-12-08T00:00:00.000Z',
+          },
+        }),
+      });
+      const args = mode === 'base' ? ['--base', before] : [];
+      const res = await run(['deploy-changed', ...args], api.fetch, { cwd: root });
+      expect(res.err, mode).toEqual([]);
+      expect(res.code, mode).toBe(EXIT.ok);
+      const saved = writes(api.calls).find(
+        (c) => c.method === 'PUT' && c.path === '/workflows/wf_a',
+      );
+      expect(saved?.body, mode).toContain('whsec_new_0000000000000000');
+      expect(
+        api.calls.some((c) => c.path === '/workflows/wf_a/publish'),
+        mode,
+      ).toBe(true);
+      expect(
+        res.out.some((l) => l.startsWith('unchanged wf_a')),
+        mode,
+      ).toBe(false);
     }
   });
 

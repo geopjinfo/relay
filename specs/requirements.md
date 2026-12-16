@@ -4501,6 +4501,7 @@ Decision D-1599.
 - `--find-pull-request` asks GitHub (`GITHUB_TOKEN`, `GITHUB_REPOSITORY`) for the pull requests of HEAD and keeps the one merged with HEAD as its merge commit. A direct push, a lookup that fails, or a link outside the pull request pattern deploys without a link and logs why.
 - Bad options (both `--base` and `--all`, both `--pull-request` and `--find-pull-request`, a base that isn't a commit, a bad `--pull-request`, `--find-pull-request` without the GitHub variables, a folder with no relay config) are usage errors before anything is sent.
 - The `relay-preview` Action gains `mode: deploy` with `relay-url` (https only) and `relay-api-key` inputs passed through `env`. `examples/github-actions/relay-deploy.yml` runs on `push` to `main` for `relay/**`, in a concurrency group that never cancels a running deploy, with `contents: read` and `pull-requests: read`, the key from a secret, and every action pinned by commit.
+- A file that changed since the commit it is judged against (the base, or the linked commit) only in what redaction hides, a trigger secret or a credential header, is deployed as a change, never reported unchanged and linked without the new secret. (D-3458)
 
 ### REQ-506 Deploy on merge, part one: the version records its deploy (v2 Should, G12, size S)
 
