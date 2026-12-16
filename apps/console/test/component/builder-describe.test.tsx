@@ -336,6 +336,24 @@ describe('describe into a builder draft', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it("REQ-562: the builder palette offers no Publish while a draft waits for review", async () => {
+    const { canvas, user } = await openBuilder({
+      [`POST /workflows/${WF}/builder/draft/compile`]: () => json(200, described(1)),
+    });
+    await draftIt(user);
+    const drafted = await waitFor(() => {
+      const found = canvas.querySelector('[data-id="tell_team"]');
+      if (!(found instanceof HTMLElement)) throw new Error('no drafted card');
+      return found;
+    });
+    drafted.focus();
+    await user.keyboard('{Control>}k{/Control}');
+    const dialog = await screen.findByRole('dialog', { name: 'Builder palette' });
+    expect(within(dialog).queryByRole('option', { name: /^Publish/ })).toBeNull();
+    await user.keyboard('publish{Enter}');
+    expect(screen.queryByRole('dialog', { name: /Publish/ })).toBeNull();
+  });
+
   it('REQ-562: a draft already open is offered for review without compiling again', async () => {
     const { calls, user } = await openBuilder({
       [`GET /workflows/${WF}/builder/draft`]: () =>

@@ -954,12 +954,20 @@ export function BuilderEditor(props: {
       } else goToPanel(testId, TEST_AWAY);
     }
   };
+  const startPublish = (): void => {
+    // Publish saves the editor's copy over the workflow, around the draft under review.
+    if (review.described !== null) {
+      setStatus('Keep or discard the drafted workflow first.');
+      return;
+    }
+    setPublishing(true);
+  };
   // True when the command places focus itself (a new step's heading, the step it deleted from),
   // so the palette leaves focus alone; otherwise it goes back to where the palette was opened.
   const runCommand = (id: string): boolean => {
     if (id === 'undo') step(undo, 'Undo');
     else if (id === 'redo') step(redo, 'Redo');
-    else if (id === 'publish') setPublishing(true);
+    else if (id === 'publish') startPublish();
     else if (id === 'delete') {
       const direct = !picked.some((p) =>
         definition.nodes.some((n) => n.id === p && isCondition(n)),
@@ -1048,14 +1056,7 @@ export function BuilderEditor(props: {
             <Button
               className="min-h-8 text-sm"
               aria-disabled={review.described !== null}
-              onClick={() => {
-                // Publish saves the editor's copy over the workflow, around the draft under review.
-                if (review.described !== null) {
-                  setStatus('Keep or discard the drafted workflow first.');
-                  return;
-                }
-                setPublishing(true);
-              }}
+              onClick={startPublish}
             >
               Publish…
             </Button>
@@ -1820,6 +1821,7 @@ export function BuilderEditor(props: {
                 canUndo: canUndo(history),
                 canRedo: canRedo(history),
                 selected: picked.length,
+                canPublish: review.described === null,
               })
             : []
         }

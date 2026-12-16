@@ -27,8 +27,10 @@ export function builderCommands(options: {
   canRedo: boolean;
   /** How many steps are selected, for Delete. */
   selected: number;
+  /** False while a described draft waits for Keep or Discard (REQ-562). */
+  canPublish?: boolean;
 }): BuilderCommand[] {
-  const { steps, where, canUndo, canRedo, selected } = options;
+  const { steps, where, canUndo, canRedo, selected, canPublish = true } = options;
   const actions: BuilderCommand[] = [
     ...(canUndo ? [{ id: 'undo', label: 'Undo', hint: 'Ctrl Z' }] : []),
     ...(canRedo ? [{ id: 'redo', label: 'Redo', hint: 'Ctrl Shift Z' }] : []),
@@ -41,7 +43,7 @@ export function builderCommands(options: {
           },
         ]
       : []),
-    { id: 'publish', label: 'Publish…', hint: '' },
+    ...(canPublish ? [{ id: 'publish', label: 'Publish…', hint: '' }] : []),
     { id: 'help', label: 'Show builder shortcuts', hint: '?' },
   ];
   const adds: BuilderCommand[] =
