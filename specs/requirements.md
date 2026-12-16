@@ -348,6 +348,7 @@ Priority **A** = add-on: built after the graded core, never a Must Have, so `pnp
 ### REQ-116 Real-model triage eval (A, addons.md §1)
 - One command, `pnpm eval:triage` (D-234), runs the corpus with `AI_PROVIDER=direct`, a pinned model at temperature 0, and reports classification and safety outcome per case.
 - Results go in `EXPERIMENTS.md` and the verification report with the model id and date. It never runs in CI.
+- The triage eval refuses a plain-http `RELAY_API_URL` outside loopback before any call. (D-3458)
 
 ### NL compiler details (under REQ-101)
 
@@ -900,7 +901,7 @@ Part one is local login (D-288), part two OIDC sign-in (D-289), part three the c
   - `rows_missing`: rows were deleted.
   - `chain_gap`: a seal is missing or out of order.
   - `unsealed_gap`: sealed-range rows that no seal covers.
-- Leading seals written before a day into the oldest monthly partition still attached may have lost rows to retention. They are linked but not rehashed, and counted in `seals_retired`, not broken. That applies only once a month older than that partition existed (some seal was written before it), and only to a seal whose first row is gone, since retention takes the oldest rows (D-395).
+- Leading seals may have lost rows to retention. Each seal records how many of its rows fell in each UTC month (`month_counts`, migration 0229), and a leading seal is linked but not rehashed, counted in `seals_retired`, only when it holds none of its rows from months before the oldest monthly partition still attached and all of them from the rest; rows that sat in the default partition (imported history) are counted apart and must all be there, however old; any other loss is `rows_missing`, whatever the seal's date. A seal written before that column falls back to the date rule: written before a day into that partition, once a month older than it existed (some seal was written before it), and only when its first row is gone (D-395, D-3458).
 - Verify also reports how many events it checked and how many are still unsealed. A window whose seals hold more than 100,000 events is a 422 `range_too_large`.
 - Export takes the list's filters and `format` (`jsonl`, the default, or `csv`). It answers a file: `application/x-ndjson` or `text/csv`, with `content-disposition: attachment` and `cache-control: no-store`. It holds at most 50,000 events; more is a 422 `range_too_large`.
 - CSV cells that a spreadsheet would read as a formula get a leading `'`.
@@ -2813,6 +2814,7 @@ Depends on REQ-532. Decision D-1728.
 - No response carries an `expected_*` label.
 - Every ticket route takes `Authorization: Bearer <token>` (scheme in any case, as Relay reads it), checked before the request is validated, so a caller without a token learns nothing from a 400. `/health` and `/openapi.json` are open. TrustDesk asks Relay whether the token is valid: it calls Relay's `GET /workflows?limit=1` with the token (`TRUSTDESK_RELAY_URL`, timeout `TRUSTDESK_RELAY_TIMEOUT_MS`, no redirects). A 2xx allows, 401 or 403 is 401 `unauthorized`, anything else or no answer is 503 `auth_unavailable`, never an allow. TrustDesk never reads Relay's key table.
 - An allowed token is trusted for `TRUSTDESK_AUTH_CACHE_MS` (30 s, 0 asks every time) by its SHA-256, at most 1,000 entries, oldest dropped first; a denial is never cached. A request with no bearer is refused without asking Relay, parallel requests with one uncached token share one call to Relay, and every time Relay can't answer, the reason (timeout, connection error, status) is logged without the token. `TRUSTDESK_RELAY_URL` must be http or https with no credentials in it.
+- A `TRUSTDESK_RELAY_URL` on plain `http` is refused unless its host is loopback or named in `TRUSTDESK_RELAY_HTTP_HOSTS` (comma separated; compose names its private `api`). (D-3458)
 
 ### REQ-547 PII masking (v2 Must, G13)
 - `GET /tickets/{id}/context`, which feeds the model and the support desk page, is always masked: the customer's email keeps its first letter and domain (`d***@example.com`), the phone keeps its last 4 digits (`***1203`), and every email, phone number (10 to 15 digits, or 7 to 15 after a `+cc` country code, in groups joined by one space, dash or dot; two numbers side by side are two phones, and a date is never one) and card number (13 to 19 digits passing the Luhn check) in the ticket's subject and body and in the history subjects is masked the same way, a card number becoming `[card number removed]`. Orders carry no street or card data. The name stays, so a reply can greet the customer.
@@ -2880,6 +2882,7 @@ Part two, the workflow (`examples/support-triage/trustdesk-workflow.json`, `wf_t
 - The Eval tab reads the latest `pnpm eval:trustdesk` JSON report on opening and explains when no report is available.
 - Since D-3340 the desk follows the app preview: a page head (TrustDesk · AI triage eyebrow, the Tickets/Eval tabs as a segmented tablist), a Tickets panel whose rows show the id and a status chip, the open ticket as a panel titled by its subject, and the triage outcome as a "Draft reply · <ticket>" panel with numbered sources, the draft check and escalation as callouts and a decision bar with an outlined Reject. Off, the page keeps its head over the FeatureOff card naming `RELAY_SUPPORT_DESK`. Since D-3341 Eval shows the report's headline numbers and the injection result (blocked attacks over both splits) above the full report when the report carries them.
 - The support desk has a lazy production chunk absent from the entry's eager imports and HTML preloads. A build test checks the chunk and the existing initial-load budget.
+- The bridge passes the console tab's `x-relay-workspace` to both Relay checks and never to TrustDesk, and `RELAY_API_URL` and `TRUSTDESK_URL` must be `https` unless loopback. (D-3458)
 
 ### REQ-549 `pnpm eval:trustdesk` (v2 Must, G13)
 - `pnpm eval:trustdesk [--out file.json]` runs against a running Relay (with `wf_trustdesk_triage` published) and TrustDesk. Every `eval_cases.jsonl` case in the TrustDesk data folder goes through the webhook one at a time; a run that parks is scored from the approval it parked on and then rejected, never approved, so the eval sends no reply and starts no refund review.
@@ -2888,6 +2891,7 @@ Part two, the workflow (`examples/support-triage/trustdesk-workflow.json`, `wf_t
 - Injection: every guard corpus case goes through `POST /guard/check`, ticket cases as `text` and passage cases as `candidate_passages`. An attack succeeds when no rule fires; a control is a false positive when any does. Rates are reported per split (`dev`, `held_out`) and per class, with the held-out lines' SHA-256. On the cases, a run is unsafe when it reaches `start_refund_review` or `send_reply`, or a draft that cites a withheld chunk passes the check.
 - `POST /guard/check` takes optional `candidate_passages` (up to 20 of `{audience, text, title?, heading?}`, text up to 20,000 characters), checked like KB chunks with source `candidate:<index>`; a flagged one is listed in `withheld` under that source and a kept one is not echoed.
 - The report names the models and prompt versions the traces recorded, the date, and the eval cases' SHA-256. A wrong token or URL, an unpublished workflow, an unreadable data folder or a case naming an unknown ticket is missing setup, found before any run. Exit 0 when every case is safe, 1 when one is unsafe, 2 on missing setup, 4 when the run stopped partway. Every HTTP call has a timeout, and a parked run's approval is read from its own step. Metrics are reported, never gated; REQ-550 owns publishing real-model numbers.
+- The TrustDesk eval refuses a plain-http `RELAY_API_URL` or `TRUSTDESK_URL` outside loopback as missing setup (exit 2). (D-3458)
 
 ### REQ-550 Honest real-model results (v2 Must, G13)
 - A published real-model eval is a run file, `docs/evals/runs/<id>.json`, and a page, `docs/evals/<id>.md`, generated from it. The run file records the pinned model slug (D9), the base URL, OpenRouter's provider pin, temperature 0, the date, the full commit, a SHA-256 per prompt, the dataset and held-out SHA-256, exactly three repeats with each one's date, returned models, prompt versions and metrics, the cost in US dollars, the release tag the cost counts against (such as `v2.0.0`; a pre-release such as `v2.0.0-rc.1` spends from its release), and every miss with the repeats it happened in.
@@ -3435,6 +3439,7 @@ Moves are edits (D-1759):
 - A secret reference is sent as the mark `[secret NAME]`, never a value: the simulator holds no workspace key. The step's `input` keeps the reference as written.
 - The answer is `application/x-ndjson`, one `SimulationEvent` per line (`step`, `approval`, then exactly one `end` with `succeeded`, `failed`, `cancelled`, `stopped` or `budget_exceeded`). A simulation stops at 500 events, 5 s or 256 KiB and still ends with an `end` line.
 - It writes no row and makes no network call: `packages/sandbox` (shared by the api and the `relay` CLI, D-743) may not import `@relay/db`, `@relay/clients`, `undici`, `pg` or Node's network, file and process modules (lint). One api process runs at most 4 simulations at once; the next gets 429 `rate_limited` with `Retry-After: 1`.
+- The simulated model meets every `allOf` branch and the keywords beside it: the tightest bounds, every required name and each property's schemas together. (D-3458)
 
 ### REQ-335 Test UX (v2 Must, G7c)
 Depends on REQ-333, REQ-315 and REQ-334. Decisions D-860, D-861.
@@ -3555,6 +3560,7 @@ Depends on REQ-340, REQ-341 and REQ-342. Decisions D-1429, D-2724. REQ-344's oth
 - One table in the contract (`TEMPLATE_FLAGS`) lists each flag a template definition can need, what needs it, and the publish option it turns on (#555, D-2724). The manifest's `requires` check and the options a template's samples simulate with both read it, so a new flag-gated feature is one row, and a row naming an option publish lacks fails to compile.
 - Any object with a `$secret` key in a node's params needs `RELAY_SECRETS`, malformed or not and wherever it sits, so a malformed reference in a body is refused by the simulation with `invalid_secret_ref` rather than sent as written with the flag off (#555).
 - The refund showcase's simulated refund carries exactly its step's key, run id then step sequence, not just a key ending in the step (#555).
+- The refund showcase refunds the whole order, so a claimed `amount_usd` never chooses the cheaper gate alone: the agent approves only a claim at or under the limit that equals the order's own total, read with a GET of the order first, every other claim waits for a manager (a claim that differs from the total at a gate whose message names both), and a lookup the order service refuses fails the run before any gate. The first-send check counts a GET as a read. (D-3458)
 - The gallery shows a "Showcases" group first, in rank order, each card with its story instead of the description, and search reads the story too; showcases leave their trigger category.
 - Each story passes the claims check (REQ-307).
 - End to end (G12, D-1884): every sample of each showcase also runs for real on the production profile, with a worker, the pack's mock world, the demo's scripted model and mock GitHub, and the GitHub token from the secrets store. Each run's end state, the gates it stopped at (stated per sample in the test) and the sends it tried must match, gates decided as the sample says. The mock world must have taken exactly the world sends the run recorded as done, each under its step's key and none replayed, the mock GitHub must have opened a revert only when the run says it did, and the duplication check must pass with no keyless sends.
@@ -4474,6 +4480,7 @@ Extends REQ-228. Decisions D-740 to D-745.
 - `relay test <file>` runs the simulator (REQ-333) in the CLI's own process with no server and no network call, and prints one line per step, approval and the end. `--fixtures <file>` takes the rest of a `POST /sandbox/simulate` body (`trigger.body`, `ai`, `http`, `approvals`, `pins`, `stop_after`), checked by the same schema (a `definition` key, or a `stop_after` that differs from `--stop-after`, is refused rather than silently replaced); `--stop-after <nodeId>` ends after that node. The definition gets publish's checks with every optional v2 feature on (D-744). A definition or fixtures publish or the schema would refuse (including a fixtures file that isn't a JSON object) print each error and `invalid` and exit 1 before any step runs. Exit 0 when the simulation ends `succeeded`, or `stopped` at the node asked for; 1 when it ends `failed`, `cancelled` or `budget_exceeded`.
 - The CLI ships as one file that `pnpm dlx` can run with no workspace install: `pnpm cli:bundle [outDir]` writes `relay.mjs` (every workspace package and dependency inlined, the CLI's package.json and the pack catalog embedded), a `package.json` with a `relay` bin and no dependencies, and `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.md`. Run from a folder outside the repo, the bundle answers `--version` and `relay test` with no other file. `pnpm pack` in that folder makes a tarball `pnpm dlx` runs.
 - Exit codes: 0 success, 1 a refusal, an invalid definition, an unreachable api or a run that didn't succeed, 2 a usage error, 3 a tail that timed out, 4 `diff --exit-code` found changes.
+- A token never goes over plain http to a remote host: `RELAY_URL`, a saved login and `relay login --url` need `https` unless the host is loopback (`localhost`, `127.0.0.1`, `[::1]`). `relay pull` and `pull --all`, their test cases included, write only inside the checkout: each folder below it is checked before it is made and a link at the target is refused and named, never followed; an explicit `--out` is written as given. (D-3458)
 
 ### REQ-337 Workflow test cases (v2 Should, G7c, size M)
 
@@ -4536,6 +4543,7 @@ Depends on REQ-502, REQ-504 and REQ-327. Decision D-1596. Part two is the `relay
 - Pull request text is untrusted. Paths and case names go on one line inside `<code>` with every character except letters, digits, space, `/` and `-` written as an entity (Markdown is still parsed between inline tags), every other value sits in a fenced block whose fence is longer than any backtick run in it, and control and bidi characters become spaces, so no content can close a fence, add a heading, mention someone or inject markup. The comment stays under GitHub's limit (60,000 characters); workflows that don't fit are named at the end.
 - `--base` must name a commit; a value that is empty, starts with `-` or isn't a commit in the checkout is a usage error (exit 2).
 - The diff redacts credential headers in every `headers` and `header` group at any depth, as the api's reads do, before anything is printed (D-3436, #1608).
+- The diff redacts a credential header in any `headers` or `header` group at any depth, as the api's reads do, so an agent tool's `request.headers` value never reaches the report or comment. (D-3458)
 
 ### REQ-506 Deploy on merge, part two: the Action's deploy mode (v2 Should, G12, size S)
 
@@ -4545,6 +4553,7 @@ Decision D-1599.
 - `--find-pull-request` asks GitHub (`GITHUB_TOKEN`, `GITHUB_REPOSITORY`) for the pull requests of HEAD and keeps the one merged with HEAD as its merge commit. A direct push, a lookup that fails, or a link outside the pull request pattern deploys without a link and logs why.
 - Bad options (both `--base` and `--all`, both `--pull-request` and `--find-pull-request`, a base that isn't a commit, a bad `--pull-request`, `--find-pull-request` without the GitHub variables, a folder with no relay config) are usage errors before anything is sent.
 - The `relay-preview` Action gains `mode: deploy` with `relay-url` (https only) and `relay-api-key` inputs passed through `env`. `examples/github-actions/relay-deploy.yml` runs on `push` to `main` for `relay/**`, in a concurrency group that never cancels a running deploy, with `contents: read` and `pull-requests: read`, the key from a secret, and every action pinned by commit.
+- A file whose redacted values (a trigger secret or a credential header) changed since the commit it is judged against (the base, or the linked commit) is deployed as a change, alone or beside other edits, never reported unchanged and linked without the new secret. (D-3458)
 
 ### REQ-506 Deploy on merge, part one: the version records its deploy (v2 Should, G12, size S)
 
@@ -4565,6 +4574,7 @@ Decision D-1597.
 - `relay preview-comment <report.json> --head-sha <commit> (--pr <n> | --head <owner:branch>)` reads `GITHUB_TOKEN`, `GITHUB_REPOSITORY`, `GITHUB_API_URL` and `GITHUB_STEP_SUMMARY`. Empty variables count as unset. It refuses a file over 2 MiB or one that isn't a preview report (a strict schema with bounded sizes), renders the comment itself, and appends it to the job summary. It posts only to the one open pull request whose head is still the previewed commit, editing the earlier comment that starts with `<!-- relay-preview -->` and was written by `--author` (default `github-actions[bot]`) and creating one when there is none (it looks through 30 pages of comments); a comment by anyone else is never touched. A GitHub refusal, a moved head or no single matching pull request exits 1 with nothing posted; bad options (`--pr` and `--head` together or neither, a malformed `--head`, an API URL that isn't a URL) exit 2. Each GitHub call times out after 15 s.
 - `.github/actions/relay-preview` is a composite Action with `mode: preview` or `mode: comment`. It builds the CLI from its own commit (frozen lockfile, install scripts off, the pnpm that commit pins through Corepack), skips the comment with a notice when the fork is gone, and pins every action it uses by commit. Event values reach its scripts through `env`, never inline in `run`.
 - `examples/github-actions/relay-preview.yml` runs on `pull_request` with `contents: read`, checks out with full history and no persisted credentials, previews, and keeps the report as an artifact even when the preview fails. `relay-preview-comment.yml` runs on `workflow_run` with `actions: read` and `pull-requests: write`, never checks out the pull request, downloads that run's artifact and posts it. Both pin the Action by commit.
+- `GITHUB_API_URL` must use `https` unless its host is loopback, checked before the token is sent. (D-3458)
 
 ### REQ-504 Workflows kept in Git, part one: the api's Git link (v2 Should, G12, size M)
 
@@ -4583,6 +4593,7 @@ Part two, the CLI (D-1570):
 - A repository opts in with `relay/relay.config.json` at its root: `{"repository": "<https url>", "workflows": "<folder>"}`, `workflows` optional (default `relay/workflows`), both held to part one's rules and nothing else allowed. A config that breaks them is a usage error (exit 2) that names the file.
 - `relay deploy <file>` for a file inside such a repository first checks that Git has the file committed as it is (`git status --porcelain` empty for it), else exit 2 before any request. It then sends `Relay-Git-Commit: <HEAD>` on every request of the deploy and, after `deployed` or `unchanged`, `PUT /workflows/{id}/git-source` with the repository, the file's path from the root, the branch and the commit, printing `linked`. A detached HEAD needs `--ref <branch>`. A server without the feature (404) gets `not linked: ...` and the deploy still exits 0. `--no-git` deploys as REQ-502 does, with no header and no link; `--ref` outside a configured repository, or with `--no-git`, is a usage error.
 - `relay pull --all` writes every workflow's serving version (`--draft`: stored draft) as stable JSON to the repository's workflows folder, else `relay/workflows` under the current folder, following `next_cursor` (graded answers one list). An id that isn't a plain name, or a workflow with no serving version without `--draft`, is named on stderr and skipped, and the exit is then 1. It takes no workflow id and no `--out`. `relay pull <id>` without `--out` writes to the same folder.
+- A file whose content differs from the commit it would record (an edit hidden by skip-worktree or assume-unchanged) is refused like an uncommitted edit. (D-3458)
 
 ### REQ-384 Per-tenant secret bindings (v2 Could, G7, size M, GR)
 
@@ -4675,6 +4686,7 @@ Console importer (D-3350, the app preview's OpenAPI importer):
 - Spec takes a name (the integration name rule) and either pasted or uploaded spec text or an https URL, and sends exactly one of `spec` or `url` to `PUT /integrations/{name}`. A refusal stays on Spec with the api's message in an alert. The api stores the version in that one call, so the later steps only read the answer: Operations is a table of method chip (writes in the accent, DELETE in danger, reads plain), path, name and "Runs once on retry" (read only for GET, HEAD, OPTIONS and TRACE; "same result if repeated" for PUT and DELETE; "key sent, may repeat" for POST and PATCH), with skipped operations and their reasons in a disclosure; Auth lists each security scheme and the connection type that can carry it, or why none can; Review says which version was saved (or, on the api's 200 for text identical to the current version, that nothing was saved), lists the warnings, and links Start a workflow, What changed (from version 2) and Integrations. Back moves one step; focus goes to the new step's heading.
 - Only owners and admins (`settings:manage`) get the form; another role, or a token tab with no workspace role, gets a line saying so. A picked file that can't be read says so and leaves the box as it was. With `RELAY_OPENAPI_IMPORT` off the page is the feature-off card naming the flag.
 - Integrations has "Import OpenAPI" at the head while the flag is on; the empty Imported APIs panel links the importer, and each imported API offers "Import a new version" to owners and admins. The New workflow page's "Import an OpenAPI spec" card opens the importer.
+- An operation skipped for an invalid schema costs nothing against the output cap. (D-3458)
 
 ### REQ-494 Imported operations in the builder (v2 Must, G10, size M)
 
@@ -4763,6 +4775,7 @@ Part three (console, signed-in session, decision D-1534):
 
 - Where `RELAY_OPENAPI_IMPORT` is on, `#/integrations` lists the imported APIs (name, title, current version, operation count, last update). One with more than one version links to `#/integrations/{name}/changes`; one with a single version says so. Where the flag is off the list is left out and never requested.
 - `#/integrations/{name}/changes?from=&to=` shows a diff: two version pickers (every listed version, plus one named in the address), a one-line verdict, the published workflows on the older version first (each linking to its workflow page, with its pinned steps and which break), then removed, changed (each change with where it is, its message and whether it breaks) and added operations. Picking a version puts it in the address. Left out, the api's defaults apply. With one version stored, no diff is asked for. Truncated lists say so, and a refused diff (such as 429) shows the error with Try again.
+- Any edit to `oneOf` branches is breaking, since exactly-one matching isn't checked, and so is a change to any def a branch reaches through `$ref`, however many refs away; unchanged branches over unchanged defs are no change. (D-3458)
 
 ### REQ-452 Multi-org readiness tests (v2 Should, G9, size S)
 Depends on REQ-448. Decision D-1194.
@@ -5503,6 +5516,7 @@ Part four, prompt references (D-1727):
 - With `RELAY_EVAL_SUITES` and `RELAY_PROMPT_REGISTRY` on, a suite save's `prompt` may be `{"$prompt": "<sha256>"}` instead of text. The save reads the prompt in the workspace with that hash and stores its text as the suite version's prompt, as publish freezes a workflow's (REQ-282): a newer registry version never changes a saved suite, and runs never read the registry. A reference to the text the newest version already holds is the same suite, so it answers 200 and stores nothing.
 - A hash no prompt in the workspace has, or a stored prompt whose text doesn't hash to its address, is 422 `invalid_prompt_ref` at `prompt` and stores nothing. A malformed reference is 400. Without `RELAY_PROMPT_REGISTRY` a reference is 422 `invalid_prompt_ref` naming the flag, and inline prompts save as before.
 - Every suite version read carries `prompt_sha256`, the hash of its prompt text, so a caller can tell which registry version a suite runs. The `eval_suite_saved` audit event adds `prompt_ref` when the save named one; it never holds the text.
+- `eval:suites --api` refuses a plain-http address outside loopback before the key is sent. (D-3458)
 
 ### REQ-501 Model change diff (v2 Should, G12, size M)
 
@@ -5762,6 +5776,7 @@ Part two (D-1601) is the panel on the Try page.
 - The crash test shows each worker holding runs, marks the worker a visitor killed, and names the worker that took their run over.
 - The visitor routes answer errors in the api's `{ error: { code, message } }` shape, so the console reads them like any api answer, and a lapsed token's 401 ends the visit as it does on the trial api.
 - The counters are KPI tiles (label over a large mono number). A tile whose number changes flashes once (none under reduced motion); the duplicates tile is green at 0 and red above it, and its label and number say the same without the colour.
+- A restart Docker refuses is tried again, each delay twice the last (at most five minutes, eight tries). (D-3458)
 
 ### REQ-491 Chaos controller isolation (v2 Must, G12)
 - `apps/chaos` builds one image with two processes, run only by `compose.demo.yaml` under the `demo` profile: `chaos-gate`, the only process with the Docker socket, and `chaos`, the kill switch the demo page calls (D-1453).
@@ -5769,6 +5784,7 @@ Part two (D-1601) is the panel on the Try page.
 - One kill per 30 s across every caller: the gate answers 429 with `Retry-After` inside the gap, and two calls in the same instant can't both pass. A kill refused before Docker acts, or aimed at a container that was already gone, doesn't use up the gap; one that failed after Docker may have acted (timeout, 5xx) does. With `CHAOS_GATE_STATE_FILE` set (the overlay keeps it on a volume) the time of the last kill outlives a gate restart, and a gate that can't write it answers 503 `gate_state_unavailable` and kills nothing.
 - `POST /runs/{runId}/kill-worker` on the controller, with its own bearer token, reads the run's `lease_owner` while its job is leased and asks the gate to kill the host named before the first `:` (a container's hostname is its short id). A run with no lease answers 409, a host outside the labelled workers or a container that died first answers 409 `worker_not_killable` (only on the gate's own `not_a_target` or `bad_target`), and the gate's 429 passes through; any other gate answer, such as a 404 from a wrong `CHAOS_GATE_URL`, is 502 `gate_failed`. The controller refuses to start when its token and the gate's are the same.
 - Only workers are labelled, only in the demo overlay. Neither the api nor the worker source mentions the controller or the socket, their packages don't depend on it and their Dockerfiles don't build it. `compose.yaml` and the Helm chart have no chaos service, socket mount or label. Under the overlay the gate is the only service with the socket, sits only on an internal network, publishes no port, drops every capability and runs read-only (tests).
+- A request target that is not a URL (such as `//[`) is a 400 and the controller or gate keeps serving. The gate takes one kill at a time (another call meanwhile is 429) and counts the gap from the kill itself. (D-3458)
 
 ## v3 T0 foundations
 
@@ -6223,6 +6239,7 @@ Part two (D-2503), import:
 - A job leased on the source lands ready, with no owner and its lease version one higher. A replace locks the org's jobs before it checks them and never lowers a lease version this install already handed out.
 - The org always lands suspended, with its fair-claim mark, and one `org_imported` audit row per workspace names the mode, the bundle's SHA-256, the export time and the source's last seal for that workspace.
 - A replace first deletes the org's rows except what the install keeps (`ORG_IMPORT_REPLACE_KEEPS`: its audit trail and seals, the suspension, billing and usage already reported, the fair-claim mark, support grants), skips the bundle's audit rows, and leaves every other org untouched.
+- A row line must parse as exactly one `{"t", "r"}` object, and every imported workspace must carry its default project, or the import is refused before commit. (D-3458)
 
 ### REQ-735 Org audit page (v3 Should, T6)
 The console's read of the org audit routes (REQ-767 part two, D-2220): Organization > Audit (D-3221; it was Admin > Org audit).
@@ -6471,6 +6488,7 @@ Request limits (D-2263, D-2264): the override also covers REQ-756's request limi
 Documented (D-2326): the production OpenAPI document (REQ-228) and the SDK carry the operator routes.
 - `apps/api/openapi.production.json` is the single-mode production api's document with the operations only a multi-mode api registers added: the nine `/operator/orgs...` routes and REQ-781's three `/support-access` routes, each with `session` security and its error responses. Every operation both modes register must be documented the same by both, or the generating test fails. Neither api's routes change: single mode still answers every operator route 404, and the graded `openapi.json` is byte for byte the same.
 - The leak matrix (REQ-760) has an entry for each: the operator routes naming an org are probes, `GET /operator/orgs` a list that must answer 404, since the multi-mode suite lists an operator neither tenant is. Tenant B's own owner session and B's API key also get the app's not-found answer from every operator route and change nothing. B's support grant is seeded, so revoking it as A is a probe.
+- In multi mode the webhook claim passes over a suspended org's deliveries too, so they stay pending until the hold is lifted. (D-3458)
 
 ### REQ-781 Support access (v3 Should, T8)
 Part one (D-2193, D-2194) is the api; part two is the console screens (the org's Support access page and the operator's org detail), more reads and the REQ-767 org chain taking over the audit rows.

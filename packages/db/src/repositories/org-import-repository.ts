@@ -83,6 +83,17 @@ const TrailerSchema = z.object({
 // The export writes `{"t":"<table>","r":<row>}`; the row text goes to Postgres untouched, so
 // bigints and long numerics arrive exactly as they left.
 const ROW_LINE = /^\{"t":"([a-z_][a-z0-9_]*)","r":(\{.*\})\}$/s;
+// The regex alone lets `"r":{..},{..}` through as one line that loads as two rows; the whole line
+// must also parse as exactly this envelope. The parsed copy is only a check: Postgres gets the text.
+const RowEnvelope = z.strictObject({ t: z.string(), r: z.record(z.string(), z.unknown()) });
+
+function isOneRowLine(line: string): boolean {
+  try {
+    return RowEnvelope.safeParse(JSON.parse(line)).success;
+  } catch {
+    return false;
+  }
+}
 
 interface Column {
   readonly name: string;
@@ -310,7 +321,8 @@ async function checkConfined(
 /**
  * The checks the triggers that were off would have made on a row-by-row load, and that a hand
  * edited bundle could break: every workspace a row names is the org's own, the project tree
- * has no loop and nests at most five deep, and no step mid-dispatch carries evidence. (A
+ * has no loop and nests at most five deep, each workspace has its default project, and no step
+ * mid-dispatch carries evidence. (A
  * workflow's project and slug are NOT NULL columns, which hold with triggers off.)
  */
 async function checkInvariants(db: pg.ClientBase, orgId: string): Promise<void> {
@@ -338,6 +350,18 @@ async function checkInvariants(db: pg.ClientBase, orgId: string): Promise<void> 
   );
   if ((tree.rowCount ?? 0) > 0) {
     throw new OrgImportError('bundle projects loop or nest more than five deep');
+  }
+  // The trigger that makes a workspace's default project was off, and a workflow saved with no
+  // project needs one.
+  const bare = await db.query<{ id: string }>(
+    `SELECT w.id FROM workspaces w
+      WHERE w.org_id = $1
+        AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.workspace_id = w.id AND p.is_default)
+      LIMIT 1`,
+    [orgId],
+  );
+  if (bare.rows[0] !== undefined) {
+    throw new OrgImportError(`bundle workspace ${bare.rows[0].id} has no default project`);
   }
   // A step mid-dispatch can't arrive already proven to have had no effect: that evidence is
   // only ever recorded by the worker that dispatched it.
@@ -579,7 +603,7 @@ export async function importOrgBundle(
       const m = ROW_LINE.exec(line);
       const name = m?.[1];
       const row = m?.[2];
-      if (name === undefined || row === undefined) {
+      if (name === undefined || row === undefined || !isOneRowLine(line)) {
         throw new OrgImportError(`bundle line ${String(rows + 2)} is not a row line`);
       }
       if (plan === null || plan.table.name !== name) {

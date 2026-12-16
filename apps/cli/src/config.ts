@@ -1,15 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { CREDENTIAL_TRANSPORT_RULE, credentialTransportOk } from '@relay/engine';
+import { credentialTransportOk } from '@relay/engine';
 import { z } from 'zod';
+import { secureOrLoopback } from './secure-url.js';
 
 // The CLI's environment. Nothing else in apps/cli reads process.env.
 const CLI_ENV_SCHEMA = z.object({
-  // The token rides every request as a bearer header (D-3438).
+  // The token rides every request as a bearer header (D-3438, D-3458).
   RELAY_URL: z
     .url()
-    .refine(credentialTransportOk, `must be ${CREDENTIAL_TRANSPORT_RULE}`)
+    .refine(secureOrLoopback, 'RELAY_URL must use https unless it is loopback')
     .optional(),
   RELAY_TOKEN: z.string().min(1).optional(),
   XDG_CONFIG_HOME: z.string().min(1).optional(),
@@ -23,7 +24,7 @@ const CLI_ENV_SCHEMA = z.object({
 
 /** What `relay login` saves (REQ-502). */
 export const SAVED_LOGIN = z.strictObject({
-  url: z.url().refine(credentialTransportOk),
+  url: z.url().refine(secureOrLoopback),
   token: z.string().min(1),
 });
 export type SavedLogin = z.infer<typeof SAVED_LOGIN>;
@@ -66,12 +67,10 @@ function readLogin(path: string): SavedLogin | null | string {
     if (parsed.success) return parsed.data;
     // A login saved before the rule (D-3438) is well formed, so say why it's refused instead.
     const plain = z.object({ url: z.url() }).safeParse(data);
-    if (
-      plain.success &&
-      plain.data.url.startsWith('http:') &&
-      !credentialTransportOk(plain.data.url)
-    )
-      return `ignoring ${path}: ${plain.data.url} would send the token over plain http to a public host; run relay login --url with an https url`;
+    if (plain.success && plain.data.url.startsWith('http:') && !secureOrLoopback(plain.data.url)) {
+      const to = credentialTransportOk(plain.data.url) ? 'off this machine' : 'to a public host';
+      return `ignoring ${path}: ${plain.data.url} would send the token over plain http ${to}; run relay login --url with an https url`;
+    }
   } catch {
     // Falls through to the problem: a hand-edited file that isn't JSON.
   }

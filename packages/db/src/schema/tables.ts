@@ -997,6 +997,8 @@ export interface AuditSealsTable {
   prev_hash: Buffer | null;
   hash: Buffer;
   sealed_at: Defaulted<Date>;
+  /** Rows per UTC month (`YYYY-MM`), so retention's whole-month drops are told from a deletion. */
+  month_counts: ColumnType<unknown, string | null | undefined, never>;
 }
 
 /** A published definition, frozen: the database refuses any UPDATE (REQ-220). */

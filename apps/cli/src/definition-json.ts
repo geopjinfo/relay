@@ -71,6 +71,27 @@ function keyed(definition: unknown): unknown {
   return { ...definition, nodes: byId };
 }
 
+/**
+ * What redaction hides in the file, by path (nodes by id): the values a deploy compared on
+ * redacted forms can't see, so a change to any of them has to be sent regardless.
+ */
+export function hiddenValues(definition: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const walk = (raw: unknown, shown: unknown, path: string): void => {
+    if (shown === REDACTED && raw !== REDACTED) {
+      out[path] = raw;
+    } else if (isRecord(raw) && isRecord(shown)) {
+      for (const key of Object.keys(raw)) walk(raw[key], shown[key], `${path}.${key}`);
+    } else if (Array.isArray(raw) && Array.isArray(shown)) {
+      raw.forEach((v: unknown, i) => {
+        walk(v, shown[i], `${path}.${String(i)}`);
+      });
+    }
+  };
+  walk(keyed(definition), keyed(redactLocal(definition)), '');
+  return out;
+}
+
 /** `+ path: value`, `- path: value` and `~ path: before -> after`, one per change, by path. */
 export function diffLines(from: unknown, to: unknown): string[] {
   const out: string[] = [];

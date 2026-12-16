@@ -1009,7 +1009,10 @@ function startWebhooks(
     uow: createUnitOfWork(
       db,
       (ex) => ({
-        webhookSends: createWebhookSendRepository(ex),
+        webhookSends: createWebhookSendRepository(
+          ex,
+          config.tenancy === 'multi' ? { skipSuspendedOrgs: true } : {},
+        ),
         secretReads: createSecretReader(ex),
       }),
       // The sender drains every workspace's deliveries, like the claim.
