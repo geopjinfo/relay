@@ -48,7 +48,7 @@ ENV NODE_ENV=production
 # known vulnerabilities (REQ-271), so the runtime image drops them.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /relay/apps/prism-lite
-# dist, migrations, the pack data and the ops console only (package.json "files"); root owns them, node only reads them.
+# dist, migrations, Prism-lite's own data/ and the ops console only (package.json "files"); root owns them, node only reads them.
 COPY --from=build /out/apps/prism-lite ./
 # Apache-2.0 4(a) and 4(d): the image carries Relay's licence, NOTICE and the dependencies' notices.
 COPY --from=build /src/LICENSE /src/NOTICE /src/THIRD_PARTY_NOTICES.md /relay/

@@ -31,6 +31,7 @@ import {
   type EmbeddingsEnv,
   loadLocalKeks,
   type KekConfigResult,
+  MAX_TIMER_MS,
   type LocalKeks,
   OTLP_ENV_SHAPE,
   otelTarget,
@@ -48,12 +49,7 @@ import {
   secureGatewayAdminUrl,
   type GatewayAdminSettings,
 } from './adapters/gateway-admin-client.js';
-import {
-  hasQueryOrFragment,
-  MAX_TIMER_MS,
-  secretList,
-  usableSecretList,
-} from './lib/config-values.js';
+import { hasQueryOrFragment, secretList, usableSecretList } from './lib/config-values.js';
 
 /** `10.0.0.5`, `10.0.0.0/8`, `::1` or `fd00::/8`. */
 function isAddressOrRange(entry: string): boolean {

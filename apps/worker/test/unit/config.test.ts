@@ -194,6 +194,23 @@ describe('worker config', () => {
     ]);
   });
 
+  it('REQ-070: the drain, http and AI timers stop the worker past the 32-bit timer delay', () => {
+    // setTimeout and AbortSignal.timeout take a signed 32-bit delay; one past it misfires or throws.
+    const max = '2147483647';
+    const c = loadWorkerConfig({
+      ...BASE,
+      WORKER_DRAIN_MS: max,
+      HTTP_TIMEOUT_MS: max,
+      AI_TIMEOUT_MS: max,
+    });
+    expect([c.runner.drainMs, c.mockWorld.timeoutMs, c.ai.timeoutMs]).toEqual([
+      2_147_483_647, 2_147_483_647, 2_147_483_647,
+    ]);
+    for (const name of ['WORKER_DRAIN_MS', 'HTTP_TIMEOUT_MS', 'AI_TIMEOUT_MS']) {
+      expect(errorFor({ ...BASE, [name]: '2147483648' }).variables, name).toEqual([name]);
+    }
+  });
+
   it('REQ-079: with AI_PROVIDER=direct a -latest model alias is refused', () => {
     const err = errorFor({ ...BASE, AI_PROVIDER: 'direct', AI_MODEL: 'gpt-x-latest' });
     expect(err.variables).toEqual(['AI_MODEL']);

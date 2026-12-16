@@ -4,6 +4,7 @@ import { hostname } from 'node:os';
 import {
   embeddedV4Address,
   isMetadataAddress,
+  MAX_TIMER_MS,
   parseDenyEntry,
   REASONING_EFFORTS,
   type ReasoningEffort,
@@ -102,7 +103,7 @@ export const WORKER_ENV_SCHEMA = z
     RELAY_FAIR_ORG_CAP: int(1, 2_147_483_647).optional(),
     // REQ-745: how many orgs relay_org_jobs_due names (multi only); 0 turns the gauge off.
     RELAY_ORG_DUE_TOP_N: int(0, 50).optional(),
-    WORKER_DRAIN_MS: int().default(30_000),
+    WORKER_DRAIN_MS: int(1, MAX_TIMER_MS).default(30_000),
     // REQ-215: how often a worker tries to seal finished audit rows; one wins the lock per pass.
     AUDIT_SEAL_MS: int(1_000, 3_600_000).default(10_000),
     MAX_RECLAIMS: int().default(10),
@@ -122,7 +123,7 @@ export const WORKER_ENV_SCHEMA = z
       (v) => (v === '' ? undefined : v),
       z.string().min(32).regex(/^\S+$/, 'must not contain whitespace').optional(),
     ),
-    HTTP_TIMEOUT_MS: int().default(5_000),
+    HTTP_TIMEOUT_MS: int(1, MAX_TIMER_MS).default(5_000),
     HTTP_MAX_RETRIES: int(0, 10).default(5),
     RETRY_BASE_MS: int().default(2_000),
     RETRY_CAP_MS: int().default(30_000),
@@ -136,7 +137,7 @@ export const WORKER_ENV_SCHEMA = z
     AI_TENANT_MOCK_URL: z.preprocess(blankIsUnset, url.optional()),
     AI_MODEL: z.string().min(1),
     AI_API_KEY: z.string().min(1),
-    AI_TIMEOUT_MS: int().default(15_000),
+    AI_TIMEOUT_MS: int(1, MAX_TIMER_MS).default(15_000),
     AI_MAX_TOKENS: int().default(1_024),
     // REQ-288: OpenRouter's `provider` object, as JSON. Strict, so a misspelt key fails at start
     // instead of silently routing to a host the operator meant to exclude.

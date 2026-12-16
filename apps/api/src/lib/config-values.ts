@@ -1,8 +1,5 @@
 /** Value checks the api config shares, kept here so config.ts stays under its size ceiling. */
 
-/** setTimeout and AbortSignal.timeout take a signed 32-bit delay; past it they misfire or throw. */
-export const MAX_TIMER_MS = 2_147_483_647;
-
 /**
  * True when a URL carries a query or fragment delimiter, even an empty one: `URL.search` is ''
  * for `https://x/app?`, yet `href` keeps the `?`, and a path appended to it lands in the query.

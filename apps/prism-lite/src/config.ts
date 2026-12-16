@@ -1,8 +1,11 @@
 import { z } from 'zod';
-import { loadLocalKeks, ProviderAllowlist } from './provider-connection-dependencies.js';
+import {
+  loadLocalKeks,
+  MAX_TIMER_MS,
+  ProviderAllowlist,
+} from './provider-connection-dependencies.js';
 
 const int = (min = 1, max = Number.MAX_SAFE_INTEGER) => z.coerce.number().int().min(min).max(max);
-const MAX_TIMER_MS = 2_147_483_647;
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/, 'must be a lowercase hex sha256');
 
 /**
