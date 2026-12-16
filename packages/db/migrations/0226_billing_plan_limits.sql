@@ -10,13 +10,15 @@
 -- usage page (0192) switched every closed day to counters once any counter of the month existed,
 -- so after a rollup outage longer than its lookback the uncounted days dropped out of both. Now
 -- each day before the live window counts its counter only once the rollup closed it; a day it
--- never closed counts its stored rows live, and never less than a partial counter it left.
+-- never closed counts its stored rows live, and never less than a partial counter it left. The
+-- rollup closes a day for all orgs at once, so on a closed day an org with no row reads zero.
 -- A payment's grace (0138) started when the past_due event reached the api, so a late delivery
 -- pushed read-only back by the delay; it now starts at the event's own time (REQ-773).
 -- A meter event Stripe took but Relay never recorded (0139) was resent for up to 30 days, past
 -- Stripe's 24-hour dedupe window, where it bills again. Each send is now recorded as attempted
 -- first; a counter whose first attempt is 23 hours old is no longer pending and waits for an
--- operator to reconcile it with Stripe (REQ-772).
+-- operator to reconcile it with Stripe (REQ-772), unless Stripe refused that first send outright.
+-- A second Checkout session for an org expires the one opened before it (REQ-771).
 SET lock_timeout = '5s';
 
 CREATE TABLE stripe_meter_attempts (
@@ -33,6 +35,16 @@ CREATE POLICY stripe_meter_attempts_api_org ON stripe_meter_attempts AS RESTRICT
   TO relay_api
   USING (org_id IN (SELECT org_id FROM workspaces WHERE id = current_setting('relay.workspace_id', true)))
   WITH CHECK (org_id IN (SELECT org_id FROM workspaces WHERE id = current_setting('relay.workspace_id', true)));
+
+-- The Checkout session last opened for the org, so opening another expires it first: two open
+-- sessions could both be paid, into two subscriptions. Read as org_billing is (0138); written
+-- only by relay_checkout_opened.
+ALTER TABLE org_billing ADD COLUMN checkout_session_id text
+  CHECK (checkout_session_id ~ '^cs_[A-Za-z0-9_]{1,250}$');
+
+-- The plan gate and usage page ask whether the rollup closed a day, for any org. On a large
+-- table build it first with CREATE INDEX CONCURRENTLY (RUNBOOK "Indexes on a large table").
+CREATE INDEX IF NOT EXISTS org_usage_daily_closed_day_idx ON org_usage_daily (day) WHERE closed;
 
 DO $$
 BEGIN
@@ -226,8 +238,12 @@ BEGIN
         RAISE EXCEPTION 'relay_plan_usage needs relay.workspace_id' USING ERRCODE = '42501';
       END IF;
       IF p_metric = 'runs' THEN
-        -- Only an unclosed day pays for a live count, one day of runs by workflow index.
-        RETURN (SELECT coalesce(sum(CASE WHEN u.closed THEN u.value
+        -- Only a day the rollup never closed pays for a live count, one day of runs by workflow
+        -- index. The rollup closes a day for every org at once and writes rows only for orgs
+        -- with use, so on a closed day an org without a row ran nothing.
+        RETURN (SELECT coalesce(sum(CASE WHEN u.closed OR EXISTS (
+                    SELECT 1 FROM org_usage_daily c WHERE c.day = g.day AND c.closed)
+                  THEN coalesce(u.value, 0)
                   ELSE greatest(coalesce(u.value, 0), (
                     SELECT count(*) FROM workflows f
                       JOIN workspaces w ON w.id = f.workspace_id
@@ -328,24 +344,34 @@ BEGIN
         SELECT s.workspace_id, s.started_at FROM steps s
          WHERE s.workspace_id IN (SELECT id FROM ws) AND s.started_at >= v_month_at
            AND s.carried_from_run_id IS NULL
+      ), days AS (
+        -- As relay_plan_usage: the rollup closes a day for every org at once, so a closed day
+        -- with no row of this org had no use of it.
+        SELECT g::date AS day,
+               EXISTS (SELECT 1 FROM org_usage_daily c WHERE c.day = g::date AND c.closed) AS closed
+          FROM generate_series(v_month, v_live - 1, interval '1 day') g
       ), live_day AS (
         SELECT 'steps'::text AS meter, (s.started_at AT TIME ZONE 'UTC')::date AS day,
                count(*)::bigint AS n
-          FROM live_steps s WHERE s.started_at < v_live_at GROUP BY 2
+          FROM live_steps s WHERE s.started_at < v_live_at
+           AND (s.started_at AT TIME ZONE 'UTC')::date IN (SELECT day FROM days WHERE NOT closed)
+         GROUP BY 2
         UNION ALL
         SELECT p_ai_meter, (s.created_at AT TIME ZONE 'UTC')::date,
                coalesce(sum(s.cost_micros), 0)::bigint
-          FROM spend s WHERE s.created_at < v_live_at GROUP BY 2
+          FROM spend s WHERE s.created_at < v_live_at
+           AND (s.created_at AT TIME ZONE 'UTC')::date IN (SELECT day FROM days WHERE NOT closed)
+         GROUP BY 2
       ), counted AS (
-        -- As relay_plan_usage counts runs: a closed counter stands for its day; a day the
-        -- rollup never closed is its stored rows, never less than a partial counter.
-        SELECT m.meter, coalesce(sum(CASE WHEN u.closed THEN u.value
+        -- A closed day is its counter; a day the rollup never closed is its stored rows, never
+        -- less than a partial counter.
+        SELECT m.meter, coalesce(sum(CASE WHEN u.closed OR d.closed THEN coalesce(u.value, 0)
                  ELSE greatest(coalesce(u.value, 0), coalesce(l.n, 0)) END), 0)::bigint AS n
-          FROM generate_series(v_month, v_live - 1, interval '1 day') g
+          FROM days d
          CROSS JOIN (VALUES ('steps'::text), (p_ai_meter)) m (meter)
           LEFT JOIN org_usage_daily u
-            ON u.org_id = v_org AND u.day = g::date AND u.meter = m.meter
-          LEFT JOIN live_day l ON l.meter = m.meter AND l.day = g::date
+            ON u.org_id = v_org AND u.day = d.day AND u.meter = m.meter
+          LEFT JOIN live_day l ON l.meter = m.meter AND l.day = d.day
          GROUP BY m.meter
       ), split AS (
         SELECT 'runs'::text AS m, w.id AS ws_id,
@@ -508,11 +534,12 @@ BEGIN
     $body$
   $f$, current_schema());
 
-  -- Records a send before it goes out, keeping the first time. True while Stripe still dedupes
-  -- the identifier (23 hours of its 24, for clock and request time); false after, when a send
-  -- could bill again. Commits on its own, so a crash after the send still leaves it.
+  -- Records a send before it goes out, keeping the first time: 'first' when no earlier send is
+  -- on record, 'again' while Stripe still dedupes the identifier (23 hours of its 24, for clock
+  -- and request time), 'expired' after, when a send could bill again. Commits on its own, so a
+  -- crash after the send still leaves it.
   EXECUTE format($f$
-    CREATE FUNCTION relay_meter_attempt(p_org_id text, p_day date, p_meter text) RETURNS boolean
+    CREATE FUNCTION relay_meter_attempt(p_org_id text, p_day date, p_meter text) RETURNS text
       LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, %I, pg_temp
     AS $body$
     DECLARE
@@ -520,9 +547,48 @@ BEGIN
     BEGIN
       INSERT INTO stripe_meter_attempts (org_id, day, meter) VALUES (p_org_id, p_day, p_meter)
       ON CONFLICT (org_id, day, meter) DO NOTHING;
+      IF FOUND THEN
+        RETURN 'first';
+      END IF;
       SELECT first_attempt_at INTO v_first FROM stripe_meter_attempts
        WHERE org_id = p_org_id AND day = p_day AND meter = p_meter;
-      RETURN v_first > now() - interval '23 hours';
+      RETURN CASE WHEN v_first > now() - interval '23 hours' THEN 'again' ELSE 'expired' END;
+    END
+    $body$
+  $f$, current_schema());
+
+  -- Forgets a first send Stripe refused outright, so the counter is pending again with no clock
+  -- running. Never called after an unclear outcome, when Stripe may hold the event.
+  EXECUTE format($f$
+    CREATE FUNCTION relay_meter_attempt_clear(p_org_id text, p_day date, p_meter text)
+      RETURNS void
+      LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, %I, pg_temp
+    AS $body$
+      DELETE FROM stripe_meter_attempts
+       WHERE org_id = p_org_id AND day = p_day AND meter = p_meter
+    $body$
+  $f$, current_schema());
+
+  -- Records the Checkout session just opened for the transaction's org and answers the one it
+  -- replaces, which the api then expires. Under the org's billing row lock, so two at once each
+  -- see the other's.
+  EXECUTE format($f$
+    CREATE FUNCTION relay_checkout_opened(p_session_id text) RETURNS text
+      LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, %I, pg_temp
+    AS $body$
+    DECLARE
+      v_org text;
+      v_prev text;
+    BEGIN
+      SELECT org_id INTO v_org FROM workspaces
+       WHERE id = current_setting('relay.workspace_id', true);
+      IF v_org IS NULL THEN
+        RAISE EXCEPTION 'relay_checkout_opened needs relay.workspace_id' USING ERRCODE = '42501';
+      END IF;
+      INSERT INTO org_billing (org_id) VALUES (v_org) ON CONFLICT (org_id) DO NOTHING;
+      SELECT checkout_session_id INTO v_prev FROM org_billing WHERE org_id = v_org FOR UPDATE;
+      UPDATE org_billing SET checkout_session_id = p_session_id WHERE org_id = v_org;
+      RETURN v_prev;
     END
     $body$
   $f$, current_schema());
@@ -552,6 +618,10 @@ END
 $$;
 REVOKE ALL ON FUNCTION relay_meter_attempt(text, date, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION relay_meter_attempt(text, date, text) TO relay_api;
+REVOKE ALL ON FUNCTION relay_meter_attempt_clear(text, date, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION relay_meter_attempt_clear(text, date, text) TO relay_api;
+REVOKE ALL ON FUNCTION relay_checkout_opened(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION relay_checkout_opened(text) TO relay_api;
 REVOKE ALL ON FUNCTION relay_meter_unresolved(date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION relay_meter_unresolved(date) TO relay_api;
 REVOKE ALL ON FUNCTION relay_org_members_full(text) FROM PUBLIC;

@@ -110,6 +110,27 @@ describe('plan usage (REQ-752)', () => {
     expect(await usedIn('ws_g1', 'runs')).toBe(expected + 1);
   });
 
+  it('REQ-752: on a day the rollup closed, an org with no counter row ran nothing that day and its runs are not counted live', async () => {
+    await db.pool
+      .query(`INSERT INTO organizations (id, name) VALUES ('org_h', 'H'), ('org_hc', 'HC');
+      INSERT INTO workspaces (id, org_id, name) VALUES ('ws_h1', 'org_h', 'H1')`);
+    const clock = await db.pool.query<{ now: Date }>('SELECT now() AS now');
+    const now = (clock.rows[0] ?? { now: new Date() }).now.getTime();
+    const monthStart = Date.parse(`${isoDay(now).slice(0, 8)}01`);
+    const closedDay = monthStart < Math.max(monthStart, Date.parse(isoDay(now)) - DAY_MS);
+    // The rollup closed the 1st with a row for another org only. Runs stored for org H on that
+    // day are ones the counter says never counted, so a live count would show them.
+    await db.pool.query(
+      `INSERT INTO org_usage_daily (org_id, day, meter, value, closed)
+       VALUES ('org_hc', $1, 'runs', 0, true)`,
+      [isoDay(monthStart)],
+    );
+    for (let i = 0; i < 3; i += 1) await run('ws_h1', new Date(monthStart + 3_600_000));
+    await run('ws_h1', new Date(now));
+    // On the 1st and 2nd the 1st is still in the live window, where every run counts.
+    expect(await usedIn('ws_h1', 'runs')).toBe(closedDay ? 1 : 4);
+  });
+
   it("REQ-752: with metering off, runs this month are a live count of the org's whole month and no counter", async () => {
     expect(await usedIn('ws_p1', 'runs', false)).toBe(2 + earlierThisMonth);
     expect(await usedIn('ws_q1', 'runs', false)).toBe(1);

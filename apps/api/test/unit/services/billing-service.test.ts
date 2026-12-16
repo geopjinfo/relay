@@ -40,9 +40,14 @@ function setup(
     pending?: boolean;
     priceFails?: number;
     wrongInterval?: boolean;
+    /** The earlier session is no longer open: expiring it fails and its state is read. */
+    earlierState?: { status: 'open' | 'complete' | 'expired'; subscriptionId: string | null };
+    /** What the store answers it replaced, when another tab opened one meanwhile. */
+    replaced?: string;
   } = {},
 ) {
   const calls: { method: string; args: unknown[] }[] = [];
+  const opened: string[] = [];
   const audit = fakeAudit();
   const repos: BillingRepositories = {
     billingAccounts: {
@@ -53,8 +58,13 @@ function setup(
           subscriptionId: null,
           status: 'none',
           pastDueSince: null,
+          checkoutSessionId: null,
           ...account,
         }),
+      checkoutOpened: (id) => {
+        opened.push(id);
+        return Promise.resolve(opts.replaced ?? account.checkoutSessionId ?? null);
+      },
     },
     audit,
   };
@@ -65,7 +75,23 @@ function setup(
   const stripe: BillingGateway = {
     createCustomer: (...args) => reply('createCustomer', args, { id: 'cus_new' }),
     createCheckoutSession: (...args) =>
-      reply('createCheckoutSession', args, { url: 'https://checkout.stripe.com/c/pay/cs_1' }),
+      reply('createCheckoutSession', args, {
+        id: 'cs_1',
+        url: 'https://checkout.stripe.com/c/pay/cs_1',
+      }),
+    expireCheckoutSession: (...args) => {
+      if (opts.earlierState !== undefined && args[0] !== 'cs_1') {
+        calls.push({ method: 'expireCheckoutSession', args });
+        return Promise.reject(new Error('stripe 400: session is not open'));
+      }
+      return reply('expireCheckoutSession', args, undefined);
+    },
+    getCheckoutSession: (...args) =>
+      reply(
+        'getCheckoutSession',
+        args,
+        opts.earlierState ?? { status: 'open', subscriptionId: null },
+      ),
     createPortalSession: (...args) =>
       reply('createPortalSession', args, { url: 'https://billing.stripe.com/p/session/ps_1' }),
     getPrice: (...args) => {
@@ -94,12 +120,17 @@ function setup(
     returnUrl: RETURN,
     now: opts.now ?? (() => NOW_MS),
   });
-  return { service, calls, audited: audit.events };
+  return { service, calls, opened, audited: audit.events };
 }
 
 // Price and subscription reads are checks, not Stripe writes.
 const writes = (calls: { method: string; args: unknown[] }[]) =>
-  calls.filter((c) => c.method !== 'getPrice' && c.method !== 'getSubscription');
+  calls.filter(
+    (c) =>
+      c.method !== 'getPrice' &&
+      c.method !== 'getSubscription' &&
+      c.method !== 'getCheckoutSession',
+  );
 
 describe('billing checkout and portal (REQ-771 part three)', () => {
   it('REQ-771: a first checkout makes the org a customer under a stable key and starts a team session', async () => {
@@ -159,6 +190,65 @@ describe('billing checkout and portal (REQ-771 part three)', () => {
       expect(calls).toEqual([]);
       expect(audited).toEqual([]);
     }
+  });
+
+  it("REQ-771: a new checkout expires the org's earlier session first and is stored in its place, so only one can be paid", async () => {
+    const { service, calls, opened } = setup({ customerId: 'cus_a', checkoutSessionId: 'cs_old' });
+    expect((await service.checkout('team', log, TEST_SOURCE, 'year')).ok).toBe(true);
+    expect(writes(calls).map((c) => [c.method, c.args[0]])).toEqual([
+      ['expireCheckoutSession', 'cs_old'],
+      ['createCheckoutSession', expect.objectContaining({ priceId: 'price_year' })],
+    ]);
+    // A replay of the key can never hand back the session just expired.
+    expect(JSON.stringify(writes(calls)[1]?.args[0])).toMatch(/-cs_old"/);
+    expect(opened).toEqual(['cs_1']);
+  });
+
+  it('REQ-771: an earlier session that is expired, or paid into the subscription Relay knows, lets a new checkout start', async () => {
+    for (const earlierState of [
+      { status: 'expired', subscriptionId: null },
+      { status: 'complete', subscriptionId: 'sub_old' },
+    ] as const) {
+      const { service, calls } = setup(
+        {
+          customerId: 'cus_a',
+          subscriptionId: 'sub_old',
+          status: 'canceled',
+          checkoutSessionId: 'cs_old',
+        },
+        undefined,
+        { earlierState },
+      );
+      expect((await service.checkout('team', log, TEST_SOURCE)).ok, earlierState.status).toBe(true);
+      expect(writes(calls).map((c) => c.method)).toEqual([
+        'expireCheckoutSession',
+        'createCheckoutSession',
+      ]);
+    }
+  });
+
+  it('REQ-771: an earlier session already paid into a subscription Stripe has not reported yet refuses a second checkout', async () => {
+    const { service, calls, opened, audited } = setup(
+      { customerId: 'cus_a', checkoutSessionId: 'cs_old' },
+      undefined,
+      { earlierState: { status: 'complete', subscriptionId: 'sub_new' } },
+    );
+    const res = await service.checkout('team', log, TEST_SOURCE);
+    expect(res.ok ? null : res.error.code).toBe('invalid_request');
+    expect(writes(calls).map((c) => c.method)).toEqual(['expireCheckoutSession']);
+    expect(opened).toEqual([]);
+    expect(audited).toEqual([]);
+  });
+
+  it('REQ-771: a session another tab opened meanwhile is expired too', async () => {
+    const { service, calls } = setup({ customerId: 'cus_a' }, undefined, { replaced: 'cs_tab2' });
+    expect((await service.checkout('team', log, TEST_SOURCE)).ok).toBe(true);
+    expect(
+      writes(calls).map((c) => [c.method, c.method === 'expireCheckoutSession' ? c.args[0] : null]),
+    ).toEqual([
+      ['createCheckoutSession', null],
+      ['expireCheckoutSession', 'cs_tab2'],
+    ]);
   });
 
   it('REQ-771: the portal opens for a customer and returns to the billing page; without one it is 404', async () => {

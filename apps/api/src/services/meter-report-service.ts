@@ -10,6 +10,8 @@ export interface MeterGateway {
     readonly timestamp: number;
     readonly identifier: string;
   }): Promise<void>;
+  /** Whether a failed send's error proves Stripe stored nothing (a refusal, not a timeout). */
+  tookNothing(err: unknown): boolean;
 }
 
 export interface MeterReporter {
@@ -30,7 +32,8 @@ const MAX_PER_PASS = 1_000;
  * then recorded. Sends happen outside any transaction. A failed send is logged and retried on the
  * next pass; it doesn't stop the others. Each send is recorded as attempted first, and one whose
  * first attempt is past Stripe's dedupe window is never resent: it is logged until an operator
- * reconciles it (D-3455). A pass that stops at its cap resumes after the last counter it took.
+ * reconciles it (D-3455). A first send Stripe refused outright is forgotten, so only an unclear
+ * outcome (a timeout, a 5xx) starts that clock. A pass that stops at its cap resumes after the last counter it took.
  */
 export function createMeterReporter(opts: {
   readonly reports: MeterReportRepository;
@@ -49,7 +52,8 @@ export function createMeterReporter(opts: {
   async function send(r: PendingMeterReport, eventName: string): Promise<boolean> {
     // Recorded before the send, so a crash after Stripe took it can't lead to a resend past
     // the window, when Stripe would bill the same identifier again.
-    if (!(await opts.reports.attempt(r))) {
+    const attempt = await opts.reports.attempt(r);
+    if (attempt === 'expired') {
       opts.log.error(
         { org_id: r.orgId, day: r.day, meter: r.meter },
         "stripe meter event first sent past Stripe's dedupe window; not sent again",
@@ -66,8 +70,12 @@ export function createMeterReporter(opts: {
         identifier: `relay-${r.orgId}-${r.day}-${r.meter}`,
       });
     } catch (err) {
+      // A refused first send leaves nothing in Stripe, so its clock goes. After an earlier send
+      // that ended unclear, Stripe may hold that one, so the clock stays whatever this one got.
+      const cleared = attempt === 'first' && opts.gateway.tookNothing(err);
+      if (cleared) await opts.reports.clearAttempt(r);
       opts.log.error(
-        { err, org_id: r.orgId, day: r.day, meter: r.meter },
+        { err, org_id: r.orgId, day: r.day, meter: r.meter, cleared },
         'stripe meter event failed',
       );
       return false;

@@ -1501,6 +1501,8 @@ interface OrgBillingTable {
   past_due_since: Date | null;
   last_event_at: Date | null;
   updated_at: Generated<Date>;
+  /** The Checkout session last opened, set only through relay_checkout_opened. */
+  checkout_session_id: string | null;
 }
 
 /** An integration imported from an OpenAPI spec (REQ-493); points at its current version. */

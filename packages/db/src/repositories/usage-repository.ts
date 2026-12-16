@@ -81,6 +81,9 @@ const pendingRow = z.object({
   customer_id: z.string(),
 });
 
+export const METER_ATTEMPTS = ['first', 'again', 'expired'] as const;
+export type MeterAttempt = (typeof METER_ATTEMPTS)[number];
+
 /** Which closed counters Stripe has taken (REQ-772); only the api's report job calls it. */
 export interface MeterReportRepository {
   /**
@@ -96,10 +99,12 @@ export interface MeterReportRepository {
   /** Records that Stripe took one; false when another replica recorded it first. */
   reported(r: PendingMeterReport): Promise<boolean>;
   /**
-   * Records a send before it goes out, keeping the first; false once that first send is past
-   * Stripe's dedupe window, when sending again could bill twice.
+   * Records a send before it goes out, keeping the first: `first` with no earlier send on record,
+   * `again` inside Stripe's dedupe window, `expired` past it, when sending again could bill twice.
    */
-  attempt(r: PendingMeterReport): Promise<boolean>;
+  attempt(r: PendingMeterReport): Promise<MeterAttempt>;
+  /** Forgets a first send Stripe refused outright, so the counter is pending with no clock. */
+  clearAttempt(r: PendingMeterReport): Promise<void>;
   /** Up to 100 counters sent past the window and never recorded, from `since` on. */
   unresolved(since: string): Promise<readonly PendingMeterReport[]>;
 }
@@ -129,8 +134,14 @@ export function createMeterReportRepository(db: Kysely<Database>): MeterReportRe
     async attempt(r) {
       const res = await sql`
         SELECT relay_meter_attempt(${r.orgId}, ${usageDay.parse(r.day)}::date, ${r.meter})
-          AS fresh`.execute(db);
-      return z.object({ fresh: z.boolean() }).parse(res.rows[0]).fresh;
+          AS attempt`.execute(db);
+      return z.object({ attempt: z.enum(METER_ATTEMPTS) }).parse(res.rows[0]).attempt;
+    },
+    async clearAttempt(r) {
+      await sql`
+        SELECT relay_meter_attempt_clear(${r.orgId}, ${usageDay.parse(r.day)}::date, ${r.meter})`.execute(
+        db,
+      );
     },
     async unresolved(since) {
       const res = await sql`

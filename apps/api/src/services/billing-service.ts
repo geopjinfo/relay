@@ -18,7 +18,13 @@ export interface BillingGateway {
     readonly successUrl: string;
     readonly cancelUrl: string;
     readonly idempotencyKey: string;
-  }): Promise<{ readonly url: string }>;
+  }): Promise<{ readonly id: string; readonly url: string }>;
+  /** Stripe refuses a session that is no longer open; `getCheckoutSession` then says why. */
+  expireCheckoutSession(sessionId: string): Promise<void>;
+  getCheckoutSession(sessionId: string): Promise<{
+    readonly status: 'open' | 'complete' | 'expired';
+    readonly subscriptionId: string | null;
+  }>;
   createPortalSession(
     customerId: string,
     returnUrl: string,
@@ -67,7 +73,7 @@ export const PRORATION_MAX_AGE_SECONDS = 15 * 60;
 export const CHECKOUT_WINDOW_MS = 10 * 60_000;
 
 export interface BillingRepositories {
-  readonly billingAccounts: Pick<BillingAccountRepository, 'current'>;
+  readonly billingAccounts: Pick<BillingAccountRepository, 'current' | 'checkoutOpened'>;
   readonly audit: Pick<AuditRepository, 'append'>;
 }
 
@@ -96,6 +102,8 @@ export interface BillingService {
 
 const NO_YEARLY = 'yearly billing is not offered here';
 const PAST_DUE = 'pay the failed invoice in the billing portal before changing how often you pay';
+const JUST_PAID =
+  'a checkout for this organization was just paid; reload the billing page once Stripe confirms it';
 
 /**
  * Checkout and the Customer Portal (REQ-771 part three, D-2077). Stripe is called between two
@@ -202,6 +210,25 @@ export function createBillingService(deps: {
     }
   }
 
+  // Expires an earlier Checkout session of the org, so two can't both be paid into two
+  // subscriptions (D-3455). True when it was already paid into a subscription Stripe hasn't
+  // reported here yet, so a new one must wait.
+  async function closeEarlier(id: string, acct: BillingAccount, log: Logger): Promise<boolean> {
+    try {
+      await deps.stripe.expireCheckoutSession(id);
+      return false;
+    } catch (err) {
+      // Stripe refuses a session that is no longer open; its state says whether that matters.
+      const state = await stripeCall(log, 'checkout session read', () =>
+        deps.stripe.getCheckoutSession(id),
+      );
+      if (state.status === 'expired') return false;
+      if (state.status === 'complete') return state.subscriptionId !== acct.subscriptionId;
+      log.error({ err }, 'stripe checkout expire failed');
+      throw err;
+    }
+  }
+
   return {
     async get() {
       return ok(await account());
@@ -219,6 +246,10 @@ export function createBillingService(deps: {
         );
       }
       await offered(interval, priceId, log);
+      const earlier = acct.checkoutSessionId;
+      if (earlier !== null && (await closeEarlier(earlier, acct, log))) {
+        return fail('invalid_request', JUST_PAID);
+      }
       let customerId = acct.customerId;
       if (customerId === null) {
         // Stripe replays a key for 24 h, so a retried first checkout reuses one customer.
@@ -236,13 +267,32 @@ export function createBillingService(deps: {
           planKey,
           successUrl: `${deps.returnUrl}?checkout=done`,
           cancelUrl: `${deps.returnUrl}?checkout=cancelled`,
-          // One key per org, customer and 10-minute window: a double click or a second tab
-          // replays one session. Stripe also replays a stored 5xx, so the window stays short.
+          // One key per org, customer and 10-minute window: a retry replays one session. Stripe
+          // also replays a stored 5xx, so the window stays short. The session it replaces is in
+          // the key, so a replay never hands back one expired above.
           idempotencyKey: `relay-checkout-${acct.orgId}-${forCustomer}-${priceId}-${String(
             Math.floor(now() / CHECKOUT_WINDOW_MS),
-          )}`,
+          )}${earlier === null ? '' : `-${earlier}`}`,
         }),
       );
+      const replaced = await deps.uow.transaction(async (r) => ({
+        ok: true,
+        value: await r.billingAccounts.checkoutOpened(session.id),
+      }));
+      // Another tab opened one between the read above and now; it goes too, or if it was just
+      // paid, this one does.
+      const raced = replaced.value;
+      if (
+        raced !== null &&
+        raced !== earlier &&
+        raced !== session.id &&
+        (await closeEarlier(raced, acct, log))
+      ) {
+        await stripeCall(log, 'checkout expire', () =>
+          deps.stripe.expireCheckoutSession(session.id),
+        );
+        return fail('invalid_request', JUST_PAID);
+      }
       await audited(source, 'checkout_started', acct.orgId, planKey, { interval });
       log.info({ org_id: acct.orgId, plan_key: planKey, interval }, 'stripe checkout started');
       return ok({ url: session.url });
