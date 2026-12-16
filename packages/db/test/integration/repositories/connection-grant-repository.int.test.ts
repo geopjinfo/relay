@@ -268,6 +268,17 @@ describe('connection grants (REQ-466 part two)', () => {
     expect(await admin().consent(WS, name)).toMatchObject({ reason: 'disconnected' });
   });
 
+  it('REQ-466: a consent whose exchange started before a disconnect stores nothing; one started after it stores', async () => {
+    const name = await connection();
+    await admin().grant(WS, consent(name));
+    const before = await admin().now();
+    expect(await admin().disconnect(WS, name)).toBe(true);
+    expect(await admin().grant(WS, consent(name), before)).toBe(false);
+    expect(await row(name)).toMatchObject({ status: 'revoked', access: null });
+    expect(await admin().grant(WS, consent(name), await admin().now())).toBe(true);
+    expect(await row(name)).toMatchObject({ status: 'granted', access: 'access-1' });
+  });
+
   it('REQ-466: the worker role can neither insert a grant nor change who it was issued to', async () => {
     const name = await connection();
     await expect(worker().grant(WS, consent(name))).rejects.toThrow(/permission denied/);

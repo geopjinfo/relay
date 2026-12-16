@@ -46,8 +46,14 @@ export interface NewGrant {
  */
 export interface ConnectionGrantRepository {
   consent(workspaceId: string, name: string): Promise<ConsentView>;
-  /** Stores a new consent over any earlier one, clearing its lease so a racing refresh stores nothing. */
-  grant(workspaceId: string, grant: NewGrant): Promise<void>;
+  /** The database's clock, which stamps a disconnect; a consent reads it before its exchange. */
+  now(): Promise<Date>;
+  /**
+   * Stores a new consent over any earlier one, clearing its lease so a racing refresh stores
+   * nothing. With `exchangeStartedAt`, a disconnect at or after it wins and nothing is stored;
+   * true when the consent was stored.
+   */
+  grant(workspaceId: string, grant: NewGrant, exchangeStartedAt?: Date): Promise<boolean>;
   /** Drops the tokens; true when a live grant was revoked. */
   disconnect(workspaceId: string, name: string): Promise<boolean>;
 
@@ -117,7 +123,14 @@ export function createConnectionGrantRepository(db: Kysely<Database>): Connectio
       return { status: 'revoked', revokedAt: r.revoked_at, reason: r.revoked_reason };
     },
 
-    async grant(workspaceId, g) {
+    async now() {
+      const r = await sql<{ now: Date }>`SELECT now() AS now`.execute(db);
+      const at = r.rows[0]?.now;
+      if (at === undefined) throw new Error('SELECT now() returned no row');
+      return at;
+    },
+
+    async grant(workspaceId, g, exchangeStartedAt) {
       const values = {
         client_id: g.clientId,
         token_url: g.tokenUrl,
@@ -135,11 +148,26 @@ export function createConnectionGrantRepository(db: Kysely<Database>): Connectio
         lease_expires_at: null,
         updated_at: sql<Date>`now()`,
       };
-      await db
+      // The conflict arm sees the row as a concurrent disconnect committed it, so one that lands
+      // during the exchange is never overwritten.
+      const res = await db
         .insertInto('connection_grants')
         .values({ workspace_id: workspaceId, name: g.name, ...values })
-        .onConflict((oc) => oc.columns(['workspace_id', 'name']).doUpdateSet(values))
-        .execute();
+        .onConflict((oc) => {
+          const update = oc.columns(['workspace_id', 'name']).doUpdateSet(values);
+          return exchangeStartedAt === undefined
+            ? update
+            : update.where((eb) =>
+                eb.not(
+                  eb.and([
+                    eb('connection_grants.revoked_reason', '=', 'disconnected'),
+                    eb('connection_grants.revoked_at', '>=', exchangeStartedAt),
+                  ]),
+                ),
+              );
+        })
+        .executeTakeFirst();
+      return res.numInsertedOrUpdatedRows === 1n;
     },
 
     async disconnect(workspaceId, name) {

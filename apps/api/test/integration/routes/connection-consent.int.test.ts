@@ -47,6 +47,9 @@ let answer: Awaited<ReturnType<CodeExchange>> = {
   refreshToken: 'rt_never-print-this',
 };
 
+/** Runs once while the next exchange is at the provider, as a request in another tab would. */
+let duringExchange: (() => Promise<void>) | null = null;
+
 function put(name: string, type = 'oauth2_authorization_code', config: object = CONFIG) {
   return h.app.inject({
     method: 'PUT',
@@ -101,9 +104,12 @@ beforeAll(async () => {
   h = await startApi({
     env: ENV,
     logger: createLogger({ level: 'trace' }, { write: (line: string) => logLines.push(line) }),
-    connectionCodeExchange: (...args) => {
+    connectionCodeExchange: async (...args) => {
       exchanged.push(args);
-      return Promise.resolve(answer);
+      const during = duringExchange;
+      duringExchange = null;
+      await during?.();
+      return answer;
     },
   });
   const users = createUserAdminService({
@@ -376,6 +382,39 @@ describe('OAuth2 consent (REQ-466 part two)', () => {
       answer = before;
     }
     expect(await grantRow('RACE')).toBeUndefined();
+  });
+
+  it('REQ-466: a disconnect while an exchange is at the provider wins, and a consent started after it connects again', async () => {
+    await put('FENCE');
+    const first = await start('FENCE');
+    await callback(first.cookie, `code=c&state=${first.url.searchParams.get('state') ?? ''}`);
+    expect((await grantRow('FENCE'))?.status).toBe('granted');
+
+    const pending = await start('FENCE');
+    let disconnected: unknown = null;
+    duringExchange = async () => {
+      const res = await h.app.inject({
+        method: 'POST',
+        url: '/connections/FENCE/disconnect',
+        headers: session,
+      });
+      disconnected = Connection.parse(JSON.parse(res.body)).consent;
+    };
+    const res = await callback(
+      pending.cookie,
+      `code=c&state=${pending.url.searchParams.get('state') ?? ''}`,
+    );
+    expect(disconnected).toMatchObject({ status: 'revoked', reason: 'disconnected' });
+    expect(res.headers.location).toContain('consent=consent_version_changed');
+    expect(await grantRow('FENCE')).toEqual({ status: 'revoked', t: '' });
+
+    const again = await start('FENCE');
+    const back = await callback(
+      again.cookie,
+      `code=c&state=${again.url.searchParams.get('state') ?? ''}`,
+    );
+    expect(back.headers.location).toContain('consent=granted');
+    expect((await grantRow('FENCE'))?.status).toBe('granted');
   });
 
   it('REQ-466: a connection of another type takes no consent, and its read has no consent field', async () => {
