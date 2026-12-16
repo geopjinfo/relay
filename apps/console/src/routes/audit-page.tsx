@@ -75,7 +75,7 @@ export function AuditPage(props: {
   onChange: (filter: AuditFilter) => void;
 }): JSX.Element {
   const { filter, onChange } = props;
-  const exportFile = useAuditExport('audit-events');
+  const { busy: exporting, exportFile } = useAuditExport('audit-events');
   const [from] = useState(() =>
     filter.range === null ? null : rangeStart(filter.range, Date.now()),
   );
@@ -146,6 +146,7 @@ export function AuditPage(props: {
               className={buttonClass('secondary')}
               href={auditExportHref(query, 'csv')}
               download
+              aria-disabled={exporting || undefined}
               onClick={(event) => {
                 exportFile(event, 'csv');
               }}
@@ -156,6 +157,7 @@ export function AuditPage(props: {
               className={buttonClass('secondary')}
               href={auditExportHref(query, 'jsonl')}
               download
+              aria-disabled={exporting || undefined}
               onClick={(event) => {
                 exportFile(event, 'jsonl');
               }}

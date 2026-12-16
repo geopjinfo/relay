@@ -98,7 +98,7 @@ describe('REQ-038: the tab stores work when browser storage throws', () => {
     expect(visitors.get()).toBe('vis');
   });
 
-  it('REQ-731: the fresh sign-in mark works with storage blocked', () => {
+  it('REQ-038: the fresh sign-in mark works with storage blocked', () => {
     blockStorage();
     expect(() => isFreshSignIn()).not.toThrow();
     expect(() => {

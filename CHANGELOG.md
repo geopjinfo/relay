@@ -6,9 +6,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
-- The console keeps changes in the workspace they started in (REQ-718, D-3456, #1616): an Undo pressed after switching workspace is refused instead of rolling back or restoring the same ids in the new one, a knowledge base upload whose file read ends after a switch adds nothing, and the audit and org audit exports download the workspace on screen rather than the one the api last remembered.
-- The console no longer breaks when the browser blocks or fills storage (REQ-038, REQ-731, REQ-799, D-3456, #1616): entering a token, picking a workspace, the workspace menu and the two-step prompt keep working from memory for the page's life.
-- Signing in as another account over a still signed-in session now empties the previous account's cached rows and workspace pick (REQ-211, D-3456, #1616), and the AI usage CSV prefixes a cell that opens with a line feed, or with spaces before a formula character (REQ-418, D-3456, #1616).
+- The console keeps changes in the workspace they started in (REQ-718, D-3456, #1616): an Undo pressed after switching workspace is refused instead of rolling back or restoring the same ids in the new one (the change is then reversed by hand in its own workspace), a knowledge base upload whose file read ends after a switch adds nothing, and the audit and org audit exports download the workspace on screen rather than the one the api last remembered, one export at a time.
+- The console no longer breaks when the browser blocks or fills storage (REQ-038, REQ-731, REQ-799, D-3456, #1616): entering a token, picking a workspace, the org ask after sign-in and the two-step prompt keep working from memory for the page's life.
+- Signing in as another account over a still signed-in session now empties the previous account's cached rows and workspace pick while still offering the new account the two-step set-up (REQ-211, REQ-799, D-3456, #1616), and the AI usage CSV prefixes a cell that opens with a line feed, or with spaces before a formula character (REQ-418, D-3456, #1616).
 
 ## [v2.0.2] - 2026-12-16
 

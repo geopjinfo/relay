@@ -35,7 +35,7 @@ const NO_FILTER: AuditFilter = {
  * page state: the admin route has no search to hold them.
  */
 export function OrgAuditPage(): JSX.Element {
-  const exportFile = useAuditExport('org-audit-events');
+  const { busy: exporting, exportFile } = useAuditExport('org-audit-events');
   const [filter, setFilter] = useState<AuditFilter>(NO_FILTER);
   // Held with the org it was picked in, so switching org drops it instead of sending a workspace
   // of the old org.
@@ -161,6 +161,7 @@ export function OrgAuditPage(): JSX.Element {
             className={buttonClass('secondary')}
             href={orgAuditExportHref(query, 'csv')}
             download
+            aria-disabled={exporting || undefined}
             onClick={(event) => {
               exportFile(event, 'csv');
             }}
@@ -171,6 +172,7 @@ export function OrgAuditPage(): JSX.Element {
             className={buttonClass('secondary')}
             href={orgAuditExportHref(query, 'jsonl')}
             download
+            aria-disabled={exporting || undefined}
             onClick={(event) => {
               exportFile(event, 'jsonl');
             }}

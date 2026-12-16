@@ -249,6 +249,42 @@ describe('audit log', () => {
     expect(await saved[0]?.text()).toBe('id,occurred_at\r\n12,x\r\n');
   });
 
+  it('REQ-215b: an export in flight greys out its link, so a second click sends no second export', async () => {
+    const user = userEvent.setup();
+    Object.assign(URL, {
+      createObjectURL: () => 'blob:audit',
+      revokeObjectURL: () => undefined,
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementationOnce(() => undefined);
+    let answer: (() => void) | undefined;
+    const { calls } = renderSignedIn({
+      hash: '#/settings/audit',
+      routes: {
+        'GET /audit-events': () => json(200, list([published])),
+        'GET /audit-events/verify': () => json(200, verified),
+        'GET /audit-events/export?format=csv': () =>
+          new Promise<Response>((resolve) => {
+            answer = () => {
+              resolve(new Response('id\r\n', { status: 200 }));
+            };
+          }),
+      },
+    });
+    const link = await screen.findByRole('link', { name: 'Export CSV' });
+    await user.click(link);
+    await waitFor(() => {
+      expect(link).toHaveAttribute('aria-disabled', 'true');
+    });
+    await user.click(link);
+    const exports = (): number =>
+      calls.filter((c) => c.path === '/audit-events/export?format=csv').length;
+    expect(exports()).toBe(1);
+    answer?.();
+    await waitFor(() => {
+      expect(link).not.toHaveAttribute('aria-disabled', 'true');
+    });
+  });
+
   it('REQ-257: a row opens the side panel with the before and after diff, without refetching', async () => {
     const user = userEvent.setup();
     const { calls } = renderSignedIn({

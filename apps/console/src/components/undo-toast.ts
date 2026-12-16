@@ -43,10 +43,11 @@ export function endUndoOffers(): void {
  * reverse call runs from the toast and reports through toasts, which outlive the page, so pressing
  * Undo after leaving still says what happened. `withdraw` closes the target's open offer; a page
  * calls it as soon as another change to that target starts, so an older toast can't put back a
- * state that no longer came just before.
+ * state that no longer came just before. `stays` defaults to the workspace at the time of the
+ * offer.
  */
 export function useUndoToast(target: string): {
-  offer: (offer: UndoOffer) => void;
+  offer: (offer: UndoOffer, stays?: () => boolean) => void;
   withdraw: () => void;
 } {
   const toast = useToast();
@@ -60,10 +61,10 @@ export function useUndoToast(target: string): {
   }, [close, target]);
 
   const offer = useCallback(
-    (o: UndoOffer) => {
+    (o: UndoOffer, stays: () => boolean = staysInWorkspace(queryClient)) => {
       withdraw();
-      // The reverse call names ids from this workspace; sent after a switch it would act on the new one.
-      const stays = staysInWorkspace(queryClient);
+      // The reverse call names ids from the workspace the change ran in, so a page that offers
+      // once its call answers passes the check it took when the change started.
       const id = toast({
         title: o.title,
         ...(o.description === undefined ? {} : { description: o.description }),
@@ -81,7 +82,7 @@ export function useUndoToast(target: string): {
               ? o.undo()
               : Promise.reject(
                   new UndoRefused(
-                    'You switched workspace since this change. Switch back to undo it there.',
+                    'You switched workspace since this change. Reverse it by hand in the workspace you made it in.',
                   ),
                 );
             reverse.then(
