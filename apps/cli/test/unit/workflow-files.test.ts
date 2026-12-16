@@ -7,6 +7,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -266,6 +267,31 @@ describe('relay CLI workflow files', () => {
     // Pulling again writes the same bytes.
     await run(['pull', 'wf_cli', '--out', join(cwd, 'again.json')], api.fetch);
     expect(readFileSync(join(cwd, 'again.json'), 'utf8')).toBe(text);
+  });
+
+  it('REQ-502: pull never writes through a symlink out of the checkout', async () => {
+    const outside = tmp();
+    writeFileSync(join(outside, 'keep.json'), 'mine');
+    const cwd = tmp();
+    mkdirSync(join(cwd, 'relay', 'workflows'), { recursive: true });
+    symlinkSync(join(outside, 'keep.json'), join(cwd, 'relay', 'workflows', 'wf_cli.json'));
+    const one = await run(['pull', 'wf_cli'], server().fetch, { cwd });
+    expect([one.code, one.err]).toEqual([
+      EXIT.failed,
+      [`not written: ${join('relay', 'workflows', 'wf_cli.json')} is not a regular file`],
+    ]);
+    expect(readFileSync(join(outside, 'keep.json'), 'utf8')).toBe('mine');
+
+    const linked = tmp();
+    mkdirSync(join(linked, 'relay'));
+    symlinkSync(outside, join(linked, 'relay', 'workflows'));
+    const list = server({ 'GET /workflows': json([workflow('published')]) });
+    const all = await run(['pull', '--all'], list.fetch, { cwd: linked });
+    expect([all.code, all.err]).toEqual([
+      EXIT.failed,
+      [`skipped wf_cli: not written: ${join('relay', 'workflows')} leads outside the checkout`],
+    ]);
+    expect(readdirSync(outside)).toEqual(['keep.json']);
   });
 
   it('REQ-502: pull needs --draft when nothing serves, and --out for an id that is not a plain name', async () => {
