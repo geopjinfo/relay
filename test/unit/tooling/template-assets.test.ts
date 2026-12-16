@@ -406,7 +406,9 @@ describe('template assets', () => {
         catalog,
         {
           ...happy.fixtures,
-          trigger: { body: { ...happy.fixtures.trigger?.body, order_id: 'ord_2003', amount_usd: amount } },
+          trigger: {
+            body: { ...happy.fixtures.trigger?.body, order_id: 'ord_2003', amount_usd: amount },
+          },
           http: { load_order: { status: 200, body: { order_id: 'ord_2003', amount_usd: total } } },
           definition: m.definition,
         },
