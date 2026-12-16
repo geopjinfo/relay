@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- A credential no longer goes over plain http to a public host (REQ-269, D-3438, #1607). The BYOK gateway URL, the api's and worker's `AI_BASE_URL` when a model key is sent, the trusted local gateway origin, `MOCK_WORLD_URL` with `ORDER_ACTION_TOKEN`, a connection's allowed origins and its check, a workflow step's secret or connection (at publish and before the worker opens it, an imported operation's server included), the CLI's `RELAY_URL`, `login --url`, saved login and `GITHUB_API_URL`, and `TRUSTDESK_RELAY_URL` now need https, or http only to loopback or a one-word service name such as `http://api:8080`. A connection or workflow saved before this that sends to a public http host now fails instead of sending.
+
 ## [v2.0.2] - 2026-12-16
 
 ### Changed
