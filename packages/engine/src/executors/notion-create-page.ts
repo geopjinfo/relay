@@ -216,8 +216,16 @@ async function readSavedPage(
       },
       signal,
     );
-    const url = isJsonObject(read.body) ? read.body['url'] : undefined;
+    const body = isJsonObject(read.body) ? read.body : {};
+    const url = body['url'];
     if (typeof url !== 'string') return unconfirmed(`page ${id} read back without its url`);
+    const readId = body['id'];
+    // Notion writes an id with or without its dashes.
+    const bare = (v: string): string => v.replaceAll('-', '').toLowerCase();
+    if (typeof readId !== 'string' || bare(readId) !== bare(id)) {
+      return unconfirmed(`page ${id} read back as another page`);
+    }
+    if (body['in_trash'] === true) return unconfirmed(`page ${id} is in the trash`);
     return {
       kind: 'succeeded',
       output: { page_id: id, url },

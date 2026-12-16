@@ -9,6 +9,7 @@ import {
 import { requiredFeatures } from '../../../src/features/engine-features.js';
 import { planNextStep, type PlannedStep } from '../../../src/planner/plan-next-step.js';
 import { UpstreamError } from '../../../src/ports/side-effect-client.js';
+import type { StepResult } from '../../../src/types.js';
 import { definitionConnectionNames } from '../../../src/secrets/connection-ref.js';
 import { validateDefinition } from '../../../src/validate/validate-definition.js';
 import { FakeSideEffectClient } from '../../support/fake-side-effect-client.js';
@@ -280,6 +281,30 @@ describe('notion_create_page step', () => {
       ).toMatchObject({ kind: 'failed', class: 'permanent' });
       expect(again.requests.filter((r) => r.method === 'POST')).toHaveLength(1);
     }
+  });
+
+  it('REQ-473: a saved page read back with another id or in the trash fails for a person to look at', async () => {
+    const page = '248104cd-477e-80af-bc30-000bd28de8aa';
+    const saved = new UpstreamError('upstream_http', 'transient', 'HTTP 503', {
+      status: 503,
+      body: { object: 'error', status: 503, additional_data: { committed_resource_id: page } },
+    });
+    const readBack = (body: object) =>
+      notionCreatePageExecutor({
+        client: new FakeSideEffectClient().answer(saved, { status: 200, body, replayed: false }),
+      }).execute(opened(planned(params({ N: { title: 'x' } }))), ctx);
+    const url = 'https://www.notion.so/P';
+    // Notion may give the id with or without dashes.
+    expect(await readBack({ id: page.replaceAll('-', ''), url })).toMatchObject({
+      kind: 'succeeded',
+    });
+    const message = (r: StepResult): string => (r.kind === 'failed' ? r.error.message : '');
+    const other = await readBack({ id: '00000000-477e-80af-bc30-000bd28de8aa', url });
+    expect(other).toMatchObject({ kind: 'failed', class: 'permanent' });
+    expect(message(other)).toContain('read back as another page');
+    const trashed = await readBack({ id: page, url, in_trash: true });
+    expect(trashed).toMatchObject({ kind: 'failed', class: 'permanent' });
+    expect(message(trashed)).toContain('is in the trash');
   });
 
   it('REQ-473: an answer without the page id and url is invalid, and without a credential nothing is sent', async () => {

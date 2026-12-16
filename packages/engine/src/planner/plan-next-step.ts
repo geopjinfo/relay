@@ -16,6 +16,7 @@ import type { NodeDef, WorkflowDefinition } from '../definition/definition.js';
 import { DomainError } from '../errors.js';
 import { gateAllows, type GateRow } from '../gate/gate.js';
 import { keyFor } from '../idempotency/key-for.js';
+import { isJsonObject } from '../json-object.js';
 import type { StepStatus } from '../state-machine/state-machine.js';
 import { inspectUntrusted } from '../guard/input-guard.js';
 import { redactorFor } from '../templates/redaction.js';
@@ -33,6 +34,8 @@ export interface OpenStep {
   /** steps.idempotency_key: set on side-effect rows only (SAD section 7). */
   readonly idempotencyKey: string | null;
   readonly attempt: number;
+  /** steps.resolved_input as stored (credential headers masked); a tool call's arguments are whole. */
+  readonly input?: unknown;
 }
 
 export interface PlanInput {
@@ -478,6 +481,20 @@ function resumeAgent(input: PlanInput, node: NodeDef, open: OpenStep, label: str
   if (planned.planned.nodeType !== open.nodeType) {
     return mismatch(`${label} replans as ${planned.planned.nodeType}`);
   }
+  // A row written by an older release may hold other arguments than this one sends: its key and
+  // its approval name only what it stored, so neither may carry a different body (D-3460).
+  const stored = storedToolArguments(open);
+  const now = storedToolArguments({ ...open, input: planned.planned.input });
+  if (stored !== undefined && planned.planned.result === undefined && stored !== now) {
+    if (open.idempotencyKey !== null) {
+      return mismatch(`${label} would send other arguments than its key was first sent with`);
+    }
+    const failed = refused(input, node, planned.planned.spec, open.stepSeq, planned.planned.input, {
+      code: 'invalid_params',
+      message: `agent "${node.id}" called ${toolName(planned.planned.input)} with other arguments than its approval showed, so nothing was sent`,
+    });
+    return failed.kind === 'step' ? { kind: 'resume', planned: failed.planned, open } : failed;
+  }
   const expectedKey = planned.planned.idempotencyKey;
   // A tool call parked for its approval has no key yet; the dispatch after approval writes it.
   const parkedForApproval =
@@ -488,4 +505,27 @@ function resumeAgent(input: PlanInput, node: NodeDef, open: OpenStep, label: str
     );
   }
   return { kind: 'resume', planned: planned.planned, open };
+}
+
+/** The canonical JSON of the arguments an agent tool row carries, or undefined when it has none. */
+function storedToolArguments(open: OpenStep): string | undefined {
+  if (open.nodeType !== AGENT_TOOL_STEP || !isJsonObject(open.input)) return undefined;
+  const row = open.input;
+  const args = row['arguments'] ?? row['body'] ?? row['query'];
+  return args === undefined ? undefined : JSON.stringify(sortedKeys(args));
+}
+
+function sortedKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortedKeys);
+  if (!isJsonObject(value)) return value;
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .map((k) => [k, sortedKeys(value[k])]),
+  );
+}
+
+function toolName(input: Readonly<Record<string, unknown>>): string {
+  const name = input['tool'];
+  return typeof name === 'string' ? name : 'its tool';
 }

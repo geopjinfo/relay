@@ -358,6 +358,51 @@ describe('importOpenApi', () => {
     ]);
   });
 
+  it('REQ-493: skips a list parameter given by $ref or through anyOf, oneOf or allOf', () => {
+    const ok = { '200': { description: 'ok' } };
+    const get = (operationId: string, parameters: unknown[]) => ({
+      get: { operationId, parameters, responses: ok },
+    });
+    const joined = (schema: unknown) => ({ name: 'tags', in: 'query', explode: false, schema });
+    const s = imported(
+      importOpenApi(
+        spec({
+          paths: {
+            '/ref': get('by_ref', [joined({ $ref: '#/components/schemas/Tags' })]),
+            '/ref2': get('ref_chain', [joined({ $ref: '#/components/schemas/Alias' })]),
+            '/any': get('any', [
+              joined({ anyOf: [{ type: 'string' }, { $ref: '#/components/schemas/Tags' }] }),
+            ]),
+            '/one': get('one', [
+              {
+                name: 'X-T',
+                in: 'header',
+                schema: { oneOf: [{ type: 'string' }, { type: 'array' }] },
+              },
+            ]),
+            '/all': get('all', [joined({ allOf: [{ $ref: '#/components/schemas/Tags' }] })]),
+            '/scalar': get('scalar_ref', [joined({ $ref: '#/components/schemas/Name' })]),
+          },
+          components: {
+            schemas: {
+              Tags: { type: 'array', items: { type: 'string' } },
+              Alias: { $ref: '#/components/schemas/Tags' },
+              Name: { type: 'string' },
+            },
+          },
+        }),
+      ),
+    );
+    expect(s.operations.map((o) => o.id)).toEqual(['scalar_ref']);
+    expect(s.skipped.map((k) => [k.operation, k.reason])).toEqual([
+      ['GET /ref', 'unsupported_parameter'],
+      ['GET /ref2', 'unsupported_parameter'],
+      ['GET /any', 'unsupported_parameter'],
+      ['GET /one', 'unsupported_parameter'],
+      ['GET /all', 'unsupported_parameter'],
+    ]);
+  });
+
   it('REQ-493: skips an operation it cannot type and imports the rest', () => {
     const ok = { '200': { description: 'ok' } };
     const s = imported(

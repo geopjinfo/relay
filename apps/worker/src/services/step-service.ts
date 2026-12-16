@@ -56,6 +56,7 @@ import type { WorkerMetrics } from '../observability/metrics.js';
 import { annotateAttempt, inAttemptSpan, inClaimSpan } from '../observability/tracing.js';
 import type { RunHandler, RunHandlerContext } from './run-handler.js';
 import { redactInput } from './redact-input.js';
+import { payloadPin, toOpenStep } from './open-step.js';
 import { ledgerCalls } from './cost-calls.js';
 import {
   attemptHold,
@@ -424,7 +425,7 @@ export function createStepService(deps: StepServiceDeps): { readonly runHandler:
       run: loaded.run,
       stepsExecuted: loaded.run.stepsExecuted,
       currentNodeId: loaded.run.currentNodeId,
-      openStep: loaded.open === null ? null : toOpenStep(loaded.open),
+      openStep: loaded.open === null ? null : toOpenStep(loaded.open, loaded.steps),
       openPrior: priorOf(loaded.steps, loaded.open?.stepSeq),
       outputs: outputsOf(loaded.steps),
       history: historyOf(loaded.steps),
@@ -675,6 +676,7 @@ export function createStepService(deps: StepServiceDeps): { readonly runHandler:
         status: 'dispatching',
         idempotencyKey: planned.idempotencyKey,
         attempt,
+        input: redactInput(planned.input),
       };
       return { done: false };
     };
@@ -839,6 +841,7 @@ export function createStepService(deps: StepServiceDeps): { readonly runHandler:
   }
 
   async function execute(
+    lease: Lease,
     p: Progress,
     planned: PlannedStep,
     attempt: number,
@@ -971,6 +974,9 @@ export function createStepService(deps: StepServiceDeps): { readonly runHandler:
       ...(p.run.snapshot.ai_cache === true ? { aiCache: true } : {}),
       ...(deps.nodeModels === undefined ? {} : { nodeModels: pinnedModels(p) }),
       workspaceId: p.run.workspaceId,
+      ...(planned.idempotencyKey === null
+        ? {}
+        : { pinPayload: payloadPin(uow, lease, planned.stepSeq, ctx.exclusive) }),
     };
     const first = await executor.execute(toRun, {
       ...options,
@@ -1284,6 +1290,7 @@ export function createStepService(deps: StepServiceDeps): { readonly runHandler:
     }
     if (isAborted(ctx)) return { done: true, aborted: true };
     const { result, elapsedMs, blockedBeforeExecutor } = await execute(
+      lease,
       p,
       planned,
       attempt,
@@ -1408,24 +1415,6 @@ function stepContext(
       node_type: planned.nodeType,
       attempt,
     }),
-  };
-}
-
-function toOpenStep(row: {
-  readonly stepSeq: number;
-  readonly nodeId: string;
-  readonly nodeType: string;
-  readonly status: OpenStep['status'];
-  readonly idempotencyKey: string | null;
-  readonly attempt: number;
-}): OpenStep {
-  return {
-    stepSeq: row.stepSeq,
-    nodeId: row.nodeId,
-    nodeType: row.nodeType,
-    status: row.status,
-    idempotencyKey: row.idempotencyKey,
-    attempt: row.attempt,
   };
 }
 

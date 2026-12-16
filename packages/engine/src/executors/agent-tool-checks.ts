@@ -92,10 +92,18 @@ export function unsendableToolCall(
     };
   if (tool.method !== 'GET') return null;
   const nested = Object.keys(args).find((k) => !isQueryScalar(args[k]));
-  return nested === undefined
+  if (nested !== undefined)
+    return {
+      code: 'invalid_params',
+      message: `tool ${tool.name} is a GET, and its argument "${nested}" isn't a string, number or boolean the query can carry; nothing was sent`,
+    };
+  // Publish refuses a pattern that admits a fixed query key; an older snapshot fails here.
+  const fixed = new URL(tool.url).searchParams;
+  const repeated = Object.keys(args).find((k) => fixed.has(k));
+  return repeated === undefined
     ? null
     : {
         code: 'invalid_params',
-        message: `tool ${tool.name} is a GET, and its argument "${nested}" isn't a string, number or boolean the query can carry; nothing was sent`,
+        message: `tool ${tool.name} sets "${repeated}" in its url's query, and the call gives it as an argument too; nothing was sent`,
       };
 }
