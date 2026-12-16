@@ -1,5 +1,5 @@
 import { lstatSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { TestCaseFile, type TestCase } from '@relay/contract';
 import type { RelayClient, RequestBody } from '@relay/sdk';
 import { ApiFailure, apiFailure, type ExitCode, EXIT } from './common.js';
@@ -67,6 +67,32 @@ function writable(path: string): boolean {
   }
 }
 
+/** `path` itself, or its closest ancestor that exists, as a link or anything else. */
+function nearestEntry(path: string): string {
+  for (let p = path; ; p = dirname(p)) {
+    try {
+      lstatSync(p);
+      return p;
+    } catch (e) {
+      if (!(e instanceof Error && 'code' in e && e.code === 'ENOENT')) throw e;
+      if (dirname(p) === p) return p;
+    }
+  }
+}
+
+/** True when `path` resolves to the root or below it; a dangling link resolves nowhere. */
+function inside(path: string, root: string): boolean {
+  const realRoot = realpathSync(root);
+  let real: string;
+  try {
+    real = realpathSync(path);
+  } catch (e) {
+    if (e instanceof Error && 'code' in e && e.code === 'ENOENT') return false;
+    throw e;
+  }
+  return real === realRoot || real.startsWith(`${realRoot}${sep}`);
+}
+
 /**
  * `relay pull` (REQ-337, D-1657): each saved case into `relay/tests/<workflowId>/<name>.json` as
  * stable JSON. A local case the server doesn't have is left alone and named. The server's
@@ -94,8 +120,14 @@ export async function pullCases(
   let failed = false;
   let written = 0;
   if (cases.length > 0) {
+    // Checked before and after the mkdir: a linked parent would otherwise get the folder made
+    // outside the root first.
+    if (!inside(nearestEntry(dir), root)) {
+      io.err(`test cases of ${workflowId} not written: ${shownDir(workflowId)} leads outside`);
+      return EXIT.failed;
+    }
     mkdirSync(dir, { recursive: true });
-    if (!realpathSync(dir).startsWith(`${realpathSync(root)}${sep}`)) {
+    if (!inside(dir, root)) {
       io.err(`test cases of ${workflowId} not written: ${shownDir(workflowId)} leads outside`);
       return EXIT.failed;
     }

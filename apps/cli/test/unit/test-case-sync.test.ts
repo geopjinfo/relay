@@ -281,4 +281,18 @@ describe('relay pull and deploy carry test cases (REQ-337)', () => {
       `test cases of ${long} not pulled: a tests folder takes an id of 100 characters at most`,
     ]);
   });
+
+  it('REQ-337: pull creates no folder outside the root when a parent of the tests folder links out', async () => {
+    const cwd = tmp();
+    const elsewhere = tmp();
+    mkdirSync(join(cwd, 'relay'), { recursive: true });
+    symlinkSync(elsewhere, join(cwd, 'relay', 'tests'));
+    const api = server([saved('ships', ships)]);
+    const res = await run(['pull', 'wf_cli'], api.fetch, { cwd });
+    expect(res.code).toBe(EXIT.failed);
+    expect(res.err).toEqual([
+      `test cases of wf_cli not written: ${join('relay', 'tests', 'wf_cli')} leads outside`,
+    ]);
+    expect(readdirSync(elsewhere)).toEqual([]);
+  });
 });
