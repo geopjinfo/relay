@@ -179,15 +179,16 @@ describe('settle deadline', () => {
       concurrency: 8,
       requestTimeoutMs: 10_000,
       now: () => clock,
-      sleep: async (ms: number) => {
+      sleep: (ms: number) => {
         clock += ms;
+        return Promise.resolve();
       },
       // Every read hangs to its timeout, except the first run, which has finished.
-      read: async (id: string, timeoutMs: number) => {
+      read: (id: string, timeoutMs: number) => {
         reads.push({ at: clock, timeoutMs });
-        if (id === 'run_0') return { run_id: id, status: 'succeeded' };
+        if (id === 'run_0') return Promise.resolve({ run_id: id, status: 'succeeded' });
         clock += timeoutMs;
-        return undefined;
+        return Promise.resolve(undefined);
       },
     });
     expect(reads.length).toBeGreaterThan(0);

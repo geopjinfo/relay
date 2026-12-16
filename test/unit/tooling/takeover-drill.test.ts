@@ -124,8 +124,9 @@ describe('takeover drill', () => {
       () => {
         throw new Error('worker 1 update failed');
       },
-      async () => {
+      () => {
         done.push('worker 2');
+        return Promise.resolve();
       },
       () => {
         done.push('postgres');
