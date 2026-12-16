@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, type Server } from 'node:http';
+import { connect } from 'node:net';
 import { pino } from 'pino';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DockerError, type DockerPort, type Target } from '../../src/docker.js';
@@ -16,6 +17,19 @@ const servers: Server[] = [];
 afterEach(() => {
   for (const s of servers.splice(0)) s.close();
 });
+
+/** Sends a raw request target that `new URL` cannot parse, and returns the status line. */
+function rawStatus(port: number, target: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const socket = connect(port, '127.0.0.1', () => {
+      socket.write(`GET ${target} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`);
+    });
+    let text = '';
+    socket.on('data', (d: Buffer) => (text += d.toString()));
+    socket.on('end', () => resolve(text.split('\r\n')[0] ?? ''));
+    socket.on('error', reject);
+  });
+}
 
 /** A gate on a free port over a fake Docker, with a clock the test moves. */
 async function gate(
@@ -65,7 +79,7 @@ async function gate(
   const base = `http://127.0.0.1:${String(port)}`;
   const call = (method: string, path: string, token = TOKEN) =>
     fetch(`${base}${path}`, { method, headers: { authorization: `Bearer ${token}` } });
-  return { call, calls, clock, timers };
+  return { call, calls, clock, timers, port };
 }
 
 describe('REQ-491: chaos gate', () => {
@@ -210,6 +224,12 @@ describe('REQ-491: chaos gate', () => {
     ] as const)
       expect((await g.call(method, path)).status, `${method} ${path}`).toBe(404);
     expect(g.calls.killed).toEqual([]);
+  });
+
+  it('REQ-491: a request target that is not a URL is a 400, and the gate keeps serving', async () => {
+    const g = await gate([WORKER]);
+    expect(await rawStatus(g.port, '//[')).toBe('HTTP/1.1 400 Bad Request');
+    expect((await g.call('GET', '/health')).status).toBe(200);
   });
 
   it('REQ-491: needs the gate token for everything but health', async () => {

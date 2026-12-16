@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Logger } from 'pino';
-import { bearerMatches, send } from './http.js';
+import { bearerMatches, requestPath, send } from './http.js';
 import { DockerError, type DockerPort } from './docker.js';
 
 /** The label a container needs before the gate will kill it (REQ-491). */
@@ -136,7 +136,11 @@ export function createGate(opts: GateOptions) {
   }
 
   return async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const path = new URL(req.url ?? '/', 'http://gate').pathname;
+    const path = requestPath(req.url);
+    if (path === null) {
+      send(res, 400, { error: 'bad_request' });
+      return;
+    }
     try {
       if (req.method === 'GET' && path === '/health') {
         send(res, 200, { ok: true });
