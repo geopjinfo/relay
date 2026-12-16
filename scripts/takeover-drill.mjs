@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { api, compose, docker, lit, sql } from './drill-helpers.mjs';
+import { drillApiBase } from './drill-transport.mjs';
 import { parseArms, reclaimsOf, summarize } from './takeover-drill-plan.mjs';
 
 // The workspace already installs Zod for @relay/contract.
@@ -320,6 +321,8 @@ const errorText = (error) => (error instanceof Error ? error.message : String(er
 
 async function run(options) {
   if (!process.env.RELAY_DEMO_TOKEN) throw new Error('set RELAY_DEMO_TOKEN');
+  // Before the stack changes: a refused api would fail the drill halfway through an arm.
+  drillApiBase(process.env);
   const config = worldConfig.parse(await world('config'));
   const temp = mkdtempSync(join(tmpdir(), 'relay-takeover-drill-'));
   const results = [];

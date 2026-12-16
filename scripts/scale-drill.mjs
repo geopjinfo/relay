@@ -14,6 +14,7 @@ import {
   lit,
   sqlAsync as sql,
 } from './drill-helpers.mjs';
+import { drillApiBase } from './drill-transport.mjs';
 import {
   activeComposeFiles,
   composeFlags,
@@ -378,6 +379,8 @@ const errorText = (error) => (error instanceof Error ? error.message : String(er
 
 async function run(options) {
   if (!process.env.RELAY_DEMO_TOKEN) throw new Error('set RELAY_DEMO_TOKEN');
+  // Before the stack changes: a refused api would fail the drill halfway through a scale.
+  drillApiBase(process.env);
   const config = worldConfig.parse(await world('config', undefined, live));
   const temp = mkdtempSync(join(tmpdir(), 'relay-scale-drill-'));
   const overlay = join(temp, 'compose.yaml');
