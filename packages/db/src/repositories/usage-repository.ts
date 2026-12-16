@@ -95,7 +95,19 @@ export interface MeterReportRepository {
   ): Promise<readonly PendingMeterReport[]>;
   /** Records that Stripe took one; false when another replica recorded it first. */
   reported(r: PendingMeterReport): Promise<boolean>;
+  /**
+   * Records a send before it goes out, keeping the first; false once that first send is past
+   * Stripe's dedupe window, when sending again could bill twice.
+   */
+  attempt(r: Pick<PendingMeterReport, 'orgId' | 'day' | 'meter'>): Promise<boolean>;
+  /** Up to 100 counters sent past the window and never recorded, from `since` on. */
+  unresolved(since: string): Promise<readonly PendingMeterReport[]>;
 }
+
+const toPending = (raw: unknown): PendingMeterReport => {
+  const r = pendingRow.parse(raw);
+  return { orgId: r.org_id, day: r.day, meter: r.meter, value: r.value, customerId: r.customer_id };
+};
 
 export function createMeterReportRepository(db: Kysely<Database>): MeterReportRepository {
   return {
@@ -106,22 +118,25 @@ export function createMeterReportRepository(db: Kysely<Database>): MeterReportRe
         SELECT org_id, day::text AS day, meter, value, customer_id
           FROM relay_meter_pending(${d}::date, ${[...meters]}::text[], ${limit},
             ${afterDay}::date, ${after?.orgId ?? null}, ${after?.meter ?? null})`.execute(db);
-      return res.rows.map((raw) => {
-        const r = pendingRow.parse(raw);
-        return {
-          orgId: r.org_id,
-          day: r.day,
-          meter: r.meter,
-          value: r.value,
-          customerId: r.customer_id,
-        };
-      });
+      return res.rows.map(toPending);
     },
     async reported(r) {
       const res = await sql`
         SELECT relay_meter_reported(${r.orgId}, ${usageDay.parse(r.day)}::date, ${r.meter},
           ${r.value}, ${r.customerId}) AS recorded`.execute(db);
       return z.object({ recorded: z.boolean() }).parse(res.rows[0]).recorded;
+    },
+    async attempt(r) {
+      const res = await sql`
+        SELECT relay_meter_attempt(${r.orgId}, ${usageDay.parse(r.day)}::date, ${r.meter})
+          AS fresh`.execute(db);
+      return z.object({ fresh: z.boolean() }).parse(res.rows[0]).fresh;
+    },
+    async unresolved(since) {
+      const res = await sql`
+        SELECT org_id, day::text AS day, meter, value, customer_id
+          FROM relay_meter_unresolved(${usageDay.parse(since)}::date)`.execute(db);
+      return res.rows.map(toPending);
     },
   };
 }

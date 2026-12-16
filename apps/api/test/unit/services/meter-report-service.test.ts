@@ -1,6 +1,7 @@
 import { pino } from 'pino';
 import { describe, expect, it } from 'vitest';
 import type { PendingMeterReport } from '@relay/db';
+import type { Logger } from '../../../src/observability/logger.js';
 import {
   createMeterReporter,
   METER_LOOKBACK_DAYS,
@@ -20,12 +21,23 @@ const row = (over: Partial<PendingMeterReport> = {}): PendingMeterReport => ({
 function setup(
   pending: PendingMeterReport[],
   fail: (r: PendingMeterReport) => boolean = () => false,
+  opts: {
+    /** Counters whose first send is past Stripe's dedupe window. */
+    readonly lapsed?: readonly PendingMeterReport[];
+    readonly logger?: Logger;
+  } = {},
 ) {
   const sent: Parameters<MeterGateway['sendMeterEvent']>[0][] = [];
   const recorded: PendingMeterReport[] = [];
+  const attempted: PendingMeterReport[] = [];
   const asked: { since: string; meters: readonly string[] }[] = [];
   const reporter = createMeterReporter({
     reports: {
+      attempt: (r) => {
+        attempted.push(r);
+        return Promise.resolve(!(opts.lapsed ?? []).includes(r));
+      },
+      unresolved: () => Promise.resolve(opts.lapsed ?? []),
       pending: (since, meters, _limit, after) => {
         asked.push({ since, meters });
         const start = after === undefined ? 0 : pending.findIndex((p) => p === after) + 1;
@@ -52,10 +64,10 @@ function setup(
       },
     },
     events: { runs: 'relay_runs', ai_spend_micros: 'relay_ai_spend' },
-    log,
+    log: opts.logger ?? log,
     now: () => new Date('2026-12-10T05:00:00Z'),
   });
-  return { reporter, sent, recorded, asked };
+  return { reporter, sent, recorded, attempted, asked };
 }
 
 describe('Stripe meter reporter (REQ-772)', () => {
@@ -100,9 +112,46 @@ describe('Stripe meter reporter (REQ-772)', () => {
     expect(recorded).toEqual([healthy]);
   });
 
+  it('REQ-772: a pass that stops at its cap resumes after it next time, then wraps to the start', async () => {
+    const stuck = Array.from({ length: 1_001 }, (_, i) => row({ orgId: `org_s${String(i)}` }));
+    const healthy = row({ orgId: 'org_z' });
+    const { reporter, recorded, attempted } = setup([...stuck, healthy], (r) => stuck.includes(r));
+    expect(await reporter.pass()).toEqual({ sent: 0, failed: 1_000 });
+    expect(await reporter.pass()).toEqual({ sent: 1, failed: 999 });
+    expect(recorded).toEqual([healthy]);
+    // The second pass took the last stuck counter, the healthy one, then the first again.
+    expect(attempted.slice(1_000, 1_003)).toEqual([stuck[1_000], healthy, stuck[0]]);
+  });
+
+  it("REQ-772: each send is recorded as attempted first; one past Stripe's dedupe window is not sent again and is logged for reconciling", async () => {
+    const lapsed = row({ orgId: 'org_l' });
+    const fresh = row();
+    const errors: unknown[] = [];
+    const logger = pino(
+      { level: 'error' },
+      { write: (line: string) => errors.push(JSON.parse(line)) },
+    );
+    const { reporter, sent, recorded, attempted } = setup([lapsed, fresh], () => false, {
+      lapsed: [lapsed],
+      logger,
+    });
+    expect(await reporter.pass()).toEqual({ sent: 1, failed: 1 });
+    expect(attempted).toEqual([lapsed, fresh]);
+    expect(sent.map((e) => e.identifier)).toEqual(['relay-org_a-2026-12-08-runs']);
+    expect(recorded).toEqual([fresh]);
+    expect(errors).toContainEqual(
+      expect.objectContaining({
+        msg: 'stripe meter events need reconciling',
+        unresolved: [{ org_id: 'org_l', day: '2026-12-08', meter: 'runs' }],
+      }),
+    );
+  });
+
   it('REQ-772: with no meter mapped nothing is read or sent', async () => {
     const reporter = createMeterReporter({
       reports: {
+        attempt: () => Promise.reject(new Error('attempt')),
+        unresolved: () => Promise.reject(new Error('unresolved')),
         pending: () => Promise.reject(new Error('read')),
         reported: () => Promise.reject(new Error('write')),
       },

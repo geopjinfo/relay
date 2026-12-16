@@ -13,7 +13,26 @@
 -- never closed counts its stored rows live, and never less than a partial counter it left.
 -- A payment's grace (0138) started when the past_due event reached the api, so a late delivery
 -- pushed read-only back by the delay; it now starts at the event's own time (REQ-773).
+-- A meter event Stripe took but Relay never recorded (0139) was resent for up to 30 days, past
+-- Stripe's 24-hour dedupe window, where it bills again. Each send is now recorded as attempted
+-- first; a counter whose first attempt is 23 hours old is no longer pending and waits for an
+-- operator to reconcile it with Stripe (REQ-772).
 SET lock_timeout = '5s';
+
+CREATE TABLE stripe_meter_attempts (
+  org_id            text NOT NULL REFERENCES organizations (id),
+  day               date NOT NULL,
+  meter             text NOT NULL CHECK (meter IN ('runs', 'steps', 'ai_spend_micros')),
+  first_attempt_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (org_id, day, meter)
+);
+
+-- No grant, as stripe_meter_reports: only the functions below touch it.
+ALTER TABLE stripe_meter_attempts ENABLE ROW LEVEL SECURITY;
+CREATE POLICY stripe_meter_attempts_api_org ON stripe_meter_attempts AS RESTRICTIVE FOR ALL
+  TO relay_api
+  USING (org_id IN (SELECT org_id FROM workspaces WHERE id = current_setting('relay.workspace_id', true)))
+  WITH CHECK (org_id IN (SELECT org_id FROM workspaces WHERE id = current_setting('relay.workspace_id', true)));
 
 DO $$
 BEGIN
@@ -461,6 +480,78 @@ BEGIN
     END
     $body$
   $f$, current_schema());
+
+  -- As 0139, less the counters whose first send is past the window.
+  EXECUTE format($f$
+    CREATE OR REPLACE FUNCTION relay_meter_pending(p_since date, p_meters text[], p_limit integer,
+                                        p_after_day date, p_after_org text, p_after_meter text)
+      RETURNS TABLE (org_id text, day date, meter text, value bigint, customer_id text)
+      LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, %I, pg_temp
+    AS $body$
+      SELECT u.org_id, u.day, u.meter, u.value, b.stripe_customer_id
+        FROM org_usage_daily u
+        JOIN org_billing b ON b.org_id = u.org_id
+       WHERE u.closed
+         AND u.day >= p_since
+         AND u.meter = ANY (p_meters)
+         AND (p_after_day IS NULL
+              OR (u.day, u.org_id, u.meter) > (p_after_day, p_after_org, p_after_meter))
+         AND u.value > 0
+         AND b.stripe_customer_id IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM stripe_meter_reports r
+                          WHERE r.org_id = u.org_id AND r.day = u.day AND r.meter = u.meter)
+         AND NOT EXISTS (SELECT 1 FROM stripe_meter_attempts a
+                          WHERE a.org_id = u.org_id AND a.day = u.day AND a.meter = u.meter
+                            AND a.first_attempt_at <= now() - interval '23 hours')
+       ORDER BY u.day, u.org_id, u.meter
+       LIMIT least(greatest(p_limit, 0), 1000)
+    $body$
+  $f$, current_schema());
+
+  -- Records a send before it goes out, keeping the first time. True while Stripe still dedupes
+  -- the identifier (23 hours of its 24, for clock and request time); false after, when a send
+  -- could bill again. Commits on its own, so a crash after the send still leaves it.
+  EXECUTE format($f$
+    CREATE FUNCTION relay_meter_attempt(p_org_id text, p_day date, p_meter text) RETURNS boolean
+      LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, %I, pg_temp
+    AS $body$
+    DECLARE
+      v_first timestamptz;
+    BEGIN
+      INSERT INTO stripe_meter_attempts (org_id, day, meter) VALUES (p_org_id, p_day, p_meter)
+      ON CONFLICT (org_id, day, meter) DO NOTHING;
+      SELECT first_attempt_at INTO v_first FROM stripe_meter_attempts
+       WHERE org_id = p_org_id AND day = p_day AND meter = p_meter;
+      RETURN v_first > now() - interval '23 hours';
+    END
+    $body$
+  $f$, current_schema());
+
+  -- Counters sent at least once, past the window and never recorded: Stripe may or may not have
+  -- them, so an operator checks before recording or resending. Oldest first, at most 100.
+  EXECUTE format($f$
+    CREATE FUNCTION relay_meter_unresolved(p_since date)
+      RETURNS TABLE (org_id text, day date, meter text, value bigint, customer_id text)
+      LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, %I, pg_temp
+    AS $body$
+      SELECT a.org_id, a.day, a.meter, coalesce(u.value, 0), b.stripe_customer_id
+        FROM stripe_meter_attempts a
+        JOIN org_billing b ON b.org_id = a.org_id
+        LEFT JOIN org_usage_daily u
+          ON u.org_id = a.org_id AND u.day = a.day AND u.meter = a.meter
+       WHERE a.day >= p_since
+         AND a.first_attempt_at <= now() - interval '23 hours'
+         AND b.stripe_customer_id IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM stripe_meter_reports r
+                          WHERE r.org_id = a.org_id AND r.day = a.day AND r.meter = a.meter)
+       ORDER BY a.day, a.org_id, a.meter
+       LIMIT 100
+    $body$
+  $f$, current_schema());
 END
 $$;
+REVOKE ALL ON FUNCTION relay_meter_attempt(text, date, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION relay_meter_attempt(text, date, text) TO relay_api;
+REVOKE ALL ON FUNCTION relay_meter_unresolved(date) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION relay_meter_unresolved(date) TO relay_api;
 REVOKE ALL ON FUNCTION relay_org_members_full(text) FROM PUBLIC;

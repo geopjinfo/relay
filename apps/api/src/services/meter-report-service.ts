@@ -28,7 +28,9 @@ const MAX_PER_PASS = 1_000;
  * Metered usage to Stripe (REQ-772, D-2078): each closed daily counter of a Stripe customer is
  * sent once as a meter event whose identifier is the (org, day, meter), so Stripe drops a repeat,
  * then recorded. Sends happen outside any transaction. A failed send is logged and retried on the
- * next pass; it doesn't stop the others.
+ * next pass; it doesn't stop the others. Each send is recorded as attempted first, and one whose
+ * first attempt is past Stripe's dedupe window is never resent: it is logged until an operator
+ * reconciles it (D-3455). A pass that stops at its cap resumes after the last counter it took.
  */
 export function createMeterReporter(opts: {
   readonly reports: MeterReportRepository;
@@ -45,6 +47,15 @@ export function createMeterReporter(opts: {
   ).filter((m) => opts.events[m] !== undefined);
 
   async function send(r: PendingMeterReport, eventName: string): Promise<boolean> {
+    // Recorded before the send, so a crash after Stripe took it can't lead to a resend past
+    // the window, when Stripe would bill the same identifier again.
+    if (!(await opts.reports.attempt(r))) {
+      opts.log.error(
+        { org_id: r.orgId, day: r.day, meter: r.meter },
+        "stripe meter event first sent past Stripe's dedupe window; not sent again",
+      );
+      return false;
+    }
     try {
       await opts.gateway.sendMeterEvent({
         eventName,
@@ -65,22 +76,49 @@ export function createMeterReporter(opts: {
     return true;
   }
 
+  const keyOf = (r: PendingMeterReport) => `${r.day}|${r.orgId}|${r.meter}`;
+  // Where the last capped pass stopped, so failing counters at the front can't starve the rest.
+  let resume: PendingMeterReport | undefined;
+
   return {
     async pass() {
       if (meters.length === 0) return { sent: 0, failed: 0 };
       const since = new Date(now().getTime() - METER_LOOKBACK_DAYS * DAY_MS)
         .toISOString()
         .slice(0, 10);
+      const unresolved = await opts.reports.unresolved(since);
+      if (unresolved.length > 0) {
+        opts.log.error(
+          {
+            unresolved: unresolved.map((r) => ({ org_id: r.orgId, day: r.day, meter: r.meter })),
+          },
+          'stripe meter events need reconciling',
+        );
+      }
       let sent = 0;
       let failed = 0;
       // Keyset paging: a counter that keeps failing is passed over, not re-read, so it can't
-      // hold back the counters after it.
-      let after: PendingMeterReport | undefined;
-      while (sent + failed < MAX_PER_PASS) {
+      // hold back the counters after it. From a resumed place it wraps once to the start and
+      // stops at the first counter this pass already took.
+      let after = resume;
+      let wrapped = after === undefined;
+      const seen = new Set<string>();
+      let circled = false;
+      while (!circled && sent + failed < MAX_PER_PASS) {
         const batch = await opts.reports.pending(since, meters, BATCH, after);
-        if (batch.length === 0) break;
+        if (batch.length === 0) {
+          if (wrapped) break;
+          wrapped = true;
+          after = undefined;
+          continue;
+        }
         for (const r of batch) {
           if (sent + failed >= MAX_PER_PASS) break;
+          if (seen.has(keyOf(r))) {
+            circled = true;
+            break;
+          }
+          seen.add(keyOf(r));
           after = r;
           const eventName = opts.events[r.meter];
           if (eventName === undefined) continue;
@@ -88,6 +126,7 @@ export function createMeterReporter(opts: {
           else failed += 1;
         }
       }
+      resume = sent + failed >= MAX_PER_PASS ? after : undefined;
       if (sent + failed > 0) opts.log.info({ sent, failed }, 'stripe meter events sent');
       return { sent, failed };
     },
