@@ -491,6 +491,26 @@ describe('call_operation (REQ-494 part three)', () => {
     expect(client.requests).toEqual([]);
   });
 
+  it('REQ-494: a JSON null or "" body is checked against the output schema; only an answer with no body is not', async () => {
+    const run = (answer: { status: number; body: unknown; empty?: true }) =>
+      callOperationExecutor({
+        client: new FakeSideEffectClient().answer({ ...answer, replayed: false }),
+        operations,
+      }).execute(planned(chargeParams, { customer: 'c', amount: 1 }), ctx);
+    expect(await run({ status: 200, body: null })).toMatchObject({
+      kind: 'failed',
+      error: { code: 'output_mismatch' },
+    });
+    expect(await run({ status: 200, body: '' })).toMatchObject({
+      kind: 'failed',
+      error: { code: 'output_mismatch' },
+    });
+    expect(await run({ status: 200, body: null, empty: true })).toMatchObject({
+      kind: 'succeeded',
+    });
+    expect(await run({ status: 205, body: '' })).toMatchObject({ kind: 'succeeded' });
+  });
+
   it('REQ-494: a 2xx body that fails the output check fails output_mismatch with its send recorded; no body is not checked', async () => {
     const client = new FakeSideEffectClient().answer(
       { status: 200, body: { id: 7 }, replayed: true },

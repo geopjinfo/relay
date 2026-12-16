@@ -5,6 +5,7 @@ import {
 import { MAX_DELAY_SECONDS } from '../executors/delay.js';
 import { agentTurnSchema } from '../executors/agent.js';
 import { readAgentParams, type AgentTool } from '../executors/agent-params.js';
+import { agentToolPublishProblems } from '../executors/agent-tool-checks.js';
 import { sendEmailParamProblems } from '../executors/send-email-params.js';
 import { CheckCache, paramsProblem, type CheckLookup } from '../executors/call-operation.js';
 import { KNOWLEDGE_BASE_NAME, retrieveParamsProblem } from '../executors/retrieve.js';
@@ -490,7 +491,7 @@ function checkAgent(
   }
   const params = node.params ?? {};
   const { problems, agent } = readAgentParams(params);
-  for (const problem of problems)
+  for (const problem of [...problems, ...agentToolPublishProblems(agent?.tools ?? [])])
     issues.error('invalid_param_type', `${base}.params.${problem.path}`, problem.message);
   if (agent !== null) checkAgentMcp(agent.tools, base, options, issues);
   const schema = params['output_schema'];

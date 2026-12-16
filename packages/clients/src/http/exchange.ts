@@ -35,6 +35,8 @@ export interface ExchangeResponse {
   readonly unparsedJson: boolean;
   /** The body passed maxResponseBytes and was discarded unread; `body` is null (REQ-076). */
   readonly tooLarge: boolean;
+  /** Set when no body came back, so a JSON `null` or `""` can be told from none (REQ-494). */
+  readonly empty?: true;
 }
 
 // undici refuses these before anything is sent; the same request fails the same way every time.
@@ -239,11 +241,25 @@ export async function exchange(
     }
     const text = bytes.toString('utf8');
     if (!isJson(resHeaders['content-type'])) {
-      return { status, headers: resHeaders, body: text, unparsedJson: false, tooLarge: false };
+      return {
+        status,
+        headers: resHeaders,
+        body: text,
+        unparsedJson: false,
+        tooLarge: false,
+        ...(text === '' ? { empty: true as const } : {}),
+      };
     }
     // An empty JSON body (a 204, or a 200 with nothing in it) is no value, not a parse failure.
     if (text.trim() === '')
-      return { status, headers: resHeaders, body: null, unparsedJson: false, tooLarge: false };
+      return {
+        status,
+        headers: resHeaders,
+        body: null,
+        unparsedJson: false,
+        tooLarge: false,
+        empty: true,
+      };
     try {
       const parsed: unknown = JSON.parse(text);
       return { status, headers: resHeaders, body: parsed, unparsedJson: false, tooLarge: false };

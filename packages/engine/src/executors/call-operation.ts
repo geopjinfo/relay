@@ -151,6 +151,9 @@ export type ParamsVerdict =
   | { readonly kind: 'fails'; readonly message: string }
   | { readonly kind: 'uncompilable' };
 
+// Statuses whose answer never carries a body (RFC 9110).
+const BODYLESS_STATUSES: ReadonlySet<number> = new Set([204, 205, 304]);
+
 const isScalar = (v: unknown): v is string | number | boolean =>
   typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
 
@@ -351,8 +354,10 @@ export function callOperationExecutor(deps: {
       try {
         const response = await deps.client.send(request, ctx.signal);
         // No body (a 204, a HEAD) has nothing to check; the spec's schema is for the JSON one.
-        const empty = response.body === null || response.body === '';
-        const mismatch = empty ? null : problemOf(output.validate, response.body);
+        // A JSON null or "" is a body, and is checked like any other.
+        const bodyless =
+          response.empty === true || op.method === 'HEAD' || BODYLESS_STATUSES.has(response.status);
+        const mismatch = bodyless ? null : problemOf(output.validate, response.body);
         if (mismatch !== null) {
           return {
             ...fail('output_mismatch', `${label} answered ${String(response.status)}: ${mismatch}`),
