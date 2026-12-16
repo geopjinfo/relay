@@ -55,7 +55,12 @@ const TIMEOUT_CODES = new Set([
 
 // Failures to open the connection: nothing of the request was written (REQ-585, D-1604). A reset,
 // a TLS failure or an unreachable route are left out, since a reset can follow a written request.
-const NOT_CONNECTED_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']);
+const NOT_CONNECTED_CODES = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'RELAY_SERVICE_CHECK_UNAVAILABLE',
+]);
 
 /** True only when every connection attempt behind the error failed before connecting. */
 function neverConnected(err: unknown): boolean {
