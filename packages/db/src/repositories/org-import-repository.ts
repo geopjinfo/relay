@@ -51,6 +51,7 @@ export const ORG_IMPORT_REPLACE_KEEPS: readonly string[] = [
   'org_claim_marks',
   'org_suspensions',
   'org_usage_daily',
+  'stripe_meter_attempts',
   'stripe_meter_reports',
   'support_grants',
 ];

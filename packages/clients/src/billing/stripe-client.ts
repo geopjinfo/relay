@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { UpstreamError } from '@relay/engine';
 import type { Dispatcher } from 'undici';
 import { z } from 'zod';
 import { exchange, type ExchangeResponse } from '../http/exchange.js';
@@ -16,22 +17,31 @@ export interface StripeClientConfig {
   readonly dispatcher?: Dispatcher;
 }
 
-/** A Stripe answer other than 2xx; `code` is Stripe's error code when it sent one. */
+/** A Stripe answer other than 2xx; `code` and `type` are Stripe's when it sent them. */
 export class StripeError extends Error {
   override readonly name = 'StripeError';
   constructor(
     readonly status: number,
     readonly code: string | null,
     message: string,
+    readonly type: string | null = null,
   ) {
     super(message);
   }
 }
 
 const errorBody = z.object({
-  error: z.object({ code: z.string().optional(), message: z.string().optional() }),
+  error: z.object({
+    code: z.string().optional(),
+    message: z.string().optional(),
+    type: z.string().optional(),
+  }),
 });
 const session = z.object({ id: z.string(), url: z.url() });
+const checkoutState = z.object({
+  status: z.enum(['open', 'complete', 'expired']),
+  subscription: z.string().nullable(),
+});
 const customer = z.object({ id: z.string().startsWith('cus_') });
 const recurringPrice = z.object({
   id: z.string(),
@@ -112,6 +122,34 @@ export interface MeterEvent {
   readonly identifier: string;
 }
 
+/** Where a Checkout session stands; `subscriptionId` is the one a completed session made. */
+export interface CheckoutState {
+  /** `missing` when Stripe has no such session under this key (made in test mode, or another account). */
+  readonly status: 'open' | 'complete' | 'expired' | 'missing';
+  readonly subscriptionId: string | null;
+}
+
+/**
+ * True only when the error proves Stripe stored nothing: the connection never opened, the request
+ * was refused before it left, or Stripe refused it with a 4xx that is not about a request it
+ * already holds (a concurrent or reused idempotency key, or a meter identifier it already has).
+ * A timeout or a 5xx after sending proves nothing.
+ */
+export function stripeTookNothing(err: unknown): boolean {
+  if (err instanceof StripeError) {
+    return (
+      err.status >= 400 &&
+      err.status < 500 &&
+      err.status !== 409 &&
+      err.type !== 'idempotency_error' &&
+      err.code !== 'duplicate_meter_event'
+    );
+  }
+  if (err instanceof UpstreamError) return err.notSent || err.class === 'permanent';
+  // The client's own checks throw a RangeError before any request.
+  return err instanceof RangeError;
+}
+
 export interface StripeClient {
   createCustomer(orgId: string, idempotencyKey: string): Promise<{ readonly id: string }>;
   createCheckoutSession(
@@ -123,6 +161,11 @@ export interface StripeClient {
     idempotencyKey: string,
   ): Promise<{ readonly id: string; readonly url: string }>;
   sendMeterEvent(event: MeterEvent): Promise<void>;
+  /** Whether a failed call's error proves Stripe stored nothing (`stripeTookNothing`). */
+  tookNothing(err: unknown): boolean;
+  /** Expires an open Checkout session; Stripe refuses one that is complete or expired. */
+  expireCheckoutSession(sessionId: string): Promise<void>;
+  getCheckoutSession(sessionId: string): Promise<CheckoutState>;
   getPrice(priceId: string): Promise<StripePrice>;
   getSubscription(subscriptionId: string): Promise<StripeSubscription>;
   previewPriceChange(change: PriceChange): Promise<PriceChangePreview>;
@@ -184,6 +227,7 @@ export function createStripeClient(config: StripeClientConfig): StripeClient {
       parsed.success && parsed.data.error.message !== undefined
         ? parsed.data.error.message.slice(0, 300)
         : `Stripe answered ${String(res.status)}`,
+      parsed.success ? (parsed.data.error.type ?? null) : null,
     );
   }
 
@@ -251,6 +295,28 @@ export function createStripeClient(config: StripeClientConfig): StripeClient {
         },
         event.identifier,
       );
+    },
+    tookNothing: stripeTookNothing,
+    async expireCheckoutSession(sessionId) {
+      // Expiring twice only fails the second time, so a fresh key each time is safe.
+      await post(
+        `/v1/checkout/sessions/${encodeURIComponent(sessionId)}/expire`,
+        {},
+        `relay-expire-${randomUUID()}`,
+      );
+    },
+    async getCheckoutSession(sessionId) {
+      let body: unknown;
+      try {
+        body = await call(`/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, null, null);
+      } catch (err) {
+        if (err instanceof StripeError && err.status === 404 && err.code === 'resource_missing') {
+          return { status: 'missing', subscriptionId: null };
+        }
+        throw err;
+      }
+      const s = parsed(checkoutState, body);
+      return { status: s.status, subscriptionId: s.subscription };
     },
     async getPrice(priceId) {
       return priceOf(

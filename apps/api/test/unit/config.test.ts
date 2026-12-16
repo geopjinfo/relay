@@ -1443,6 +1443,28 @@ describe('stripe billing config (REQ-771)', () => {
     expect(errorFor(keyless).variables).toEqual(['STRIPE_METER_EVENTS']);
     expect(errorFor({ ...env, RELAY_BILLING: 'false' }).variables).toContain('STRIPE_METER_EVENTS');
   });
+
+  it('REQ-772: usage reporting runs without Checkout, which stays off with no price or return URL', () => {
+    const env = {
+      ...READY,
+      RELAY_USAGE_METERING: 'true',
+      STRIPE_SECRET_KEY: 'k'.repeat(32),
+      STRIPE_METER_EVENTS: 'runs=relay_runs',
+    };
+    const config = loadApiConfig(env);
+    expect(config.usageMetering?.meters).toEqual({
+      secretKey: 'k'.repeat(32),
+      events: { runs: 'relay_runs' },
+    });
+    expect(config.billing?.checkout).toBeNull();
+    // A Checkout price still needs its return URL, and a yearly price its monthly one.
+    expect(errorFor({ ...env, STRIPE_TEAM_PRICE_ID: 'price_Team123' }).variables).toEqual([
+      'RELAY_PUBLIC_URL',
+    ]);
+    expect(errorFor({ ...env, STRIPE_TEAM_YEARLY_PRICE_ID: 'price_TeamYear1' }).variables).toEqual(
+      ['STRIPE_TEAM_YEARLY_PRICE_ID'],
+    );
+  });
 });
 
 describe('email approval links config (REQ-464)', () => {

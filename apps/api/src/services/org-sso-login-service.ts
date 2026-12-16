@@ -340,7 +340,7 @@ export function createOrgSsoLoginService(deps: {
         let joined = created;
         if (!created) {
           const res = await sso.join(user.id, orgId, domain);
-          if (res === 'not_configured' || res === 'no_workspace') {
+          if (res === 'not_configured' || res === 'no_workspace' || res === 'plan_full') {
             return refuse('no_account', `org cannot take members (${res})`, user.id);
           }
           joined = res === 'joined';

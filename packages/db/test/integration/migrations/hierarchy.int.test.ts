@@ -213,6 +213,7 @@ it('REQ-448: the upgrade backfills every workspace, retains assignments and vali
       '0222_member_undo_scope',
       '0223_knowledge_worker_policies',
       '0224_workflow_revision_floor',
+      '0226_billing_plan_limits',
     ]);
     expect(await migrate({ databaseUrl: old.url })).toEqual([]);
     expect((await old.pool.query(constraint)).rows).toEqual([{ convalidated: true }]);

@@ -1,9 +1,11 @@
+import { UpstreamError } from '@relay/engine';
 import { MockAgent } from 'undici';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   createStripeClient,
   STRIPE_API_VERSION,
   StripeError,
+  stripeTookNothing,
 } from '../../src/billing/stripe-client.js';
 
 const json = { headers: { 'content-type': 'application/json' } };
@@ -127,6 +129,89 @@ describe('Stripe client (REQ-771)', () => {
         stripe().sendMeterEvent({ eventName: 'r', customerId: 'cus_9', identifier: 'x', ...bad }),
       ).rejects.toThrow(RangeError);
     expect(seen).toHaveLength(1);
+  });
+
+  it('REQ-772: only an outright refusal or an unopened connection proves Stripe stored no meter event', async () => {
+    const event = {
+      eventName: 'relay_runs',
+      customerId: 'cus_9',
+      value: 1,
+      timestamp: 1_765_000_000,
+      identifier: 'relay-org_a-2026-12-08-runs',
+    };
+    const cases = [
+      [400, { code: 'no_meter' }, true],
+      [429, { code: 'rate_limit' }, true],
+      [401, {}, true],
+      [400, { code: 'duplicate_meter_event' }, false],
+      [400, { type: 'idempotency_error' }, false],
+      [409, { code: 'idempotency_key_in_use', type: 'idempotency_error' }, false],
+      [500, {}, false],
+      [503, {}, false],
+    ] as const;
+    for (const [status, error, tookNothing] of cases) {
+      reply('/v1/billing/meter_events', status, { error: { message: 'no', ...error } });
+      const err = await stripe()
+        .sendMeterEvent(event)
+        .then(
+          () => null,
+          (e: unknown) => e,
+        );
+      expect([status, error, stripe().tookNothing(err)]).toEqual([status, error, tookNothing]);
+    }
+    expect(stripeTookNothing(new StripeError(200, 'invalid_response', 'shape'))).toBe(false);
+    const network = (notSent: boolean) =>
+      new UpstreamError('upstream_network', 'transient', 'reset', notSent ? { notSent } : {});
+    expect(stripeTookNothing(network(true))).toBe(true);
+    expect(stripeTookNothing(network(false))).toBe(false);
+    expect(stripeTookNothing(new UpstreamError('upstream_timeout', 'transient', 'timed out'))).toBe(
+      false,
+    );
+    expect(
+      stripeTookNothing(
+        new UpstreamError('invalid_request', 'permanent', 'refused before sending'),
+      ),
+    ).toBe(true);
+    expect(stripeTookNothing(new RangeError('a meter value is a non-negative whole number'))).toBe(
+      true,
+    );
+    expect(stripeTookNothing(new Error('anything else'))).toBe(false);
+  });
+
+  it('REQ-771: a Checkout session is expired with a keyed POST and its state read with a GET', async () => {
+    reply('/v1/checkout/sessions/cs_old/expire', 200, { id: 'cs_old', status: 'expired' });
+    await stripe().expireCheckoutSession('cs_old');
+    expect(seen[0]?.headers['idempotency-key']).toMatch(/^relay-expire-/);
+    reply(
+      '/v1/checkout/sessions/cs_paid',
+      200,
+      { status: 'complete', subscription: 'sub_9' },
+      'GET',
+    );
+    expect(await stripe().getCheckoutSession('cs_paid')).toEqual({
+      status: 'complete',
+      subscriptionId: 'sub_9',
+    });
+    expect(seen[1]?.headers['idempotency-key']).toBeUndefined();
+    reply('/v1/checkout/sessions/cs_done/expire', 400, {
+      error: { message: 'This Checkout Session is not in an expireable state.' },
+    });
+    await expect(stripe().expireCheckoutSession('cs_done')).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('REQ-771: a Checkout session Stripe answers resource_missing for reads as missing; other 404s still throw', async () => {
+    reply(
+      '/v1/checkout/sessions/cs_test_gone',
+      404,
+      { error: { code: 'resource_missing', message: 'No such checkout.session' } },
+      'GET',
+    );
+    expect(await stripe().getCheckoutSession('cs_test_gone')).toEqual({
+      status: 'missing',
+      subscriptionId: null,
+    });
+    reply('/v1/checkout/sessions/cs_odd', 404, { error: { message: 'Not found' } }, 'GET');
+    await expect(stripe().getCheckoutSession('cs_odd')).rejects.toMatchObject({ status: 404 });
   });
 
   it("REQ-771: Stripe's error message is cut to 300 characters", async () => {

@@ -489,6 +489,7 @@ export {
   type StripeUsageMeter,
   type UsageRepository,
   createMeterReportRepository,
+  type MeterAttempt,
   type MeterReportRepository,
   type PendingMeterReport,
 } from './repositories/usage-repository.js';

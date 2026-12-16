@@ -1737,11 +1737,15 @@ function checkoutOf(e: {
       };
 }
 
-/** Checkout needs its key, the plan's price and a URL to send the browser back to (REQ-771). */
+/**
+ * Checkout needs its key, the plan's price and a URL to send the browser back to (REQ-771). The
+ * key alone is for usage reporting (REQ-772), so with meter events and no price Checkout is off.
+ */
 function checkoutIssues(e: {
   readonly STRIPE_SECRET_KEY?: string | undefined;
   readonly STRIPE_TEAM_PRICE_ID?: string | undefined;
   readonly STRIPE_TEAM_YEARLY_PRICE_ID?: string | undefined;
+  readonly STRIPE_METER_EVENTS?: string | undefined;
   readonly RELAY_PUBLIC_URL?: string | undefined;
 }): { path: string; message: string }[] {
   const yearly = e.STRIPE_TEAM_YEARLY_PRICE_ID;
@@ -1761,6 +1765,7 @@ function checkoutIssues(e: {
       ? []
       : [{ path: 'STRIPE_SECRET_KEY', message: 'is required with STRIPE_TEAM_PRICE_ID' }];
   }
+  if (e.STRIPE_TEAM_PRICE_ID === undefined && e.STRIPE_METER_EVENTS !== undefined) return [];
   return [
     ...(e.STRIPE_TEAM_PRICE_ID === undefined
       ? [{ path: 'STRIPE_TEAM_PRICE_ID', message: 'is required with STRIPE_SECRET_KEY' }]
