@@ -301,6 +301,8 @@ export interface ApiKeysTable {
   last_used_at: Timestamp | null;
   /** The tenant whose runs the key starts (REQ-384); null for an untenanted key. */
   tenant: Generated<string | null>;
+  /** The org removal whose undo may bring it back; any revoke through the keys api clears it. */
+  removal_id: Generated<string | null>;
 }
 
 export interface UserCredentialsTable {

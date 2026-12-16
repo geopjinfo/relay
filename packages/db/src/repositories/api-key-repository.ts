@@ -156,6 +156,16 @@ export function createApiKeyRepository(
         .where('revoked_at', 'is', null)
         .executeTakeFirst();
       if (Number(res.numUpdatedRows) === 1) return 'revoked';
+      // Revoked by an org removal already: this revoke still counts, so its undo can't bring it back.
+      const held = await db
+        .updateTable('api_keys')
+        .set({ removal_id: null })
+        .where('id', '=', id)
+        .where('workspace_id', '=', ws)
+        .where('revoked_at', 'is not', null)
+        .where('removal_id', 'is not', null)
+        .executeTakeFirst();
+      if (Number(held.numUpdatedRows) === 1) return 'already_revoked';
       const found = await db
         .selectFrom('api_keys')
         .select('id')

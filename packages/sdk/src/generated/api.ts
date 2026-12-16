@@ -1,6 +1,6 @@
 // Generated from apps/api/openapi.production.json by openapi-typescript. Do not edit:
 // run `pnpm openapi:update` after a route change (REQ-228).
-// Stamp: source 573252d9450336ccb26309faceb9e3e510b30120e5eca38d9d4cde6501f1d699, body 64c0b94a03e9cd28560306389f263a388ccf30c18151f41f8a3c0a77a9d6b861.
+// Stamp: source 72c8743703cb9698c182532d3634292898b67f85d2615ddf389e1582d66551bf, body 0e5afbd3427aeb402cf4503a8a17eb1580d59ce71354bbbbfce20c55b0a5050a.
 
 export interface paths {
   '/account': {
@@ -20384,12 +20384,14 @@ export interface paths {
       requestBody?: never;
       responses: {
         /** @description Default Response */
-        204: {
+        200: {
           headers: {
             [name: string]: unknown;
           };
           content: {
-            'application/json': Record<string, never> | null;
+            'application/json': {
+              removal_id: string | null;
+            };
           };
         };
         /** @description Default Response */
@@ -20696,7 +20698,9 @@ export interface paths {
     put?: never;
     post: {
       parameters: {
-        query?: never;
+        query?: {
+          removal_id?: string;
+        };
         header?: never;
         path: {
           slug: string;
