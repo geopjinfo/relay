@@ -265,7 +265,7 @@ describe('writes and placeholders across a switch (REQ-718)', () => {
         () =>
           useMutation({
             meta,
-            mutationFn: async () => (await done.promise).json() as Promise<unknown>,
+            mutationFn: async (): Promise<unknown> => (await done.promise).json(),
             onSuccess: (org) => {
               queryClient.setQueryData(key, org);
             },

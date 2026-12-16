@@ -128,9 +128,7 @@ describe('/integrations/{name}/mark (production profile, RELAY_OPENAPI_IMPORT on
     );
     const pinned = await file(h, 'Pets', 'light', detail.mark?.sha256 ?? '');
     expect(pinned.statusCode, pinned.body).toBe(200);
-    const vary = String(pinned.headers.vary ?? '')
-      .toLowerCase()
-      .split(/\s*,\s*/);
+    const vary = (pinned.headers.vary ?? '').toLowerCase().split(/\s*,\s*/);
     expect(vary).toEqual(expect.arrayContaining(['cookie', 'authorization']));
   });
 
