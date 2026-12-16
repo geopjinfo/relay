@@ -5,6 +5,18 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- The `relay` CLI no longer sends a token over plain http to a remote host: `RELAY_URL`, a saved login, `relay login --url` and `GITHUB_API_URL` need `https` unless the host is loopback (REQ-502, REQ-505, D-3458, #1618).
+- `relay preview` redacts a credential header at any depth, such as an agent tool's `request.headers`, before its diff reaches a report or comment (REQ-505, D-3458, #1618).
+- `relay pull` and `pull --all` no longer write through a symlink out of the checkout; such a file or folder is named and skipped. An explicit `--out` is unchanged (REQ-502, D-3458, #1618).
+- A Git deploy whose file differs from the commit it would record, such as an edit hidden by skip-worktree, is refused like an uncommitted edit (REQ-504, D-3458, #1618).
+- TrustDesk refuses a plain-http `TRUSTDESK_RELAY_URL` unless the host is loopback or named in the new `TRUSTDESK_RELAY_HTTP_HOSTS`, which `compose.yaml` sets to its private `api` (REQ-541, D-3458, #1618).
+- `eval:suites --api`, the triage and TrustDesk evals and the support desk bridge refuse a plain-http target outside loopback, and the bridge now passes the console tab's selected workspace to both Relay checks (REQ-500, REQ-116, REQ-549, REQ-548, D-3458, #1618).
+- The chaos controller and gate answer 400 to a request target that is not a URL instead of exiting; the gate takes one kill at a time, counts its gap from the kill, and retries a failed restart with a doubling delay (REQ-491, REQ-490, D-3458, #1618).
+- An org import refuses a row line holding two row objects and a workspace with no default project, and in multi mode a suspended org's webhook deliveries stay pending until the hold is lifted (REQ-769, REQ-780, D-3458, #1618).
+- OpenAPI import no longer charges skipped operations against the output cap, and its diff reports any edit to `oneOf` branches as breaking (REQ-493, REQ-495, D-3458, #1618).
+- The simulated model in `relay test` and previews meets every `allOf` branch, so a schema whose later branch tightens a bound no longer fails its own preview (REQ-333, D-3458, #1618).
+
 ## [v2.0.2] - 2026-12-16
 
 ### Changed
