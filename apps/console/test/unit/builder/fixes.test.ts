@@ -397,6 +397,24 @@ describe('fixesFor approval_context_missing (REQ-322)', () => {
     expect(fixesFor(triage, finding, [SENSITIVE])).toEqual([]);
   });
 
+  it("REQ-322: no fix adds a step's output to an approval that runs before that step", () => {
+    // The refund reads a lookup that runs after the approval, so the message can't show it yet.
+    const late: WorkflowDefinition = {
+      ...hidden,
+      nodes: [
+        ...hidden.nodes.map((n) =>
+          n.id === 'refund_gate'
+            ? { ...n, next: 'lookup' }
+            : n.id === 'issue_refund'
+              ? { ...n, params: { ...n.params, order_id: '{{nodes.lookup.output.body.id}}' } }
+              : n,
+        ),
+        { id: 'lookup', type: 'delay', params: {}, next: 'issue_refund' },
+      ],
+    };
+    expect(fixesFor(late, finding, [SENSITIVE])).toEqual([]);
+  });
+
   it('REQ-322: every nearest approval that hides the value gets it', () => {
     // A second way to the refund through its own approval, which also shows nothing.
     const two: WorkflowDefinition = {

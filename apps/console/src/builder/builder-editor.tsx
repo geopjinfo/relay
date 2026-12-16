@@ -69,7 +69,7 @@ import { useLayoutSave } from './use-layout-save.js';
 import { useUndoHandler, useUndoHandlerWrites, writeUndoHandler } from './use-undo-handler.js';
 import { renameAnswerRefs, renameChoiceCompares } from './composer-rename.js';
 import { copySteps, parseClip, pasteSteps } from './clipboard.js';
-import { unshownAt } from './approval-context.js';
+import { readableAt, unshownAt } from './approval-context.js';
 import { type ApprovalData } from './approval-form.js';
 import { type ConditionData } from './condition-form.js';
 import {
@@ -782,8 +782,12 @@ export function BuilderEditor(props: {
     if (only === undefined || only.type !== 'approval') return undefined;
     const index = definition.nodes.indexOf(only);
     const next = only.next ?? null;
+    const unshown = index < 0 ? [] : unshownAt(definition, index, catalog.data?.nodes ?? []);
     return {
-      unshown: index < 0 ? [] : unshownAt(definition, index, catalog.data?.nodes ?? []),
+      unshown,
+      late: new Set(
+        unshown.filter((u) => !readableAt(definition, index, u.raw)).map((u) => u.path),
+      ),
       next,
       nextExists: next !== null && definition.nodes.some((n) => n.id === next),
     };

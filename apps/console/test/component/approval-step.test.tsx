@@ -139,6 +139,28 @@ describe('approval step settings (REQ-322)', () => {
     });
   });
 
+  it("REQ-322: a value made after the approval is listed but can't be added to its message", async () => {
+    const late: Workflow = {
+      ...workflow,
+      definition: {
+        ...workflow.definition,
+        nodes: workflow.definition.nodes.map((n) =>
+          n.id === 'issue_refund'
+            ? {
+                ...n,
+                params: { ...n.params, order_id: '{{nodes.notify_customer.output.delivered}}' },
+              }
+            : n,
+        ),
+      },
+    };
+    const { form } = await openGate(() => json(200, CLEAN), late);
+    const needs = within(form).getByRole('region', { name: 'What the approver needs to see' });
+    expect(needs).toHaveTextContent('used by issue_refund');
+    expect(needs).toHaveTextContent("Made after this approval, so its message can't show it.");
+    expect(addButtons(form)).toHaveLength(0);
+  });
+
   it('REQ-322: previews the message as the approver reads it, and says what each decision does', async () => {
     const { form, user } = await openGate(() => json(200, CLEAN));
     await user.click(within(form).getByText('What the approver sees'));
