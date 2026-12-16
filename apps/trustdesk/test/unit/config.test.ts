@@ -69,6 +69,15 @@ describe('trustdesk config', () => {
     ).toBe('https://r.example');
   });
 
+  it("REQ-269: the Relay URL that gets callers' bearer tokens is https, or http only to loopback or a service name", () => {
+    const load = (url: string) =>
+      loadTrustdeskConfig({ TRUSTDESK_DATABASE_URL: URL_OK, TRUSTDESK_RELAY_URL: url });
+    for (const url of ['https://r.example', 'http://127.0.0.1:8080', 'http://api:8080'])
+      expect(load(url).relay.baseUrl).toBe(url);
+    for (const url of ['http://relay.example', 'http://203.0.113.9:8080'])
+      expect(() => load(url), url).toThrow(ConfigError);
+  });
+
   it('REQ-545: the tool token is off unless set, and must be at least 32 characters', () => {
     expect(loadTrustdeskConfig({ TRUSTDESK_DATABASE_URL: URL_OK }).toolToken).toBeNull();
     expect(

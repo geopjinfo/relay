@@ -21,6 +21,19 @@ export const TRUSTDESK_ENV_SCHEMA = z.object({
       const u = URL.canParse(v) ? new URL(v) : undefined;
       return u?.username === '' && u.password === '';
     }, 'no credentials')
+    // Callers' bearer tokens go here. Relay's credentialTransportOk rule, kept local because
+    // TrustDesk shares no code with Relay: https, or http to loopback or a one-word service name.
+    .refine((v) => {
+      const u = URL.parse(v);
+      if (u === null || u.protocol === 'https:') return u !== null;
+      const host = u.hostname;
+      return (
+        host === 'localhost' ||
+        host === '[::1]' ||
+        /^127(?:\.\d{1,3}){3}$/.test(host) ||
+        /^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/.test(host)
+      );
+    }, 'https, or http only to loopback or a one-word service name such as http://api:8080')
     .default('http://127.0.0.1:8080'),
   TRUSTDESK_RELAY_TIMEOUT_MS: int(100, 30_000).default(3_000),
   // How long an accepted token is trusted before Relay is asked again; 0 asks every time.
