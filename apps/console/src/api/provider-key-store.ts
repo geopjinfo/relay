@@ -7,7 +7,8 @@ const KEY = 'relay.addons.provider_key';
 export interface ProviderKeyStore {
   get(): string | null;
   set(key: string): void;
-  clear(): void;
+  /** False when the tab's storage still holds the key, so the page never says it was forgotten. */
+  clear(): boolean;
 }
 
 export function createProviderKeyStore(storage: Storage | null): ProviderKeyStore {
@@ -34,6 +35,8 @@ export function createProviderKeyStore(storage: Storage | null): ProviderKeyStor
       safe((s) => {
         s.removeItem(KEY);
       }, undefined);
+      // Read back rather than trust the removal: a refused one throws, and safe() swallows it.
+      return safe((s) => s.getItem(KEY) === null, false);
     },
   };
 }
