@@ -15,7 +15,13 @@ import {
   type SecretCipher,
 } from '@relay/engine';
 import type { AuditSource } from '../lib/audit-source.js';
-import { codeChallenge, newConsentFlow, type ConsentFlow } from '../lib/oauth-consent-flow.js';
+import {
+  CONSENT_CALLBACK_PATH,
+  codeChallenge,
+  consentStarter,
+  newConsentFlow,
+  type ConsentFlow,
+} from '../lib/oauth-consent-flow.js';
 import { recordAudit } from './audit.js';
 import { fail, ok, type Result } from './result.js';
 import { workspaceOf, type WorkspaceRef } from '../tenancy/request-tenant.js';
@@ -68,7 +74,7 @@ export type ConsentOutcome =
 
 export interface ConnectionConsentService {
   /** Where to send the person, and the flow the cookie carries back. */
-  start(name: string): Promise<Result<{ authorizeUrl: string; flow: ConsentFlow }>>;
+  start(name: string, userId: string): Promise<Result<{ authorizeUrl: string; flow: ConsentFlow }>>;
   finish(
     callback: ConsentCallback,
     flow: ConsentFlow | null,
@@ -98,7 +104,7 @@ export function createConnectionConsentService(deps: {
   const { cipher } = deps;
   // Read when used, so each request acts in its own workspace (REQ-711).
   const ws = (): string => workspaceOf(deps.workspaceId);
-  const redirectUri = (base: string) => `${base}/connections/oauth/callback`;
+  const redirectUri = (base: string) => `${base}${CONSENT_CALLBACK_PATH}`;
 
   /** The current version of a consent connection that may be consented to, or why not. */
   async function consentable(connections: ConnectionRepository, name: string) {
@@ -115,7 +121,7 @@ export function createConnectionConsentService(deps: {
   }
 
   return {
-    async start(name) {
+    async start(name, userId) {
       const base = deps.publicUrl;
       if (base === null)
         return fail(
@@ -131,7 +137,7 @@ export function createConnectionConsentService(deps: {
       const clientId = config['client_id'];
       if (authorize === null || clientId === undefined)
         throw new Error(`connection ${name} version ${String(version)} has no authorize_url`);
-      const flow = newConsentFlow(name, version);
+      const flow = newConsentFlow(name, version, ws(), userId);
       const params = authorize.searchParams;
       params.set('response_type', 'code');
       params.set('client_id', clientId);
@@ -156,6 +162,12 @@ export function createConnectionConsentService(deps: {
       if (flow === null) return refused('consent_state_mismatch', 'no consent cookie', null);
       if (callback.state === undefined || callback.state !== flow.state)
         return refused('consent_state_mismatch', 'state differs from the cookie');
+      // A request that named another workspace than the one that started this consent.
+      if (flow.workspaceId !== ws())
+        return refused('consent_state_mismatch', 'started in another workspace');
+      // Someone else signed in to this browser since the consent began.
+      if (flow.starter !== consentStarter(userId))
+        return refused('consent_state_mismatch', 'started by another user');
       if (callback.error !== undefined) return refused('consent_denied', 'provider answered error');
       if (callback.code === undefined || callback.code === '')
         return refused('consent_exchange_failed', 'no code');
@@ -163,12 +175,12 @@ export function createConnectionConsentService(deps: {
       if (base === null) return refused('consent_unavailable', 'no public URL');
 
       // Read in one short transaction; nothing is opened or sent while it is open.
-      const read = await deps.uow.transaction(async ({ connections, secrets }) => {
+      const read = await deps.uow.transaction(async ({ connections, secrets, grants }) => {
         const found = await consentable(connections, flow.name);
-        return ok({ found, key: await secrets.readKey() });
+        return ok({ found, key: await secrets.readKey(), startedAt: await grants.now() });
       });
       if (!read.ok) return refused('consent_unavailable', read.error.message);
-      const { found, key } = read.value;
+      const { found, key, startedAt } = read.value;
       if (!found.ok) return refused('consent_version_changed', found.error.message);
       const current = found.value;
       if (current.version !== flow.version)
@@ -222,16 +234,26 @@ export function createConnectionConsentService(deps: {
                 ok: true,
                 value: refused('consent_version_changed', 'changed during the exchange'),
               };
-            await grants.grant(ws(), {
-              name: flow.name,
-              clientId,
-              tokenUrl,
-              version: flow.version,
-              grantedBy: userId,
-              access,
-              expiresInSeconds: got.expiresInSeconds,
-              refresh,
-            });
+            const stored = await grants.grant(
+              ws(),
+              {
+                name: flow.name,
+                clientId,
+                tokenUrl,
+                version: flow.version,
+                grantedBy: userId,
+                access,
+                expiresInSeconds: got.expiresInSeconds,
+                refresh,
+              },
+              startedAt,
+            );
+            // A disconnect that lands while the code exchange is under way wins; Connect starts afresh.
+            if (!stored)
+              return {
+                ok: true,
+                value: refused('consent_version_changed', 'disconnected during the exchange'),
+              };
             // REQ-215: who consented, on which version, and whether a refresh token came; no token.
             await recordAudit(audit, source, {
               area: 'secrets',

@@ -17,6 +17,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Changing an org SSO provider's issuer or client ID now needs its client secret again, so the old secret is never sent to the new provider (REQ-736, D-3434, #1605; migration 0221).
 - Using only the account, org, access policy or org SSO pages now keeps a session alive, as workspace pages do, instead of signing you out at the idle limit; as there, a refused request doesn't count (REQ-211, D-3434, #1605).
 - With a Turnstile site key set, the sign-up form now shows the check and sends its token, instead of every email sign-up being refused (REQ-724, D-3434, #1605).
+- An OAuth2 consent now finishes in the workspace that started it (REQ-466, D-3435, #1606). In multi mode the provider's redirect used to act in the last-used workspace, so a consent started in one workspace could store its grant in another with a connection of the same name; a callback that names another workspace, or comes from another person signed in to the same browser since the consent began, is now refused before the code is exchanged. A disconnect that lands while a consent's code exchange is under way now wins instead of being overwritten by the grant (approving at the provider after disconnecting is still a fresh consent), and a worker no longer sends a refresh token from a consent for another client id or token URL that replaced the grant mid-refresh.
 
 ## [v2.0.2] - 2026-12-16
 

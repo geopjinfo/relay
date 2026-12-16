@@ -60,7 +60,8 @@ function grantUow(): UnitOfWork<{ readonly connectionGrants: ConnectionGrantRepo
   };
   const connectionGrants: ConnectionGrantRepository = {
     consent: () => Promise.resolve({ status: 'none' }),
-    grant: () => Promise.resolve(),
+    now: () => Promise.resolve(new Date()),
+    grant: () => Promise.resolve(true),
     disconnect: () => Promise.resolve(false),
     read: () => Promise.resolve(grant),
     claim: () => Promise.resolve({ refresh }),
