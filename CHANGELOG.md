@@ -5,6 +5,13 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- Settings that loaded but could not work now stop the api or Prism-lite at startup, naming the variable (REQ-073, REQ-107, REQ-127, REQ-419, REQ-461, REQ-771, D-3459, #1619): `API_DRAIN_MS`, `AI_TIMEOUT_MS`, `PRISM_SWEEP_MS` and `PRISM_ATTEMPT_TIMEOUT_MS` above 2,147,483,647 ms, which Node's timers fire at once or throw on; an `AI_GATEWAY_ADMIN_URL` with a query or fragment, or a `RELAY_PUBLIC_URL` with an empty `?` or `#`, which swallowed the paths joined onto them (Slack and Teams now read the validated public URL too); and a `STRIPE_WEBHOOK_SECRET` that splits into no secret or a short one, which made the webhook refuse every delivery.
+- The Prism-lite image now carries `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.md` like the other images, and `NOTICE` names the api and worker as the images with `pack/data` (REQ-485, D-3459, #1619).
+- The org gateway's `prism-migrate` on the VPS runs under the production profile, so it refuses an index build that was not prebuilt instead of blocking gateway writes while it builds (REQ-719, D-3459, #1619).
+- The per-org KEK runbook no longer says destroying the KEK closes every backup: a backup taken before the org's keys moved under its KEK still opens under the install KEK until it ages out (REQ-763, D-3459, #1619).
+- A `pnpm db:backup <dir>` dump outside `backups/` is now gitignored, and no dump enters an image build context (REQ-205, D-3459, #1619).
+
 ## [v2.0.2] - 2026-12-16
 
 ### Changed

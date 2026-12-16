@@ -395,6 +395,7 @@ REQ-101's criteria cover the endpoint, catalog-only output, approval before `ord
 - It starts only under `docker compose --profile addons`. Core compose with `AI_PROVIDER=mock` never starts or needs it.
 - It has its own package.json and no imports from `packages/engine`. Storage: its own `prism` schema and migrations in the same Postgres server, tracked in `prism.pgmigrations`, leaving Relay's tables and migrations unchanged (D-235).
 - The graded suite gives the same results with it on or off.
+- `PRISM_SWEEP_MS` and `PRISM_ATTEMPT_TIMEOUT_MS` above 2,147,483,647 ms stop Prism-lite at startup, so a sweep never reruns at once and an attempt timer never throws.
 
 ### Relay MCP server (under REQ-130)
 
@@ -571,6 +572,7 @@ Criteria from the production-readiness additions to the SAD: quality targets, da
 - On SIGTERM the api stops accepting connections and lets in-flight requests finish, up to `API_DRAIN_MS`; then it closes the pool and the OTel SDK and exits 0.
 - The draining flag is set before `fastify.close()` is called, and from that moment `GET /ready` returns 503 `draining`; `GET /health` keeps returning 200 until the process exits.
 - A second SIGTERM during the drain exits at once with a non-zero code.
+- `API_DRAIN_MS` and the compiler's `AI_TIMEOUT_MS` above 2,147,483,647 ms, the longest delay Node's timers take, stop the api at startup instead of firing at once or throwing.
 
 ### REQ-074 Database session guards and pool budget (G, SAD §13.1.2, §13.1.5)
 - Every pool connection has `statement_timeout`, `idle_in_transaction_session_timeout` and `application_name` set from config (`relay-api`, `relay-worker:<id>`), and the api pool also has `lock_timeout`. `SHOW` inside a test transaction returns the configured values.
@@ -777,6 +779,7 @@ Depends on REQ-208. Decision D-730.
 - `pnpm ci:local` runs `req:coverage --strict`, so a Must Have with no test fails the gate. It counts the graded Musts and every v2 and v3 Must, except a Must whose traceability row is `manual` (D-2643).
 - A nightly GitHub workflow runs `pnpm gate:graded` in full (graded suite, images, stack, smoke, duplication check, kill -9 and two-worker drills) on main, and can be started by hand.
 - `pnpm db:backup [dir]` writes `relay-<UTC>.dump` with `pg_dump -Fc`, checks it with `pg_restore --list`, and keeps it at mode 0600 in a 0700 directory; an empty dump fails and leaves nothing. `backups/` is gitignored.
+- A `relay-*.dump` file is gitignored in any directory, and `.dockerignore` keeps `backups` and every `relay-*.dump` out of the image build context.
 - `pnpm db:restore <file> --yes` drops the volume, restores into Postgres alone, then starts the stack; without `--yes`, or with a missing or empty file, it changes nothing.
 - The worker image's healthcheck is already built (REQ-046).
 
@@ -2482,6 +2485,7 @@ Depends on REQ-211, REQ-216 and REQ-430. Decision D-689.
 - `pnpm notices` writes `THIRD_PARTY_NOTICES.md` from the installed production dependencies: one entry per name and licence, sorted, with its versions, source and each installed version's licence and `NOTICE` files (an Apache-2.0 package shows its `NOTICE` and only what its licence file adds to `LICENSE`). Relay's own packages are left out, and per-platform binaries are checked but not listed. A licence Apache-2.0 can't ship beside, alone or in an SPDX expression, stops it by name, and `pnpm test` fails while the file is stale.
 - `CONTRIBUTING.md` asks for a DCO 1.1 sign-off on every commit and sets the header policy: no per-file headers; a copied file keeps its own and is listed in `NOTICE`.
 - The README shows the licence, `relay --version` prints the version, licence and where the licence files are without calling the api, and the api, worker and TrustDesk images carry `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.md`. The landing-page footer comes with `apps/site`.
+- Every image built from an `apps/*/Dockerfile`, Prism-lite included, carries `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.md` in `/relay`, and `NOTICE` names the api and worker as the images that also contain `pack/data`.
 
 ### REQ-486 Hosted trial (v2 Should, G11)
 A public demo instance on the production profile with Mock AI, seeded data and a reset that clears each visitor's runs once it expires (D-1457, in place of the planned nightly reset), where a passwordless visitor starts the seeded workflows and acts only on the runs it started; one-click deploy templates; "Try it" on the landing page. Part one is the api (D-1454); part two the console "Try it" page and landing link; part three the reset and closed webhooks (D-1457); part four the Render and Railway templates; part five the hosted showcase trial on Render; part six the same trial on a shared VPS.
@@ -4213,6 +4217,7 @@ Depends on REQ-214, REQ-238, REQ-440 and REQ-460. Decisions D-1330 to D-1332 and
 
 Part one (link and identity):
 
+- A `RELAY_PUBLIC_URL` with a `?` or `#`, even an empty one, is refused like an http one, and Slack, Teams and Checkout build their links from the one validated form.
 - A Slack user is linked to one Relay user per workspace. An unlinked Slack user is offered a one-time code (32 random bytes, base64url) that works once, for 10 minutes by the database's clock; only its SHA-256 is stored, and a new code replaces the Slack user's unspent one, even when two are offered at once. Codes that ended over a day ago are swept on the next offer.
 - `POST /slack/links/preview` with `{"code"}` answers whose Slack account the code would link (team and user id, the Slack username and workspace domain as plain text, and the expiry) without spending it, so the console can ask the person to confirm it is their own account.
 - `POST /slack/links` with `{"code"}` spends the code for the signed-in person and answers 201 with the Slack team and user id. An unknown, spent or expired code is 422 `slack_link_invalid`; a malformed one is 400. Linking again moves the Slack account to the new person. `GET /slack/links` lists the person's links and `DELETE /slack/links/{teamId}/{slackUserId}` removes one (204, or 404 when it isn't theirs). Only a signed-in session may call these: the demo token gets 403 and no API key can call them.
@@ -4972,6 +4977,7 @@ Part three, prompt capture on the gateway (D-813):
 Part four, the api route (D-814):
 
 - With `RELAY_AI_GATEWAY` on, which needs `AI_GATEWAY_ADMIN_URL` and `AI_GATEWAY_ADMIN_TOKEN` (32+ characters, or `_FILE`), the api serves `GET /ai/requests`. With the flag off, and always under graded, the route is 404 and the graded OpenAPI document is unchanged.
+- An `AI_GATEWAY_ADMIN_URL` with a `?` or `#`, even an empty one, stops the api at startup, so the admin and wording paths always join onto its mount.
 - It needs `ai:read`: every workspace role and the demo token; never an API key (403); no credential is 401.
 - It takes part two's filters with the same rules or stricter ones (`from` and `to` in UTC only, `step_seq` up to 999,999,999), so a query it accepts the gateway accepts too; a bad query is 400 `invalid_request` and never reaches the gateway. It forwards the query with the admin token as a bearer, and the default limit, 50, explicitly.
 - A gateway page passes through only when every row matches the contract's row shape, with `cache-control: no-store`. A gateway 400 is the caller's 400 with the gateway's message. Anything else (unreachable, over the `AI_GATEWAY_TIMEOUT_MS` timeout, a 401 or 5xx, unparseable or unexpected JSON) is 500 `internal_error` with the api's generic message, which names neither the gateway nor its answer, and the log line carries a reason code, never the token or row text.
@@ -6316,6 +6322,7 @@ Part one (D-2074) is the Stripe client in `packages/clients`.
 
 Part two (D-2075) keeps each org's subscription from Stripe's webhook.
 - With `RELAY_BILLING` on (off by default, refused under graded, and refused without `STRIPE_WEBHOOK_SECRET`), `POST /billing/stripe/webhook` takes Stripe's events with no Relay credential: the `Stripe-Signature` over the exact bytes, checked with the REQ-469 verifier and its 5-minute window, is the credential. A missing signature is 401, a wrong or stale one 403; nothing is applied.
+- `STRIPE_WEBHOOK_SECRET` is checked after splitting on commas: at least one secret, each at least 16 characters, so a list of commas or a short entry stops the api.
 - Only `customer.subscription.created`, `.updated` and `.deleted` change anything; other event types and subscriptions without an `org_id` in their metadata answer 200 `ignored`.
 - Stripe's status folds into `active` (active, trialing), `past_due` (past_due, unpaid), `canceled` (canceled, incomplete_expired, or a deleted subscription) and `none` (anything else).
 - An active subscription whose `plan_key` is a self-serve catalog plan (REQ-770) sets that plan's limits on the org; a cancelled one drops the org to `free`; any other event leaves the plan.
@@ -6462,6 +6469,7 @@ Part four (D-3243, D-3244, D-3245): self-serve reviewers on the shared stack.
 - With `RELAY_SEED_DEMO=showcase` on the api, each new personal org (email or provider sign-up, never an invite) gets the demo org's workflows in its workspace, started after the account commits and not awaited, so the answer takes no longer than for a known address: the pack's seeds and the three showcases, through the same `seedDemoWorkflows` in `@relay/db` that `trial-org` uses, each webhook trigger with a fresh secret. A seeding fault is logged and leaves the account as made. Unset, the default, a new org starts empty, so self-host is unchanged.
 - Seeded `http_request` steps that name the single-mode forwarder's `http://localhost:9210` call `http://mock-world:9210` instead, so the runaway seed ends `max_steps_exceeded`, not `destination_blocked`. Migrate's own seeding is unchanged.
 - `RELAY_ORG_EGRESS_ALLOW` takes `*` in place of the org id: every org's leased runs reach the listed `host:port` pairs, with every part two address check kept; their sockets are shared across orgs, since all may reach the same pairs. A call outside a lease never does. Every other private, reserved or metadata address stays blocked for every org. `compose.trial-org.yaml` sets the api's `RELAY_SEED_DEMO=showcase` and the worker's default to `*=mock-world:9210,mock-github:9213`.
+- The gateway overlay's `prism-migrate` (`vps/compose.vps-org-gateway.yaml`) runs under `RELAY_PROFILE=production`, as the account overlay's does, so it refuses a pending request-log index build that was not prebuilt.
 
 ### REQ-784 Legal pages and abuse address (v3 Should, T8)
 Decision D-2104.
