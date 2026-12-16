@@ -31,15 +31,34 @@ const LINKS = ['next', 'on_true', 'on_false'] as const;
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
+const HEADER_GROUPS: ReadonlySet<string> = new Set(['headers', 'header']);
+
+// The api's read rule: `headers` and `header` groups at any depth, an agent tool's
+// `request.headers` included; past the depth cap the subtree goes whole.
+function credentialsIn(input: unknown, value: string, depth: number): unknown {
+  if (depth > CLIP_MAX_DEPTH) return value;
+  if (Array.isArray(input)) return input.map((v) => credentialsIn(v, value, depth + 1));
+  if (!isRecord(input)) return input;
+  const out: Record<string, unknown> = {};
+  for (const [key, v] of Object.entries(input)) {
+    if (!HEADER_GROUPS.has(key) || !isRecord(v)) {
+      out[key] = credentialsIn(v, value, depth + 1);
+      continue;
+    }
+    const safe: Record<string, unknown> = {};
+    for (const [name, h] of Object.entries(v)) {
+      safe[name] = CREDENTIAL_HEADER.test(name) ? value : credentialsIn(h, value, depth + 2);
+    }
+    out[key] = safe;
+  }
+  return out;
+}
+
 // Every credential header's value replaced: with REDACTED on copy, with '' on paste.
 function credentialsAs(node: NodeDef, value: string): NodeDef {
-  const headers = node.params?.['headers'];
-  if (node.params === undefined || !isRecord(headers)) return node;
-  const safe: Record<string, unknown> = {};
-  for (const [name, v] of Object.entries(headers)) {
-    safe[name] = CREDENTIAL_HEADER.test(name) ? value : v;
-  }
-  return { ...node, params: { ...node.params, headers: safe } };
+  if (node.params === undefined) return node;
+  const params = credentialsIn(node.params, value, 0);
+  return isRecord(params) ? { ...node, params } : node;
 }
 
 export function depthWithin(value: unknown, max: number): boolean {

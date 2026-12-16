@@ -225,12 +225,28 @@ const QUERY_NOT_LOGGED = new Set([
   '/auth/github/start',
 ]);
 
-// A capture URL's path is its credential (REQ-336): the request line logs the route only.
-const PATH_NOT_LOGGED = ['/capture/'];
+// A capture URL's path is its credential (REQ-336), as is an invite link's (REQ-732): the
+// request line logs the route only.
+const PATH_NOT_LOGGED = ['/capture/', '/invites/'];
+
+/**
+ * The path as the router matches it: `/auth/%67oogle/start` reaches the same handler as
+ * `/auth/google/start`, so it must meet the same rule. Null when it doesn't decode.
+ */
+function routedPath(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch (err) {
+    if (err instanceof URIError) return null;
+    throw err;
+  }
+}
 
 function loggedUrl(url: string): string | null {
   const q = url.indexOf('?');
-  const path = q === -1 ? url : url.slice(0, q);
+  const path = routedPath(q === -1 ? url : url.slice(0, q));
+  // A path that won't decode could still be routed somewhere protected: log nothing of it.
+  if (path === null) return REDACTED;
   const hidden = PATH_NOT_LOGGED.find((prefix) => path.startsWith(prefix));
   if (hidden !== undefined) return `${hidden}${REDACTED}`;
   if (q !== -1 && QUERY_NOT_LOGGED.has(path)) return `${path}?${REDACTED}`;

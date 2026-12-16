@@ -243,6 +243,27 @@ describe('Google and GitHub sign-in in multi mode (REQ-722, D-2134)', () => {
     expect(joined).toContain('/auth/google/callback?[Redacted]');
   });
 
+  it('REQ-722: a percent-encoded alias of a protected route reaches the same handler and logs no query', async () => {
+    const invite = `rly_inv_${randomBytes(32).toString('base64url')}`;
+    const code = `code_${randomUUID()}`;
+    const state = `state_${randomUUID()}`;
+    const start = await h.app.inject({
+      method: 'GET',
+      url: `/auth/%67oogle/start?invite=${invite}`,
+    });
+    expect(start.statusCode).toBe(
+      (await h.app.inject({ method: 'GET', url: `/auth/google/start?invite=${invite}` }))
+        .statusCode,
+    );
+    const back = await h.app.inject({
+      method: 'GET',
+      url: `/auth/%67oogle/callback?code=${code}&state=${state}`,
+    });
+    expect(back.statusCode).not.toBe(404);
+    const joined = logLines.join('\n');
+    for (const secret of [invite, code, state]) expect(joined).not.toContain(secret);
+  });
+
   it('REQ-722: a bad intent or invite answers 400', async () => {
     expect(
       (await h.app.inject({ method: 'GET', url: '/auth/google/start?intent=admin' })).statusCode,

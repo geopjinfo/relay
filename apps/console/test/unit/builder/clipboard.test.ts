@@ -234,3 +234,36 @@ describe('builder copy and paste', () => {
     });
   });
 });
+
+describe('builder copy and paste of every header group', () => {
+  const keyed: WorkflowDefinition = {
+    ...triage,
+    nodes: triage.nodes.map((n) =>
+      n.id === 'issue_refund'
+        ? {
+            ...n,
+            params: {
+              ...n.params,
+              header: { 'x-api-key': 'sk_live_op', Accept: 'json' },
+              tools: {
+                t: { request: { url: 'https://x', headers: { Authorization: 'Bearer tool' } } },
+              },
+            },
+          }
+        : n,
+    ),
+  };
+
+  it("REQ-316: a call_operation's header group and an agent tool's request headers copy redacted and paste empty", () => {
+    const text = copySteps(keyed, ['issue_refund']);
+    expect(text).not.toContain('sk_live_op');
+    expect(text).not.toContain('Bearer tool');
+    const [copied] = clipOf(text);
+    expect(copied?.params?.['header']).toEqual({ 'x-api-key': REDACTED, Accept: 'json' });
+    const result = pasteSteps(keyed, clipOf(text), { from: 'notify_customer', port: 'next' });
+    if (!result.ok) throw new Error(result.message);
+    const pasted = node(result.definition, 'issue_refund_copy');
+    expect(pasted?.params?.['header']).toEqual({ 'x-api-key': '', Accept: 'json' });
+    expect(JSON.stringify(pasted)).not.toContain(REDACTED);
+  });
+});

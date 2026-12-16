@@ -179,6 +179,7 @@ export {
 export {
   renderTemplate,
   resolveParams,
+  templateReferences,
   type ResolveResult,
   type TemplateError,
   type TemplateScope,
