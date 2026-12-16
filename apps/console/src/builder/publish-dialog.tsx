@@ -81,6 +81,7 @@ export function PublishDialog(props: {
   const [handlerDone, setHandlerDone] = useState<{
     key: string;
     stage: 'stored' | 'published';
+    revision: string | null;
   } | null>(null);
   const [state, setState] = useState<
     | { kind: 'idle' | 'sending' }
@@ -120,18 +121,21 @@ export function PublishDialog(props: {
       if (undo !== null && undo.save.kind === 'save') {
         const { key, write, handler } = undo.save;
         const done = handlerDone?.key === key ? handlerDone.stage : null;
+        // A write earlier in this dialog moved the handler on from the revision it was read at.
+        let handlerAt = handlerDone?.revision ?? undo.save.revision;
         if (done === null && write !== 'none') {
           // A create that went out earlier in this dialog left a workflow to update instead.
-          await handlerWrites.save(
+          handlerAt = await handlerWrites.save(
             undo.handlerId,
             handler,
             write === 'create' && handlerDone === null,
+            handlerAt,
           );
-          setHandlerDone({ key, stage: 'stored' });
+          setHandlerDone({ key, stage: 'stored', revision: handlerAt });
         }
         if (done !== 'published') {
-          await handlerWrites.publish(undo.handlerId);
-          setHandlerDone({ key, stage: 'published' });
+          const published = await handlerWrites.publish(undo.handlerId, handlerAt);
+          setHandlerDone({ key, stage: 'published', revision: published });
         }
       }
       let at = revision;
@@ -164,6 +168,8 @@ export function PublishDialog(props: {
         // The save and publish can't be called back once sent; the dialog stays to say how they end.
         if (state.kind === 'sending') return;
         setState({ kind: 'idle' });
+        // What the handler reached belongs to this try: by the next opening it may be a draft again.
+        setHandlerDone(null);
         props.onCancel();
       }}
       onSubmit={() => {

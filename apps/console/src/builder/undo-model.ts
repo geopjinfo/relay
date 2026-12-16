@@ -29,6 +29,8 @@ export interface StoredHandler {
   readonly definition: UndoHandlerInput & { readonly limits?: unknown };
   /** False while the stored definition is a draft that triggers don't run yet. */
   readonly published: boolean;
+  /** The handler's `updated_at` when read: its writes' If-Match. */
+  readonly revision: string;
 }
 
 /** The catalog's requires_approval by type, or null while the catalog loads. */
@@ -138,6 +140,8 @@ export type UndoSave =
       readonly handler: WorkflowDefinition;
       /** Stable across renders, so a retry can tell what already went out. */
       readonly key: string;
+      /** The stored handler's revision, null when there is none to build on yet. */
+      readonly revision: string | null;
     };
 
 /** The compiled handler in the shape the api's create and update take. */
@@ -197,7 +201,12 @@ export function undoSaveOf(
   }
   const key = shape(res.definition);
   const handler = asWorkflow(res.definition);
-  if (saved === null) return { kind: 'save', write: 'create', handler, key };
-  if (shape(saved.definition) !== key) return { kind: 'save', write: 'update', handler, key };
-  return saved.published ? { kind: 'unchanged' } : { kind: 'save', write: 'none', handler, key };
+  if (saved === null) return { kind: 'save', write: 'create', handler, key, revision: null };
+  const { revision } = saved;
+  if (shape(saved.definition) !== key) {
+    return { kind: 'save', write: 'update', handler, key, revision };
+  }
+  return saved.published
+    ? { kind: 'unchanged' }
+    : { kind: 'save', write: 'none', handler, key, revision };
 }

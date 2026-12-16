@@ -58,6 +58,7 @@ function compiled(undos: Record<string, UndoAction>) {
 const stored = (definition: StoredHandler['definition'], published = true): StoredHandler => ({
   definition,
   published,
+  revision: '2026-12-01T10:00:00.000Z',
 });
 
 describe('undo actions in the builder (REQ-583 part two)', () => {

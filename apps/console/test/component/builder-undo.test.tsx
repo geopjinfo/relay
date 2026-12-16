@@ -64,6 +64,9 @@ const bodyOf = (call: Recorded | undefined): WorkflowDefinition => {
   return WorkflowDefinition.parse(JSON.parse(call.body));
 };
 
+const callTo = (calls: readonly Recorded[], method: string, path: string) =>
+  calls.filter((c) => c.method === method && c.path === path);
+
 const asWorkflow = (definition: WorkflowDefinition, status: Workflow['status']): Workflow =>
   Workflow.parse({ ...workflow, id: definition.id, status, definition });
 
@@ -237,6 +240,172 @@ describe('builder Undo with (REQ-583 part two)', () => {
     expect(writes.map((c) => `${c.method} ${c.path}`)).toEqual([
       'POST /workflows',
       `POST /workflows/${HANDLER}/publish`,
+      `POST /workflows/${HANDLER}/publish`,
+      `PUT /workflows/${WF}`,
+      `POST /workflows/${WF}/publish`,
+    ]);
+  });
+
+  it('REQ-583: the handler update and publish each carry the revision they were read at', async () => {
+    const compiled = compileUndoHandler(
+      workflow.definition,
+      { issue_refund: { type: 'order_action', params: { action: 'old_undo' } } },
+      { id: HANDLER, requiresApproval: () => false },
+    );
+    if (!compiled.ok) throw new Error('compile failed');
+    const read = {
+      ...asWorkflow(WorkflowDefinition.parse(compiled.definition), 'published'),
+      updated_at: '2026-12-01T10:00:00.000Z',
+    };
+    const { user, section, calls } = await openRefund({
+      [`GET /workflows/${HANDLER}`]: () => json(200, read),
+      [`GET /workflows/${HANDLER}/versions`]: () =>
+        json(200, {
+          workflow_id: HANDLER,
+          published_version: 1,
+          draft_changed: false,
+          versions: [],
+          next_before: null,
+        }),
+      [`PUT /workflows/${HANDLER}`]: (call) =>
+        json(200, {
+          ...asWorkflow(bodyOf(call), 'draft'),
+          updated_at: '2026-12-01T10:05:00.000Z',
+        }),
+      [`POST /workflows/${HANDLER}/publish`]: () => json(200, read),
+      [`PUT /workflows/${WF}`]: (call) => json(200, asWorkflow(bodyOf(call), 'draft')),
+      [`POST /workflows/${WF}/publish`]: () => json(200, workflow),
+    });
+    await within(section).findByText(/this step can be reversed, newest first/);
+    await user.selectOptions(
+      within(section).getByRole('combobox', { name: 'Step that undoes this' }),
+      'order_action',
+    );
+    await user.click(within(section).getByRole('button', { name: 'Add undo' }));
+    await user.type(within(section).getByRole('textbox', { name: /action/i }), 'cancel_refund');
+    await user.click(screen.getByRole('button', { name: 'Publish…' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Publish workflow' });
+    const send = within(dialog).getByRole('button', { name: 'Publish' });
+    await waitFor(() => {
+      expect(send).toBeEnabled();
+    });
+    await user.click(send);
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    const put = callTo(calls, 'PUT', `/workflows/${HANDLER}`);
+    const publish = callTo(calls, 'POST', `/workflows/${HANDLER}/publish`);
+    expect(put[0]?.headers.get('if-match')).toBe('"2026-12-01T10:00:00.000Z"');
+    expect(publish[0]?.headers.get('if-match')).toBe('"2026-12-01T10:05:00.000Z"');
+  });
+
+  it('REQ-583: a live-edited handler draft that never published is published with the source', async () => {
+    const compiled = compileUndoHandler(
+      workflow.definition,
+      { issue_refund: { type: 'order_action', params: { action: 'cancel_refund' } } },
+      { id: HANDLER, requiresApproval: () => false },
+    );
+    if (!compiled.ok) throw new Error('compile failed');
+    const routed = asWorkflow(
+      { ...workflow.definition, on_failure: { workflow_id: HANDLER } },
+      'published',
+    );
+    const { user, section, calls } = await openRefund(
+      {
+        // Live edit keeps the status published while the stored definition is a newer draft.
+        [`GET /workflows/${HANDLER}`]: () =>
+          json(200, asWorkflow(WorkflowDefinition.parse(compiled.definition), 'published')),
+        [`GET /workflows/${HANDLER}/versions`]: () =>
+          json(200, {
+            workflow_id: HANDLER,
+            published_version: 1,
+            draft_changed: true,
+            versions: [],
+            next_before: null,
+          }),
+        [`POST /workflows/${HANDLER}/publish`]: () => json(200, workflow),
+        [`POST /workflows/${WF}/publish`]: () => json(200, routed),
+      },
+      routed,
+    );
+    expect(await within(section).findByText('Undone with: order_action')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Publish…' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Publish workflow' });
+    expect(
+      await within(dialog).findByText(new RegExp(`undo handler ${HANDLER} first`)),
+    ).toBeVisible();
+    const send = within(dialog).getByRole('button', { name: 'Publish' });
+    await waitFor(() => {
+      expect(send).toBeEnabled();
+    });
+    await user.click(send);
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    const writes = calls.filter((c) => c.method !== 'GET' && c.path !== '/workflows/validate');
+    expect(writes.map((c) => `${c.method} ${c.path}`)).toEqual([
+      `POST /workflows/${HANDLER}/publish`,
+      `POST /workflows/${WF}/publish`,
+    ]);
+  });
+
+  it('REQ-583: reopening Publish publishes a handler that went back to draft since the last try', async () => {
+    let kept: Workflow | null = null;
+    let sourceSaves = 0;
+    const { user, section, calls } = await openRefund({
+      [`GET /workflows/${HANDLER}`]: () =>
+        kept === null ? apiError(404, 'not_found', 'no workflow') : json(200, kept),
+      'POST /workflows': (call) => {
+        kept = asWorkflow(bodyOf(call), 'draft');
+        return json(201, kept);
+      },
+      // Another console saves the same handler straight after, so it reads back as a draft.
+      [`POST /workflows/${HANDLER}/publish`]: () =>
+        kept === null ? apiError(404, 'not_found', 'no workflow') : json(200, kept),
+      [`PUT /workflows/${WF}`]: (call) => {
+        sourceSaves += 1;
+        return sourceSaves === 1
+          ? apiError(503, 'unavailable', 'Try again.')
+          : json(200, asWorkflow(bodyOf(call), 'draft'));
+      },
+      [`POST /workflows/${WF}/publish`]: () => json(200, workflow),
+    });
+    await within(section).findByText(/this step can be reversed, newest first/);
+    await user.selectOptions(
+      within(section).getByRole('combobox', { name: 'Step that undoes this' }),
+      'order_action',
+    );
+    await user.click(within(section).getByRole('button', { name: 'Add undo' }));
+    await user.click(screen.getByRole('button', { name: 'Publish…' }));
+    let dialog = await screen.findByRole('alertdialog', { name: 'Publish workflow' });
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: 'Publish' })).toBeEnabled();
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Publish' }));
+    await waitFor(() => {
+      expect(sourceSaves).toBe(1);
+    });
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    await user.click(screen.getByRole('button', { name: 'Publish…' }));
+    dialog = await screen.findByRole('alertdialog', { name: 'Publish workflow' });
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: 'Publish' })).toBeEnabled();
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Publish' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    const writes = calls.filter((c) => c.method !== 'GET' && c.path !== '/workflows/validate');
+    expect(writes.map((c) => `${c.method} ${c.path}`)).toEqual([
+      'POST /workflows',
+      `POST /workflows/${HANDLER}/publish`,
+      `PUT /workflows/${WF}`,
       `POST /workflows/${HANDLER}/publish`,
       `PUT /workflows/${WF}`,
       `POST /workflows/${WF}/publish`,
