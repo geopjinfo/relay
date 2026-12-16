@@ -65,6 +65,8 @@ export interface RequestOptions {
   idempotencyKey?: string;
   /** The answer is NDJSON (`POST /sandbox/simulate`): the body is one parsed value per line. */
   ndjson?: boolean;
+  /** The answer is a file (an audit export): the body is its text as received. */
+  file?: boolean;
   /**
    * Sent as `If-Match`: the builder draft revision a save, commit or discard replaces (REQ-314),
    * or the workflow `updated_at` a save or publish was read at (REQ-323).
@@ -195,7 +197,11 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
       const generation = deps.sessionGeneration?.();
       const headers: Record<string, string> = {
         accept:
-          options.ndjson === true ? 'application/x-ndjson, application/json' : 'application/json',
+          options.file === true
+            ? '*/*'
+            : options.ndjson === true
+              ? 'application/x-ndjson, application/json'
+              : 'application/json',
         'x-request-id': requestId,
         // A signed-in change must carry it (REQ-217); only script on this origin can add it.
         'x-relay-csrf': '1',
@@ -247,8 +253,8 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
       const shownId = response.headers.get('x-request-id') ?? requestId;
       // Errors are contract JSON whatever was asked for.
       const body = response.ok && options.ndjson === true ? parseNdjson(text) : parseBody(text);
-      if (response.ok && body.kind !== 'not_json') {
-        const value = body.kind === 'json' ? body.value : undefined;
+      if (response.ok && (options.file === true || body.kind !== 'not_json')) {
+        const value = options.file === true ? text : body.kind === 'json' ? body.value : undefined;
         const header = response.headers.get(RUN_EVENT_SESSION_HEADER);
         const session = header === null ? undefined : RunEventSession.safeParse(header);
         // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the console imports contract types only, so this is the one place a body takes its contract type; the api's contract tests (REQ-085) hold the shape.
