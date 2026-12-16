@@ -277,6 +277,32 @@ describe('schedules (REQ-233)', () => {
     expect(ErrorBody.parse(JSON.parse(res.body)).error.code).toBe('not_found');
   });
 
+  it('REQ-233: a save back to draft while publish waits for the row restarts the schedule from now', async () => {
+    await publish('wf_s_draft_race');
+    let waiting: ReturnType<typeof send> | undefined;
+    // The held update stands in for a PUT of the same definition (live edit off) after publish's
+    // read, with an occurrence from the draft period left on the schedule.
+    await prod.db.transaction().execute(async (trx) => {
+      await sql`UPDATE workflows SET status = 'draft', published_version = NULL,
+                       updated_at = updated_at + interval '1 second'
+                 WHERE id = 'wf_s_draft_race'`.execute(trx);
+      await sql`UPDATE schedules SET next_fire_at = now() - interval '10 minutes'
+                 WHERE workflow_id = 'wf_s_draft_race'`.execute(trx);
+      waiting = send(prod, 'POST', '/workflows/wf_s_draft_race/publish');
+      for (let i = 0; i < 100; i += 1) {
+        const row = await sql<{ n: number }>`SELECT count(*)::int AS n FROM pg_stat_activity
+          WHERE wait_event_type = 'Lock'`.execute(prod.db);
+        if ((row.rows[0]?.n ?? 0) > 0) return;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      throw new Error('publish never waited on the held row');
+    });
+    if (waiting === undefined) throw new Error('the publish never started');
+    expect((await waiting).statusCode).toBe(200);
+    const back = await scheduleOf('wf_s_draft_race');
+    expect(new Date(back.next_fire_at ?? 0).getTime()).toBeGreaterThan(Date.now() - 1_000);
+  });
+
   it('REQ-233: at start the scheduler reconciles: a published schedule without a row gets one, a stale row goes and never fires', async () => {
     const scheduler = prod.scheduler;
     if (scheduler === undefined) throw new Error('the production harness has no scheduler');

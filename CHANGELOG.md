@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- A publish can no longer go through on a stale revision or check a draft it doesn't publish (REQ-323, D-3453, #1613). `POST /workflows/{id}/publish` with `If-Match` now compares the revision again under the workflow row's lock, so a save of the same definition made while publish validated is a 409 `revision_conflict`; a schedule restarts from now when that save had moved the workflow back to draft; and a save made after the pre-publish checks read the draft (a new retrieve, code, agent or pinned operation step) is a 409 `workflow_changed` instead of a publish with those steps unchecked.
+
 ## [v2.0.2] - 2026-12-16
 
 ### Changed
