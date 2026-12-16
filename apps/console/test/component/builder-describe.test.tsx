@@ -7,9 +7,9 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import {
   BuilderDraftRequest,
+  WorkflowDefinition,
   WorkflowUiRequest,
   type ValidateResponse,
-  type WorkflowDefinition,
   type WorkflowUi,
 } from '@relay/contract';
 import { stepPrint } from '../../src/builder/drafted-steps.js';
@@ -332,7 +332,11 @@ describe('describe into a builder draft', () => {
       'GET /catalog': () => json(200, { nodes: [action('notify')], triggers: [] }),
       [`GET /workflows/${handlerId}`]: () => apiError(404, 'not_found', 'no workflow'),
       'POST /workflows': (call) =>
-        json(201, { ...workflow, id: handlerId, definition: JSON.parse(call.body ?? '{}') }),
+        json(201, {
+          ...workflow,
+          id: handlerId,
+          definition: WorkflowDefinition.parse(JSON.parse(call.body ?? '{}')),
+        }),
       [`POST /workflows/${handlerId}/publish`]: () => json(200, { ...workflow, id: handlerId }),
       [`POST /workflows/${WF}/builder/draft/compile`]: () => json(200, described(1)),
       [`PUT /workflows/${WF}/builder/draft`]: () =>

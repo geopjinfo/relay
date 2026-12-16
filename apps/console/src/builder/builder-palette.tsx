@@ -108,6 +108,7 @@ function Palette(props: {
       chosen !== undefined &&
       // The Enter that confirms IME text belongs to the IME: Safari flags it only by keyCode 229.
       !e.nativeEvent.isComposing &&
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- Safari's only IME signal on this keydown.
       e.nativeEvent.keyCode !== 229
     ) {
       e.preventDefault();
