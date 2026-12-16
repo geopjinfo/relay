@@ -28,10 +28,11 @@ export const TRUSTDESK_ENV_SCHEMA = z.object({
       if (u === null || u.protocol === 'https:') return u !== null;
       const host = u.hostname;
       return (
-        host === 'localhost' ||
-        host === '[::1]' ||
-        /^127(?:\.\d{1,3}){3}$/.test(host) ||
-        /^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/.test(host)
+        u.protocol === 'http:' &&
+        (host === 'localhost' ||
+          host === '[::1]' ||
+          /^127(?:\.\d{1,3}){3}$/.test(host) ||
+          /^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/.test(host))
       );
     }, 'https, or http only to loopback or a one-word service name such as http://api:8080')
     .default('http://127.0.0.1:8080'),

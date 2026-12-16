@@ -61,8 +61,17 @@ function readLogin(path: string): SavedLogin | null | string {
     return err instanceof Error ? `${problem} (${err.message})` : problem;
   }
   try {
-    const parsed = SAVED_LOGIN.safeParse(JSON.parse(text));
+    const data: unknown = JSON.parse(text);
+    const parsed = SAVED_LOGIN.safeParse(data);
     if (parsed.success) return parsed.data;
+    // A login saved before the rule (D-3438) is well formed, so say why it's refused instead.
+    const plain = z.object({ url: z.url() }).safeParse(data);
+    if (
+      plain.success &&
+      plain.data.url.startsWith('http:') &&
+      !credentialTransportOk(plain.data.url)
+    )
+      return `ignoring ${path}: ${plain.data.url} would send the token over plain http to a public host; run relay login --url with an https url`;
   } catch {
     // Falls through to the problem: a hand-edited file that isn't JSON.
   }

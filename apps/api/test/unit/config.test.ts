@@ -651,6 +651,14 @@ describe('api config', () => {
     expect(errorFor({ ...compiler, AI_BASE_URL: 'http://api.openai.com/v1' }).variables).toEqual([
       'AI_BASE_URL',
     ]);
+    // No key goes out with the compiler off, with or without AI_API_KEY.
+    for (const env of [
+      { ...compiler, NL_COMPILER_ENABLED: 'false' },
+      { ...compiler, NL_COMPILER_ENABLED: 'false', AI_API_KEY: undefined },
+    ])
+      expect(() =>
+        loadApiConfig({ ...env, AI_BASE_URL: 'http://api.openai.com/v1' }),
+      ).not.toThrow();
     const gateway = {
       ...BASE,
       RELAY_DEMO_TOKEN: STRONG,

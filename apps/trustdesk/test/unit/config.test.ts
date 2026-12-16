@@ -78,6 +78,37 @@ describe('trustdesk config', () => {
       expect(() => load(url), url).toThrow(ConfigError);
   });
 
+  // The engine's credentialTransportOk cases (packages/engine/test/unit/secrets/
+  // credential-transport.test.ts), copied because TrustDesk may not depend on the engine.
+  it('REQ-269: the Relay URL check gives the same answers as the engine rule it copies', () => {
+    const load = (url: string) =>
+      loadTrustdeskConfig({ TRUSTDESK_DATABASE_URL: URL_OK, TRUSTDESK_RELAY_URL: url });
+    for (const ok of [
+      'https://api.example.com/v1',
+      'https://93.184.216.34',
+      'http://localhost:9001/v1',
+      'http://127.0.0.1:8080',
+      'http://127.9.0.1',
+      'http://[::1]:8090',
+      'http://api:8080',
+      'http://prism-lite:8090/v1',
+      'http://relay-trial-chaos-x1y2:9213',
+    ])
+      expect(() => load(ok), ok).not.toThrow();
+    for (const refused of [
+      'http://api.example.com/v1',
+      'http://gateway.example/v1',
+      'http://93.184.216.34:80',
+      'http://10.0.0.5:8080',
+      'http://167772165',
+      'http://[2001:db8::1]',
+      'http://localhost.',
+      'ftp://api',
+      'not a url',
+    ])
+      expect(() => load(refused), refused).toThrow(ConfigError);
+  });
+
   it('REQ-545: the tool token is off unless set, and must be at least 32 characters', () => {
     expect(loadTrustdeskConfig({ TRUSTDESK_DATABASE_URL: URL_OK }).toolToken).toBeNull();
     expect(

@@ -121,10 +121,7 @@ export const API_ENV_SCHEMA = z
     NL_COMPILER_ENABLED: bool.default(false),
     // The compiler's model, the same variables as the worker's. Always parsed, but required and
     // used only when the flag is on, so the api starts without AI_API_KEY by default (REQ-107).
-    AI_BASE_URL: z
-      .url()
-      .refine(credentialTransportOk, `must be ${CREDENTIAL_TRANSPORT_RULE}`)
-      .default('http://localhost:9001/v1'),
+    AI_BASE_URL: z.url().default('http://localhost:9001/v1'),
     AI_MODEL: z.string().min(1).optional(),
     AI_API_KEY: z.string().min(1).optional(),
     AI_TIMEOUT_MS: int().default(30_000),
@@ -495,6 +492,18 @@ export const API_ENV_SCHEMA = z
                 : 'is required when NL_COMPILER_ENABLED=true',
           });
         }
+      }
+      // AI_API_KEY rides this as a bearer header, so only a key-sending compiler is held to it (D-3438).
+      if (
+        env.NL_COMPILER_AI === 'direct' &&
+        env.AI_API_KEY !== undefined &&
+        !credentialTransportOk(env.AI_BASE_URL)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['AI_BASE_URL'],
+          message: `must be ${CREDENTIAL_TRANSPORT_RULE} while the compiler sends AI_API_KEY`,
+        });
       }
     }
     if (env.NL_COMPILER_RECORDINGS_FILE !== undefined && env.NL_COMPILER_AI !== 'recorded') {

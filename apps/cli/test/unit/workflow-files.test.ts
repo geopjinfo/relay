@@ -175,6 +175,9 @@ describe('relay CLI workflow files', () => {
       'http://localhost:8080',
       undefined,
     ]);
+    expect(saved.ok && saved.config.loginProblem).toBe(
+      `ignoring ${loginFile}: http://relay.example would send the token over plain http to a public host; run relay login --url with an https url`,
+    );
   });
 
   it('REQ-502: the saved login is read back, env wins, and its token only goes to its url', () => {
