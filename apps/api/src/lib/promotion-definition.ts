@@ -88,8 +88,12 @@ function walk(value: unknown, path: string, nodeId: string, out: Found[]): void 
     const at = `${path}.${key}`;
     if (HEADER_GROUPS.has(key) && isJsonObject(v)) {
       for (const [name, header] of Object.entries(v)) {
-        if (!CREDENTIAL_HEADER.test(name) || isSecretRef(header) || isConnectionRef(header))
+        if (!CREDENTIAL_HEADER.test(name)) {
+          // A non-credential value can hold a header group of its own, which reads redact too.
+          walk(header, `${at}.${name}`, nodeId, out);
           continue;
+        }
+        if (isSecretRef(header) || isConnectionRef(header)) continue;
         out.push({
           path: `${at}.${name}`,
           message: `Node ${nodeId} sends ${name} as a value; reference a secret or connection so it can be promoted`,

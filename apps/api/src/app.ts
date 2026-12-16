@@ -225,8 +225,9 @@ const QUERY_NOT_LOGGED = new Set([
   '/auth/github/start',
 ]);
 
-// A capture URL's path is its credential (REQ-336): the request line logs the route only.
-const PATH_NOT_LOGGED = ['/capture/'];
+// A capture URL's path is its credential (REQ-336), as is an invite link's (REQ-732): the
+// request line logs the route only.
+const PATH_NOT_LOGGED = ['/capture/', '/invites/'];
 
 /**
  * The path as the router matches it: `/auth/%67oogle/start` reaches the same handler as

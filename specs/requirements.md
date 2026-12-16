@@ -299,7 +299,7 @@ Behaviour the SAD designs that the entries above don't spell out.
 - `resolved_input` in the trace redacts `authorization`-like and `x-relay-secret` headers.
 - The webhook still authenticates against the stored secret.
 - A wrong-secret error body echoes neither the sent nor the stored value.
-- A credential header inside another header's value is redacted too, and a `[Redacted]` there is kept on a PUT as at any other depth. A kept credential also needs every node its templated URL reads (and the nodes those read) unchanged, on a PUT and a draft save alike, since an upstream edit can move where the URL resolves (D-3436, #1608).
+- A credential header inside another header's value is redacted too, and a `[Redacted]` there is kept on a PUT as at any other depth. A kept credential also needs every node its templated URL reads (and the nodes those read) unchanged, on a PUT and a draft save alike, since an upstream edit can move where the URL resolves; a new credential value or reference on such a node counts as an edit, and only `[Redacted]` there counts as unchanged (D-3436, #1608).
 
 ### REQ-046 Health endpoint (G, SAD §5.9)
 - `GET /health` returns 200 without auth and carries no data beyond liveness.
@@ -3378,7 +3378,7 @@ Moves are edits (D-1759):
 - Commit refuses a draft that isn't a definition yet (400 `invalid_request`, nothing written) and a stale one (409 `workflow_changed`, nothing written). `commit_unpublishes` says ahead of time whether commit takes a published workflow back to draft.
 - `DELETE /workflows/{id}/builder/draft` with `If-Match` discards it (204), and a stale revision is 409.
 - An unknown workflow is 404, and the graded profile has none of these routes.
-- A draft reads back with credential headers redacted whatever its shape: params that are an array, or nodes that are not a list (D-3436, #1608).
+- A draft reads back with credential headers redacted whatever its shape: params that are an array, or nodes that are not a list. Its depth limit counts from the params, as a draft save's does, so a value the read shows is never saved back as `[Redacted]` (D-3436, #1608).
 
 ### REQ-334 Samples and pins store (v2 Must, G7b)
 - Migration `0035_workflow_samples` adds `workflow_samples` (`id`, `kind` trigger or pin, `node_id` for a pin only, `name`, `data`, `contains_personal_data`, `source_run_id`, `created_by`, timestamps, `expires_at`), FK to the workflow that cascades, at most one pin per step, RLS on `workspace_id`, and select, insert, update and delete for the api role only; the worker has no grant.
@@ -3511,7 +3511,7 @@ Depends on REQ-340, REQ-341 and REQ-342. Decisions D-1429, D-2724. REQ-344's oth
 - Three checked-in templates carry a `showcase` block (`rank` 1 to 3 and a one-paragraph `story`) in their manifest, and `GET /templates` returns it as `showcase` (null on other templates):
   1. `wf_refund_once`, **Refund with no double charge:** a webhook ticket, AI checks it against the refund policy, a person approves (a manager over the limit), the refund goes out through `order_action` under its idempotency key, and the customer gets an email. Out-of-policy requests get an email that says why.
   2. `wf_triage_guarded`, **Support triage with injection defence:** the triage flow with `guards.ai_input: require_approval` (REQ-499), so a ticket that tries to instruct the AI is held for a person before any model sees it; AI answers it is unsure of go to a human channel; refunds wait for an approval.
-  3. `wf_incident_rollback`, **Incident to rollback:** an alert webhook, an AI incident summary with severity and a rollback call, an approval, a revert pull request on GitHub over `http_request` from the `revert-<number>` branch the deploy tool pushed (its Authorization header a `$secret` reference to `GITHUB_TOKEN`, stored as `Bearer <token>`), and a status message. A manifest's credential headers may be the redaction marker or a `$secret` reference.
+  3. `wf_incident_rollback`, **Incident to rollback:** an alert webhook, an AI incident summary with severity and a rollback call, an approval, a revert pull request on GitHub over `http_request` from the `revert-<number>` branch the deploy tool pushed (its Authorization header a `$secret` reference to `GITHUB_TOKEN`, stored as `Bearer <token>`), and a status message. A manifest's credential headers may be the redaction marker or a `$secret` reference, and on an `http_request` also a `$connection` reference (REQ-460, D-3436, #1608).
 - Every sample of each showcase reaches its declared end in the simulator and names the sends it tries, in order (as REQ-344 asks of the catalogue). A showcase that calls a vendor (an order action, or an http_request other than GET) has a sample where the vendor refuses and the run fails.
 - Each showcase's first sample sends nothing before an approval, and no step in it sends twice.
 - A manifest's `requires` must name the flags its definition needs to simulate or publish: `RELAY_AI_INPUT_GUARD` for a guards block, `RELAY_SECRETS` for a `$secret` reference. The template API then offers a showcase only where its flags are on (REQ-341), and each one instantiates as a draft there. Simulations now validate with the same flags publish uses, so a guarded workflow simulates with the guard on and is refused with `invalid_guards` with it off.
@@ -6007,6 +6007,7 @@ Part three (D-2500): the workspace in the address and the deep-link prompt.
 - Console `#/invite/{token}` shows the org, inviter, org role and workspace roles and the expiry, and offers Accept (signed in) and Create an account (`#/signup?invite=…`); a 401 on accept asks to sign in as the invited email, a 404 says the invite expired, was revoked or was used.
 - The accept route finds its workspace from the token, so REQ-752's members gate (D-2185) is reachable over HTTP in multi mode: a route-level test shows that a multi-mode accept with the org at its `members` limit is refused with 409 `plan_limit_reached` and writes nothing (no membership, the invite kept, no audit row).
 - Signing in from an invite keeps it: the invite page's Sign in link, a 401 on accept, sign-up's Sign in link and a provider refusal's `&invite=` hold the token in memory (never page storage), the sign-in page says the invite opens next and passes it to the Google or GitHub start route, and a password sign-in opens `#/invite/{token}` instead of the home page, once (D-2127).
+- The request log shows an `/invites/` link's route only, never its token, however the path is percent-encoded (D-3436, #1608).
 
 ### REQ-733 Membership management (v3 Must, T3)
 - A member update changes the org role (never to owner) or the workspace roles, and must change at least one; ownership moves only through `POST /orgs/{slug}/transfer` to an existing member.

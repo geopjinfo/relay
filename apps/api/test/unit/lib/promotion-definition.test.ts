@@ -39,4 +39,17 @@ describe('promotion credential scan (REQ-590)', () => {
     ]);
     expect(paths({ url: '{{trigger.body.base}}/resource?page={{trigger.body.page}}' })).toEqual([]);
   });
+
+  it('REQ-590: a credential header nested inside another header value is refused, as reads redact it', () => {
+    expect(
+      paths({
+        url: 'https://a.example',
+        headers: {
+          Accept: 'json',
+          'X-Forward': { headers: { Authorization: 'Bearer literal' } },
+          'X-Proxy': { headers: { Authorization: { $secret: 'S' } } },
+        },
+      }),
+    ).toEqual(['nodes.0.params.headers.X-Forward.headers.Authorization']);
+  });
 });

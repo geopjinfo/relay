@@ -111,9 +111,15 @@ function byId(nodes: unknown): Map<string, Readonly<Record<string, unknown>>> {
   return out;
 }
 
-// Credential headers are compared as shown, so a node read back with `[Redacted]` still matches.
-const shown = (node: Readonly<Record<string, unknown>> | undefined): string =>
-  node === undefined ? '' : canonicalJson(redactHeadersIn(node));
+// The incoming node as sent against the stored one as shown: an untouched credential comes back
+// as `[Redacted]` and matches, while a new value or reference counts as an edit.
+const sameAsShown = (
+  current: Readonly<Record<string, unknown>> | undefined,
+  stored: Readonly<Record<string, unknown>> | undefined,
+): boolean =>
+  current === undefined || stored === undefined
+    ? current === stored
+    : canonicalJson(current) === canonicalJson(redactHeadersIn(stored));
 
 /**
  * True when every node a destination template reads, and every node those read in turn, is the
@@ -130,7 +136,7 @@ function upstreamUnchanged(params: unknown, nodes: unknown, before: unknown): bo
     if (id === undefined || seen.has(id)) continue;
     seen.add(id);
     const current = now.get(id);
-    if (shown(current) !== shown(then.get(id))) return false;
+    if (!sameAsShown(current, then.get(id))) return false;
     if (current !== undefined)
       for (const up of nodeIdsIn(allTexts(current['params']))) pending.push(up);
   }
@@ -319,7 +325,9 @@ const nodesOf = (def: Record<string, unknown>): unknown[] =>
  */
 export function redactDraftDefinition(def: Record<string, unknown>): Record<string, unknown> {
   // Every value, whatever its shape: a half-built draft's params can be an array or nodes a map.
-  const redacted = redactHeadersIn(def);
+  // Params sit three levels down (nodes, node, params); counting from there matches what
+  // `keepDraftSecrets` walks, so nothing shown is hidden and saved back over the real value.
+  const redacted = redactHeadersIn(def, -3);
   const out = isJsonObject(redacted) ? { ...redacted } : {};
   const trigger = out['trigger'];
   return isJsonObject(trigger) && trigger['secret'] !== undefined
