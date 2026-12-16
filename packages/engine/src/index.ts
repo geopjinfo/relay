@@ -138,6 +138,11 @@ export {
   type ConnectionRefValue,
 } from './secrets/connection-ref.js';
 export {
+  CREDENTIAL_TRANSPORT_RULE,
+  credentialTransportOk,
+  isLoopbackHost,
+} from './secrets/credential-transport.js';
+export {
   parseCredentials,
   renderHeader,
   requestOrigin,
