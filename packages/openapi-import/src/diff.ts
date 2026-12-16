@@ -748,6 +748,17 @@ export function createOperationDiffer(
         la.forEach((part, i) => {
           compare(part, lb[i] ?? true, dir, `${pointer}/${key}/${String(i)}`, walk);
         });
+        // A branch that widens can make a value match two branches, which oneOf refuses; the
+        // parts alone can't show exactly-one still holds, so any edit to them is breaking.
+        if (key === 'oneOf' && canon(la) !== canon(lb)) {
+          walk.out.push({
+            pointer,
+            kind: 'composition_changed',
+            breaking: true,
+            message: () =>
+              `${where()} oneOf branches changed; whether each value still matches exactly one isn't checked`,
+          });
+        }
         continue;
       }
       walk.out.push({

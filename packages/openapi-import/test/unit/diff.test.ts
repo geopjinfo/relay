@@ -326,6 +326,17 @@ describe('diffSpecs', () => {
     });
   });
 
+  it('REQ-495: a changed oneOf branch is breaking, since exactly-one matching is not checked', async () => {
+    const body = (more: string[]) =>
+      createOrder({ oneOf: [{ const: 'a' }, { type: 'string', enum: ['b', 'c', ...more] }] });
+    const changed = only(await diff(spec(body([])), spec(body(['a']))), 'createOrder');
+    expect(changed.breaking).toBe(true);
+    expect(changed.changes).toContainEqual(
+      expect.objectContaining({ kind: 'composition_changed', breaking: true }),
+    );
+    expect((await diff(spec(body([])), spec(body([])))).changed).toEqual([]);
+  });
+
   it('REQ-495: a union that changes shape is flagged as breaking, since it is not checked', async () => {
     const before = spec(getOrder({ anyOf: [{ type: 'string' }, { type: 'integer' }] }));
     const after = spec(getOrder({ anyOf: [{ type: 'string' }] }));
