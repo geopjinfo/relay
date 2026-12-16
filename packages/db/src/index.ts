@@ -464,6 +464,7 @@ export {
 export {
   createPurgeRepository,
   type PurgeBatch,
+  type PurgeCursor,
   type PurgeRepository,
 } from './repositories/purge-repository.js';
 export {
