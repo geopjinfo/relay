@@ -4722,7 +4722,7 @@ Part three (console, signed-in session, decision D-1534):
 
 - Where `RELAY_OPENAPI_IMPORT` is on, `#/integrations` lists the imported APIs (name, title, current version, operation count, last update). One with more than one version links to `#/integrations/{name}/changes`; one with a single version says so. Where the flag is off the list is left out and never requested.
 - `#/integrations/{name}/changes?from=&to=` shows a diff: two version pickers (every listed version, plus one named in the address), a one-line verdict, the published workflows on the older version first (each linking to its workflow page, with its pinned steps and which break), then removed, changed (each change with where it is, its message and whether it breaks) and added operations. Picking a version puts it in the address. Left out, the api's defaults apply. With one version stored, no diff is asked for. Truncated lists say so, and a refused diff (such as 429) shows the error with Try again.
-- Any edit to `oneOf` branches is breaking, since exactly-one matching isn't checked; unchanged branches are no change. (D-3458)
+- Any edit to `oneOf` branches is breaking, since exactly-one matching isn't checked, and so is a change to any def a branch reaches through `$ref`, however many refs away; unchanged branches over unchanged defs are no change. (D-3458)
 
 ### REQ-452 Multi-org readiness tests (v2 Should, G9, size S)
 Depends on REQ-448. Decision D-1194.
