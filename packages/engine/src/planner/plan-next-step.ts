@@ -9,6 +9,7 @@ import {
   type StepHistoryEntry,
 } from '../executors/agent.js';
 import { readAgentParams } from '../executors/agent-params.js';
+import { unsendableToolCall } from '../executors/agent-tool-checks.js';
 import type { Catalog, ExtensionCatalog, NodeSpec, StepType } from '../catalog/catalog.js';
 import { stepSpec } from '../catalog/step-spec.js';
 import type { NodeDef, WorkflowDefinition } from '../definition/definition.js';
@@ -418,7 +419,11 @@ function planAgent(
     spec: toolSpec,
     input: toolInput,
   };
-  const shownArgs = JSON.stringify(sentArguments(tool, state.call));
+  const args = sentArguments(tool, state.call);
+  // Before the approval, too: an approver must never be asked to let through what can't go out.
+  const unsendable = tool.kind === 'http' ? unsendableToolCall(tool, args) : null;
+  if (unsendable !== null) return refused(input, node, toolSpec, stepSeq, toolInput, unsendable);
+  const shownArgs = JSON.stringify(args);
   // Checked even once approved: a row parked under the old cut message must not send its hidden tail.
   if (needsApproval && shownArgs.length > APPROVAL_ARGS_CHARS) {
     return refused(input, node, toolSpec, stepSeq, toolInput, {
