@@ -172,7 +172,7 @@ describe('limits sweeper (REQ-234, D-381)', () => {
     const sweeper = createLimitsSweeper({
       uow: { transaction: (fn) => fn({ runs }) },
       cancel: {
-        cancel: (runId) => {
+        cancelForLimit: (runId) => {
           if (runId.startsWith('a')) return Promise.reject(new Error('db down'));
           cancelled.push(runId);
           return Promise.resolve(

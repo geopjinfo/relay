@@ -145,7 +145,8 @@ describe('OAuth2 token calls inside the lease (REQ-466)', () => {
     const refresh = cipher.seal(dataKey, connectionGrantRef(WS, 'crm', 'refresh'), 'r');
     const connectionGrants: ConnectionGrantRepository = {
       consent: () => Promise.resolve({ status: 'none' }),
-      grant: () => Promise.resolve(),
+      now: () => Promise.resolve(new Date(clock)),
+      grant: () => Promise.resolve(true),
       disconnect: () => Promise.resolve(false),
       read: () =>
         Promise.resolve({
