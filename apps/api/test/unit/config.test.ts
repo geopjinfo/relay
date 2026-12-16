@@ -12,6 +12,8 @@ import {
   providerSignInOn,
   purgeDatabaseOf,
   secretToolValueFromProcess,
+  toolSealsTotpFromProcess,
+  userToolKeksFromProcess,
 } from '../../src/config.js';
 
 const STRONG = 'k'.repeat(MIN_TOKEN_LENGTH);
@@ -2041,6 +2043,35 @@ describe('secret-put value (REQ-509)', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('operator tools and TOTP sealing (REQ-276)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('REQ-276: an env the api would refuse stops the tools rather than leaving TOTP secrets raw', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('RELAY_PROFILE', '');
+    vi.stubEnv('RELAY_SECRETS', 'true');
+    vi.stubEnv('RELAY_SECRETS_KEK', Buffer.alloc(32, 3).toString('base64'));
+    const sealing = toolSealsTotpFromProcess();
+    expect(sealing.ok ? [] : sealing.issues.map((i) => i.path)).toContain('RELAY_PROFILE');
+    const keks = userToolKeksFromProcess();
+    expect(keks?.ok === false ? keks.issues.map((i) => i.path) : []).toContain('RELAY_PROFILE');
+  });
+
+  it('REQ-276: RELAY_SECRETS off under a valid profile is the only way the tools store TOTP raw', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('RELAY_PROFILE', 'production');
+    vi.stubEnv('RELAY_SECRETS', 'false');
+    expect(toolSealsTotpFromProcess()).toEqual({ ok: true, sealing: false });
+    expect(userToolKeksFromProcess()).toBeNull();
+    vi.stubEnv('RELAY_SECRETS', 'true');
+    vi.stubEnv('RELAY_SECRETS_KEK', Buffer.alloc(32, 3).toString('base64'));
+    expect(toolSealsTotpFromProcess()).toEqual({ ok: true, sealing: true });
+    expect(userToolKeksFromProcess()?.ok).toBe(true);
   });
 });
 

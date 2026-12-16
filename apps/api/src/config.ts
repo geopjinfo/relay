@@ -2001,13 +2001,21 @@ export function userToolDatabaseUrlFromProcess(): string {
  * when it names none, and the secret is stored raw (REQ-276).
  */
 export function userToolKeksFromProcess(): KekConfigResult | null {
-  return toolSealsTotpFromProcess() ? secretsToolKeksFromProcess() : null;
+  const sealing = toolSealsTotpFromProcess();
+  if (!sealing.ok) return sealing;
+  return sealing.sealing ? secretsToolKeksFromProcess() : null;
 }
 
-/** The api opens sealed TOTP secrets only with RELAY_SECRETS on, so the tools seal only then. */
-export function toolSealsTotpFromProcess(): boolean {
+/**
+ * The api opens sealed TOTP secrets only with RELAY_SECRETS on, so the tools seal only then. An
+ * env the api would refuse is an error, never "off": that would store or leave secrets raw.
+ */
+export function toolSealsTotpFromProcess():
+  | { readonly ok: true; readonly sealing: boolean }
+  | { readonly ok: false; readonly issues: readonly { path: string; message: string }[] } {
   const profile = resolveProfile(process.env, 'api');
-  return profile.ok && flagOn(profile.flags, 'RELAY_SECRETS');
+  if (!profile.ok) return profile;
+  return { ok: true, sealing: flagOn(profile.flags, 'RELAY_SECRETS') };
 }
 
 /** The key tool's NODE_ENV, which picks the key prefix the api will accept (REQ-276). */
