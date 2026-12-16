@@ -99,7 +99,7 @@ export interface MeterReportRepository {
    * Records a send before it goes out, keeping the first; false once that first send is past
    * Stripe's dedupe window, when sending again could bill twice.
    */
-  attempt(r: Pick<PendingMeterReport, 'orgId' | 'day' | 'meter'>): Promise<boolean>;
+  attempt(r: PendingMeterReport): Promise<boolean>;
   /** Up to 100 counters sent past the window and never recorded, from `since` on. */
   unresolved(since: string): Promise<readonly PendingMeterReport[]>;
 }
