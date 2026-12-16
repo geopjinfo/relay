@@ -8,7 +8,7 @@ import { readRef, templateParts } from './template-parts.js';
 
 type Rewrite = (text: string) => string;
 
-function mapStrings(value: unknown, f: Rewrite): unknown {
+export function mapStrings(value: unknown, f: Rewrite): unknown {
   if (typeof value === 'string') return f(value);
   if (Array.isArray(value)) return value.map((v) => mapStrings(v, f));
   if (typeof value === 'object' && value !== null) return mapObject(value, f);
@@ -28,22 +28,30 @@ function renamePath(path: string, id: string, from: string, to: string): string 
 // A composer fence names its input; it moves with the reference, so the prompt still reads back.
 const FENCE_OPEN = /(<data tag="[a-z0-9]{12}" from=")([^"\n]*)(">)/g;
 
-/** `text` with each reference to `nodes.<id>.output.<from>…` moved to `<to>`; the rest as typed. */
-export function renameInText(text: string, id: string, from: string, to: string): string {
+/**
+ * `text` with each data reference, and each composer fence's input, moved to the path `move`
+ * gives it; one `move` leaves as null, and all plain text, stays as typed.
+ */
+export function moveRefs(text: string, move: (path: string) => string | null): string {
   if (!text.includes('{{')) return text;
   return templateParts(text)
     .map((p) => {
       if (p.kind === 'text') {
         return p.text.replace(FENCE_OPEN, (whole, open: string, path: string, close: string) => {
-          const moved = renamePath(path, id, from, to);
+          const moved = move(path);
           return moved === null ? whole : `${open}${moved}${close}`;
         });
       }
       if (p.ref.kind === 'not_data') return p.raw;
-      const moved = renamePath(p.ref.path, id, from, to);
+      const moved = move(p.ref.path);
       return moved === null ? p.raw : `{{${moved}}}`;
     })
     .join('');
+}
+
+/** `text` with each reference to `nodes.<id>.output.<from>…` moved to `<to>`; the rest as typed. */
+export function renameInText(text: string, id: string, from: string, to: string): string {
+  return moveRefs(text, (path) => renamePath(path, id, from, to));
 }
 
 /**

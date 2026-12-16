@@ -910,7 +910,12 @@ export function BuilderEditor(props: {
       setStatus(clip.message);
       return;
     }
-    const result = pasteSteps(definition, clip.nodes, target);
+    const result = pasteSteps(
+      definition,
+      clip.nodes,
+      target,
+      (type) => catalogNodes?.find((c) => c.type === type)?.templatable,
+    );
     apply(
       result,
       `Pasted ${String(clip.nodes.length)} ${clip.nodes.length === 1 ? 'step' : 'steps'}.`,

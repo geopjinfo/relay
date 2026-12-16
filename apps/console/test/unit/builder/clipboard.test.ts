@@ -205,6 +205,36 @@ describe('builder copy and paste', () => {
     expect(JSON.stringify(pasted)).not.toContain('[Redacted]');
   });
 
+  it('REQ-316: references between pasted steps follow their new ids; others stay as written', () => {
+    const def: WorkflowDefinition = {
+      ...triage,
+      nodes: triage.nodes.map((n) =>
+        n.id === 'notify_customer'
+          ? {
+              ...n,
+              params: {
+                ...n.params,
+                message:
+                  'Ref {{nodes.issue_refund.output.reference_id}} for {{nodes.classify.output.summary}}, nodes.issue_refund.output',
+              },
+            }
+          : n,
+      ),
+    };
+    const clip = clipOf(copySteps(def, ['issue_refund', 'notify_customer']));
+    const result = pasteSteps(def, clip, { from: 'notify_support', port: 'next' });
+    if (!result.ok) throw new Error(result.message);
+    expect(node(result.definition, 'notify_customer_copy')?.params?.['message']).toBe(
+      'Ref {{nodes.issue_refund_copy.output.reference_id}} for {{nodes.classify.output.summary}}, nodes.issue_refund.output',
+    );
+    // Only the params a step type templates are rewritten.
+    const literal = pasteSteps(def, clip, { from: 'notify_support', port: 'next' }, () => []);
+    if (!literal.ok) throw new Error(literal.message);
+    expect(node(literal.definition, 'notify_customer_copy')?.params?.['message']).toContain(
+      '{{nodes.issue_refund.output.reference_id}}',
+    );
+  });
+
   it('REQ-316: _copy survives the id length cut', () => {
     const long = 'x'.repeat(80);
     const clip = clipOf(envelope([{ id: long, type: 'notify' }]));

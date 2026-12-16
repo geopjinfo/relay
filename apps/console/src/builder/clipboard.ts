@@ -1,4 +1,6 @@
 import type { WorkflowDefinition } from '@relay/contract';
+import { mapStrings, moveRefs } from './composer-rename.js';
+import { readRef } from './template-parts.js';
 import {
   checkEdge,
   done,
@@ -183,16 +185,41 @@ export function parseClip(text: string): ParsedClip {
   return { ok: true, nodes };
 }
 
+// References to a pasted step's output move to its copy; one to a step not pasted stays as it is.
+function remapRefs(
+  node: NodeDef,
+  renamed: ReadonlyMap<string, string>,
+  templatable: (type: string) => readonly string[] | undefined,
+): NodeDef {
+  if (node.params === undefined) return node;
+  const move = (path: string): string | null => {
+    const ref = readRef(path);
+    const to = ref.kind === 'node' ? renamed.get(ref.nodeId) : undefined;
+    return ref.kind !== 'node' || to === undefined
+      ? null
+      : ['nodes', to, 'output', ...ref.field].join('.');
+  };
+  const rewrite = (t: string): string => moveRefs(t, move);
+  const params: Record<string, unknown> = { ...node.params };
+  for (const key of templatable(node.type) ?? Object.keys(params)) {
+    if (Object.hasOwn(params, key)) params[key] = mapStrings(params[key], rewrite);
+  }
+  return { ...node, params };
+}
+
 /**
  * Pastes parsed steps on an edge under fresh ids. The first takes the edge; every open `next`,
  * and every condition's open Yes, goes on where the edge went, as insert does. Credential headers
  * paste empty: REQ-314 restores a `[Redacted]` by node id, and a fresh id can still be one a
- * stored or drafted step had, so a placeholder could bring back that step's token.
+ * stored or drafted step had, so a placeholder could bring back that step's token. A reference
+ * to another pasted step's output reads its copy, in the params `templatable` names for the
+ * step's type (every param for a type it doesn't know).
  */
 export function pasteSteps(
   definition: WorkflowDefinition,
   clip: readonly NodeDef[],
   edge: EdgeRef,
+  templatable: (type: string) => readonly string[] | undefined = () => undefined,
 ): EditResult & { readonly ids?: readonly string[] } {
   const first = clip[0];
   if (first === undefined) return fail('bad_clipboard', 'The clipboard holds no steps.');
@@ -207,7 +234,11 @@ export function pasteSteps(
     renamed.set(n.id, id);
   }
   const pasted = clip.map((n) => {
-    const out: NodeDef = credentialsAs({ ...n, id: renamed.get(n.id) ?? n.id }, '');
+    const out: NodeDef = remapRefs(
+      credentialsAs({ ...n, id: renamed.get(n.id) ?? n.id }, ''),
+      renamed,
+      templatable,
+    );
     for (const port of LINKS) {
       const t = n[port];
       if (t != null) out[port] = renamed.get(t) ?? null;
