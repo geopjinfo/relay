@@ -211,6 +211,63 @@ describe('REQ-491: chaos gate', () => {
     expect((await g.call('GET', '/health')).status).toBe(200);
   });
 
+  it('REQ-491: the gap runs from the kill, and a call while one is in flight waits', async () => {
+    let listing: () => Promise<Target[]> = () => Promise.resolve([WORKER]);
+    const g = await gate([WORKER], { listLabelled: () => listing() });
+    // Listing takes 2 s, so the kill lands at +2 s and the next may come at +32 s, not +30 s.
+    listing = () => {
+      g.clock.t += 2_000;
+      return Promise.resolve([WORKER]);
+    };
+    expect((await g.call('POST', '/kill/abc123def456')).status).toBe(200);
+    g.clock.t += 28_000;
+    expect((await g.call('POST', '/kill/abc123def456')).status).toBe(429);
+    g.clock.t += 2_000;
+
+    let release: () => void = () => undefined;
+    listing = () => new Promise((r) => (release = () => r([WORKER])));
+    const first = g.call('POST', '/kill/abc123def456');
+    await new Promise((r) => setTimeout(r, 50));
+    g.clock.t += 60_000;
+    const second = await g.call('POST', '/kill/abc123def456');
+    expect(second.status).toBe(429);
+    release();
+    expect((await first).status).toBe(200);
+    expect(g.calls.killed).toHaveLength(2);
+  });
+
+  it('REQ-490: a failed restart is tried again with a growing delay until Docker takes it', async () => {
+    let failures = 2;
+    const started: string[] = [];
+    const g = await gate(
+      [WORKER],
+      {
+        start: (id) => {
+          if (failures > 0) {
+            failures -= 1;
+            return Promise.reject(new DockerError('docker start answered 500', 502));
+          }
+          started.push(id);
+          return Promise.resolve();
+        },
+      },
+      10_000,
+    );
+    expect((await g.call('POST', '/kill/abc123def456')).status).toBe(200);
+    const delays: number[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      const due = g.timers.splice(0);
+      for (const t of due) {
+        delays.push(t.ms);
+        t.fn();
+      }
+      await new Promise((r) => setImmediate(r));
+    }
+    expect(delays).toEqual([10_000, 20_000, 40_000]);
+    expect(started).toEqual([WORKER.id]);
+    expect(g.timers).toEqual([]);
+  });
+
   it('REQ-491: answers nothing but health, the labelled list and kill', async () => {
     const g = await gate([WORKER]);
     expect((await g.call('GET', '/targets')).status).toBe(200);
