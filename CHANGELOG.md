@@ -5,6 +5,13 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- The builder no longer lets a Describe review be published or kept around its safeguards (REQ-562, REQ-514, REQ-583, D-3457, #1617): the palette offers no Publish while a drafted workflow waits for Keep or Discard, Draft it waits until the read for a saved draft has answered, Keep saves and publishes the undo handler before it commits a definition routed to it, and Discard brings back the names, places and groups of steps the draft left out. Confirming IME text in the palette no longer runs the highlighted command.
+- Undo handler writes now carry the handler revision the builder read, so they can't replace or publish a change made elsewhere; a live-edited handler draft that never published, or one that went back to draft between two publish attempts, is published with the source; and an idle handler edited by hand is left alone (REQ-583, D-3457, #1617).
+- Copying a `call_operation` step redacts credential headers in its `header` parameters, and pasted steps that read each other's output now read the copies (REQ-316, D-3457, #1617). Inserting a step on a link to a missing step no longer creates a step that points at itself.
+- Builder edits no longer drop or change settings unseen (REQ-326, REQ-329, REQ-321, REQ-322, REQ-494, D-3457, #1617): switching trigger type keeps `concurrency` and `throttle`; a layout save that conflicts with another tab no longer deletes that tab's new note or group to fit the cap; renaming an AI answer no longer rewrites a code step's source and renaming a choice updates conditions with the answer on the right; Add to message never adds a value made after the approval; an imported array parameter takes a JSON list; and Keep the current operation cancels a pick still loading.
+- The builder no longer fails to render a draft the JSON view accepted or a step named `constructor` (REQ-324, REQ-320, REQ-319, D-3457, #1617).
+
 ## [v2.0.2] - 2026-12-16
 
 ### Changed
