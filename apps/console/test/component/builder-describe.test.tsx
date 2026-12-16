@@ -465,6 +465,25 @@ describe('describe into a builder draft', () => {
     ).toBe('"4"');
   });
 
+  it('REQ-562: Draft it waits until the read for a saved draft has answered', async () => {
+    let answer: (r: Response) => void = () => undefined;
+    const pending = new Promise<Response>((resolve) => {
+      answer = resolve;
+    });
+    const { calls, user } = await openBuilder({
+      [`GET /workflows/${WF}/builder/draft`]: () => pending,
+      [`POST /workflows/${WF}/builder/draft/compile`]: () => json(200, described(5)),
+    });
+    await user.type(await screen.findByLabelText('What should this workflow do?'), 'Tell support');
+    expect(screen.queryByRole('button', { name: 'Draft it' })).toBeNull();
+    expect(screen.getByText('Checking for a draft saved earlier…')).toBeTruthy();
+    expect(callTo(calls, 'POST', `/workflows/${WF}/builder/draft/compile`)).toHaveLength(0);
+    // The read finds a waiting draft: it is offered, never replaced.
+    answer(json(200, described(4)));
+    expect(await screen.findByRole('button', { name: 'Review it' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Draft it' })).toBeNull();
+  });
+
   it('REQ-562: a replayed answer shows when and on which model it was recorded', async () => {
     const { user } = await openBuilder({
       [`POST /workflows/${WF}/builder/draft/compile`]: () =>
