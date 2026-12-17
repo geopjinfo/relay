@@ -39,20 +39,24 @@ type Remote =
 
 export async function remoteOf(client: RelayClient, workflowId: string): Promise<Remote> {
   const path = { workflowId };
-  const wf = await client.GET('/workflows/{workflowId}', { params: { path } });
-  if (wf.data === undefined) {
-    const failure = apiFailure(wf.response.status, wf.error);
-    if (wf.response.status === 404) return { kind: 'missing', failure };
+  const read = async () => {
+    const res = await client.GET('/workflows/{workflowId}', { params: { path } });
+    if (res.data !== undefined) return res.data;
+    const failure = apiFailure(res.response.status, res.error);
+    if (res.response.status === 404) return { kind: 'missing', failure } as const;
     throw failure;
-  }
-  const stored = wf.data.definition;
+  };
+  const wf = await read();
+  if ('kind' in wf) return wf;
+  const stored = wf.definition;
   const list = await client.GET('/workflows/{workflowId}/versions', {
     params: { path, query: { limit: '1' } },
   });
-  // Graded has no versions; a workflow deleted since the first read throws instead.
+  // Graded has no versions; a workflow deleted since the first read is missing instead.
   if (list.response.status === 404) {
-    await routeMissing(client, workflowId);
-    return wf.data.status === 'published'
+    const again = await read();
+    if ('kind' in again) return again;
+    return wf.status === 'published'
       ? { kind: 'serving', version: null, definition: stored, stored, draftChanged: false }
       : { kind: 'draft', definition: stored, stored };
   }

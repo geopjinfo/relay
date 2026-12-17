@@ -384,6 +384,31 @@ describe('relay CLI and workflows kept in Git', () => {
     expect(drafts.code).toBe(EXIT.failed);
   });
 
+  it('REQ-504: pull --all skips a workflow deleted between its two reads and pulls the rest', async () => {
+    const { root } = repo('hi', {
+      repository: 'https://github.com/acme/flows',
+      workflows: 'flows',
+    });
+    let reads = 0;
+    const gone = json({ error: { code: 'not_found', message: 'Workflow wf_gone not found' } }, 404);
+    const api = server({
+      'GET /workflows': json({
+        workflows: [workflow('published', 'wf_gone'), workflow('published')],
+        next_cursor: null,
+      }),
+      'GET /workflows/wf_gone': () =>
+        ++reads === 1 ? json(workflow('published', 'wf_gone'))() : gone(),
+      'GET /workflows/wf_gone/versions': gone,
+    });
+    const { code, out, err } = await run(['pull', '--all'], api.fetch, { cwd: root });
+    expect([code, err, out]).toEqual([
+      EXIT.failed,
+      ['skipped wf_gone: deleted while pulling'],
+      [`pulled 1 workflow to ${join(root, 'flows')}`],
+    ]);
+    expect(readdirSync(join(root, 'flows'))).toEqual(['wf_cli.json']);
+  });
+
   it('REQ-504: pull --all reads the graded list and takes no id or --out', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'relay-504-'));
     const api = server({ 'GET /workflows': json([workflow('published')]) });
