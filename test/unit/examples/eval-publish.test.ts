@@ -529,4 +529,42 @@ describe('pnpm eval:publish (REQ-550)', () => {
       reason: 'release v2.0.0 would spend $10.5, over the $10 cap',
     });
   });
+
+  it('REQ-550: a page that cannot be written leaves no run file behind', () => {
+    const { root, input } = setup();
+    // A directory where the page goes makes its write fail after the run file is written.
+    mkdirSync(join(root, 'docs/evals/trustdesk-2026-12-08.md'));
+    expect(publishRun(input()).code).toBe(2);
+    expect(existsSync(join(root, 'docs/evals/runs/trustdesk-2026-12-08.json'))).toBe(false);
+  });
+});
+
+describe('published eval runs, spend, mock slugs, miss references and bad ids (REQ-550)', () => {
+  it('REQ-550: spend is summed in exact cents, so runs totalling exactly $10 are within the cap', () => {
+    const run = (cost: number): PublishedRun => parseRun(runFile({ cost_usd: cost }));
+    expect(overBudget([1.07, 2.24, 2.72, 3.97].map(run))).toEqual([]);
+    expect(overBudget([1.07, 2.24, 2.72, 3.98].map(run))).toEqual([
+      { release: 'v2.0.0', usd: 10.01 },
+    ]);
+  });
+
+  it('REQ-550: a mock model is refused with or without a vendor prefix', () => {
+    const mock = { ...MODEL, slug: 'openai/alpha-small' };
+    expect(problemsOf({ model: mock })).toContain('model.slug must be a pinned real model');
+  });
+
+  it('REQ-550: each miss names the repeats it happened in as indices from 1 to 3', () => {
+    const miss = (repeats: unknown) => ({ misses: [{ case: 'eval_001', kind: 'x', repeats }] });
+    expect(problemsOf(miss([2]))).toBe('');
+    for (const bad of [['2'], [4], [0], [1.5], []])
+      expect(problemsOf(miss(bad))).toContain('misses must list every miss');
+  });
+
+  it('REQ-550: the page lint reports a run file with an unusable id instead of throwing', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'evals-'));
+    mkdirSync(join(dir, 'runs'));
+    writeFileSync(join(dir, 'runs', 'a.json'), JSON.stringify(runFile({ id: 'http://[' })));
+    const problems = evalPageProblems(pathToFileURL(`${dir}/`)).join('\n');
+    expect(problems).toContain('runs/a.json: id must be lower-case letters, digits and dashes');
+  });
 });
