@@ -984,6 +984,16 @@ function checkPinnedOperation(
   options: ValidateOptions,
   issues: IssueList,
 ): void {
+  const version = node.params?.['version'];
+  // The run refuses a zero or fractional version before any lookup; negatives have their own error.
+  if (
+    typeof version === 'number' &&
+    version >= 0 &&
+    !(Number.isSafeInteger(version) && version >= 1)
+  ) {
+    issues.error('invalid_param_type', `${base}.params.version`, 'must be a whole number from 1');
+    return;
+  }
   const pin = pinnedOperationOf(node);
   if (pin === null || options.operations === undefined) return;
   const op = options.operations.get(operationKey(pin.integration, pin.version, pin.operation));
