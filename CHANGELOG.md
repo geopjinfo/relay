@@ -137,6 +137,10 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - A second schedule fire of an occurrence that already has its run no longer writes a `queued` event for a run that never exists (REQ-233, D-3501, #1624).
 - A retry policy version written while a run is being created applies to every attempt of that run or to none, never only to its later attempts (REQ-584, D-3501, #1624).
 - A spend anomaly sweep that rolls up a day another sweep already rolled up adds no rollup rows for it (REQ-598, D-3501, #1624).
+- A live sandbox call whose gateway answer names no model is booked and priced under its route, so it counts in spend reports and later budget checks instead of being dropped (REQ-338, D-3502, #1624).
+- A spend anomaly driven by a price scheduled ahead is named `price_change` once that price takes effect, even when an interim price for the model was added after it (REQ-598, D-3502, #1624).
+- A trial org's demo workflows are published together: a showcase that cannot be read leaves the workspace without the pack too, and a seed's fresh id is checked before it is stored (REQ-719, D-3502, #1624).
+- Workflow id generation refuses a time or random input that cannot make a 26-character ULID, and worker presence times are typed as dates (REQ-705, REQ-223b, D-3502, #1624).
 
 ## [v2.0.3] - 2026-12-17
 
