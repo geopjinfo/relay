@@ -187,6 +187,8 @@ export function useRunVersion(runId: string): UseQueryResult<RunVersion> {
     queryKey: queryKeys.runVersion(runId),
     queryFn: ({ signal }) => getRunVersion(client, runId, signal),
     staleTime: Infinity,
+    // The serving version moves with publish and rollback, so each visit reads it afresh.
+    refetchOnMount: 'always',
     retry: false,
   });
 }
