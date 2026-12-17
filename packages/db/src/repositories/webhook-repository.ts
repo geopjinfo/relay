@@ -289,6 +289,16 @@ export function createWebhookRepository(
       return rows.map(toDelivery);
     },
     async redeliver(endpointId, deliveryId) {
+      // Endpoint before deliveries, as update() locks them: an enable or disable in flight is
+      // waited for, so the park below never goes by a state that is about to change.
+      const endpoint = await db
+        .selectFrom('webhook_endpoints')
+        .select('disabled_at')
+        .where('workspace_id', '=', ws)
+        .where('id', '=', endpointId)
+        .forShare()
+        .executeTakeFirst();
+      if (endpoint === undefined) return null;
       const row = await db
         .updateTable('webhook_deliveries')
         .set({
@@ -296,10 +306,7 @@ export function createWebhookRepository(
           attempts: 0,
           redeliveries: sql<number>`redeliveries + 1`,
           // A disabled endpoint's deliveries stay parked; enabling it makes them due.
-          next_attempt_at: sql<Date>`CASE WHEN EXISTS (
-            SELECT 1 FROM webhook_endpoints e
-             WHERE e.workspace_id = ${ws} AND e.id = ${endpointId} AND e.disabled_at IS NOT NULL
-          ) THEN 'infinity'::timestamptz ELSE now() END`,
+          next_attempt_at: endpoint.disabled_at === null ? sql<Date>`now()` : sql<Date>`'infinity'`,
           lease_owner: null,
           lease_expires_at: null,
           delivered_at: null,
