@@ -818,7 +818,9 @@ export async function simulate(
     return events;
   };
   // One deadline for the whole run, retries included, so a late call can't outlive the budget.
-  const timeLeft = () => AbortSignal.timeout(Math.max(0, budget.maxMs - (now() - started)));
+  // AbortSignal.timeout refuses a fractional delay, and the api's clock is performance.now().
+  const timeLeft = () =>
+    AbortSignal.timeout(Math.max(0, Math.floor(budget.maxMs - (now() - started))));
   const overBudget = () => end('budget_exceeded', { error: budgetError(budget) });
 
   try {

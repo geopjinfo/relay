@@ -202,6 +202,19 @@ describe('simulate (REQ-333)', () => {
     expect(steps(http)[0]?.output).toEqual({ status: 200, body: null });
   });
 
+  it('REQ-333: a sub-millisecond clock still runs the seed to its end', async () => {
+    let tick = 0;
+    const fractional = () => (tick += 0.37);
+    const events = await simulate(
+      catalog,
+      { definition: seed('wf_support_triage'), triggerBody: TICKET },
+      DEFAULT_BUDGET,
+      fractional,
+    );
+    expect(endOf(events).error?.code).not.toBe('internal_error');
+    expect(steps(events).length).toBeGreaterThan(0);
+  });
+
   it('REQ-333: escaped node ids and error messages fit the terminal event byte reserve', async () => {
     const id = '\u0001'.repeat(200);
     const input: SimulationInput = {
