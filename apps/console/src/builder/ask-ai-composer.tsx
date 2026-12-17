@@ -4,6 +4,7 @@ import { AnswersEditor, type AnswerRename } from './answers-editor.js';
 import { Commit } from './commit-input.js';
 import {
   answersOf,
+  COMPOSER_LIMITS,
   composePrompt,
   composeSchema,
   instructionsProblem,
@@ -39,7 +40,20 @@ export function fromCustom(prompt: string, tag: string): PromptParts {
     )
     .join('')
     .trim();
-  return { instructions, inputs: [...new Set(paths)].slice(0, 50), tag };
+  return { instructions, inputs: [...new Set(paths)].slice(0, COMPOSER_LIMITS.inputs), tag };
+}
+
+/** Why `fromCustom` can't carry this prompt over whole, or null: it would drop data or fail to parse. */
+export function customProblem(prompt: string, tag: string): string | null {
+  const paths = new Set(
+    templateParts(prompt).flatMap((p) =>
+      p.kind === 'ref' && p.ref.kind !== 'not_data' && isInputPath(p.ref.path) ? [p.ref.path] : [],
+    ),
+  );
+  if (paths.size > COMPOSER_LIMITS.inputs) {
+    return `This prompt reads ${String(paths.size)} pieces of data, and the composer holds ${String(COMPOSER_LIMITS.inputs)} inputs at most.`;
+  }
+  return instructionsProblem(fromCustom(prompt, tag).instructions);
 }
 
 /** The hash a `{"$prompt": hash}` registry reference names, or null for any other prompt. */
@@ -71,6 +85,8 @@ export function AskAiComposer(props: {
   const id = useId();
   const [tag] = useState(() => newTag());
   const [picking, setPicking] = useState(false);
+  // Said against the prompt it was about, so an edit to the prompt clears it.
+  const [refused, setRefused] = useState<{ prompt: string; message: string } | null>(null);
   const raw = node.params?.['prompt'];
   const prompt = typeof raw === 'string' ? raw : '';
   const saved = savedPromptOf(raw);
@@ -104,11 +120,18 @@ export function AskAiComposer(props: {
             variant="secondary"
             className={SMALL}
             onClick={() => {
-              writePrompt(fromCustom(prompt, tag));
+              const problem = customProblem(prompt, tag);
+              if (problem === null) writePrompt(fromCustom(prompt, tag));
+              else setRefused({ prompt, message: problem });
             }}
           >
             Use the composer
           </Button>
+          {refused?.prompt === prompt && (
+            <p role="alert" className="m-0 text-xs text-danger-text">
+              {`${refused.message} The prompt stays as it is.`}
+            </p>
+          )}
         </>
       ) : (
         <>
