@@ -185,6 +185,18 @@ describe('example repository', () => {
     expect(await asApi((e) => e.remove(elsewhere), 'ws_other')).toBe('removed');
   });
 
+  it('REQ-346: removes a loaded example whose id the server picked, going by its slug', async () => {
+    // Multi mode: the id is server-picked and the loader's example_ name is the slug.
+    const id = await insertWorkflow(db.pool, { status: 'draft' });
+    await db.pool.query('UPDATE workflows SET slug = $2 WHERE id = $1', [
+      id,
+      `example_slugged_${randomBytes(4).toString('hex')}`,
+    ]);
+    expect(await asApi((e) => e.tag(id, 'tpl_slugged'))).toBe(true);
+    expect(await asApi((e) => e.remove(id))).toBe('removed');
+    expect(await exists(id)).toBe(false);
+  });
+
   it('REQ-346: the api role still has no DELETE on workflows; only the function removes', async () => {
     const plain = await insertWorkflow(db.pool, { status: 'draft' });
     await expect(apiPool.query('DELETE FROM workflows WHERE id = $1', [plain])).rejects.toThrow(
