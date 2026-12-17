@@ -162,7 +162,9 @@ describe('builder copy and paste', () => {
     const big: WorkflowDefinition = {
       ...triage,
       nodes: triage.nodes.map((n) =>
-        n.id === 'classify' ? { ...n, params: { ...n.params, code: 'x'.repeat(CLIP_MAX_BYTES) } } : n,
+        n.id === 'classify'
+          ? { ...n, params: { ...n.params, code: 'x'.repeat(CLIP_MAX_BYTES) } }
+          : n,
       ),
     };
     expect(copyRefusal(copySteps(big, ['classify']) ?? '')).toMatch(/more than 1 MiB/);

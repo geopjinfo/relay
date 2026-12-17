@@ -110,7 +110,8 @@ describe('large flows on the builder canvas (REQ-326)', () => {
     await waitFor(() => {
       expect(container.querySelector('.react-flow__viewport')).not.toBeNull();
     });
-    const transform = container.querySelector<HTMLElement>('.react-flow__viewport')?.style.transform;
+    const transform =
+      container.querySelector<HTMLElement>('.react-flow__viewport')?.style.transform;
     const [x, y] = (/translate\((-?[\d.]+)px, ?(-?[\d.]+)px\)/.exec(transform ?? '') ?? [])
       .slice(1)
       .map(Number);

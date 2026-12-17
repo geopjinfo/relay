@@ -252,7 +252,7 @@ describe('REQ-494: auth choices', () => {
 
   it('REQ-494: an alternative needing two credentials in one header is not offered', () => {
     const both: Auth['auth_schemes'] = [
-      ...(schemes ?? []),
+      ...schemes,
       { name: 'basicAuth', scheme: { kind: 'basic', connection_types: ['basic'] } },
       {
         name: 'lowerKey',
@@ -261,7 +261,11 @@ describe('REQ-494: auth choices', () => {
     ];
     expect(
       authOptions({
-        security: [['bearerAuth', 'basicAuth'], ['apiKey', 'lowerKey'], ['bearerAuth', 'apiKey']],
+        security: [
+          ['bearerAuth', 'basicAuth'],
+          ['apiKey', 'lowerKey'],
+          ['bearerAuth', 'apiKey'],
+        ],
         auth_schemes: both,
       }),
     ).toEqual({
