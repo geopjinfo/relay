@@ -603,6 +603,12 @@ export function ApprovalCardPage(props: { approvalId: string }): JSX.Element {
       mounted.current = false;
     };
   }, []);
+  // The approval open now: an answer for one the person has since moved off advances nothing,
+  // even if a later shell change stops remounting the page per address.
+  const active = useRef(approvalId);
+  useEffect(() => {
+    active.current = approvalId;
+  });
   const [failures, setFailures] = useState<ReadonlyMap<string, unknown>>(() => new Map());
   const [caughtUp, setCaughtUp] = useState<{
     at: string;
@@ -621,6 +627,7 @@ export function ApprovalCardPage(props: { approvalId: string }): JSX.Element {
       setFailures((m) => new Map(m).set(o.approvalId, o.error));
       return;
     }
+    if (active.current !== o.approvalId) return;
     // Read at answer time, not render time: the callback outlives the render that made it.
     const text = outcomeText(o, currentView());
     if (text !== null) say(text);
