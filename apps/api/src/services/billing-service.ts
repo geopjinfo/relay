@@ -40,7 +40,7 @@ export interface BillingGateway {
   changePrice(
     change: GatewayPriceChange,
     idempotencyKey: string,
-  ): Promise<{ readonly pending: boolean }>;
+  ): Promise<{ readonly pending: boolean; readonly replayed: boolean }>;
 }
 
 export interface GatewayPrice {
@@ -48,6 +48,7 @@ export interface GatewayPrice {
   readonly currency: string;
   readonly unitAmount: number;
   readonly interval: 'day' | 'week' | 'month' | 'year';
+  readonly intervalCount: number;
 }
 
 export interface GatewaySubscription {
@@ -150,12 +151,14 @@ export function createBillingService(deps: {
   // An operator who pasted the wrong price id must not sell a monthly price as yearly.
   async function offered(interval: BillingInterval, priceId: string, log: Logger) {
     const price = await stripeCall(log, 'price read', () => priceOf(priceId));
-    if (price.interval !== interval) {
+    // Every 3 months is still interval 'month' in Stripe; only a count of 1 is monthly or yearly.
+    if (price.interval !== interval || price.intervalCount !== 1) {
+      const every = `${price.intervalCount === 1 ? '' : `${String(price.intervalCount)} `}${price.interval}`;
       log.error(
-        { price_id: priceId, interval, stripe_interval: price.interval },
+        { price_id: priceId, interval, stripe_interval: every },
         'billing price interval mismatch',
       );
-      throw new Error(`the ${interval} price ${priceId} bills every ${price.interval} in Stripe`);
+      throw new Error(`the ${interval} price ${priceId} bills every ${every} in Stripe`);
     }
     return price;
   }
@@ -404,6 +407,10 @@ export function createBillingService(deps: {
         return fail('invalid_request', 'this preview is out of date; preview the change again');
       }
       await offered(interval, priceId, log);
+      // Again after the price read, which may have waited on Stripe past the limit.
+      if (Math.floor(now() / 1000) - prorationDate > PRORATION_MAX_AGE_SECONDS) {
+        return fail('invalid_request', 'this preview is out of date; preview the change again');
+      }
       const res = await stripeCall(log, 'price change', () =>
         deps.stripe.changePrice(
           { customerId, subscriptionId: sub.id, itemId: sub.itemId, priceId, prorationDate },
@@ -412,15 +419,25 @@ export function createBillingService(deps: {
         ),
       );
       if (res.pending) {
-        await audited(source, 'billing_interval_change_pending', acct.orgId, planKey, { interval });
+        // Logged first, so Stripe's outcome is on record even when the audit write fails.
         log.warn({ org_id: acct.orgId, interval }, 'stripe interval change waits for payment');
+        await audited(source, 'billing_interval_change_pending', acct.orgId, planKey, { interval });
         return fail(
           'invalid_request',
           "the payment for this change didn't go through; it applies once the invoice is paid in the billing portal",
         );
       }
-      await audited(source, 'billing_interval_changed', acct.orgId, planKey, { interval });
+      // A replay of a change since undone (switched back meanwhile) changed nothing now.
+      if (res.replayed) {
+        const after = await stripeCall(log, 'subscription read', () =>
+          deps.stripe.getSubscription(sub.id),
+        );
+        if (after.price.id !== priceId) {
+          return fail('invalid_request', 'this preview was already used; preview the change again');
+        }
+      }
       log.info({ org_id: acct.orgId, interval }, 'stripe subscription interval changed');
+      await audited(source, 'billing_interval_changed', acct.orgId, planKey, { interval });
       return ok(null);
     },
   };

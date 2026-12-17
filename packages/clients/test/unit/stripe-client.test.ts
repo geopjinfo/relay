@@ -21,7 +21,13 @@ afterEach(async () => {
   await agent.close();
 });
 
-function reply(path: string, statusCode: number, data: object, method: 'GET' | 'POST' = 'POST') {
+function reply(
+  path: string,
+  statusCode: number,
+  data: object,
+  method: 'GET' | 'POST' = 'POST',
+  headers: Record<string, string> = {},
+) {
   agent
     .get('https://api.stripe.com')
     .intercept({ path, method })
@@ -33,7 +39,7 @@ function reply(path: string, statusCode: number, data: object, method: 'GET' | '
         ),
         form: new URLSearchParams(typeof opts.body === 'string' ? opts.body : ''),
       });
-      return { statusCode, data, responseOptions: json };
+      return { statusCode, data, responseOptions: { headers: { ...json.headers, ...headers } } };
     });
 }
 
@@ -289,6 +295,7 @@ describe('Stripe client (REQ-771)', () => {
       currency: 'usd',
       unitAmount: 20000,
       interval: 'year',
+      intervalCount: 1,
     });
     expect(seen[0]?.headers['idempotency-key']).toBeUndefined();
     expect(seen[0]?.headers['stripe-version']).toBe(STRIPE_API_VERSION);
@@ -311,7 +318,14 @@ describe('Stripe client (REQ-771)', () => {
     reply('/v1/invoices/create_preview', 200, {
       amount_due: 18500,
       currency: 'usd',
-      lines: { data: [{ amount: -1500 }, { amount: 20000 }] },
+      lines: {
+        data: [
+          { amount: -1500, parent: { subscription_item_details: { proration: true } } },
+          { amount: 20000, parent: { subscription_item_details: { proration: true } } },
+          // A credit item already pending on the customer is not unused time.
+          { amount: -500, parent: { subscription_item_details: null } },
+        ],
+      },
     });
     reply('/v1/subscriptions/sub_1', 200, { id: 'sub_1', pending_update: null });
     reply('/v1/subscriptions/sub_1', 200, { id: 'sub_1', pending_update: { expires_at: 1 } });
@@ -328,7 +342,10 @@ describe('Stripe client (REQ-771)', () => {
       'subscription_details[proration_date]': '1800000000',
       'subscription_details[proration_behavior]': 'always_invoice',
     });
-    expect(await stripe().changePrice(CHANGE, 'relay-change-1')).toEqual({ pending: false });
+    expect(await stripe().changePrice(CHANGE, 'relay-change-1')).toEqual({
+      pending: false,
+      replayed: false,
+    });
     expect(seen[1]?.headers['idempotency-key']).toBe('relay-change-1');
     expect(Object.fromEntries(seen[1]?.form ?? [])).toEqual({
       'items[0][id]': 'si_1',
@@ -338,7 +355,30 @@ describe('Stripe client (REQ-771)', () => {
       payment_behavior: 'pending_if_incomplete',
     });
     // A declined card: Stripe holds the switch back as a pending update.
-    expect(await stripe().changePrice(CHANGE, 'relay-change-2')).toEqual({ pending: true });
+    expect(await stripe().changePrice(CHANGE, 'relay-change-2')).toEqual({
+      pending: true,
+      replayed: false,
+    });
+  });
+
+  it("REQ-771: a change Stripe answers from an earlier call is marked replayed, and a price's interval count is read", async () => {
+    reply('/v1/subscriptions/sub_1', 200, { id: 'sub_1', pending_update: null }, 'POST', {
+      'idempotent-replayed': 'true',
+    });
+    expect(await stripe().changePrice(CHANGE, 'relay-change-1')).toEqual({
+      pending: false,
+      replayed: true,
+    });
+    reply(
+      '/v1/prices/price_q',
+      200,
+      { ...PRICE, id: 'price_q', recurring: { interval: 'month', interval_count: 3 } },
+      'GET',
+    );
+    expect(await stripe().getPrice('price_q')).toMatchObject({
+      interval: 'month',
+      intervalCount: 3,
+    });
   });
 
   it('REQ-771 (D-2662): aborting the signal cancels a call that is waiting for Stripe', async () => {
