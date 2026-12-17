@@ -626,7 +626,7 @@ function checkTrigger(
       issues.error(
         'invalid_cron',
         'trigger.cron',
-        `cron must be five fields, got "${config.cron}"`,
+        `cron must be five fields, got "${config.cron ?? legacyCron}"`,
       );
     }
   }
