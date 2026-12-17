@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { createAjv } from '@relay/engine';
+import { createAjv, jsonDepthWithin } from '@relay/engine';
 import { describe, expect, it } from 'vitest';
 import {
   importOpenApi,
@@ -592,6 +592,21 @@ describe('importOpenApi', () => {
     ].join('\n');
     expect(refusal(importOpenApi(laughs))).toBe('invalid_document');
     expect(refusal(importOpenApi('openapi: 3.1.0\nloop: &l [*l]\n'))).toBe('too_deep');
+  });
+
+  it('REQ-493: the depth walk visits a shared value once, keeps its depth exact and still ends a cycle', () => {
+    // Each level holds the next twice: 2^60 paths, but only 60 distinct arrays.
+    let shared: unknown = [];
+    for (let i = 0; i < 60; i += 1) shared = [shared, shared];
+    expect(jsonDepthWithin({ a: shared }, 62)).toBe(true);
+    expect(jsonDepthWithin({ a: shared }, 61)).toBe(false);
+    // A shared value met shallow first and deeper later still counts at its deepest.
+    const leaf = [[1]];
+    expect(jsonDepthWithin([leaf, [[leaf]]], 5)).toBe(true);
+    expect(jsonDepthWithin([leaf, [[leaf]]], 4)).toBe(false);
+    const loop: unknown[] = [];
+    loop.push([loop]);
+    expect(jsonDepthWithin({ loop }, 128)).toBe(false);
   });
 
   it('REQ-493: refuses remote and file references without fetching them', () => {
