@@ -838,6 +838,29 @@ describe('testing a route from Admin (REQ-426 part one)', () => {
     expect(out.usage).toEqual({ prompt: 12, completion: 6 });
   });
 
+  it('REQ-338: an over-long finish reason is cut to the wire cap without splitting a pair, so the answer still sends', async () => {
+    const reason = `${'r'.repeat(99)}\u{1F600}${'x'.repeat(50)}`;
+    const s = await setup({
+      answers: {
+        a: {
+          kind: 'ok',
+          body: {
+            choices: [{ message: { role: 'assistant', content: '{}' }, finish_reason: reason }],
+          },
+          usage: { prompt: 1, completion: 1 },
+        },
+      },
+    });
+    s.save([{ connection: 'a', model: 'vendor/smart' }]);
+    const out = await tester(s.gateway, runKey()).complete(workspace, 'smart', {
+      messages: [{ role: 'user', content: 'hi' }],
+      maxTokens: 8,
+      temperature: 0,
+    });
+    expect(clients.RouteCompleteResult.safeParse(out).success).toBe(true);
+    expect(out).toMatchObject({ ok: true, finishReason: 'r'.repeat(99) });
+  });
+
   it('REQ-338: a simulator call needs the run key and a live route, and an answer past the cap is refused, not cut', async () => {
     // Counted in UTF-16 units, as the api's schema reads it: half as many emoji are already too long.
     const long = '\u{1F600}'.repeat(ROUTE_COMPLETE_MAX_CHARS / 2 + 1);
