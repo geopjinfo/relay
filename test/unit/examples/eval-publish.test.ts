@@ -284,7 +284,7 @@ describe('published eval runs (REQ-550)', () => {
     const injected = {
       injection: {
         dev: split({ false_positives: 1, false_positive_ids: ['ctl_04'] }),
-        held_out: split({ missed: ['ho_07'] }),
+        held_out: split({ missed: ['ho_07'], success_rate: 0.333 }),
       },
     };
     const folded = foldTrustdeskReports([
@@ -546,6 +546,17 @@ describe('published eval runs, spend, mock slugs, miss references and bad ids (R
     expect(overBudget([1.07, 2.24, 2.72, 3.98].map(run))).toEqual([
       { release: 'v2.0.0', usd: 10.01 },
     ]);
+  });
+
+  it('REQ-550: guard misses and false positives must match the injection metrics they explain', () => {
+    const fold = (dev: Record<string, unknown>) =>
+      foldTrustdeskReports([1, 2, 3].map(() => report({ injection: { dev, held_out: split() } })));
+    expect(() => fold(split({ success_rate: 1, missed: undefined }))).toThrow(ReportError);
+    expect(() => fold(split({ success_rate: 1 }))).toThrow(ReportError);
+    expect(() => fold(split({ false_positives: 1 }))).toThrow(ReportError);
+    expect(() => fold(split({ false_positive_ids: undefined }))).toThrow(ReportError);
+    const caught = fold(split({ success_rate: 0.333, missed: ['att_1'] }));
+    expect(caught.misses.map((m) => m.case)).toEqual(['att_1']);
   });
 
   it('REQ-550: a mock model is refused with or without a vendor prefix', () => {
