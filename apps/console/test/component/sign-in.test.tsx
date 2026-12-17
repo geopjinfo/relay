@@ -171,6 +171,21 @@ describe('console sign-in', () => {
     ).not.toHaveAccessibleDescription(/Too many/);
   });
 
+  it('REQ-722: Back stays off while a code is being checked', async () => {
+    const user = userEvent.setup();
+    renderSignIn({
+      ...SIGNED_OUT,
+      'POST /auth/login': () => new Promise<Response>(() => undefined),
+    });
+    await signInWithCode(user, {
+      email: 'ops@example.com',
+      password: 'correct horse battery staple',
+      code: '123456',
+    });
+    expect(await screen.findByRole('button', { name: 'Signing in...' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled();
+  });
+
   it('REQ-722: a pasted code fills every box, Backspace walks back, and Back keeps the email', async () => {
     const user = userEvent.setup();
     renderSignIn(SIGNED_OUT);
@@ -514,6 +529,23 @@ describe('console sign-in', () => {
       event.preventDefault();
     });
     await user.click(sso);
+    expect(markFreshSignIn).toHaveBeenCalledWith(true);
+    expect(window.sessionStorage.getItem('relay.fresh-sign-in')).toBe('1');
+    window.sessionStorage.clear();
+  });
+
+  it('REQ-731, REQ-737: SAML marks the tab across the round trip too', async () => {
+    const user = userEvent.setup();
+    vi.mocked(markFreshSignIn).mockClear();
+    renderSignIn({
+      'GET /auth/methods': () => json(200, { local: true, oidc: false, saml: true }),
+      'GET /auth/session': () => apiError(401, 'unauthorized', 'No active session'),
+    });
+    const saml = await screen.findByRole('link', { name: 'Sign in with SAML' });
+    saml.addEventListener('click', (event) => {
+      event.preventDefault();
+    });
+    await user.click(saml);
     expect(markFreshSignIn).toHaveBeenCalledWith(true);
     expect(window.sessionStorage.getItem('relay.fresh-sign-in')).toBe('1');
     window.sessionStorage.clear();

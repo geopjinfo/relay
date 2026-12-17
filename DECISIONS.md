@@ -11491,6 +11491,216 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** each fix keeps the existing failover, replay and grant shapes and changes only the value or step that was wrong.
 - **Trade-off:** a provider that ends a stream with `data: [DONE]` and no blank line now fails the stream; existing semantic cache rows stop matching once and refill under the new model name; a step key over 200 characters loses replay instead of being refused.
 
+## D-3491 Console follow-ups: chat links after SSO, provider save and remove, ending grants, run page freshness
+- **Date:** 2026-12-17
+- **Context:** a batch of minor console defects on organization settings, the overview, the run page and sign-in, found against main `608e70f96`.
+- **Decision:**
+  - A Slack or Teams link page left for a provider sign-in is kept in the tab's sessionStorage (`relay.pending-chat-link`, only a `#/link/slack|teams/{code}` hash) and opened once by the signed-in shell; the api's redirects are unchanged.
+  - `useOrgSso` reports a provider save in flight; Remove provider waits for it, and Save provider waits for a removal.
+  - The support access page hides a grant once a timer at its expiry fires, refetches, and drops a revoke dialog for it; the next timer leaves hidden grants out, so it is armed even when the refetch returns the same list. Grants already past at load stay as the api listed them.
+  - The create dialog hides the refused create's error once a field changes, and shows the next failure, a new error object.
+  - Acknowledge shows unless the role is viewer or approver; a session without a role keeps it, and the api still decides.
+  - `useRunVersion` refetches on every mount; run detail polling continues while a called run is not terminal (an exception to REQ-036, recorded under REQ-285), and a run event also refreshes a cached run page that lists that run as a child.
+  - Appearance selects follow only `subscribePreferences`, never raw `storage` events.
+  - Four related items are carried to a later chunk: the runs list's handling of a failed `/flags` read for `retrying`/`slow` links, the history panel's current-version check after a save conflict, workspace attribution of an environment-sourced setting, and a Clear action for one workspace override.
+- **Why:** each fix keeps what the page shows in step with what the api will do, without a contract change.
+- **Trade-off:** the chat link code waits in sessionStorage for one tab's sign-in, as the fresh-sign-in mark does; it is single-use and short-lived. A parent page whose child never ends keeps polling at the run page's interval.
+
+## D-3492 Console fixes for triage, workspaces, webhooks, sign-in, runs and runtime settings
+- **Date:** 2026-12-17
+- **Context:** a batch of minor console defects: missing or wrong copy (guard escalation, storage limit, setup invitations with SAML or multi-tenancy), forms that kept stale or editable state across overlapping requests (workspace rename and create, project parent, secret fields, code-step Back), an Undo left open past a webhook create, a runs link that silently dropped its filter when the profile read failed, and runtime settings history and attribution that went by list position and the wrong author.
+- **Decision:**
+  - Workspace Rename reseeds its draft from the current name when opened, Save is disabled and the submit ignored while another workspace change is pending, and a create error is hidden on the page only while its dialog is open.
+  - The webhook create submit withdraws an open Undo, as edit and confirm already do; redelivery's confirm text says a disabled endpoint's delivery waits for enable (the api already parks it at `'infinity'`).
+  - The project parent select is controlled and keeps a choice that is no longer valid (deleted, or now under the project or too deep) as "Unavailable project"; submit refuses it as "no longer available" rather than letting the browser fall back to Top level. The REQ-451 bullet records the refusal.
+  - Setup invitations follow the api's own rule: OIDC or SAML on, or a multi-tenant install (`multiTenancyEnabled(boot)`), so only a single-tenant local-only install says invitations are unavailable; the REQ-431 bullet names both.
+  - The runs history waits on a profile that has data, not only one still pending, and a failed read shows its error with Try again.
+  - Setting history compares `entry.version` with `setting.version`, and a save conflict invalidates that setting's history; the "Changed by" line uses workspace metadata only for a workspace-sourced value.
+  - Not reproduced: a failed reread after a 409 org settings save already fails the save (`use-organization.ts`, `throwOnError`), and an Undo after a workspace switch is already refused by `useUndoToast`'s `staysInWorkspace` check.
+  - Deferred: Undo for the transition the webhook PATCH applied needs the api to report the transition and a conditional reverse (contract and OpenAPI change); carrying an invite through OIDC and SAML needs both start and callback flows and their route schemas changed. Not started for the diff budget: a Clear action for one workspace override.
+- **Why:** each fix makes the page say or send what the server will actually do, using the guards sibling paths already have.
+- **Trade-off:** a create that fails after Cancel now shows its error on the page as well, and the project select holds a placeholder option until the person picks another parent.
+
+## D-3493 Console fixes for tenant secrets, Slack links, the trial, two-step, webhook edits and the trigger panel
+- **Date:** 2026-12-17
+- **Context:** a batch of minor console defects (#1623): edits lost or misread in tenant secret bindings, copy and actions that sent people down a path the api refuses, and a trial run list and recovery plan that stopped refreshing.
+- **Decision:**
+  - Tenant secret pickers and the tenant field are disabled while a PUT is pending, rather than tracking a draft revision; a pick and a tenant's kept draft are read only from the map's own keys, so a secret or tenant named `constructor` never reads the prototype's.
+  - The Slack and Teams dead-code advice is conditional: a linked account's presses already decide, an unlinked one gets a new link.
+  - The trial invalidates its run list on settle, not success, without awaiting it, so a refused start shows its answer while a busy demo holds the read; Open the recovered run sends the idempotent confirm first and opens the child it returns; a recovery plan refused for `worker_step_ceiling_unverified`, `source_job_active` or `queue_full` polls every 10 s, other refusals do not.
+  - The two-step guide shows its Done step when a start is refused with `totp_already_enabled`.
+  - A webhook edit drops `event_types` when the set equals the stored one; create and changed sets still send it.
+  - The overview Trigger panel shows no example request for an `on_failure` trigger or a signed webhook, and says what starts or signs them, in the builder's wording; it is specified under the overview's REQ-250, not the builder's REQ-329.
+  - Not started in this batch: building the trigger panel from the serving definition under live edit, the header's serving version after a failed versions read, and the project filter when the flags read fails.
+- **Why:** each is the smallest change that keeps the screen in step with what the api will accept, with no contract or schema change.
+- **Trade-off:** locking the form means a slow save blocks typing until it answers; the recovery poll adds a read every 10 s only while a passing refusal is shown.
+
+## D-3494 Simulation panel replay, fixtures, baselines and pin reads
+- **Date:** 2026-12-17
+- **Context:** the builder's Simulation panel replayed outputs from steps a run reached after the chosen step, dropped fixtures for a step with the id `__proto__`, validated hidden AI answers on a live run, could save a budget-stopped run as a test case, could show a save note under a newer result, and lost all saved samples when a pin vanished between the list and its read (#1623).
+- **Decision:**
+  - "Test this step" collects replay pins only from the events before the chosen step's first visit; the author's own pins still apply, and the chosen step stays unpinned.
+  - Approvals, AI fixtures and pins are built in `Map`s and turned into the body with `Object.fromEntries`, so any step id is an own key; the panel merges saved and page pins the same way, and the gate's decision select reads only its own entry.
+  - `buildRequest` takes the live mode; a live request carries no `ai` fixtures and parses none, while the settings stay for the next simulated run.
+  - The panel shows `LIVE_SIMULATION_NOTICE` when AI steps call the model, chosen from the result's own mode while a result is on screen; `SimulationResult.live` carries that mode with the result the builder holds, so it outlasts a panel remount.
+  - `baselineProblem` refuses a `budget_exceeded` result as a test case before any call; failed, cancelled and stopped results stay saveable.
+  - The save note is keyed to the request the case was built from, so a newer result hides it and playback does not.
+  - The stored test data read retries once from a fresh list when a pin's detail read is `not_found`; any other error, or a second `not_found`, still fails the read.
+  - Left for a follow-up change: the sample-load token, unpin reconciliation against a successful read, the pin-edit identity check in `refresh`, the capture origin under Vite, capture expiry, and confirming the captured body loaded. They each change the panel's or capture's state machine, and `test-panel.tsx` is already over the console's 700-line cap.
+- **Why:** each fix makes the request or the saved case match what the author chose and saw, without changing the api.
+- **Trade-off:** a pin that keeps vanishing between reads still fails the load after one retry; `test-panel.tsx` grows by 14 lines while on the size-debt list (the pin merge and the result's mode moved without adding more).
+
+## D-3508 Simulator edge semantics and SDK definition checks
+- **Date:** 2026-12-17
+- **Context:** the simulator differed from a real run at several edges: it ignored `max_response_bytes` on simulated answers, turned an explicit `null` body on a listed non-2xx status into `{}`, kept running a self-pointing node past `stop_after`, gave each executor call a fresh full-budget signal, returned an end event larger than a tiny byte budget, and appended a second end event when the observer threw on the first. In the SDK, `structuredClone` let BigInt, cycles and class instances through as params, exported params interfaces could not be passed to their factories, and the generator stamped its output from a second read of the OpenAPI document.
+- **Decision:**
+  - The simulated client applies `max_response_bytes` to the fixture body after the status check, as the real client does: a text body counts its raw UTF-8 bytes, a body-less fixture counts 0, anything else its JSON; an explicit `null` body on a listed status is kept.
+  - `stop_after` stops unless the step is an agent tool call or an agent turn whose output is `tool_call`; the next node id alone is no longer the signal.
+  - Every executor gets `AbortSignal.timeout` of the budget's remaining time, so retries and later steps share one deadline.
+  - `simulate()` throws `SimulationBudgetError` (a `RangeError`, exported from `@relay/sandbox`) when `maxBytes` is below the 2,048 bytes kept for the end event.
+  - `end()` reports an observer failure to `onError` and keeps the recorded outcome.
+  - `defineWorkflow` checks params are plain JSON (finite numbers, plain objects and arrays, no cycles; undefined properties are dropped as JSON drops them) before cloning.
+  - The exported params shapes (`NotifyParams` and the rest) are type aliases, not interfaces: an alias gets an implicit index signature, so a typed variable goes to its factory while `keyof`, `Omit`, `implements` and excess-property checks keep the named keys; an explicit index signature would have widened all four. The typed-params tests assert this at compile time through `packages/sdk/test/tsconfig.json`, which `pnpm tsc -b` builds.
+  - `generate()` reads the document once and hashes those bytes for the stamp.
+  - Not reproduced: a node named `__proto__` (outputs are a `Map` read through `Object.fromEntries`, pinned by an existing test).
+  - Deferred: a `null` child output in the `children` fixture; it needs the public `POST /sandbox/simulate` schema and its graded OpenAPI shape widened from a JSON object, which a pinned test also states.
+- **Why:** a simulation should fail, stop and time out where the real run would, and the SDK should refuse a definition before sending it rather than after.
+- **Trade-off:** a direct `simulate()` caller with `maxBytes` under 2,048 now gets an error instead of a truncated answer; an SDK caller whose params held a `Date` (sent as its ISO string before) must convert it first.
+
+## D-3513 Prism breaker trials, eval rounding, token bounds, stream limit and capture purge
+- **Date:** 2026-12-17
+- **Context:** a batch of minor Prism defects: a late answer from a given-up breaker trial settled the newer trial; the cache eval printed a given threshold rounded and the routing eval picked the baseline threshold on rounded accuracy; the embedder split a literal `[MASK]`; a token count past `integer` failed the request log write; buffered events and `[DONE]` outlasted a stream's total limit; the orphan body purge used one bound for every workspace; request pages sorted on the formatted `created_at` text and the semantic cache vector read broke ties on its text id; BYOK took the first allowlist entry for a provider; key-error writes could hold an answer past the attempt; a semantic hit kept a score from a vector its row no longer held; a route test refused `usage: null`.
+- **Decision:**
+  - The breaker hands each trial a number (`admit`); `record` clears or reopens only for the number it still holds out. `allow` stays as the admission alone.
+  - Given thresholds print unrounded; the baseline compares correct counts and rounds only the reported accuracy.
+  - `encode` keeps `[PAD]`, `[UNK]`, `[CLS]`, `[SEP]` and `[MASK]`, as written and when the vocab has them, as one token each before word splitting, as the reference tokenizer's special-token matching does.
+  - One `tokenCount` in `domain/upstream.ts` bounds plain and streamed usage to 2,147,483,647; anything past it is no usage, so the call is estimated and still logged. The column stays `integer`.
+  - The stream reader checks the timed-out flag before taking any event, so the total limit wins over a buffered `[DONE]`.
+  - The orphan purge walks `capture_settings` and bounds each workspace's bodies by that workspace's oldest live log row, through 0016's index; no migration.
+  - Request search orders by `prism.requests.created_at DESC, prism.requests.id DESC`.
+  - The semantic cache vector read orders by `created_at DESC, semantic_cache.id DESC`, so ties break on the bigint id and the scan stays on `semantic_cache_scope`.
+  - BYOK matches provider and model together.
+  - Key-error writes run together and are waited for only for what is left of the attempt; a write still running finishes on its own and logs its own failure.
+  - A semantic hit is scored again on the entry's own vector and must still clear the threshold.
+  - The route test answer schema takes `usage` as nullish.
+  - Not reproduced: the route test `cut` already counts UTF-16 units and never splits a pair (`route-test.ts:41`).
+  - Allowing `@` in an external key's model segment is left to D-3512 (branch fix/backlog-1626-04), whose prism-lite migration 0030 redefines the route check in 0022's mint function.
+- **Why:** each fix follows a path that already behaved correctly (the stream's own read timeout, per-workspace retention, the chat path's handling of missing usage), keeping the change small.
+- **Trade-off:** a provider's real count above two billion tokens is billed by estimate; a slow key-error write may land after the answer returns; a prompt that holds `[SEP]` as text now embeds as that special token, as the model itself would read it.
+
+## D-3514 Landing motion preferences, console URL links, demo retries and proof reports
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects on the landing site and its tooling: the counters ignored the page's own Reduce motion switch and could start on a partial first sighting, the hero read the preference only at mount, the footer toggle skipped its pressed state when storage threw, a `$&` in the console URL was read as a replacement pattern, the demo restarted a retried step at its first attempt and narrated a failed AI step as an answer, the Compose health check counted as a page view, and `pnpm proof:update` stopped without recording a failure when the runner left no report.
+- **Decision:**
+  - One module, `apps/site/src/motion/preference.ts`, gives the effective preference (page switch or system) and a change subscription (a `MutationObserver` on `data-motion` plus the media query's `change`); the counters, hero and demo all read it.
+  - The counters require `intersectionRatio >= 1`, check the preference on each sighting and on each frame, so turning Reduce on mid-count lands the figure.
+  - The hero keeps its header listener independent and toggles the loop and parallax on each change; a queued parallax frame checks the flag and the offsets are cleared.
+  - The toggle updates the page and `aria-pressed` first and only then persists, warning when storage refuses.
+  - `withTryLink` and `withAccountLinks` pass replacement callbacks, so the URL is literal.
+  - A restart resumes from `state.shown - 1`; a non-succeeded `ai` or `condition` step reads its status; the fixture guard accepts only the four `DemoStep` statuses.
+  - The site's Compose health check sends `DNT: 1`, using the existing skip rule.
+  - A missing `report.json` reads as no file reported, so every proof records `FAILED`, and the command exits non-zero.
+  - Not changed: the privacy notice still lists export and account deletion as planned, since REQ-784 pins that wording and moving them needs a new notice version and an operator decision on the hosted trial. The two `prism:verify` accounting items (a burst across a database minute, and a repeat run inside the 30 s pad) were not started in this change.
+- **Why:** each fix uses the path the code already had (the DNT skip rule, `withSiteChrome`'s callbacks, the "never reported" branch), so behaviour elsewhere is unchanged.
+- **Trade-off:** the counters read the preference every frame while counting (420 ms at most), and the hero host gains a `watchMotion` member that test hosts must supply.
+
+## D-3515 Landing motion gates, TrustDesk URL errors, heading grounding and fenced KB examples
+- **Date:** 2026-12-17
+- **Context:** the landing page's Reduce setting missed the demo clip frames, the CTA press scale and the integrations strip's layout; the cursor blinked for 5.5 s; gallery cards overflowed a 320px screen; the forced-colours rule lost to the motion-ready clock rule. TrustDesk answered a malformed URL in Fastify's shape, grounded draft figures only in chunk bodies, and read fenced examples as KB metadata.
+- **Decision:**
+  - Clip frames and the `.btn-link:active` scale sit behind `:root:not([data-motion='reduce'])` inside the no-preference query; the press keeps a background change.
+  - The marquee's one-row layout, duplicate row and Pause button move into the same gate as its animation, so the list wraps again when motion stops.
+  - The forced-colours rule adds a `:root.motion-ready` selector of equal weight, later in the file.
+  - TrustDesk passes its error handler as `frameworkErrors` too, so a bad URL is a 400 `invalid_request` with the fixed shell message.
+  - `chunkTexts` returns heading and text, matching REQ-542's chunk; grounding stays limited to cited, retrieved chunks.
+  - One `fencedLines` helper marks fenced lines for both the KB header parser and the chunker.
+  - Not changed: the `RELAY_SEED_DEMO` comment cited for showcase seeding already says `showcase` (`apps/worker/src/config.ts`, `migrate-and-seed.ts`); a same-source reseed that moves an order to another customer while keeping an omitted ticket is deferred (refuse or prune is a product choice); the guard's subject/body boundary during cleaning is not started.
+- **Why:** each fix applies an existing rule (both motion switches, the one error shape, REQ-542's chunk definition) to the path that missed it.
+- **Trade-off:** a figure in a heading now grounds any cited draft, which is what retrieval already ranked it for.
+
+## D-3516 VPS trial deploy script, load-per-CPU and audit rollout numbers
+- **Date:** 2026-12-17
+- **Context:** the VPS trial's `deploy.sh` accepted Compose 2.24.0-2.24.3, which lack the compose-go that its `!override` tags need; it appended settings straight after an operator's last line even without a final newline; and its readiness loop counted curl calls with no per-request timeout, and the REQ-486 spec bullet said 2.24. The host dashboard and `VpsLoadHigh` divided `node_load*` by a label-free `count(...)`, which matches no series. The RUNBOOK named 0148/0149 for the audit `org_id` rollout.
+- **Decision:**
+  - `deploy.sh` reads the patch number and refuses anything below 2.24.4; RUNBOOK's install step says the same.
+  - One `end_with_newline` helper runs before each of the three appends (Postgres password, demo account settings, gateway password).
+  - Readiness uses a `SECONDS` deadline, 60 by default (`RELAY_VPS_READY_SECONDS` changes it, which also lets the test use a short one), and caps each `curl --max-time` (5 s) and each pause at the time left, so the whole wait stays within the deadline to bash's one-second resolution.
+  - The REQ-486 spec bullet says 2.24.4, matching the script.
+  - Both load panels and the alert divide by `scalar(count(node_cpu_seconds_total{mode="idle"}))`, fine for this single-host setup.
+  - RUNBOOK's backfill and index passages name 0161 and 0162, and say to commit 0161, backfill and prebuild, then resume with 0162.
+- **Why:** each was a small, testable defect in operator-facing tooling; the fixes keep existing behaviour otherwise.
+- **Trade-off:** `scalar()` would be wrong if one Prometheus ever scraped two hosts. Not started in this pass: the `PRISM_DEMO_KEY` unset comment, Alloy's project scoping under `-p`, Helm name-suffix room, the gateway rollout connection limit, the hosted-trial operator credential, implicit TLS for an inherited `smtps://` sender, account-overlay log labels, held runs in the worker-flag drain checks and the console ESLint scopes.
+
+## D-3517 Eval publishing and eval:real checks, gateway body retry
+- **Date:** 2026-12-17
+- **Context:** minor defects in the eval tooling and two examples: float spend sums put an exact $10 over the cap; a vendor-prefixed mock slug, malformed miss repeats and TrustDesk reports whose guard lists contradicted their rates all published; a failed page write left a run file; the page lint threw on an id that is not a path; `eval:real` read reports of skipped steps, ran every NL suite for `nl-pack`, reported a stopped stack after a failed teardown, printed unquoted paths and took `..reports` for a parent; the chat gateway gave up on a 202 whose body broke off.
+- **Decision:**
+  - `overBudget` sums each run's `cost_usd` rounded to whole cents and compares with the cap in cents.
+  - The mock-name check applies to the model part of the slug; miss `repeats` must be a nonempty list of integers 1 to 3.
+  - The TrustDesk fold requires `missed` and `false_positive_ids` per split and checks `succeeded`, `success_rate` (three places, as the guard eval rounds) and `false_positives` against them.
+  - `publish` removes the run file when the page write throws; the page lint skips the page lookup for an id that fails the id rule, whose problem is already listed.
+  - `eval:real` passes `--suite pack` to `nl-pack`, reads no report for a skipped step, writes `left_running: null` after a failed teardown, quotes only paths with shell-special characters, and treats only `..` or `..<sep>` as leaving the root.
+  - The gateway treats an unreadable 202 body like a lost answer: retried with signing under the same `webhook-id`, one attempt without.
+  - The order of preview comment jobs per PR branch is covered by D-3510 (branch fix/backlog-1626-02); this entry changes nothing there.
+  - Not started: checking NL report case ids against the declared corpus (`examples/evals/nl.ts`), which needs the expected id lists per suite wired into the fold.
+- **Why:** each check refuses at the point the bad value enters, so a published page can't show a result the data doesn't support.
+- **Trade-off:** spend below a cent is rounded per run; a 202 with a complete but non-JSON body is now retried when signed; a real vendor slug shaped like `<word>-large` or `<word>-small` (e.g. `mistralai/mistral-large`) is refused as a mock name and would need a vendor allowlist if ever pinned.
+
+## D-3518 Per-stack VPS alerts, scrape-gap tolerant SLO guards and eval script fixes
+- **Date:** 2026-12-17
+- **Context:** one Prometheus on the VPS reads both stacks at a 30 s interval; the noisy-neighbour alert summed all stacks into one scalar and dropped `stack`, and the availability burn alerts' sample-count guards (120 / 720 / 5760) only pass there with a gap-free window. Several example eval scripts also mishandled `--out`, exits and cleanup.
+- **Decision:**
+  - RelayNoisyNeighbour aggregates `by (stack, org_id)`, compares with `on (stack) group_left` against a per-stack total, and takes the queue-wait p95 per stack; an unlabelled single-stack install matches on the empty label as before. The Helm rule takes the same per-stack expression, so at its defaults it is still the standalone one scoped to the release; in a cluster there is no `stack` label and it matches on the empty one. The summary says "of its stack's due work".
+  - The availability guards ask for any scrape in the older half of the long window (`present_over_time(up[30m] offset 30m)` for 1 h, `[3h] offset 3h` for 6 h, `[48h] offset 24h` for 3 d, so the ticket still waits a day after a fresh start as before) instead of a sample count, so they hold at any scrape interval and tolerate gaps while still suppressing a fresh Prometheus.
+  - Dashboard SLO and burn-rate legends carry `{{stack}}`.
+  - `eval:nl` and `eval:triage` share the existing `--out needs a file name` check, run before any model or stack setting is read; `eval:triage`/`eval:trustdesk` set `process.exitCode` so stdout drains.
+  - The OpenAPI corpus cache writes a fresh `wx` file and renames it into place, so concurrent runs both succeed and a planted symlink is still never followed.
+  - The triage eval rejects approvals from the run's waiting steps (`approval_id`), as the TrustDesk eval does; both evals cancel when the final run read fails.
+  - `prism:eval:cache` and `prism:verify` load with `--conditions=@relay/source`.
+  - The refund example's description says the customer hears back only after an approved refund succeeds.
+- **Why:** the alerts must name and judge the stack that is actually failing, and the hand-run tools should fail loudly or finish correctly rather than silently drop a report or leave a run waiting for approval.
+- **Trade-off:** the coverage guard now accepts half a window of history with gaps, so a burn computed over a sparse window can page; deadlines on each HTTP call and body read in the triage eval are deferred (it needs a shared request budget design across ledger, reset, webhook and cleanup calls). The `--out` checks are spawned, and the triage eval's gate reject and its cancel after a failed final read run against a stubbed fetch (test/unit/examples/triage-eval-cleanup.test.ts). The cold-cache race, the eval scripts' exit paths and the TrustDesk eval's cancel after a failed read have no automated test: the race needs two processes, the exit paths need a live stack and model, and the TrustDesk flow needs a desk bridge stub well past this fix's size; its cancel uses the same condition as the triage eval's. TrustDesk's cleanup still finds approvals in the capped pending list, but the cancel that follows closes any pending approval, so none is left approvable.
+
+## D-3560 Console fixes for settings inheritance, serving version, project flags and the simulator
+- **Date:** 2026-12-17
+- **Context:** several console paths showed or sent the wrong thing after a partial failure or a race: runtime settings could not hand a value back to the next level, the workflow page trusted cached versions and the draft trigger, a failed flags read read as "projects off", and the Simulation panel let sample reads, unpins and capture deadlines go stale.
+- **Decision:**
+  - Runtime settings show **Clear workspace value** while `workspace_value` is set, sending `{ version, value: null }`; Save still only sends numbers (D-3256).
+  - The serving version beside the status hides while the versions read is in error, even with cached pages.
+  - With `draft_changed` true, the Trigger panel reads the published version's definition (`GET /workflows/{id}/versions/{n}`) and shows loading or an error with retry until it has it.
+  - A failed `/ops/flags` read with no cached flags keeps a project-addressed list disabled and shows the error with retry; the unaddressed list is unchanged.
+  - Picked and captured samples share one load counter taken before the read; typing in the body bumps it, so only the newest load fills the body, and an overtaken load that fails raises no error.
+  - After each good read of saved pins, a pending unpin not in flight is dropped, with its page edit, when the pin is absent; a present pin is still deleted, and a failed read proves nothing.
+  - A capture address is retired at `expires_at` by a timer; polling continues one interval past it to catch a late capture, and a failed last read says capture couldn't be confirmed.
+  - The dev server proxies `/capture` like the other contract routes.
+  - Not started for the diff budget: keeping a pin edit until a refreshed list contains that exact value, and separating capture success from the captured body's load with a retry.
+  - Left as is: while the versions read is pending or failed, the Trigger panel still falls back to the draft's trigger (a loading or unknown state would close it), and the spec has new bullets only for REQ-450, not for the REQ-302, REQ-451, REQ-336 and REQ-335 changes above.
+- **Why:** each fix keeps a failure or an out-of-order reply from being shown as a fact, with the smallest change at the component that owns the state.
+- **Trade-off:** the Trigger panel costs one extra cached read when the draft differs, and briefly shows loading; the capture timer trusts the browser clock against the server's `expires_at`.
+
+## D-3561 Implicit TLS for inherited smtps alert mail, account log labels, demo key note
+- **Date:** 2026-12-17
+- **Context:** the VPS monitoring dropped the `smtps` scheme of an inherited `RELAY_SMTP_URL`, so Alertmanager spoke plaintext to a TLS-only sender on any port but 465; the demo account overlay logged without Docker's compose labels, so the monitoring's Alloy discarded its services' lines; and the Compose note on `PRISM_DEMO_KEY` claimed unsetting it makes every call a 401.
+- **Decision:**
+  - `monitor.sh` sets `ALERT_SMTP_IMPLICIT_TLS=true` only for an inherited `smtps://` sender; `alertmanager-start.sh` keeps the template's `smtp_force_implicit_tls: true` line only then and deletes it otherwise, so port 465 keeps Alertmanager's own default and `smtp://` stays on STARTTLS.
+  - The account overlay's `x-app` logging names `com.docker.compose.project,com.docker.compose.service` as `compose.vps.yaml` does, and `account-mock-world` shares it; Alloy's restrictive filter is unchanged.
+  - The Compose comment and the runbook say unsetting `PRISM_DEMO_KEY` only skips seeding, and show how to rotate (rerun with a new value) or disable (`enabled = false` on the `demo` key) it; a rerun leaves `enabled` as it was, so they also show how to turn a disabled key back on.
+  - The overlay's `prism-lite` and `prism-migrate` take the same logging as the account services, since they run in the trial project too.
+  - The runbook's alert-mail step and REQ-800 say an inherited `smtps://` sender keeps implicit TLS on any port and `ALERT_SMTP_SMARTHOST` gets it only on 465.
+  - Not started in this pass: Alloy project scoping under `-p`, Helm name suffix space, gateway rollout connection headroom, the hosted-trial operator credential, intake-held runs in the worker drain checks, the console ESLint scopes, TrustDesk subject/body provenance, eval corpus coverage and page-write rollback, and the two `prism:verify` accounting checks.
+- **Why:** each fix follows a convention the repo already has (the base overlay's log labels, the start script's sed deletion for optional lines) and touches only the files the defect lives in.
+- **Trade-off:** an operator who sets `ALERT_SMTP_SMARTHOST` directly still gets implicit TLS only on port 465; accounts already running need their containers recreated before the new log labels apply.
+
+## D-3519 A consent callback refused for membership redirects; old fallback policies get a runbook query
+- **Date:** 2026-12-17
+- **Context:** #1648. The OAuth2 consent callback acts in the workspace its flow cookie names (D-3435), and the auth hook refuses a user removed from it before the route runs, so the provider's browser redirect landed on a JSON 404 (403 in single mode) with the flow cookie still set. Separately, migration 0220 added its fallback-voters check `NOT VALID`, so an approval policy saved before it with too few fallback voters stays in force.
+- **Decision:**
+  - The auth hook's not-a-member refusal on the consent callback route answers the callback's own 302 to `{RELAY_PUBLIC_URL}/console/#/integrations?consent=consent_state_mismatch` with the cleared flow cookie and `no-store`; every other route keeps 404 or 403. The connection name is left out, as the refused user has no access to it.
+  - No migration for 0220: the runbook's Approvals section gains a read-only query listing each gate whose newest policy fails the 0220 rule, and tells the operator to re-save each one with backup approvers, an expiry or a lower count.
+  - Not reproduced: the retry policy save already locks the workflow row `FOR UPDATE` in the save's transaction before appending a version (`retry-policy-repository.ts:104-111`), the same lock the approval policy save takes.
+- **Why:** `consent_state_mismatch` is a marker the console already shows ("start again"), so no console change is needed, and the redirect matches the callback's promise that every outcome returns to the console. Validating 0220's check would fail the migration on any install holding such a row, and only a person can choose the policy's new fallback.
+- **Trade-off:** a removed member sees the generic "start again" message rather than a membership-specific one. Policies listed by the query stay in force until someone re-saves them, and runs pinned to the old version keep it.
+
 ## D-3600 Docs catch up with what shipped before v2.0.4
 - **Date:** 2026-12-17
 - **Context:** the runbook's multi-mode section still listed org export and import, the operator, the console switcher, plan enforcement and the worker's restrictive policies as planned or in review, though each REQ is done. CAPACITY.md, the threat model and the ASVS report's multi-mode findings said the same, and the runbook had no section on the sign-up Turnstile check that the hosted install now runs.

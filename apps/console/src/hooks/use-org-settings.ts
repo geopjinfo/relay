@@ -421,11 +421,18 @@ export function useOrgSso(orgSlug: string | null, enabled: boolean) {
   });
   // A plain call, not a mutation: the client secret must never sit in mutation variables or
   // devtools (as with secrets, use-secrets.ts). Resolves once the page reads the provider again.
+  // Held while a save runs, so removing the provider waits: a late PUT would bring it back.
+  const [savingProvider, setSavingProvider] = useState(false);
   const saveProvider = async (body: OrgSsoWrite): Promise<void> => {
-    await putOrgSso(client, org, body);
-    await cache.invalidateQueries({ queryKey: key });
+    setSavingProvider(true);
+    try {
+      await putOrgSso(client, org, body);
+      await cache.invalidateQueries({ queryKey: key });
+    } finally {
+      setSavingProvider(false);
+    }
   };
-  return { sso, change, saveProvider };
+  return { sso, change, saveProvider, savingProvider };
 }
 
 export function useCreateWorkspace(orgSlug: string | null) {
