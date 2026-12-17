@@ -1,7 +1,7 @@
 // The gateway's request log search, against the real schema (REQ-419 part two).
 import { pino } from 'pino';
 import { z } from 'zod';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../../src/app.js';
 import { createAdminController } from '../../src/controllers/admin-controller.js';
 import { createChatController } from '../../src/controllers/chat-controller.js';
@@ -254,20 +254,16 @@ describe('GET /admin/requests', () => {
   });
 
   it("REQ-419: a workspace's page comes off its index in order, with no sort of the matches", async () => {
-    let captured: { sql: string; args: unknown[] } | undefined;
-    const spy = {
-      query: (sql: string, args: unknown[]) => {
-        captured = { sql, args };
-        return db.pool.query(sql, args);
-      },
-    } as unknown as typeof db.pool;
-    await createRequestRepository(spy).search({ workspaceId: 'ws_default', limit: 50 });
-    if (captured === undefined) throw new Error('search ran no query');
+    const query = vi.spyOn(db.pool, 'query');
+    await createRequestRepository(db.pool).search({ workspaceId: 'ws_default', limit: 50 });
+    const [sql, args] = query.mock.calls.at(-1) ?? [];
+    query.mockRestore();
+    if (typeof sql !== 'string' || !Array.isArray(args)) throw new Error('search ran no query');
     const client = await db.pool.connect();
     try {
       await client.query('BEGIN');
       await client.query('SET LOCAL enable_seqscan = off');
-      const plan = await client.query(`EXPLAIN (FORMAT JSON) ${captured.sql}`, captured.args);
+      const plan = await client.query(`EXPLAIN (FORMAT JSON) ${sql}`, args);
       expect(JSON.stringify(plan.rows)).not.toContain('"Node Type":"Sort"');
     } finally {
       await client.query('ROLLBACK');

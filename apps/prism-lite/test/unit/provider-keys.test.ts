@@ -272,7 +272,12 @@ describe('provider key rotation (REQ-412)', () => {
       return Promise.resolve(s.complete.mock.calls.length === 1 ? refused(401) : answer);
     });
     const target = await s.connections.resolve(workspace, `${id}/chat`);
-    const late = () => new Promise<'late'>((resolve) => setTimeout(() => resolve('late'), 1_000));
+    const late = () =>
+      new Promise<'late'>((resolve) => {
+        setTimeout(() => {
+          resolve('late');
+        }, 1_000);
+      });
     expect(await Promise.race([target?.call({ ...call, timeoutMs: 5_000 }), late()])).toEqual(
       answer,
     );

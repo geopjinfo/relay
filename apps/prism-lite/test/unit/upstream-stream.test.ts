@@ -250,10 +250,12 @@ describe('upstream stream', () => {
     };
     const r = await client().stream(call({ idleMs: 1_000, maxMs: 150 }));
     if (r.kind !== 'open') throw new Error(`not open: ${r.message}`);
-    const slow = async () => {
-      for await (const _e of r.rest) await wait(250);
-    };
-    await expect(slow()).rejects.toMatchObject({ failure: 'timeout' });
+    const events = r.rest[Symbol.asyncIterator]();
+    const second = await events.next();
+    expect(second.done === true ? undefined : contentOf(second.value)).toBe('b');
+    // A downstream write that takes past the limit, with [DONE] already read.
+    await wait(250);
+    await expect(events.next()).rejects.toMatchObject({ failure: 'timeout' });
   });
 
   it('REQ-523: data that is not a JSON object fails, before or after the first event', async () => {
