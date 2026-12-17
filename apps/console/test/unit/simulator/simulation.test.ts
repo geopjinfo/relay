@@ -272,6 +272,24 @@ describe('simulation overlay and words', () => {
     );
   });
 
+  it('REQ-335: a budget stop names the limits the simulation ran under', () => {
+    const live = {
+      code: 'budget_exceeded',
+      message: 'The simulation stopped at its limit of 500 events, 120000 ms or 262144 bytes',
+    };
+    expect(
+      describeEvent({
+        type: 'end',
+        status: 'budget_exceeded',
+        steps_executed: 2,
+        at_ms: 120_000,
+        error: live,
+      }),
+    ).toBe(
+      'The simulation stopped early: it reached its limit of 500 events, 120 seconds or 256 KiB.',
+    );
+  });
+
   it('REQ-335: the notice makes no durability claim', () => {
     expect(SIMULATION_NOTICE).toMatch(/^Simulation/);
     expect(SIMULATION_NOTICE).not.toMatch(
