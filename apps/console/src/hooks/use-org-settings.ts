@@ -304,17 +304,20 @@ export function useOrgMembers(orgSlug: string | null) {
           return;
       }
     },
+    // The api's window starts at the delete, which is never before the request left; counting
+    // from the answer would keep offering an undo the api already refuses.
+    onMutate: () => ({ sentAt: Date.now() }),
     // On the mutation, not the call: these run even when the page unmounted meanwhile.
-    onSuccess: (result, c) => {
+    onSuccess: (result, c, sent) => {
       const org = orgSlug ?? '';
-      // The api's window starts at the delete, and each removal ends the org's earlier undo.
+      // Each removal ends the org's earlier undo.
       if (c.kind === 'remove' && c.undo !== undefined)
         setUndo(org, {
           userId: c.userId,
           removalId: result ?? null,
           who: c.undo.who,
           email: c.undo.email,
-          until: Date.now() + c.undo.seconds * 1000,
+          until: sent.sentAt + c.undo.seconds * 1000,
         });
       if (c.kind === 'restore') setUndo(org, null);
     },

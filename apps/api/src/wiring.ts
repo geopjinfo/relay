@@ -3044,6 +3044,7 @@ export function wireApi(w: Wiring): WiredApi {
                   ...(orgInvites === undefined ? {} : { invites: orgInvites }),
                   multi: () => tenancyMode() === 'multi',
                   newId: newTenantId,
+                  noSelfApproval: flagOn(flags.flags, 'RELAY_NO_SELF_APPROVAL'),
                   // A new workspace counts against its org's plan, read in one of the org's
                   // workspaces since org routes carry none (REQ-752, D-2185).
                   ...(plansOn

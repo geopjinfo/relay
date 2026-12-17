@@ -238,6 +238,8 @@ export function createOrgService(deps: {
   readonly usage?: {
     readonly uow: (workspaceId: string) => UnitOfWork<OrgUsageRepos>;
   };
+  /** RELAY_NO_SELF_APPROVAL (REQ-214): a run's starter can't finish its gate for a removed member. */
+  readonly noSelfApproval?: boolean;
 }): OrgService {
   /** The org a slug names for any of its members; a stranger's is missing. */
   async function memberOf(user: OrgUser, orgSlug: string): Promise<Result<OrgAccess>> {
@@ -481,7 +483,12 @@ export function createOrgService(deps: {
       const leaving = userId === user.id;
       const orgId = leaving ? await leavable(user, orgSlug) : await adminOrgId(user, orgSlug);
       if (!orgId.ok) return orgId;
-      const impact = await deps.orgs.removalImpact(user.id, orgId.value, userId);
+      const impact = await deps.orgs.removalImpact(
+        user.id,
+        orgId.value,
+        userId,
+        deps.noSelfApproval === true,
+      );
       // The role went between the org lookup and this read.
       if (impact === 'denied') return fail('forbidden', ADMINS_ONLY);
       if (impact.blocked === 'not_member') return fail('not_found', NO_MEMBER);
