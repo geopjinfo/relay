@@ -11677,3 +11677,16 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Left as is: while the versions read is pending or failed, the Trigger panel still falls back to the draft's trigger (a loading or unknown state would close it), and the spec has new bullets only for REQ-450, not for the REQ-302, REQ-451, REQ-336 and REQ-335 changes above.
 - **Why:** each fix keeps a failure or an out-of-order reply from being shown as a fact, with the smallest change at the component that owns the state.
 - **Trade-off:** the Trigger panel costs one extra cached read when the draft differs, and briefly shows loading; the capture timer trusts the browser clock against the server's `expires_at`.
+
+## D-3561 Implicit TLS for inherited smtps alert mail, account log labels, demo key note
+- **Date:** 2026-12-17
+- **Context:** the VPS monitoring dropped the `smtps` scheme of an inherited `RELAY_SMTP_URL`, so Alertmanager spoke plaintext to a TLS-only sender on any port but 465; the demo account overlay logged without Docker's compose labels, so the monitoring's Alloy discarded its services' lines; and the Compose note on `PRISM_DEMO_KEY` claimed unsetting it makes every call a 401.
+- **Decision:**
+  - `monitor.sh` sets `ALERT_SMTP_IMPLICIT_TLS=true` only for an inherited `smtps://` sender; `alertmanager-start.sh` keeps the template's `smtp_force_implicit_tls: true` line only then and deletes it otherwise, so port 465 keeps Alertmanager's own default and `smtp://` stays on STARTTLS.
+  - The account overlay's `x-app` logging names `com.docker.compose.project,com.docker.compose.service` as `compose.vps.yaml` does, and `account-mock-world` shares it; Alloy's restrictive filter is unchanged.
+  - The Compose comment and the runbook say unsetting `PRISM_DEMO_KEY` only skips seeding, and show how to rotate (rerun with a new value) or disable (`enabled = false` on the `demo` key) it; a rerun leaves `enabled` as it was, so they also show how to turn a disabled key back on.
+  - The overlay's `prism-lite` and `prism-migrate` take the same logging as the account services, since they run in the trial project too.
+  - The runbook's alert-mail step and REQ-800 say an inherited `smtps://` sender keeps implicit TLS on any port and `ALERT_SMTP_SMARTHOST` gets it only on 465.
+  - Not started in this pass: Alloy project scoping under `-p`, Helm name suffix space, gateway rollout connection headroom, the hosted-trial operator credential, intake-held runs in the worker drain checks, the console ESLint scopes, TrustDesk subject/body provenance, eval corpus coverage and page-write rollback, and the two `prism:verify` accounting checks.
+- **Why:** each fix follows a convention the repo already has (the base overlay's log labels, the start script's sed deletion for optional lines) and touches only the files the defect lives in.
+- **Trade-off:** an operator who sets `ALERT_SMTP_SMARTHOST` directly still gets implicit TLS only on port 465; accounts already running need their containers recreated before the new log labels apply.
