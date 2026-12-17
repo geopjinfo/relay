@@ -93,6 +93,15 @@ describe('upstream client', () => {
     },
   );
 
+  it('REQ-126: a token count past what the request log holds is no usage', async () => {
+    handler = json(200, {
+      choices: [{ message: { content: 'hi' } }],
+      usage: { prompt_tokens: 2_147_483_648, completion_tokens: 1 },
+    });
+    const r = await client().call(CALL);
+    expect(r.kind === 'ok' ? r.usage : 'failed').toBeUndefined();
+  });
+
   it.each([
     [429, 'rate_limited'],
     [408, 'timeout'],

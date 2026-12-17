@@ -61,6 +61,27 @@ describe('run version (REQ-374)', () => {
     expect(link).toHaveAttribute('href', `#/workflows/${WF}?from=1&to=2`);
   });
 
+  it('REQ-374: coming back to a run reads the serving version again', async () => {
+    let current = 2;
+    renderSignedIn({
+      hash: '#/runs/run_1',
+      routes: {
+        'GET /runs/run_1': () => json(200, run()),
+        'GET /runs/run_1/version': () => json(200, versionOf(1, current)),
+      },
+    });
+    expect(await screen.findByRole('link', { name: 'current v2' })).toBeInTheDocument();
+    // Rolled back to v1 elsewhere, then the run is opened again.
+    current = 1;
+    window.location.hash = '#/';
+    await waitFor(() => {
+      expect(screen.queryByRole('link', { name: 'current v2' })).toBeNull();
+    });
+    window.location.hash = '#/runs/run_1';
+    expect(await screen.findByText(versionNote(/^· ran on v1$/))).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^current v/ })).toBeNull();
+  });
+
   it('REQ-374: a run on the serving version names it with no comparison', async () => {
     renderSignedIn({
       hash: '#/runs/run_1',
