@@ -101,6 +101,11 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - With both the org plan's AI spend limit and workspace budgets on, an AI step's hold is the price the plan admitted, never a newer price committed in between (REQ-752, D-3498, #1624).
 - AI spend insights read model prices from the same snapshot as the week's spend, and a week or digest date the calendar lacks, such as February 30, is refused as an invalid argument instead of failing in the database (REQ-599, D-3498, #1624).
 - The security page's audit highlights keep denied events outside sign-in when no area is selected (REQ-600, D-3498, #1624).
+- A Slack or Teams link page opened while signed out comes back after a company SSO, SAML, Google or GitHub sign-in instead of landing on the overview (REQ-461, REQ-462, D-3491, #1623).
+- The overview hides Acknowledge from viewers and approvers, its production link to all failed or cancelled runs no longer narrows them to the overview's range, and Recent runs' Started column shows when a run began executing, or a dash before it has (REQ-372, REQ-248, D-3491, #1623).
+- A run page reads the serving version again on each visit, and keeps a called run's status current after the calling run has ended (REQ-374, REQ-285, D-3491, #1623).
+- Organization settings: a provider save and a provider removal can no longer overlap and bring a removed SSO provider back; a support grant that ends while the page is open leaves the list and its revoke dialog; the new organization or workspace dialog clears a refused create once the name or address is edited; the support access and two-step copy no longer promise more than they do (REQ-736, REQ-781, REQ-730, REQ-725, D-3491, #1623).
+- An Appearance choice applied while browser storage is full stays on its select when another tab changes storage (REQ-348, D-3491, #1623).
 
 ## [v2.0.3] - 2026-12-17
 
