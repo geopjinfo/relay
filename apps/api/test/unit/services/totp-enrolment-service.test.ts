@@ -104,7 +104,10 @@ describe('TOTP enrolment racing a new set-up', () => {
 
 describe('TOTP set-up sweep', () => {
   it('REQ-725: the sweep runs on the background unit of work, never the request one', async () => {
-    const pending = createTotpVault(createLocalKekSealer(NEW_KEK, [])).seal(USER.id, Buffer.alloc(20, 9));
+    const pending = createTotpVault(createLocalKekSealer(NEW_KEK, [])).seal(
+      USER.id,
+      Buffer.alloc(20, 9),
+    );
     const { uow: background } = memoryTotp(pending);
     const request: UnitOfWork<TotpRepositories> = {
       transaction: () => Promise.reject(new Error('request unit of work used')),
