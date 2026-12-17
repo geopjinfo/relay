@@ -980,6 +980,7 @@ Part one is local login (D-288), part two OIDC sign-in (D-289), part three the c
 - `relay_failure_routes_total{outcome}` counts `routed`, `duplicate`, and `refused` after their batches commit.
 - The console's runs list, with Failed as its only status filter, a time range picked, no trigger, id prefix or retrying filter, and the api serving `GET /stats/failures`, shows "Failed runs by error, <range>" above the list for that range's start and workflow, with a line saying groups count by failure time while the list goes by creation time: one disclosure per error code in the api's order (most runs first), with the plain error title (the code itself when the console has no wording for it), the run count, the newest failure, the workflows (saying when the api's 10 may not be all), the newest runs, and in the Developer view the code, how many started the on-failure handler and how many are dead letters (the Simple view says whether a follow-up workflow ran). "Recover the newest" opens that run where its Recover preview is, offered only with recovery on and to roles other than approver and viewer, who get "Open the newest run". With routing off, no range, or any other filter, nothing is asked (D-2275).
 - Since D-3319 the groups are the preview's failures table in a panel whose bar counts failed runs and groups: Error (code over title in the Developer view), Workflows by name (the id until the workflows list loads), Runs, Last seen, On failure (handled runs and dead letters; Follow-up in the Simple view), and a Recover (or Open) button for the newest run, its name carrying the error. The newest-run id list is gone. Phones show Error, Runs and the button. The footnote adds, where Recover is offered, that anything the run already sent is carried over.
+- When the api returns its limit of 100 groups, the bar says the count covers the groups shown and that more groups may exist (D-3483).
 
 ### REQ-583 Undo actions compiled into the failure handler (v2 Should, G14, size M)
 
@@ -6281,6 +6282,7 @@ The console's read of the org audit routes (REQ-767 part two, D-2220): Organizat
 - A 403 says only org owners and admins can see the org audit; a 404 says the org audit isn't available on this install; no match says "No org events match these filters".
 - With a filter set, a refusal shows in place of the table and the filters stay, so they can be cleared; a workspace picked in one org is dropped on switching org.
 - The page is listed under Admin only on a multi-tenant install, for a session that can read the workspace audit; a deep link on a single-mode install says it isn't available and calls nothing.
+- A workflow or run target link carries its event's workspace as `in=<org>/<workspace>`, so a target in another workspace offers the switch instead of a `not_found` in the selected one (D-3483).
 
 ### REQ-700 ADR-0012 tenancy model (v3 Must, T0)
 - `docs/adr/0012-tenancy-model.md` records the modes, the org and workspace boundaries, the shared database with RLS, generated ids in multi mode, fair share, BYOK for hosted AI, the request flow and the alternatives rejected (D-2000).

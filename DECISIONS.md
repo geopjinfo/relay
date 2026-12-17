@@ -10944,3 +10944,22 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - "Use the composer" checks `customProblem` first: a data reference `isInputPath` refuses, more than 50 distinct inputs, or instructions `instructionsProblem` refuses, keep the prompt and show the reason.
 - **Why:** each fix makes the builder show and write what publish and the runtime actually do, and none changes the definition format, the API or the engine.
 - **Trade-off:** a stale link stays drawn rather than removed, so the author still sees and fixes it; a clamped note can overlap a card saved at the range's edge; the preview's blanking of hidden characters differs from the runtime text by those characters only.
+
+## D-3483 Console run, approval, audit and palette fixes (#1623, chunk 9)
+- **Date:** 2026-12-17
+- **Context:** small console defects in the run inspector's AI views, run cancel, the failures and AI health panels, approval copy and facts, the audit diff and org audit links, and the command palette.
+- **Decision:**
+  - Model call headings take `useId()` ids, and when call numbers repeat (a retried step restarts at call 1) each heading adds its recorded place; call 2 keeps "(repair)".
+  - The AI decision card reads condition params through the builder's `templateParts`, so only a `{{nodes.<id>.output...}}` reference to the step counts; `attemptView` shares the card's fence-aware `parsedModelText`.
+  - The contract exports `MAX_FAILURE_GROUPS` (100) for `FailureStats.groups`; at that count the failures bar says the total covers the groups shown and more may exist.
+  - `useCancelRun` writes the cancel answer's `status` and `cancel_requested_at` into the run detail cache, so a failed refetch can't leave `running` beside "The run was cancelled."
+  - When a poll closes the cancel confirm and focus fell to the body, focus goes to the cancel note (`tabIndex=-1`), not the disabled or removed button.
+  - The AI health panel lists drift flags under "No AI step ended in that time." when every step count is 0.
+  - `keyFacts` returns the full key as `id` and cuts only the label; `FactStrip` keys by `id` when given.
+  - Approve copy in the pane line, `DecisionDialog` and the approval card says the run moves on once the required approvals are recorded; the pane can't see the policy's quorum, so it says so for every gate. Reject copy is unchanged.
+  - `summaryDiff` reads `before` and `after` with `Object.hasOwn`.
+  - `AuditTable` takes an optional `workspaceAddress`; the org audit page passes the event's `org/workspace` address, and target links add `in=` through the new `hrefInWorkspace`, so the existing workspace-link prompt offers the switch. Workspace-scoped tables are unchanged.
+  - The palette input ignores keys while `isComposing`; the palette foot has a `Dialog.Close`; the shortcut list focuses its Close button on mount.
+  - Not started for the diff budget: the code boxes' paste into a box that already holds a digit, and `fields.ts` calendar validation of years below 100.
+- **Why:** each fix keeps the existing component and reuses a helper the console already had (template parts, the fence parser, the `in=` address flow) instead of a second copy.
+- **Trade-off:** the quorum wording is longer for single-approver gates, which are most of them; the palette foot gains a visible Close button beside the key hints.
