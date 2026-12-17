@@ -91,6 +91,22 @@ function freePort(): Promise<number> {
   });
 }
 
+/** A real subscriber connection whose SUBSCRIBE is never acknowledged. */
+function unanswered(client: RedisConnection, calls: { n: number }): RedisConnection {
+  return new Proxy(client, {
+    get(target, key, receiver) {
+      if (key !== 'subscribe') {
+        const value: unknown = Reflect.get(target, key, receiver);
+        return value;
+      }
+      return () => {
+        calls.n += 1;
+        return new Promise<never>(() => undefined);
+      };
+    },
+  });
+}
+
 let valkey: Valkey;
 const clients: RedisConnection[] = [];
 const buses: RedisEventBus<EventReference>[] = [];
@@ -118,6 +134,7 @@ async function busFor(
     publisher?: RedisConnection;
     subscriber?: RedisConnection;
     pollMs?: number;
+    commandTimeoutMs?: number;
     log?: { warn(obj: object, msg: string): void; info(obj: object, msg: string): void };
   } = {},
 ): Promise<RedisEventBus<EventReference>> {
@@ -520,4 +537,32 @@ describe('Redis event feed fan-out', () => {
     );
     expect(feed.after.mock.calls.map(([p]) => p.eventId)).toContain('500');
   }, 30_000);
+  it('REQ-587a: an unacknowledged subscription is bounded per tick and retried without a second listener', async () => {
+    const feed = memoryFeed();
+    const calls = { n: 0 };
+    const warn = vi.fn();
+    await busFor(feed, 'api-1', `t${String((prefixN += 1))}:`, {
+      subscriber: unanswered(await connect(), calls),
+      commandTimeoutMs: 100,
+      log: { warn, info: () => undefined },
+    });
+    await vi.waitFor(() => {
+      expect(
+        warn.mock.calls.filter(([, msg]) => String(msg).includes('tail failed')).length,
+      ).toBeGreaterThan(1);
+    });
+    expect(calls.n).toBe(1);
+  });
+
+  it('REQ-587a: stop cancels a subscription wait that Redis never answers', async () => {
+    const feed = memoryFeed();
+    const bus = await busFor(feed, 'api-1', `t${String((prefixN += 1))}:`, {
+      subscriber: unanswered(await connect(), { n: 0 }),
+      commandTimeoutMs: 60_000,
+    });
+    await new Promise((r) => setTimeout(r, 200));
+    const started = Date.now();
+    await bus.stop();
+    expect(Date.now() - started).toBeLessThan(1_000);
+  }, 10_000);
 });
