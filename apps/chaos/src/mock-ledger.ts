@@ -25,8 +25,19 @@ export type LedgerResult =
   | { readonly kind: 'replayed'; readonly status: number; readonly body: unknown }
   | { readonly kind: 'key_reused' };
 
+export interface StoredAnswer {
+  readonly status: number;
+  readonly body: unknown;
+}
+
 export interface MockLedger {
   record(entry: LedgerEntry): Promise<LedgerResult>;
+  /** The committed answer to this same request under its key, if the ledger still holds one. */
+  replay(
+    entry: Pick<LedgerEntry, 'idempotencyKey' | 'method' | 'path' | 'request'> & {
+      readonly idempotencyKey: string;
+    },
+  ): Promise<StoredAnswer | undefined>;
 }
 
 /** pg's `query`, narrowed so the statement order can be tested without a database. */
@@ -112,6 +123,15 @@ export function pgMockLedger(pool: Queryable): MockLedger {
         return { kind: 'replayed', status: row.status, body: row.body };
       }
       throw new Error('idempotency key conflicted but no row holds it');
+    },
+    async replay(e) {
+      const found = await pool.query<{ status: number; body: unknown }>(
+        `SELECT status, body FROM demo_mock.github_calls
+          WHERE idempotency_key = $1 AND request_hash = $2`,
+        [e.idempotencyKey, requestHash(e.method, e.path, e.request)],
+      );
+      const row = found.rows[0];
+      return row === undefined ? undefined : { status: row.status, body: row.body };
     },
   };
 }

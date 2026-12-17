@@ -226,7 +226,8 @@ const refuse = (res: ServerResponse, status: number, type: string, message: stri
   send(res, status, { error: { type, message } });
 };
 
-export async function readBody(req: IncomingMessage): Promise<unknown> {
+/** The JSON body; with `optional`, no body at all reads as undefined rather than bad JSON. */
+export async function readBody(req: IncomingMessage, optional = false): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
@@ -235,6 +236,7 @@ export async function readBody(req: IncomingMessage): Promise<unknown> {
     if (size > MAX_BODY_BYTES) throw new RangeError('body too large');
     chunks.push(buf);
   }
+  if (optional && size === 0) return undefined;
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
