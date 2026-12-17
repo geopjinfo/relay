@@ -279,13 +279,14 @@ FROM pg_stat_user_tables WHERE relname IN ('jobs', 'steps', 'runs');
 
 **You see.** A deploy about to run a migration that adds an index to a large table. A plain `CREATE INDEX` blocks inserts and updates on the table until the build finishes.
 
-**Act.** Before the deploy, build each index from the migration file by hand with `CONCURRENTLY`, one at a time, outside a transaction. For example, the first statement is one of migration 0010's and the second is migration 0037's.
+**Act.** Before the deploy, build each index listed below by hand with `CONCURRENTLY`, one at a time, outside a transaction. Prebuild only these: a migration whose `CREATE INDEX` has no `IF NOT EXISTS`, such as 0002's `runs_created_id_idx`, fails on an index that already exists. For example, the first statement is one of migration 0010's and the second is migration 0037's.
 ```sql
 CREATE INDEX CONCURRENTLY IF NOT EXISTS runs_status_created_id_idx ON runs (status, created_at DESC, id DESC);
 CREATE INDEX CONCURRENTLY IF NOT EXISTS jobs_leased_run_at_idx ON jobs (run_at) WHERE state = 'leased';
 ```
 - Migration 0010 (REQ-225) adds `runs_status_created_id_idx` (above), `CREATE INDEX CONCURRENTLY IF NOT EXISTS runs_error_code_created_id_idx ON runs ((error->>'code'), created_at DESC, id DESC) WHERE error IS NOT NULL;` and `CREATE INDEX CONCURRENTLY IF NOT EXISTS runs_id_prefix_idx ON runs (id COLLATE "C");`.
 - Migration 0023 (REQ-233) adds `runs.scheduled_for` and then `runs_schedule_occurrence_key`, so its index can't be prebuilt before the column exists; like 0036, it also validates two `runs` checks under the `ADD COLUMN` lock. On a large `runs` table, stop the workers and apis for it or measure it on a restored copy first.
+- Migration 0026 (REQ-230) adds `runs.rerun_of` and then builds `runs_rerun_of_idx`, so despite the note in the file its index can't be prebuilt before the column exists. On a large `runs` table, stop the workers and apis for it or measure it on a restored copy first, as for 0023.
 - Migration 0074 (REQ-371) adds `CREATE INDEX CONCURRENTLY IF NOT EXISTS approvals_decided_idx ON approvals (workspace_id, decided_at, id) WHERE status IN ('approved', 'rejected');`. Without the prebuild, new gates and decisions wait for the build.
 - Migration 0097 (REQ-285) adds `runs.parent_run_id`, `parent_step_seq` and `call_depth` with validated checks and builds `runs_parent_step_key` under the `ADD COLUMN` lock, and does the same on `waitpoints`. Like 0036, it can't be prebuilt: on an upgrade from before 0097 with a large `runs` table, stop the workers and apis for it or measure it on a restored copy first (D-3403).
 - Migration 0110 (REQ-385) adds `CREATE INDEX CONCURRENTLY IF NOT EXISTS jobs_intake_held_idx ON jobs (workspace_id, run_id) WHERE intake_held_at IS NOT NULL AND state = 'parked';`. It is empty until a hold is placed, but the build still scans `jobs`, and without the prebuild claims and checkpoints wait for it. The migration refuses to finish if the index exists but is invalid or a different shape.
@@ -332,6 +333,7 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS jobs_leased_run_at_idx ON jobs (run_at) 
   ALTER INDEX audit_events_gateway_key_revoked ATTACH PARTITION <partition>_gateway_key_revoked;
   ```
 - Migration 0225 (REQ-752, REQ-755, REQ-771, D-3455) adds `CREATE INDEX CONCURRENTLY IF NOT EXISTS org_usage_daily_closed_day_idx ON org_usage_daily (day) WHERE closed;`. Without the prebuild, the rollup's writes to `org_usage_daily` wait for the build; the meter reporter only reads it, so it doesn't wait. It adds `org_billing.checkout_session_id` only after the index, so run admissions, which read `org_billing`, wait just for that short step.
+- Migration 0227 (REQ-235, D-3495) adds `CREATE INDEX CONCURRENTLY IF NOT EXISTS run_events_workspace_position ON run_events (workspace_id, xact_id, id);`. Without the prebuild, every run status change waits for the build, since each one writes a run event. Like 0110, it refuses to finish if the index exists but is invalid or a different shape.
 - Prism-lite migrations 0008 and 0027 (REQ-419, D-2678) index `prism.requests`; the statements are under AI gateway (production), "Search its request log". Under production `prism-migrate` refuses to start either one until its indexes are prebuilt. On the shared VPS, `deploy.sh up` with the demo account on runs the 0027 prebuild itself (Demo account and add-ons on the VPS).
 - The migration uses `CREATE INDEX IF NOT EXISTS`, so it then finds them and finishes at once.
 - A failed concurrent build leaves an `INVALID` index under the same name, which the migration would skip. Check `SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;`, drop any it lists and build them again.

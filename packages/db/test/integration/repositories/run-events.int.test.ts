@@ -407,6 +407,25 @@ describe('run events outbox', () => {
     expect(has).toEqual({ ok: true, mine: true, theirs: false, none: false });
   });
 
+  it("REQ-235: the request read seeks to its workspace's events instead of filtering everyone's", async () => {
+    const client = await db.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SET LOCAL enable_seqscan = off');
+      const res = await client.query<{ 'QUERY PLAN': string }>(
+        `EXPLAIN SELECT e.id FROM run_events e
+          WHERE e.workspace_id = 'ws_default' AND (e.xact_id, e.id) > ('0'::xid8, 0)
+          ORDER BY e.xact_id, e.id LIMIT 500`,
+      );
+      const plan = res.rows.map((r) => r['QUERY PLAN']).join('\n');
+      expect(plan).toContain('run_events_workspace_position');
+      expect(plan).toMatch(/Index Cond: \(\(workspace_id = 'ws_default'::text\)/);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  });
+
   it('REQ-235: the api and worker roles can read events only through the functions and never write them', async () => {
     const runId = await insertQueuedRun(db.pool, { workflowId: wf });
     for (const role of ['relay_api', 'relay_worker', 'relay_purge']) {
