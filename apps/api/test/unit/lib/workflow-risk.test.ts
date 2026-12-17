@@ -196,6 +196,30 @@ describe('workflow risk rubric (REQ-601)', () => {
     ]);
   });
 
+  it("REQ-601: a draft AI step naming a registered prompt scores by that prompt's text, as its published version will", () => {
+    const hash = 'a'.repeat(64);
+    const draft = definition({
+      ...base,
+      entry: 'a',
+      nodes: [{ id: 'a', type: 'ai', params: { prompt: { $prompt: hash } }, next: null }],
+    });
+    const frozen = (prompt: string) =>
+      definition({
+        ...base,
+        entry: 'a',
+        nodes: [{ id: 'a', type: 'ai', params: { prompt }, next: null }],
+      });
+    const templated = new Map([[hash, 'Summarise {{input.text}}']]);
+    expect(summary(draft, { ...NONE, prompts: templated })).toBe(
+      summary(frozen('Summarise {{input.text}}')),
+    );
+    expect(summary(draft, { ...NONE, prompts: new Map([[hash, 'Say hello']]) })).toBe(
+      summary(frozen('Say hello')),
+    );
+    // A prompt whose text can't be read is counted as untrusted input: the rubric never understates.
+    expect(summary(draft)).toBe(summary(frozen('Summarise {{input.text}}')));
+  });
+
   it('REQ-601: steps no run reaches add nothing, and the same input always scores the same', () => {
     const def = definition({
       ...base,
