@@ -105,7 +105,9 @@ describe('Condition builder model (REQ-320)', () => {
         input_schema: {
           type: 'object',
           properties: {
-            state: { enum: ['ready', null, 'null', '{{not a path}}', '{{trigger.body.x}}', 'a {{'] },
+            state: {
+              enum: ['ready', null, 'null', '{{not a path}}', '{{trigger.body.x}}', 'a {{'],
+            },
           },
         },
       },

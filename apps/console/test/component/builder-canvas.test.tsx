@@ -570,7 +570,9 @@ describe('edge semantics in the builder (REQ-512)', () => {
     const definition = workflowFor(WF).definition;
     const draft = {
       ...definition,
-      nodes: definition.nodes.map((n) => (n.id === 'route' ? { ...n, next: 'notify_customer' } : n)),
+      nodes: definition.nodes.map((n) =>
+        n.id === 'route' ? { ...n, next: 'notify_customer' } : n,
+      ),
     };
     render(
       <InsertContext.Provider value={() => undefined}>
