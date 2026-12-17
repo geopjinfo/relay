@@ -2,16 +2,17 @@
 import '../support/dom.js';
 import '../support/react-flow.js';
 import '../support/builder-chunk.js';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { WorkflowUiRequest, type ValidateResponse, type WorkflowUi } from '@relay/contract';
 import { apiError, json, type Recorded, type Responder } from '../support/fake-api.js';
 import { workflowFor } from '../support/fixtures.js';
 import { renderSignedIn } from '../support/render.js';
 import { buildGraph } from '../../src/builder/graph-model.js';
 import { layoutGraph } from '../../src/builder/layout.js';
-import { NOTES_MAX } from '../../src/builder/notes.js';
+import { NOTES_MAX, type Note } from '../../src/builder/notes.js';
+import { NotesPanel } from '../../src/builder/notes-panel.js';
 
 // REQ-326 part four: notes on the builder canvas, kept in the layout sidecar.
 const WF = 'wf_support_triage';
@@ -307,5 +308,40 @@ describe('notes on the builder canvas (REQ-326 part four)', () => {
   it("REQ-326: outside production notes aren't offered, since nothing would keep them", async () => {
     await openBuilder({}, 'graded');
     expect(screen.queryByRole('region', { name: 'Notes' })).toBeNull();
+  });
+
+  it('REQ-326: an edit that would store more than the notes have room for is refused and says so', () => {
+    // 20 notes of 3,990 characters and one of 1 leave room for 199 more.
+    const notes: Note[] = [
+      ...Array.from({ length: 20 }, (_, i) => ({
+        ...NOTE,
+        id: `f${String(i)}`,
+        text: 'a'.repeat(3_990),
+      })),
+      { ...NOTE, id: 'last', text: 'x' },
+    ];
+    const onWrite = vi.fn();
+    render(
+      <NotesPanel
+        notes={notes}
+        onWrite={onWrite}
+        onLeave={() => undefined}
+        onAdd={() => ''}
+        onDelete={() => undefined}
+        onShow={() => undefined}
+      />,
+    );
+    const box = screen.getByRole('textbox', { name: 'Note 21' });
+    // The builder has its own status line, so this one is a plain live region.
+    const status = notesPanel().querySelector('[aria-live="polite"]');
+    // 100 control characters fit by count but store as 600 escaped bytes.
+    fireEvent.change(box, { target: { value: `x${'\u0001'.repeat(100)}` } });
+    expect(onWrite).not.toHaveBeenCalled();
+    expect(status).toHaveTextContent(
+      /wasn’t made: it would store more than the notes have room for/,
+    );
+    fireEvent.change(box, { target: { value: 'xy' } });
+    expect(onWrite).toHaveBeenCalledWith('last', 'xy');
+    expect(status).toHaveTextContent(/^$/);
   });
 });
