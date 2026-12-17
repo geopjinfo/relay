@@ -5,6 +5,12 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- Builder canvas (REQ-249, REQ-316, REQ-326, D-3478, #1623): a trigger type named like `constructor` gets a text label; a stale Yes, No or next link on a step that has no such port is drawn without a "+" to insert on; a condition that ended the run on an empty branch marks that End edge taken; a folded group keeps both a Yes and a No exit to one step; and a new note stays inside the coordinate range a layout can be saved with.
+- Builder editing (REQ-316, REQ-318, REQ-518, D-3478, #1623): a typing run that ends where it began keeps Redo and the oldest Undo step, and a group whose last live step leaves is dropped and named even when a deleted member is kept for undo.
+- Condition builder (REQ-320, D-3478, #1623): a `null` enum value is offered as `null`, an enum value holding `{{...}}` is no longer offered (it would fail publish as a template), a closed loop of conditions no longer reads as an AND or OR group, and group commands refuse a step whose id is used twice instead of rewiring both copies.
+- Approval and Ask AI steps (REQ-321, REQ-322, D-3478, #1623): the approval message preview shows example values whole, with line breaks and past 60 characters, as the run renders them; "Use the composer" keeps a hand-written prompt and says why when it reads more than 50 pieces of data or its instructions couldn't be kept.
+
 ## [v2.0.3] - 2026-12-17
 
 ### Changed
