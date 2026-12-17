@@ -11316,3 +11316,9 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** each fix makes a demo mock behave like the service it stands in for, or like the engine it serves, at the point where the request enters.
 - **Trade-off:** a keyed request now costs one extra ledger read before the fixtures are matched, and a refused request with a key reads the ledger (it still writes nothing). Shutdown can now take up to 8 s where it used to exit at once.
 
+## D-3550 v2.0.3 is cut after the backlog fixes and the base image patch
+- **Date:** 2026-12-17
+- **Context:** after the first v2.0.3 cut (`4fd3f55e`, D-3462), the review backlog fixes and the shadow-utils upgrade for CVE-2026-150246 landed on main. The nightly image scan of the first cut failed on that CVE.
+- **Decision:** v2.0.3 is cut again at `a753fc8c`, with the backlog entries moved from [Unreleased] into the v2.0.3 section (`f8c3cf56`). The proof follows D-3462's split on the new commits: gate and `req:coverage --strict` on `a753fc8c`, the test proofs and the ignores-key drill on `f8c3cf56`. The first cut is never tagged.
+- **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
+- **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
