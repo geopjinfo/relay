@@ -10731,3 +10731,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the same split as D-3432: the 20 test proofs by `pnpm proof:update` on the cut commit `4fd3f55e`; the graded gate and `req:coverage --strict` on `99e75959`, the v2.0.3 code one commit before the cut; the ignores-key drill on `4fd3f55e` against the loopback stand-in. All dated 2026-12-17.
 - **Why:** D-3432's reasons still hold, and one recipe per release keeps the published dates and commits comparable.
 - **Trade-off:** as in D-3432, the gate record names a commit one before the tag, and the Stripe row keeps its 2026-12-09 run.
+
+## D-3495 Backlog fixes to shipped migrations (#1624)
+- **Date:** 2026-12-17
+- **Context:** twelve findings against shipped migrations 0002 to 0151. Shipped migration files are never edited, so every SQL change goes in one new migration, 0227.
+- **Decision:**
+  - The project tree guard (0052) fires AFTER INSERT OR UPDATE OF parent_id instead of BEFORE, with the function unchanged: a BEFORE row trigger can't see its own row or the rows later in a multirow INSERT, so two projects naming each other stored a loop.
+  - `run_events_workspace_position (workspace_id, xact_id, id)` serves the workspace replay read (0024); `run_events_position` stays for the relay. The migration refuses an invalid or misshapen prebuilt index, as 0212 does.
+  - `relay_copy_recovery_prefix` (0084) matches JavaScript's `\s` set explicitly, since PostgreSQL's `\s` is ASCII under a libc or C locale; nothing else in the function changes.
+  - A JSON `null` eval answer is stored as jsonb `null`; only an error case stores SQL NULL, so 0094's output CHECK needs no change.
+  - TOTP confirm deletes the pending set-up only while it still holds the secret the code was checked against and hasn't lapsed, before turning that secret on; the loser of two confirms now gets 400 rather than 409, which the route test already allowed.
+  - RUNBOOK "Indexes on a large table" prebuilds only the listed indexes (0002 has no IF NOT EXISTS), adds 0026 beside 0023 (its index needs the column it adds) and lists 0227's index.
+  - Not changed: 0039/0040's session-wide `SET lock_timeout` and 0133's validating CHECK swap would need a shipped migration rewritten; the unbounded node id and enum field keys (0111, 0125, 0126) need a key redesign; late step checkpoints into a closed usage day (0137) need a billing correction rule; and refusing a schedule fire for a workspace archived mid-fire (0151) needs one ordering between the archive write and the run insert under the 0157 lock order.
+- **Why:** each fix is the smallest one that closes the hole without editing a shipped file, and the deferred ones each need a design or product decision first.
+- **Trade-off:** the AFTER guard takes the workspace's tree lock after the row write rather than before it, and the new index adds a write to every run event.
