@@ -56,6 +56,11 @@ describe('relay-preview Action (REQ-505)', () => {
     );
     expect(field(download, 'with', 'run-id')).toBe('${{ github.event.workflow_run.id }}');
     expect(text(COMMENT)).not.toContain('secrets.');
+    // An older comment job must not overwrite a newer preview of the same branch.
+    expect(field(wf, 'concurrency', 'group')).toBe(
+      'relay-preview-comment-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}',
+    );
+    expect(field(wf, 'concurrency', 'cancel-in-progress')).toBe(false);
   });
 
   it('REQ-505: every action is pinned by commit, and the docs pin this one by commit too', () => {

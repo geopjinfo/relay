@@ -7,6 +7,10 @@ on:
   workflow_run:
     workflows: [relay-preview]
     types: [completed]
+# One comment job per PR branch at a time, in order, so an older job never overwrites a newer preview.
+concurrency:
+  group: relay-preview-comment-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
 permissions:
   actions: read
   pull-requests: write
