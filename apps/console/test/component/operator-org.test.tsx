@@ -438,6 +438,23 @@ describe('operator grant panel and history (REQ-781)', () => {
     ]);
   });
 
+  it('REQ-781: a failed reread of the history keeps its rows and says it failed', async () => {
+    let reads = 0;
+    const view = open({
+      [HISTORY]: () => {
+        reads += 1;
+        return reads === 1 ? json(200, HISTORY_BODY) : apiError(500, 'internal', 'Down');
+      },
+    });
+    await pageHeading('Acme');
+    const table = within(await screen.findByRole('region', { name: 'Support grants' }));
+    await act(async () => {
+      await view.queryClient.refetchQueries({ queryKey: ['operator', 'grants', 'org_acme'] });
+    });
+    expect(await screen.findByText('Down')).toBeInTheDocument();
+    expect(table.getAllByRole('row').slice(1)).toHaveLength(3);
+  });
+
   it('REQ-781: an org that never granted access shows an empty history', async () => {
     open();
     await pageHeading('Acme');

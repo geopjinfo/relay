@@ -112,6 +112,10 @@ export function GrantHistorySection(props: { orgId: string }): JSX.Element {
     <div aria-busy={history.isPending}>
       <Panel titleId="operator-history-title" title="Grant history">
         {body}
+        {/* A failed reread keeps the rows it had, so the banner says they may be stale. */}
+        {history.isRefetchError && (
+          <ErrorBanner error={history.error} onRetry={() => void history.refetch()} />
+        )}
         {history.isFetchNextPageError && (
           <ErrorBanner error={history.error} onRetry={() => void history.fetchNextPage()} />
         )}
