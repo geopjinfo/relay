@@ -135,7 +135,10 @@ export interface ApprovalPolicyRepository {
    * their expiry are left to the expiry sweep.
    */
   dueNotices(limit: number): Promise<DueNotice[]>;
-  /** Records a notice as sent; its id, or undefined when another sweep recorded it first. */
+  /**
+   * Records a notice as sent; its id, or undefined when another sweep recorded it or a later
+   * number of it first. Atomic only under noticeRun's lock on the gate.
+   */
   recordNotice(
     approvalId: string,
     kind: ApprovalNoticeKind,
@@ -146,7 +149,10 @@ export interface ApprovalPolicyRepository {
    * matched without case; null when the value is missing, not text, or nobody active here has it.
    */
   assigneeOf(approvalId: string, path: string): Promise<string | null>;
-  /** The gate's run as it stands, for the notice's body; null when the gate is gone. */
+  /**
+   * The gate's run as it stands, for the notice's body; null when the gate is gone. Locks the
+   * gate until commit, so a decision or another sweep's notice waits for this one.
+   */
   noticeRun(approvalId: string): Promise<NoticeRun | null>;
 }
 
@@ -503,7 +509,27 @@ export function createApprovalPolicyRepository(
     async recordNotice(approvalId, kind, number) {
       const row = await db
         .insertInto('approval_notices')
-        .values({ approval_id: approvalId, workspace_id: ws, kind, number })
+        .columns(['approval_id', 'workspace_id', 'kind', 'number'])
+        .expression(
+          db
+            .selectNoFrom([
+              sql<string>`${approvalId}::text`.as('approval_id'),
+              sql<string>`${ws}::text`.as('workspace_id'),
+              sql<ApprovalNoticeKind>`${kind}::text`.as('kind'),
+              sql<number>`${number}::integer`.as('number'),
+            ])
+            .where(({ not, exists, selectFrom }) =>
+              not(
+                exists(
+                  selectFrom('approval_notices as x')
+                    .select('x.id')
+                    .where('x.approval_id', '=', approvalId)
+                    .where('x.kind', '=', kind)
+                    .where('x.number', '>=', number),
+                ),
+              ),
+            ),
+        )
         .onConflict((oc) => oc.columns(['approval_id', 'kind', 'number']).doNothing())
         .returning('id')
         .executeTakeFirst();
@@ -549,6 +575,7 @@ export function createApprovalPolicyRepository(
         ])
         .where('a.workspace_id', '=', ws)
         .where('a.id', '=', approvalId)
+        .forUpdate('a')
         .executeTakeFirst();
       return row === undefined
         ? null
