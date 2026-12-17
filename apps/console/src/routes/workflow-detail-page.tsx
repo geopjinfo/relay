@@ -216,7 +216,9 @@ function SignedInDetail(props: { workflow: Workflow; canEdit: boolean }): JSX.El
   const { limits } = definition;
   // The serving version beside the status, as the preview's "Published v4" (D-3324); the
   // Versions section below reads the same list, so this costs no second request.
-  const live = useVersions(workflow.id).data?.pages[0]?.published_version ?? null;
+  const versions = useVersions(workflow.id);
+  // A failed reread keeps the old pages, which may predate a publish: show no version then.
+  const live = versions.isError ? null : (versions.data?.pages[0]?.published_version ?? null);
   const facts: Fact[] = [
     {
       term: 'Status',
