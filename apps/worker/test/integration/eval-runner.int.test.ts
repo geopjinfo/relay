@@ -427,11 +427,23 @@ describe('eval run leases and stored suites', () => {
     expect(await results(id)).toEqual([]);
   });
 
-  it('REQ-283: a stored suite with a case id over 64 characters cannot be read to start a run', async () => {
-    await storeSuite('long-id', [{ id: 'k'.repeat(65), input: {}, expected: { category: 'bug' } }]);
+  it('REQ-283: a stored suite with a case id over 64 characters still reads, but its run fails at the claim', async () => {
+    const long = 'k'.repeat(65);
+    await storeSuite('long-id', [{ id: long, input: {}, expected: { category: 'bug' } }]);
     const suites = createEvalSuiteRepository(createDb(db.pool), { workspaceId: WS });
-    await expect(suites.latest('long-id')).rejects.toThrow(/eval case/);
-    await expect(suites.version('long-id', 1)).rejects.toThrow(/eval case/);
+    expect((await suites.latest('long-id'))?.cases[0]?.id).toBe(long);
+    expect((await suites.version('long-id', 1))?.cases[0]?.id).toBe(long);
+    const id = `evr_${randomUUID()}`;
+    await db.pool.query(
+      `INSERT INTO eval_runs (id, workspace_id, suite_name, suite_version, cases_total)
+       VALUES ($1, $2, 'long-id', 1, 1)`,
+      [id, WS],
+    );
+    expect(await repo.claim('worker-a', 30)).toBeNull();
+    expect(await runRow(id)).toMatchObject({
+      state: 'failed',
+      error_code: 'eval_suite_unreadable',
+    });
   });
 
   it('REQ-283: an expected field named __proto__ survives both suite reads', async () => {

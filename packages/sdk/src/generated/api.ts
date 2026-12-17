@@ -1,6 +1,6 @@
 // Generated from apps/api/openapi.production.json by openapi-typescript. Do not edit:
 // run `pnpm openapi:update` after a route change (REQ-228).
-// Stamp: source cb6472d4a30698ee8029b9e74459de60c967928863fa76833035cc90df7e0a2e, body 7f552711bb62eba2c51dc0139345b17101df05161fab30003c5987be0995eb48.
+// Stamp: source d1fddeac0becfc76c76e436fa5995ebd36eb156fd66c537eeee0788c7d602aa2, body 6c58abe0999482dca37ceb2c74869c4ed3c311221b3932dca1bec3be4b20f3cd.
 
 export interface paths {
   '/account': {
@@ -3809,7 +3809,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['Shared_622a91b2c536'];
+            'application/json': components['schemas']['Shared_9a0c945a8b16'];
           };
         };
         /** @description Default Response */
@@ -3892,7 +3892,15 @@ export interface paths {
       requestBody: {
         content: {
           'application/json': {
-            cases: components['schemas']['Shared_20e921fe19d7'][];
+            cases: {
+              expected: components['schemas']['Shared_4cd3012c007f'];
+              /** @description Unique within the suite */
+              id: string;
+              /** @description Fills the prompt as {{trigger.body.…}}; at most 8 KiB */
+              input: {
+                [key: string]: unknown;
+              };
+            }[];
             /** @description The newest version this save was based on; 0 for a new suite */
             expectedVersion: number;
             /** @description The model to run on; null for the worker's default */
@@ -3918,7 +3926,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['Shared_622a91b2c536'];
+            'application/json': components['schemas']['Shared_9a0c945a8b16'];
           };
         };
         /** @description Default Response */
@@ -3927,7 +3935,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['Shared_622a91b2c536'];
+            'application/json': components['schemas']['Shared_9a0c945a8b16'];
           };
         };
         /** @description Default Response */
@@ -4619,7 +4627,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['Shared_622a91b2c536'];
+            'application/json': components['schemas']['Shared_9a0c945a8b16'];
           };
         };
         /** @description Default Response */
@@ -40930,6 +40938,10 @@ export interface components {
       description: string;
       model: string;
     };
+    /** @description Output fields and the values a pass must have; each a property output_schema declares */
+    Shared_4cd3012c007f: {
+      [key: string]: string | number | boolean | null;
+    };
     Shared_4ee05dd56174: {
       /** @enum {string} */
       default_role: 'editor' | 'approver' | 'viewer';
@@ -41197,6 +41209,31 @@ export interface components {
       | 'ai.enum_drift'
       | 'ai.spend_digest'
     )[];
+    Shared_9a0c945a8b16: {
+      case_count: number;
+      cases: {
+        expected: components['schemas']['Shared_4cd3012c007f'];
+        /** @description Unique within the suite; a run refuses one outside 1 to 64 characters */
+        id: string;
+        /** @description Fills the prompt as {{trigger.body.…}}; at most 8 KiB */
+        input: {
+          [key: string]: unknown;
+        };
+      }[];
+      created_at: components['schemas']['Shared_33bf769891c9'];
+      /** @description The user or key id; null for the demo token */
+      created_by: string | null;
+      model: string | null;
+      /** @description 1 to 64 lowercase letters, digits, _, . and -, starting with a letter or digit */
+      name: string;
+      output_schema: {
+        [key: string]: unknown;
+      };
+      prompt: string;
+      /** @description The sha256 of the prompt text: what {"$prompt": hash} names in the registry */
+      prompt_sha256: string;
+      version: number;
+    };
     Shared_09b42ded2031: {
       code: string;
       message: string;
@@ -41217,18 +41254,6 @@ export interface components {
     Shared_14e178c662c0: {
       p50: number | null;
       p95: number | null;
-    };
-    Shared_20e921fe19d7: {
-      /** @description Output fields and the values a pass must have; each a property output_schema declares */
-      expected: {
-        [key: string]: string | number | boolean | null;
-      };
-      /** @description Unique within the suite */
-      id: string;
-      /** @description Fills the prompt as {{trigger.body.…}}; at most 8 KiB */
-      input: {
-        [key: string]: unknown;
-      };
     };
     Shared_22d805b633f6: {
       created_at: components['schemas']['Shared_33bf769891c9'];
@@ -41631,23 +41656,6 @@ export interface components {
       status: 'pending' | 'approved' | 'rejected' | 'closed';
       step_seq: number;
       workflow_id: string;
-    };
-    Shared_622a91b2c536: {
-      case_count: number;
-      cases: components['schemas']['Shared_20e921fe19d7'][];
-      created_at: components['schemas']['Shared_33bf769891c9'];
-      /** @description The user or key id; null for the demo token */
-      created_by: string | null;
-      model: string | null;
-      /** @description 1 to 64 lowercase letters, digits, _, . and -, starting with a letter or digit */
-      name: string;
-      output_schema: {
-        [key: string]: unknown;
-      };
-      prompt: string;
-      /** @description The sha256 of the prompt text: what {"$prompt": hash} names in the registry */
-      prompt_sha256: string;
-      version: number;
     };
     Shared_0728bf3b4451: {
       ai_spend_micros: number;

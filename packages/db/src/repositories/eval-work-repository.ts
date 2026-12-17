@@ -3,7 +3,7 @@ import { sql, type Kysely } from 'kysely';
 import { isJsonObject } from '@relay/engine';
 import { setWorkspace, withWorkspace } from '../datasource/workspace-session.js';
 import type { Database } from '../schema/tables.js';
-import { readEvalCase, type EvalCase } from './eval-suite-repository.js';
+import { isStorableCaseId, readEvalCase, type EvalCase } from './eval-suite-repository.js';
 
 /** An eval run a worker holds the lease on, with the suite version it runs (REQ-283). */
 export interface ClaimedEvalRun {
@@ -323,7 +323,12 @@ export function createEvalWorkRepository(
           if (!isJsonObject(row.output_schema)) throw new Error('output_schema is not an object');
           if (!Array.isArray(row.cases)) throw new Error('cases is not an array');
           const raw: readonly unknown[] = row.cases;
-          cases = raw.map(readEvalCase);
+          cases = raw.map((v) => {
+            const c = readEvalCase(v);
+            // A start refuses such a version; this catches one restored after the run queued.
+            if (!isStorableCaseId(c.id)) throw new Error('eval case id is not 1 to 64 characters');
+            return c;
+          });
         } catch (err) {
           // A broken suite row would fail every claim of this run; end it rather than loop.
           unreadable.run = {
@@ -399,7 +404,7 @@ export function createEvalWorkRepository(
                  ${r.costMicros === null ? null : r.costMicros.toString()}::bigint, ${r.latencyMs}
             FROM eval_runs r
            WHERE r.id = ${id} AND r.lease_owner = ${owner} AND r.state = 'running'
-             AND r.lease_expires_at > now()
+             AND r.lease_expires_at > ${live}
              -- Waits out a cancel or reclaim in flight, then re-checks the row it committed.
              FOR SHARE OF r
           ON CONFLICT (run_id, case_index) DO NOTHING

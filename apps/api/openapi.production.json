@@ -561,29 +561,6 @@
           { "type": "null" }
         ]
       },
-      "Shared_20e921fe19d7": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-z0-9_.-]{1,64}$",
-            "description": "Unique within the suite"
-          },
-          "input": {
-            "description": "Fills the prompt as {{trigger.body.…}}; at most 8 KiB",
-            "type": "object",
-            "additionalProperties": true
-          },
-          "expected": {
-            "type": "object",
-            "propertyNames": { "type": "string", "minLength": 1, "maxLength": 200 },
-            "additionalProperties": { "type": ["string", "number", "boolean", "null"] },
-            "description": "Output fields and the values a pass must have; each a property output_schema declares"
-          }
-        },
-        "required": ["id", "input", "expected"],
-        "additionalProperties": false
-      },
       "Shared_22d805b633f6": {
         "type": "object",
         "properties": {
@@ -1868,6 +1845,12 @@
         "required": ["description", "model"],
         "additionalProperties": false
       },
+      "Shared_4cd3012c007f": {
+        "type": "object",
+        "propertyNames": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "additionalProperties": { "type": ["string", "number", "boolean", "null"] },
+        "description": "Output fields and the values a pass must have; each a property output_schema declares"
+      },
       "Shared_4ee05dd56174": {
         "type": "object",
         "properties": {
@@ -2345,47 +2328,6 @@
           }
         },
         "required": ["when_to_use"],
-        "additionalProperties": false
-      },
-      "Shared_622a91b2c536": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$",
-            "description": "1 to 64 lowercase letters, digits, _, . and -, starting with a letter or digit"
-          },
-          "version": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-          "model": { "type": ["string", "null"] },
-          "case_count": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-          "created_by": {
-            "description": "The user or key id; null for the demo token",
-            "type": ["string", "null"]
-          },
-          "created_at": { "$ref": "#/components/schemas/Shared_33bf769891c9" },
-          "prompt": { "type": "string" },
-          "prompt_sha256": {
-            "type": "string",
-            "description": "The sha256 of the prompt text: what {\"$prompt\": hash} names in the registry"
-          },
-          "output_schema": { "type": "object", "additionalProperties": true },
-          "cases": {
-            "type": "array",
-            "items": { "$ref": "#/components/schemas/Shared_20e921fe19d7" }
-          }
-        },
-        "required": [
-          "name",
-          "version",
-          "model",
-          "case_count",
-          "created_by",
-          "created_at",
-          "prompt",
-          "prompt_sha256",
-          "output_schema",
-          "cases"
-        ],
         "additionalProperties": false
       },
       "Shared_627087cee780": {
@@ -3364,6 +3306,63 @@
           "identities",
           "sole_owner_of",
           "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "Shared_9a0c945a8b16": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$",
+            "description": "1 to 64 lowercase letters, digits, _, . and -, starting with a letter or digit"
+          },
+          "version": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+          "model": { "type": ["string", "null"] },
+          "case_count": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+          "created_by": {
+            "description": "The user or key id; null for the demo token",
+            "type": ["string", "null"]
+          },
+          "created_at": { "$ref": "#/components/schemas/Shared_33bf769891c9" },
+          "prompt": { "type": "string" },
+          "prompt_sha256": {
+            "type": "string",
+            "description": "The sha256 of the prompt text: what {\"$prompt\": hash} names in the registry"
+          },
+          "output_schema": { "type": "object", "additionalProperties": true },
+          "cases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Unique within the suite; a run refuses one outside 1 to 64 characters"
+                },
+                "input": {
+                  "description": "Fills the prompt as {{trigger.body.…}}; at most 8 KiB",
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "expected": { "$ref": "#/components/schemas/Shared_4cd3012c007f" }
+              },
+              "required": ["id", "input", "expected"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "model",
+          "case_count",
+          "created_by",
+          "created_at",
+          "prompt",
+          "prompt_sha256",
+          "output_schema",
+          "cases"
         ],
         "additionalProperties": false
       },
@@ -18874,7 +18873,7 @@
             "description": "Default Response",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Shared_622a91b2c536" }
+                "schema": { "$ref": "#/components/schemas/Shared_9a0c945a8b16" }
               }
             }
           },
@@ -18972,7 +18971,24 @@
                     "minItems": 1,
                     "maxItems": 200,
                     "type": "array",
-                    "items": { "$ref": "#/components/schemas/Shared_20e921fe19d7" }
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9_.-]{1,64}$",
+                          "description": "Unique within the suite"
+                        },
+                        "input": {
+                          "description": "Fills the prompt as {{trigger.body.…}}; at most 8 KiB",
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "expected": { "$ref": "#/components/schemas/Shared_4cd3012c007f" }
+                      },
+                      "required": ["id", "input", "expected"],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": ["expectedVersion", "prompt", "output_schema", "model", "cases"],
@@ -18996,7 +19012,7 @@
             "description": "Default Response",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Shared_622a91b2c536" }
+                "schema": { "$ref": "#/components/schemas/Shared_9a0c945a8b16" }
               }
             }
           },
@@ -19004,7 +19020,7 @@
             "description": "Default Response",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Shared_622a91b2c536" }
+                "schema": { "$ref": "#/components/schemas/Shared_9a0c945a8b16" }
               }
             }
           },
@@ -19171,7 +19187,7 @@
             "description": "Default Response",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Shared_622a91b2c536" }
+                "schema": { "$ref": "#/components/schemas/Shared_9a0c945a8b16" }
               }
             }
           },

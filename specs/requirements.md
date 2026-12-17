@@ -5474,6 +5474,7 @@ Part one, the suite store (D-1671):
 Part two, eval runs in the api (D-1672):
 
 - With `RELAY_EVAL_SUITES` on, `POST /ai/eval-suites/{name}/runs` with a JSON body, `{}` for the newest version or `{"version": n}`, queues an eval run of that suite version and answers 202 with the run. The run's id is `evr_` and a UUID, and its state is `queued`. Its model is the suite's, or null for the worker's default. An unknown suite or version is 404. A workspace has at most 3 runs `queued` or `running` at once, and a fourth is 409 `eval_run_limit_reached`. Starting takes `workflows:write`, and each start is audited as `eval_run_started` with the suite, version and run id.
+- A suite version whose stored cases include an id outside 1 to 64 characters (one restored from before the save rules, say) still reads back from the suite and version routes, and so do its runs, but starting a run of it is 400 `invalid_request` on `body.version`, naming the version, and nothing is queued.
 - `GET /ai/eval-runs` lists the workspace's runs, newest first, at most 100, optionally narrowed with `?suite=`. `GET /ai/eval-runs/{id}` answers the run with its summary and its case results, in case order. An unknown id is 404. Both take `workflows:read`.
 - The summary is computed from the stored results:
   - `done` and `total` count cases.

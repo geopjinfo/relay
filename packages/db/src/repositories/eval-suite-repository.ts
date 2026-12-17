@@ -76,17 +76,16 @@ interface FullRow extends SummaryRow {
 const isScalar = (v: unknown): v is string | number | boolean | null =>
   v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
 
-/** Reads a stored case; the worker's claim uses it too, so a run never queues on a case it refuses. */
+/** Whether eval_results.case_id's CHECK takes the id, so a run of the case could store a result. */
+export const isStorableCaseId = (id: string): boolean => id.length >= 1 && id.length <= 64;
+
+/**
+ * Reads a stored case, shared with the worker's claim. The id length is left to the run start and
+ * the claim, so a suite that could never run can still be opened to see what is wrong with it.
+ */
 export function readEvalCase(v: unknown): EvalCase {
   const id = isJsonObject(v) ? v['id'] : undefined;
-  // eval_results.case_id's CHECK: a longer id could never store a result.
-  if (
-    !isJsonObject(v) ||
-    typeof id !== 'string' ||
-    id.length < 1 ||
-    id.length > 64 ||
-    !isJsonObject(v['input'])
-  ) {
+  if (!isJsonObject(v) || typeof id !== 'string' || !isJsonObject(v['input'])) {
     throw new Error('eval case is not {id, input, expected}');
   }
   const expected = v['expected'];
