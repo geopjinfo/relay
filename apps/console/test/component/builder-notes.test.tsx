@@ -171,6 +171,45 @@ describe('notes on the builder canvas (REQ-326 part four)', () => {
     });
   });
 
+  it('REQ-326: Tidy keeps what is selected, a note or a step, so the arrows still move it', async () => {
+    const tidy = (): void => {
+      act(() => {
+        screen.getByRole('button', { name: 'Tidy up' }).click();
+      });
+    };
+    const first = await openBuilder();
+    const note = within(first.canvas).getByRole('group', { name: 'Note 1: Owned by support' });
+    act(() => {
+      note.focus();
+    });
+    fireEvent.keyDown(note, { key: 'Enter' });
+    await waitFor(() => {
+      expect(note).toHaveClass('selected');
+    });
+    tidy();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(
+      within(first.canvas).getByRole('group', { name: 'Note 1: Owned by support' }),
+    ).toHaveClass('selected');
+    first.unmount();
+    // Nothing placed by hand and no notes: Tidy lays out the same cards it already shows.
+    const bare = await openBuilder({
+      [`GET /workflows/${WF}/builder`]: () =>
+        view(4, { schema: 1, nodes: {}, notes: [], groups: [] }),
+    });
+    const step = bare.canvas.querySelector<HTMLElement>('.react-flow__node[data-id="route"]');
+    act(() => {
+      step?.focus();
+    });
+    if (step !== null) fireEvent.keyDown(step, { key: 'Enter' });
+    await waitFor(() => {
+      expect(step).toHaveClass('selected');
+    });
+    tidy();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(bare.canvas.querySelector('.react-flow__node[data-id="route"]')).toHaveClass('selected');
+  });
+
   it('REQ-326: Show on canvas focuses the note card', async () => {
     const { canvas, user } = await openBuilder();
     await user.click(within(notesPanel()).getByRole('button', { name: 'Show on canvas: note 1' }));

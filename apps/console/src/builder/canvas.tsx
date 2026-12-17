@@ -1189,9 +1189,10 @@ export function Canvas(props: CanvasProps): JSX.Element {
                         onTidy: () => {
                           // Notes aren't steps, so the layout has no place for them: they stay put.
                           const tidied = noteNodes === null ? laidOut : [...laidOut, ...noteNodes];
+                          // New places, same selection: the arrows go on moving what was picked.
                           setState((s) => ({
                             from: tidied,
-                            nodes: tidied,
+                            nodes: keepNoteSelection(withSelection(tidied, selectedIds), s.nodes),
                             sel: selectedIds,
                             links: laid.edges,
                             settle: settleAfter(
