@@ -215,6 +215,11 @@ export function startPollLoop(settings: PollLoopSettings, deps: PollLoopDeps): P
         }
       }
       await sleep(wait, undefined, { signal: stopping.signal }).catch(() => undefined);
+      // A stop cuts the wait short; the retry window ended with it, so open no new transaction.
+      if (isStopping()) {
+        log.warn('release after a database failure stopped by shutdown; the lease will lapse');
+        return;
+      }
     }
   }
 
