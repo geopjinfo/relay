@@ -171,6 +171,21 @@ describe('console sign-in', () => {
     ).not.toHaveAccessibleDescription(/Too many/);
   });
 
+  it('REQ-722: Back stays off while a code is being checked', async () => {
+    const user = userEvent.setup();
+    renderSignIn({
+      ...SIGNED_OUT,
+      'POST /auth/login': () => new Promise<Response>(() => undefined),
+    });
+    await signInWithCode(user, {
+      email: 'ops@example.com',
+      password: 'correct horse battery staple',
+      code: '123456',
+    });
+    expect(await screen.findByRole('button', { name: 'Signing in...' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled();
+  });
+
   it('REQ-722: a pasted code fills every box, Backspace walks back, and Back keeps the email', async () => {
     const user = userEvent.setup();
     renderSignIn(SIGNED_OUT);
