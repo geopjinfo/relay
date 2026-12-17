@@ -235,9 +235,10 @@ describe('provider connection permission', () => {
     try {
       for (const body of ['Not Found', {}, { error: { code: 'route_missing' } }]) {
         exchange.mockResolvedValueOnce({ ...response, body });
-        await expect(gateway.connection('ws_default', { operation: 'test', id })).resolves.toEqual(
-          { kind: 'unavailable', reason: 'status_404' },
-        );
+        await expect(gateway.connection('ws_default', { operation: 'test', id })).resolves.toEqual({
+          kind: 'unavailable',
+          reason: 'status_404',
+        });
       }
       exchange.mockResolvedValueOnce({ ...response, body: { error: { code: 'not_found' } } });
       await expect(
