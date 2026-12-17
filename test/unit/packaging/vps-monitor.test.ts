@@ -421,6 +421,23 @@ describe('REQ-800: alerts and the host’s and databases’ numbers', () => {
     ]);
   });
 
+  it('REQ-800: load per CPU divides by a scalar, since a label-free count matches no node_load series', () => {
+    const rules = list(
+      record(list(record(parse(read(`${DIR}/prometheus-rules/vps.rules.yml`)))['groups'])[0])[
+        'rules'
+      ],
+    ).map(record);
+    const panels = list(record(JSON.parse(read(`${DIR}/dashboards/vps-host.json`)))['panels'])
+      .map(record)
+      .flatMap((p) => list(p['targets']).map((t) => String(record(t)['expr'])));
+    const load = [...rules.map((r) => String(r['expr'])), ...panels].filter((e) =>
+      e.includes('node_load'),
+    );
+    expect(load).toHaveLength(3);
+    for (const e of load)
+      expect(e).toContain('/ scalar(count(node_cpu_seconds_total{mode="idle"}))');
+  });
+
   it('REQ-800: Grafana gets the host and databases dashboard beside the Relay one', () => {
     const vols = list(record(svc['grafana'])['volumes']).map(record);
     const targets = vols.map((v) => String(v['target']));

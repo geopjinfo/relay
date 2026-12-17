@@ -11322,3 +11322,15 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** v2.0.3 is cut again at `a753fc8c`, with the backlog entries moved from [Unreleased] into the v2.0.3 section (`f8c3cf56`). The proof follows D-3462's split on the new commits: gate and `req:coverage --strict` on `a753fc8c`, the test proofs and the ignores-key drill on `f8c3cf56`. The first cut is never tagged.
 - **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
 - **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
+
+## D-3516 VPS trial deploy script, load-per-CPU and audit rollout numbers
+- **Date:** 2026-12-17
+- **Context:** the VPS trial's `deploy.sh` accepted Compose 2.24.0-2.24.3, which lack the compose-go that its `!override` tags need; it appended settings straight after an operator's last line even without a final newline; and its readiness loop counted curl calls with no per-request timeout. The host dashboard and `VpsLoadHigh` divided `node_load*` by a label-free `count(...)`, which matches no series. The RUNBOOK named 0148/0149 for the audit `org_id` rollout.
+- **Decision:**
+  - `deploy.sh` reads the patch number and refuses anything below 2.24.4; RUNBOOK's install step says the same.
+  - One `end_with_newline` helper runs before each of the three appends (Postgres password, demo account settings, gateway password).
+  - Readiness uses a 60-second `SECONDS` deadline and `curl --max-time 5` per request.
+  - Both load panels and the alert divide by `scalar(count(node_cpu_seconds_total{mode="idle"}))`, fine for this single-host setup.
+  - RUNBOOK's backfill and index passages name 0161 and 0162, and say to commit 0161, backfill and prebuild, then resume with 0162.
+- **Why:** each was a small, testable defect in operator-facing tooling; the fixes keep existing behaviour otherwise.
+- **Trade-off:** `scalar()` would be wrong if one Prometheus ever scraped two hosts. Not started in this pass: the `PRISM_DEMO_KEY` unset comment, Alloy's project scoping under `-p`, Helm name-suffix room, the gateway rollout connection limit, the hosted-trial operator credential, implicit TLS for an inherited `smtps://` sender, account-overlay log labels, held runs in the worker-flag drain checks and the console ESLint scopes.
