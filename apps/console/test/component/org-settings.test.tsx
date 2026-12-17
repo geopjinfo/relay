@@ -227,7 +227,13 @@ describe('v3 sign-in and access policy (REQ-729)', () => {
     const steps = within(screen.getByRole('region', { name: 'Domains not proved yet' }));
     expect(steps.getByText('_relay-challenge.acme.dev')).toBeInTheDocument();
     expect(steps.getByText('relay-domain-verification=abc123')).toBeInTheDocument();
-    expect(steps.getByText(/Add it under Single sign-on/)).toBeInTheDocument();
+    // Only the owner can claim and verify a domain under Single sign-on, so the steps say so.
+    expect(
+      steps.getByText(/Ask the organization owner to claim it under Single sign-on/),
+    ).toBeInTheDocument();
+    expect(
+      steps.getByText(/then ask the organization owner to verify it under Single sign-on/),
+    ).toBeInTheDocument();
     expect(steps.queryByText('acme.io')).not.toBeInTheDocument();
     expect(screen.getByText(/SAML through/)).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Role for people who join this way'), 'editor');
