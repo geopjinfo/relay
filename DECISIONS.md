@@ -11322,3 +11322,21 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** v2.0.3 is cut again at `a753fc8c`, with the backlog entries moved from [Unreleased] into the v2.0.3 section (`f8c3cf56`). The proof follows D-3462's split on the new commits: gate and `req:coverage --strict` on `a753fc8c`, the test proofs and the ignores-key drill on `f8c3cf56`. The first cut is never tagged.
 - **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
 - **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
+
+## D-3488 Console access, account and AI settings follow what was asked and announce what changed
+- **Date:** 2026-12-17
+- **Context:** a batch of minor console defects (#1623): signed-out pages that changed without a screen reader hearing it, Reduced motion read only on mount, sign-up and reset pages that lost or misnamed what was sent, a two-step Cancel that raced a pending confirm, settings that named the wrong workspace or too few requirements, and eval and AI setup actions that acted on something other than what the page showed.
+- **Decision:**
+  - The sign-in footer's status sits in a `role="status"` span mounted before `/ready` answers.
+  - `AccessLayout` takes `focusOnEntry`; the inbox page shown after sign-up uses it, and its Change it link clears the sign-up's sent state, keeping the invite in memory.
+  - auth.css holds `.auth-drift` still under both Reduced motion selectors, so a preference chosen after mount wins without a listener.
+  - A signed-in 403 on accept remembers the invite and says to sign out from the account menu first; no sign-out is started from the invite page.
+  - Reset keeps the trimmed address its request sent; two-step's `startAgain` does nothing while a confirm is pending and Cancel is disabled then.
+  - The `sole_org_owner` callout links both org members and workspace Members, since the code doesn't say which ownership blocks.
+  - The settings landing reads the workspace ID from `currentSpace`, falling back to `ws_default`; the compiler card lists `NL_COMPILER_RECORDINGS_FILE`.
+  - Prompt capture copy calls masking best effort and names a bare run of digits as kept.
+  - Run posts `{ version }` from the button; a pending suite save makes the draft read-only, disables case buttons and withdraws Undo.
+  - The AI setup pass is stored per active workspace (the old key stays the no-workspace key), and a 404 or 409 refusal clears it for that route only.
+  - Deferred: Unlink counting only configured providers needs `relay_unlink_identity` to learn the install's providers, a function change with its own decision.
+- **Why:** each page now acts on, and announces, the state the person sees.
+- **Trade-off:** the wrong-account invite still needs two steps (sign out, sign in) rather than one button, and the eval editor's fields stay focusable but read-only while saving.
