@@ -7,7 +7,7 @@ import { useRunVersion } from '../../../src/hooks/use-runs.js';
 import { useTemplates } from '../../../src/hooks/use-templates.js';
 import { useWebhookDeliveries } from '../../../src/hooks/use-webhooks.js';
 import { useSaveWorkspaceTemplate } from '../../../src/hooks/use-workspace-templates.js';
-import { json } from '../../support/fake-api.js';
+import { apiError, json } from '../../support/fake-api.js';
 import { hookHarness } from '../../support/hook-harness.js';
 import { TEST_SESSION } from '../../support/render.js';
 
@@ -83,6 +83,47 @@ describe('reads that a change or a new visit outdates', () => {
     const now = h.sessions.get();
     expect(now.status === 'signed_in' && now.session.workspace_role).toBe('viewer');
     expect(done).toHaveBeenCalledOnce();
+  });
+
+  it('REQ-435: removing oneself leaves the workspace and reads the session where the api serves it', async () => {
+    const me: WorkspaceMember = {
+      user_id: TEST_SESSION.user.id,
+      email: TEST_SESSION.user.email,
+      role: 'admin',
+    };
+    const h = hookHarness({
+      [`DELETE /workspace/members/${me.user_id}`]: () => new Response(null, { status: 204 }),
+      'GET /auth/methods': () => json(200, { local: true, oidc: false }),
+      // Multi mode: the workspace left answers 404; with no header the api picks another one.
+      'GET /auth/session': (call) =>
+        call.headers.get('x-relay-workspace') === 'ws_1'
+          ? apiError(404, 'not_found', 'not found')
+          : json(200, { ...TEST_SESSION, workspace_role: 'viewer' }),
+    });
+    const { result } = renderHook(() => useMemberChange(vi.fn()), { wrapper: h.wrapper });
+    await act(() => result.current.mutateAsync({ member: me, role: null }));
+    const now = h.sessions.get();
+    expect(now.status === 'signed_in' && now.session.workspace_role).toBe('viewer');
+  });
+
+  it('REQ-435: removing oneself with no workspace left goes back to sign-in', async () => {
+    const me: WorkspaceMember = {
+      user_id: TEST_SESSION.user.id,
+      email: TEST_SESSION.user.email,
+      role: 'owner',
+    };
+    const h = hookHarness({
+      [`DELETE /workspace/members/${me.user_id}`]: () => new Response(null, { status: 204 }),
+      'GET /auth/methods': () => json(200, { local: true, oidc: false }),
+      'GET /auth/session': () => apiError(403, 'forbidden', 'You are not a member of this workspace'),
+    });
+    const { result } = renderHook(() => useMemberChange(vi.fn()), { wrapper: h.wrapper });
+    await act(() => result.current.mutateAsync({ member: me, role: null }));
+    expect(h.sessions.get()).toEqual({
+      status: 'signed_out',
+      methods: { local: true, oidc: false },
+      ended: true,
+    });
   });
 
   it('REQ-237: an open delivery list reads again while a delivery is pending', async () => {
