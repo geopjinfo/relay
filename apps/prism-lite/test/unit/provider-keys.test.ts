@@ -260,6 +260,32 @@ describe('provider key rotation (REQ-412)', () => {
     expect(s.warnings).toEqual(['provider key error not recorded']);
   });
 
+  it('REQ-412: a slow key-error write never holds the answer past the attempt time', async () => {
+    const s = service();
+    const id = await enabledConnection(s, 'old-key-0001');
+    await s.connections.rotate(workspace, id, { apiKey: 'new-key-0002' });
+    s.repo.recordKeyError = () => new Promise<void>(() => undefined);
+    // Each call leaves 100 ms of a 5 s attempt; a write that never ends must not outlast it.
+    const spent = [100, 4_800];
+    s.complete.mockImplementation(() => {
+      s.clock.t += spent[s.complete.mock.calls.length - 1] ?? 0;
+      return Promise.resolve(s.complete.mock.calls.length === 1 ? refused(401) : answer);
+    });
+    const target = await s.connections.resolve(workspace, `${id}/chat`);
+    const late = () => new Promise<'late'>((resolve) => setTimeout(() => resolve('late'), 1_000));
+    expect(await Promise.race([target?.call({ ...call, timeoutMs: 5_000 }), late()])).toEqual(
+      answer,
+    );
+    s.complete.mockReset();
+    s.complete.mockImplementation(() => {
+      s.clock.t += 4_900;
+      return Promise.resolve(refused(401));
+    });
+    expect(await Promise.race([target?.call({ ...call, timeoutMs: 5_000 }), late()])).toEqual(
+      refused(401),
+    );
+  });
+
   it('REQ-412: revoking takes effect on the next call: the previous key stops serving, and revoking the only key stops the connection', async () => {
     const s = service();
     const id = await enabledConnection(s, 'old-key-0001');
