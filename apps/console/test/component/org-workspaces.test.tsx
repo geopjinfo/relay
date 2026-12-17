@@ -160,6 +160,30 @@ describe('v3 organization workspaces (REQ-730)', () => {
     expect(dialog.queryByRole('alert')).toBeNull();
   });
 
+  it('REQ-730: editing a field clears a refused create; a new refusal shows again', async () => {
+    const user = userEvent.setup();
+    open({
+      'GET /slugs/check?kind=workspace&slug=staging-eu&org=acme': () =>
+        json(200, { slug: 'staging-eu', available: true, reason: null }),
+      'GET /slugs/check?kind=workspace&slug=staging-eu2&org=acme': () =>
+        json(200, { slug: 'staging-eu2', available: true, reason: null }),
+      'POST /orgs/acme/workspaces': () => apiError(409, 'conflict', 'That address was just taken'),
+    });
+    await user.click(await screen.findByRole('button', { name: 'New workspace' }));
+    const dialog = within(await screen.findByRole('alertdialog', { name: 'New workspace' }));
+    await user.type(dialog.getByLabelText('Name'), 'Staging EU');
+    expect(await dialog.findByText('Available.')).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Create workspace' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('That address was just taken');
+    await user.type(dialog.getByLabelText('Address'), '2');
+    expect(dialog.queryByRole('alert')).toBeNull();
+    expect(await dialog.findByText('Available.')).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Create workspace' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('That address was just taken');
+    await user.type(dialog.getByLabelText('Name'), 'x');
+    expect(dialog.queryByRole('alert')).toBeNull();
+  });
+
   it('REQ-730: renames a workspace', async () => {
     const user = userEvent.setup();
     const view = open({ 'PATCH /orgs/acme/workspaces/prod': () => json(200, PROD) });
