@@ -210,6 +210,11 @@ describe('v3 account settings (REQ-726)', () => {
       'href',
       '/#/settings/admin/org-members',
     );
+    // The api's code doesn't say which kind, and a workspace's owner is set on its own page.
+    expect(dialog.getByRole('link', { name: 'workspace Members' })).toHaveAttribute(
+      'href',
+      '/#/settings/admin/members',
+    );
     // The account is re-read, so the card behind the dialog lists the org and blocks deletion.
     await user.click(dialog.getByRole('button', { name: 'Cancel' }));
     expect(await screen.findByText('Acme')).toBeInTheDocument();
