@@ -161,14 +161,20 @@ export function createOAuth2Tokens(deps: {
 
   /** Waits out another worker's refresh, or stops: the step's signal, or the wait's end. */
   async function waitOrStop(name: string, deadline: number, signal: AbortSignal) {
-    if (signal.aborted) {
-      return failed(`connection ${name}: the step stopped before it got a token`, 'transient');
-    }
-    if (Date.now() >= deadline) {
-      return failed(`connection ${name} is still getting a token on another worker`, 'transient');
-    }
+    const stopped = () => {
+      if (signal.aborted) {
+        return failed(`connection ${name}: the step stopped before it got a token`, 'transient');
+      }
+      if (Date.now() >= deadline) {
+        return failed(`connection ${name} is still getting a token on another worker`, 'transient');
+      }
+      return null;
+    };
+    const before = stopped();
+    if (before !== null) return before;
     await sleep(pollMs, signal);
-    return null;
+    // An abort ends the sleep early, and the wait may have run out meanwhile: read no further.
+    return stopped();
   }
 
   return {
