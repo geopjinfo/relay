@@ -1757,16 +1757,6 @@
         "required": ["id", "definition", "fields", "samples"],
         "additionalProperties": false
       },
-      "Shared_47570cc60e69": {
-        "minItems": 1,
-        "maxItems": 20,
-        "type": "array",
-        "items": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}\\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$"
-        },
-        "description": "The `<connection>/<model>` routes it may call"
-      },
       "Shared_48c9ffc0f3e9": {
         "type": "object",
         "properties": {
@@ -2468,6 +2458,16 @@
         ],
         "additionalProperties": false
       },
+      "Shared_6af0e5e0216a": {
+        "minItems": 1,
+        "maxItems": 20,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}\\/[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$"
+        },
+        "description": "The `<connection>/<model>` routes it may call"
+      },
       "Shared_6c26b5356c0b": {
         "type": "string",
         "format": "date",
@@ -2946,34 +2946,6 @@
           "after": { "anyOf": [{ "type": "string", "pattern": "^\\d{1,16}$" }, { "type": "null" }] }
         },
         "required": ["before", "after"],
-        "additionalProperties": false
-      },
-      "Shared_890ef6c7f202": {
-        "type": "object",
-        "properties": {
-          "id": { "type": "string", "pattern": "^ext_[0-9a-f-]{36}$" },
-          "label": { "type": "string", "minLength": 1, "maxLength": 100 },
-          "routes": { "$ref": "#/components/schemas/Shared_47570cc60e69" },
-          "rpm_limit": { "type": "integer", "minimum": 1, "maximum": 10000 },
-          "monthly_budget_micros": { "type": "string", "pattern": "^\\d{1,16}$" },
-          "spent_this_month_micros": {
-            "type": "string",
-            "pattern": "^\\d{1,16}$",
-            "description": "Spend so far this UTC month"
-          },
-          "created_at": { "$ref": "#/components/schemas/Shared_33bf769891c9" },
-          "revoked_at": { "$ref": "#/components/schemas/Shared_d5331bca9299" }
-        },
-        "required": [
-          "id",
-          "label",
-          "routes",
-          "rpm_limit",
-          "monthly_budget_micros",
-          "spent_this_month_micros",
-          "created_at",
-          "revoked_at"
-        ],
         "additionalProperties": false
       },
       "Shared_8a5683cb7494": {
@@ -4783,6 +4755,34 @@
           "decided_at",
           "created_at",
           "run_status"
+        ],
+        "additionalProperties": false
+      },
+      "Shared_ec7dd74abae6": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^ext_[0-9a-f-]{36}$" },
+          "label": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "routes": { "$ref": "#/components/schemas/Shared_6af0e5e0216a" },
+          "rpm_limit": { "type": "integer", "minimum": 1, "maximum": 10000 },
+          "monthly_budget_micros": { "type": "string", "pattern": "^\\d{1,16}$" },
+          "spent_this_month_micros": {
+            "type": "string",
+            "pattern": "^\\d{1,16}$",
+            "description": "Spend so far this UTC month"
+          },
+          "created_at": { "$ref": "#/components/schemas/Shared_33bf769891c9" },
+          "revoked_at": { "$ref": "#/components/schemas/Shared_d5331bca9299" }
+        },
+        "required": [
+          "id",
+          "label",
+          "routes",
+          "rpm_limit",
+          "monthly_budget_micros",
+          "spent_this_month_micros",
+          "created_at",
+          "revoked_at"
         ],
         "additionalProperties": false
       },
@@ -36996,7 +36996,7 @@
                     "keys": {
                       "maxItems": 100,
                       "type": "array",
-                      "items": { "$ref": "#/components/schemas/Shared_890ef6c7f202" }
+                      "items": { "$ref": "#/components/schemas/Shared_ec7dd74abae6" }
                     }
                   },
                   "required": ["keys"],
@@ -37054,7 +37054,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}\\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$"
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}\\/[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$"
                     }
                   },
                   "rpm_limit": { "type": "integer", "minimum": 1, "maximum": 10000 },
@@ -37077,7 +37077,7 @@
                   "properties": {
                     "id": { "type": "string", "pattern": "^ext_[0-9a-f-]{36}$" },
                     "label": { "type": "string", "minLength": 1, "maxLength": 100 },
-                    "routes": { "$ref": "#/components/schemas/Shared_47570cc60e69" },
+                    "routes": { "$ref": "#/components/schemas/Shared_6af0e5e0216a" },
                     "rpm_limit": { "type": "integer", "minimum": 1, "maximum": 10000 },
                     "monthly_budget_micros": { "type": "string", "pattern": "^\\d{1,16}$" },
                     "spent_this_month_micros": {
@@ -37168,7 +37168,7 @@
             "description": "Default Response",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Shared_890ef6c7f202" }
+                "schema": { "$ref": "#/components/schemas/Shared_ec7dd74abae6" }
               }
             }
           },

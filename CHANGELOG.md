@@ -157,6 +157,12 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - A `relay deploy` whose publish failed and whose recovery can't read the workflow back now says its serving state is unknown, rather than that it is a draft and nothing serves (REQ-502, D-3511, #1626).
 - The MCP server names `RELAY_API_URL` or `RELAY_CONSOLE_URL` when the value is not a url at all, and a response body cut off by `MCP_HTTP_TIMEOUT_MS` is reported as `api_timeout` (REQ-134, REQ-131, D-3511, #1626).
 - A gateway route keeps its thousandth version for its retirement, so a route saved up to the version cap can still be retired (REQ-415, D-3511, #1626).
+- Prism-lite fails over on a built-in provider's 200 reply with no usable choice (none, `[{}]` or `[null]`) instead of passing it on as an answer, and classifies a 429 or 5xx by its status even when its body is oversized or stalls (REQ-125, D-3512, #1626).
+- Prism-lite reads a provider's event stream by the SSE rules: any CRLF, LF or CR line ending, the last `event:` field of a block, and a `[DONE]` with no blank line after it is not a finished stream (REQ-523, D-3512, #1626).
+- Prism-lite takes `Authorization: bearer …` in any case, and a call whose `idempotency-key` is longer than the 200 characters the log keeps no longer takes part in answer replay, while its repair call still stays out of the cache (REQ-121, REQ-422, REQ-570, D-3512, #1626).
+- Prism-lite refuses at start a provider URL whose query or fragment ends in `/v1` and drops a trailing slash after `/v1`; `PRISM_PORT` must be decimal digits, as the image health check reads it; and a database missing `0026_capture_per_workspace` is named as such rather than as a grants problem (REQ-127, REQ-424, D-3512, #1626).
+- A gateway key route may name a model with an `@` version, such as `chat@v1`, that a provider connection serves, in the console's form too; with external keys on, the gateway refuses to start until Prism migration `0030_external_key_model_versions` has run (REQ-423, D-3512, #1626).
+- Semantic cache rows made with a different embedding vocab or `PRISM_EMBED_MAX_TOKENS` are no longer matched against current vectors (REQ-525, D-3512, #1626).
 
 ## [v2.0.3] - 2026-12-17
 

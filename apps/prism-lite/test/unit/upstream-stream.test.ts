@@ -126,6 +126,18 @@ describe('upstream stream', () => {
     expect((await drain(r.rest)).map((e) => e.data)).toEqual([{ n: 2 }]);
   });
 
+  it('REQ-523: every line ending ends an event, including a CR split from its LF', async () => {
+    handler = (_q, _b, res) => {
+      sse(res);
+      res.write('data: {"n":1}\n\rdata: {"n":2}\r\n\ndata: {"n":3}\r\n\rdata: {"n":4}\r');
+      setTimeout(() => res.end('\n\r\ndata: [DONE]\n\n'), 20);
+    };
+    const r = await client().stream(call());
+    if (r.kind !== 'open') throw new Error(`not open: ${r.message}`);
+    expect(r.first.data).toEqual({ n: 1 });
+    expect((await drain(r.rest)).map((e) => e.data)).toEqual([{ n: 2 }, { n: 3 }, { n: 4 }]);
+  });
+
   it('REQ-523: an event split across reads is joined before it is parsed', async () => {
     handler = (_q, _b, res) => {
       sse(res);
@@ -228,6 +240,16 @@ describe('upstream stream', () => {
     await expect(drain(r.rest)).rejects.toMatchObject({ failure: 'unavailable' });
   });
 
+  it('REQ-523: the last event field of a block names it, so a late error event still fails', async () => {
+    handler = (_q, _b, res) => {
+      sse(res);
+      res.end(`${chunk('a')}event: message\nevent: error\ndata: {"error":{}}\n\ndata: [DONE]\n\n`);
+    };
+    const r = await client().stream(call());
+    if (r.kind !== 'open') throw new Error(`not open: ${r.message}`);
+    await expect(drain(r.rest)).rejects.toMatchObject({ failure: 'unavailable' });
+  });
+
   it('REQ-523: a stream that keeps sending past the total limit is ended', async () => {
     let timer: NodeJS.Timeout | undefined;
     handler = (_q, _b, res) => {
@@ -274,6 +296,16 @@ describe('upstream stream', () => {
     handler = (_q, _b, res) => {
       sse(res);
       res.end(chunk('a') + chunk('b'));
+    };
+    const r = await client().stream(call());
+    if (r.kind !== 'open') throw new Error(`not open: ${r.message}`);
+    await expect(drain(r.rest)).rejects.toMatchObject({ failure: 'unavailable' });
+  });
+
+  it('REQ-523: a [DONE] with no blank line after it is an incomplete event, not an end', async () => {
+    handler = (_q, _b, res) => {
+      sse(res);
+      res.end(`${chunk('a')}data: [DONE]\n`);
     };
     const r = await client().stream(call());
     if (r.kind !== 'open') throw new Error(`not open: ${r.message}`);
