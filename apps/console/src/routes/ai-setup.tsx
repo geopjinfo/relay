@@ -15,7 +15,7 @@ import {
   useProviderConnections,
   useRouteTest,
 } from '../hooks/use-ai-settings.js';
-import { useActiveWorkspace } from '../hooks/use-org-settings.js';
+import { currentSpace, useActiveWorkspace, useMyOrgs } from '../hooks/use-org-settings.js';
 import { refusal, SettingsReadState } from './settings-controls.js';
 
 const STATE_TEXT: Record<SetupState, string> = { done: 'Done', next: 'Next', later: 'Later' };
@@ -35,12 +35,16 @@ export function AiSetup(): JSX.Element {
   const { current } = useDefaultRoute();
   const { routes } = useAiRoutes();
   const test = useRouteTest();
-  const workspace = useActiveWorkspace();
+  const orgs = useMyOrgs();
+  const active = useActiveWorkspace();
+  // A tab with no pick calls the api's last used workspace, so the pass is keyed on that one.
+  const workspace = orgs.data ? (currentSpace(orgs.data, active)?.workspace?.id ?? null) : active;
   // Read on each render, so a workspace switch shows that workspace's own record.
   const [, setWritten] = useState(0);
   const tested = readTestedRoute(workspace);
   const [status, setStatus] = useState('');
 
+  if (orgs.isPending) return <SettingsReadState query={orgs} />;
   if (connections.data === undefined) return <SettingsReadState query={connections} />;
   if (current.data === undefined) return <SettingsReadState query={current} />;
   // Without the list, whether the default is live is unknown, so wait rather than guess.
