@@ -6,6 +6,13 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
+- Publishing a workflow whose failure handler is named by slug now checks the caller's grant on the workflow the slug resolves to, so an editor of both workflows is no longer refused (REQ-705, D-3470, #1621).
+- A workflow's version list no longer reports an unpublished edit right after publish when the draft names a registry prompt; a reference that no longer resolves still counts as changed (REQ-282, D-3470, #1621).
+- `POST /workflows/validate` now refuses a cron that compiles but never fires (`0 0 30 2 *`), as publish does (REQ-233, D-3470, #1621).
+- The retries card of a step carried into a recovery run shows the policy its original run pinned (REQ-386, D-3470, #1621).
+- A test case's `expect.sends` no longer counts a `call_operation` with a `GET`, `HEAD` or `OPTIONS` method as a send (REQ-337, D-3470, #1621).
+- Instantiating a webhook template saved without a secret now generates one and returns it once, and marker text in a template's name no longer fails preview or asks for a value at instantiation (REQ-341, REQ-345, D-3470, #1621).
+- A Slack or Teams press from an unlinked account whose link code can't be stored now gets the "press again" answer instead of an error (REQ-461, REQ-462, D-3470, #1621).
 - A provider connection call that meets a bare 404 from a gateway or proxy without the route now reports the gateway as unavailable instead of "Connection not found"; only the gateway's own `not_found` means the connection or key is missing (REQ-411, D-3463, #1621).
 - Org SSO sign-in sends the browser back to the sign-in page with `sso_unavailable` when the domain lookup fails, instead of answering with a JSON error (REQ-736, D-3463, #1621).
 - The decisions log and its CSV export keep microseconds in the `from` and `to` bounds, so two bounds within one millisecond no longer make an empty range (REQ-371, D-3463, #1621).

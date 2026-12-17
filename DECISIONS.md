@@ -10944,3 +10944,19 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - "Use the composer" checks `customProblem` first: a data reference `isInputPath` refuses, more than 50 distinct inputs, or instructions `instructionsProblem` refuses, keep the prompt and show the reason.
 - **Why:** each fix makes the builder show and write what publish and the runtime actually do, and none changes the definition format, the API or the engine.
 - **Trade-off:** a stale link stays drawn rather than removed, so the author still sees and fixes it; a clamped note can overlap a card saved at the range's edge; the preview's blanking of hidden characters differs from the runtime text by those characters only.
+
+## D-3470 Handler grants, frozen-draft comparison, cron occurrence, carried retries, template and link-offer edges (#1621)
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects in workflow, retry, test-case, template and chat-link services: a slug-named failure handler was checked by its slug while grants key on the stored id, a prompt reference made the draft differ from its frozen version, validate accepted a cron publish refuses, a carried step read the recovery run's pin, a read-only `call_operation` counted as a send, a secretless webhook template got no secret, marker text in a template name became a field, a link-code storage failure threw past the press's retry answer, and the runbook promised an immediate secret cutover.
+- **Decision:**
+  - Publish resolves the handler with the router's slug-first, workspace-scoped lookup (`getTriggerTarget(ref, 'slug')`) and checks `runs:trigger` on the resolved id, falling back to the reference when nothing matches.
+  - The version list freezes the draft's prompt references before comparing it with the serving version; a freeze that fails reports the draft as changed.
+  - Validation asks `nextFireAfter` from the Unix epoch: a five-field cron repeats within the 400-year calendar cycle, so the answer matches publish's at any database time. Publish keeps its own check.
+  - The retries explanation reads the pin of `carried_from_run_id`, which recovery already points at the first run that executed the step.
+  - `sendingNodeIds` leaves out a `call_operation` whose pinned method is in the engine's `READ_METHODS`.
+  - `buildDraft` generates a webhook secret when the stored secret is the marker or absent.
+  - One `isFieldPlace` rule (trigger, limits, node params, the manifest's own field rule) filters both the preview's markers and the gallery's unresolved-placeholder check.
+  - Slack and Teams `offer` turn a rejected transaction into a failed `internal_error` result after the rollback; the press services log its message.
+  - The webhook rotate wording now says a delivery claimed before the rotation can still sign with the old secret for its 60 s lease.
+- **Why:** each fix makes one path answer what its sibling path already does (router and publish, validate and publish, planner and test cases, preview and instantiate), without a schema or API shape change.
+- **Trade-off:** a carried step whose original run was purged reads as the worker rule. Not reproduced: a stale test-case save after delete and recreate already conflicts through the revision floor (D-3453). Deferred: retry explanations after `RELAY_RETRY_POLICIES` is turned off need the policy each step used recorded, which nothing stores today; a worker deadline during template preview shares `budget_exceeded` with the simulator's own limits and needs a distinct end code; ordering late Teams install and removal events needs the activity time stored per conversation (a migration).
