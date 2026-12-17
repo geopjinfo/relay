@@ -414,6 +414,23 @@ describe('v3 sign-up (REQ-720)', () => {
       `/auth/google/start?intent=signup&terms=2026-12-01&invite=${INVITE}`,
     );
   });
+
+  it('REQ-720: Change it brings back the name and address with focus on the address', async () => {
+    const user = userEvent.setup();
+    await open('#/signup', {
+      'GET /auth/options': () => json(200, OPTIONS),
+      'POST /signup': () => json(202, { status: 'verification_sent' }),
+    });
+    await user.type(await screen.findByLabelText('Full name'), 'Grace');
+    await user.type(screen.getByLabelText('Work email'), 'grace@acme.io');
+    await user.type(screen.getByLabelText('Password'), 'a long enough phrase');
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    await user.click(await screen.findByRole('link', { name: 'Change it' }));
+    expect(await screen.findByLabelText('Work email')).toHaveFocus();
+    expect(screen.getByLabelText('Work email')).toHaveValue('grace@acme.io');
+    expect(screen.getByLabelText('Full name')).toHaveValue('Grace');
+  });
 });
 
 describe('v3 provider sign-up (REQ-722)', () => {
