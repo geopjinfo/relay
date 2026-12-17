@@ -5720,6 +5720,7 @@ Part one: versioned policies, N-of-M and named approvers (D-1280, D-1281). Part 
 - Under `graded`, routes, responses and the graded OpenAPI document are unchanged.
 - Follow-up (#1604, D-3443): a policy write locks its workflow row before it inserts the version, so a run of that workflow started while the write is open commits only after it; a run therefore resolves to the same version for its decisions, votes, expiry, escalation and reminders however the two commits interleave.
 - Follow-up (#1604): the expiry sweep keeps its page cursor per workspace, so in multi mode a workspace whose gates keep failing to expire never hides another workspace's due gate.
+- Follow-up (#1623, D-3489): when an approve answers with the approval still `pending`, the console says the vote was recorded and more approvals are needed; it never reports the gate decided, the run resuming or the person caught up.
 
 ### REQ-439 Approval policies (v2 Should, G9)
 

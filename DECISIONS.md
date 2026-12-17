@@ -11322,3 +11322,23 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** v2.0.3 is cut again at `a753fc8c`, with the backlog entries moved from [Unreleased] into the v2.0.3 section (`f8c3cf56`). The proof follows D-3462's split on the new commits: gate and `req:coverage --strict` on `a753fc8c`, the test proofs and the ignores-key drill on `f8c3cf56`. The first cut is never tagged.
 - **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
 - **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
+
+## D-3489 Console AI routes, AI usage windows, quorum votes, audit refusals and spec reads (#1623)
+- **Date:** 2026-12-17
+- **Context:** console pages acted on state that had moved on: the run key and default route took input while saving, a retired unsaved pick was still sent, route step problems stayed on a position after a reorder, a route save closed whichever editor was open, a gated change could not reach eval runs past the first page, the usage split read a later window end than the totals, the month forecast was cached across months, sub-cent gridlines all read $0, a quorum vote read as a finished approval, the inbox hid approvals decided here from Decided, a refused org audit refetch kept its rows, and a slow spec file read overwrote typed text.
+- **Decision:**
+  - Replace run key ignores clicks while minting and reads Minting… or Replacing…; the default route select is disabled while it saves.
+  - An unsaved default pick no longer listed falls back to the saved route with a note; a retired saved default still shows.
+  - Reordering or removing route steps clears a step problem; Save checks again.
+  - Edit on another route does nothing while a route save is out, rather than tracking which editor a result belongs to.
+  - The gate fields reuse `LoadOlderRuns` from the eval pages.
+  - The usage split sends `to` = the roll-up's `to`; the forecast query key carries the UTC month.
+  - Gridline labels allow as many decimals as the step needs, at most six.
+  - `outcomeText` and the approval card check `response.status === 'pending'` before treating an approve as a decision.
+  - The inbox's sent set filters the Pending tab only.
+  - The org audit table, count and Load more render only without a refusal.
+  - Editing the spec text or clearing the file choice advances the read generation.
+  - Not reproduced: a late answer on the approval card cannot move a card opened since, as the router remounts the page per address and the answer is dropped (`mounted` in `approval-card-page.tsx`).
+  - Deferred: the integration mark `<img>` loads without `X-Relay-Workspace`, so a tab on a non-default workspace can show the default workspace's mark for a shared name; the fix needs a workspace-addressed mark URL or fetching the SVG through the api client, an api or design choice.
+- **Why:** each fix keys work to the state it was started from, as sibling pages already do.
+- **Trade-off:** Edit stays clickable but inert during a route save; the forecast key follows the browser's UTC month, so a clock far off the server's reads a new month a little early or late.
