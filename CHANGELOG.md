@@ -152,6 +152,11 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - `relay deploy-changed` and `relay preview` work with `"workflows": "."`, a workflows folder at the repository root (REQ-505, REQ-506, D-3510, #1626).
 - `relay deploy-changed --find-pull-request` reads every page of the commit's pull requests before picking the one that merged it (REQ-506, D-3510, #1626).
 - `relay preview --report` caps a very long workflow id, a preview diff with hundreds of thousands of backtick runs no longer fails to render, and the example comment workflow runs one job at a time per pull request head and posts the newest finished preview of the current head, so an older run can't replace a newer preview and a cancelled waiting job can't lose it (REQ-505, D-3510, #1626).
+- `relay pull` and `relay deploy` no longer report success when the workflow was deleted mid-command: a 404 from the versions, test case or Git link route is checked against the workflow first, so a deleted workflow fails (`pull --all` skips it and pulls the rest) rather than passing as a server without the feature (REQ-337, REQ-502, REQ-504, D-3511, #1626).
+- `relay deploy` and `relay pull` (including `pull --all`) name a test case they can't read, write or save, or whose request is cut off, and go on with the rest before exiting 1; deploy also names a tests folder whose workflow id is too long to sync instead of skipping it silently (REQ-337, REQ-504, D-3511, #1626).
+- A `relay deploy` whose publish failed and whose recovery can't read the workflow back now says its serving state is unknown, rather than that it is a draft and nothing serves (REQ-502, D-3511, #1626).
+- The MCP server names `RELAY_API_URL` or `RELAY_CONSOLE_URL` when the value is not a url at all, and a response body cut off by `MCP_HTTP_TIMEOUT_MS` is reported as `api_timeout` (REQ-134, REQ-131, D-3511, #1626).
+- A gateway route keeps its thousandth version for its retirement, so a route saved up to the version cap can still be retired (REQ-415, D-3511, #1626).
 
 ## [v2.0.3] - 2026-12-17
 
