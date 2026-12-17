@@ -11322,3 +11322,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** v2.0.3 is cut again at `a753fc8c`, with the backlog entries moved from [Unreleased] into the v2.0.3 section (`f8c3cf56`). The proof follows D-3462's split on the new commits: gate and `req:coverage --strict` on `a753fc8c`, the test proofs and the ignores-key drill on `f8c3cf56`. The first cut is never tagged.
 - **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
 - **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
+
+## D-3515 Landing motion gates, TrustDesk URL errors, heading grounding and fenced KB examples
+- **Date:** 2026-12-17
+- **Context:** the landing page's Reduce setting missed the demo clip frames, the CTA press scale and the integrations strip's layout; the cursor blinked for 5.5 s; gallery cards overflowed a 320px screen; the forced-colours rule lost to the motion-ready clock rule. TrustDesk answered a malformed URL in Fastify's shape, grounded draft figures only in chunk bodies, and read fenced examples as KB metadata.
+- **Decision:**
+  - Clip frames and the `.btn-link:active` scale sit behind `:root:not([data-motion='reduce'])` inside the no-preference query; the press keeps a background change.
+  - The marquee's one-row layout, duplicate row and Pause button move into the same gate as its animation, so the list wraps again when motion stops.
+  - The forced-colours rule adds a `:root.motion-ready` selector of equal weight, later in the file.
+  - TrustDesk passes its error handler as `frameworkErrors` too, so a bad URL is a 400 `invalid_request` with the fixed shell message.
+  - `chunkTexts` returns heading and text, matching REQ-542's chunk; grounding stays limited to cited, retrieved chunks.
+  - One `fencedLines` helper marks fenced lines for both the KB header parser and the chunker.
+  - Not changed: the `RELAY_SEED_DEMO` comment cited for showcase seeding already says `showcase` (`apps/worker/src/config.ts`, `migrate-and-seed.ts`); a same-source reseed that moves an order to another customer while keeping an omitted ticket is deferred (refuse or prune is a product choice); the guard's subject/body boundary during cleaning is not started.
+- **Why:** each fix applies an existing rule (both motion switches, the one error shape, REQ-542's chunk definition) to the path that missed it.
+- **Trade-off:** a figure in a heading now grounds any cited draft, which is what retrieval already ranked it for.

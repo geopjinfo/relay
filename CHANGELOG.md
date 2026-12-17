@@ -6,6 +6,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
+- On the landing and demo pages, the Reduce motion setting now also stops the demo clip frames, the button press scale and the integrations strip's one-row layout and Pause button; the cursor stops blinking within five seconds, gallery cards fit a 320px screen, and forced colours show only the real run-clock value (REQ-399, REQ-394, D-3515, #1626).
+- TrustDesk answers a malformed URL such as `/tickets/%ZZ` with a 400 in its `error.code` envelope instead of Fastify's plain error (REQ-540, D-3515, #1626).
+- The TrustDesk draft check counts a figure stated only in a cited chunk's heading as grounded, and a fenced example before a knowledge-base document's first section no longer sets its title or version or loses its `#` and `Version:` lines (REQ-543, REQ-542, D-3515, #1626).
 - At the org's member limit, an admin can still invite someone who is already in another of the org's workspaces; only an invite that would add a seat is refused (REQ-752, D-3526, #1621).
 - Console error reports are held to 10 in any 60 seconds rather than per fixed minute, so they can't take nearly twice their share of the api's error reporting budget (REQ-474, D-3526, #1621).
 - `GET /approvals/{approvalId}/votes` no longer returns an approver's form answer without the vote it was committed with (REQ-287, D-3526, #1621).
