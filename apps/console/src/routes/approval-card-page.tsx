@@ -536,7 +536,7 @@ function ApprovalCard(props: {
 }
 
 /** After the last answer; `listUnknown` when the pending list wasn't in, to pick a next from. */
-function CaughtUp(props: { listUnknown: boolean }): JSX.Element {
+function CaughtUp(props: { listUnknown: boolean; voted: boolean }): JSX.Element {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
@@ -544,12 +544,18 @@ function CaughtUp(props: { listUnknown: boolean }): JSX.Element {
   return (
     <section aria-labelledby="caught-up-title" className="mx-auto grid max-w-xl gap-3">
       <h1 id="caught-up-title" ref={heading} tabIndex={-1} className="m-0">
-        {props.listUnknown ? 'Nothing to open next' : 'All caught up'}
+        {props.voted
+          ? 'Vote recorded'
+          : props.listUnknown
+            ? 'Nothing to open next'
+            : 'All caught up'}
       </h1>
       <p className="m-0">
-        {props.listUnknown
-          ? 'The list of waiting approvals isn’t available, so the inbox is the place to look.'
-          : 'No other approvals are waiting.'}
+        {props.voted
+          ? 'More approvals are needed before it is decided.'
+          : props.listUnknown
+            ? 'The list of waiting approvals isn’t available, so the inbox is the place to look.'
+            : 'No other approvals are waiting.'}
       </p>
       <a href={hrefFor({ name: 'approvals' })}>Back to the approvals inbox</a>
     </section>
@@ -598,7 +604,11 @@ export function ApprovalCardPage(props: { approvalId: string }): JSX.Element {
     };
   }, []);
   const [failures, setFailures] = useState<ReadonlyMap<string, unknown>>(() => new Map());
-  const [caughtUp, setCaughtUp] = useState<{ at: string; listUnknown: boolean } | null>(null);
+  const [caughtUp, setCaughtUp] = useState<{
+    at: string;
+    listUnknown: boolean;
+    voted: boolean;
+  } | null>(null);
   // The pending list as of the last render, read when an answer lands.
   const rows = useRef(inbox);
   useEffect(() => {
@@ -619,7 +629,9 @@ export function ApprovalCardPage(props: { approvalId: string }): JSX.Element {
     const list = rows.current;
     const next = list.isSuccess ? list.approvals.find((a) => a.id !== o.approvalId) : undefined;
     if (next === undefined) {
-      setCaughtUp({ at: o.approvalId, listUnknown: !list.isSuccess });
+      // A vote short of the quorum leaves the gate pending, so nothing is caught up yet (REQ-287).
+      const voted = o.kind === 'decided' && o.response.status === 'pending';
+      setCaughtUp({ at: o.approvalId, listUnknown: !list.isSuccess, voted });
       return;
     }
     void navigate({ to: '/approve/$approvalId', params: { approvalId: next.id } });
@@ -629,7 +641,7 @@ export function ApprovalCardPage(props: { approvalId: string }): JSX.Element {
   return (
     <>
       {caughtUp?.at === approvalId ? (
-        <CaughtUp listUnknown={caughtUp.listUnknown} />
+        <CaughtUp listUnknown={caughtUp.listUnknown} voted={caughtUp.voted} />
       ) : (
         <ApprovalCard
           key={approvalId}

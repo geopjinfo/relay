@@ -341,6 +341,19 @@ describe('approval card', () => {
     expect(window.location.hash).toBe('#/approvals');
   });
 
+  it('REQ-287: a vote short of the quorum says so instead of All caught up', async () => {
+    const user = userEvent.setup();
+    const routes = world([a1]);
+    routes['POST /approvals/apr_1/approve'] = () =>
+      json(200, { ...a1, run_status: 'waiting_approval' });
+    await openCard('apr_1', routes);
+    await user.click(within(bar()).getByRole('button', { name: 'Approve' }));
+    await user.click(within(bar()).getByRole('button', { name: 'Confirm approve' }));
+    expect(await screen.findByRole('heading', { name: 'Vote recorded' })).toBeInTheDocument();
+    expect(screen.getByText(/More approvals are needed before it is decided/)).toBeInTheDocument();
+    expect(screen.queryByText('No other approvals are waiting.')).not.toBeInTheDocument();
+  });
+
   it('REQ-363: the card and its confirm step have no axe violations', async () => {
     const user = userEvent.setup();
     const { container } = await openCard('apr_1', world([a1]));
