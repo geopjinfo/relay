@@ -500,6 +500,23 @@ describe('console sign-in', () => {
     window.sessionStorage.clear();
   });
 
+  it('REQ-731, REQ-737: SAML marks the tab across the round trip too', async () => {
+    const user = userEvent.setup();
+    vi.mocked(markFreshSignIn).mockClear();
+    renderSignIn({
+      'GET /auth/methods': () => json(200, { local: true, oidc: false, saml: true }),
+      'GET /auth/session': () => apiError(401, 'unauthorized', 'No active session'),
+    });
+    const saml = await screen.findByRole('link', { name: 'Sign in with SAML' });
+    saml.addEventListener('click', (event) => {
+      event.preventDefault();
+    });
+    await user.click(saml);
+    expect(markFreshSignIn).toHaveBeenCalledWith(true);
+    expect(window.sessionStorage.getItem('relay.fresh-sign-in')).toBe('1');
+    window.sessionStorage.clear();
+  });
+
   it('REQ-732: signing in from an invite opens the invite again, not the home page', async () => {
     const user = userEvent.setup();
     const invite = `rly_inv_${'i'.repeat(43)}`;

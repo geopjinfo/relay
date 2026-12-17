@@ -251,7 +251,13 @@ export function SignInPage(props: {
             </a>
           )}
           {props.methods.saml === true && (
-            <a className={buttonClass('ghost', 'w-full')} href={SAML_START_PATH}>
+            <a
+              className={buttonClass('ghost', 'w-full')}
+              href={SAML_START_PATH}
+              onClick={() => {
+                markFreshSignIn(true);
+              }}
+            >
               <Shield {...ICON} />
               Sign in with SAML
             </a>
