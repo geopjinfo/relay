@@ -7,6 +7,11 @@ on:
   workflow_run:
     workflows: [relay-preview]
     types: [completed]
+# One comment job per pull request head at a time, each checking the head before it writes, so a
+# slower run for an older push can't replace the newer preview.
+concurrency:
+  group: relay-preview-comment-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
 permissions:
   actions: read
   pull-requests: write

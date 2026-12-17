@@ -58,6 +58,14 @@ describe('relay-preview Action (REQ-505)', () => {
     expect(text(COMMENT)).not.toContain('secrets.');
   });
 
+  it('REQ-505: comment jobs for one pull request head run one at a time, so an older run cannot replace a newer preview', () => {
+    const wf = yamlOf(COMMENT);
+    expect(field(wf, 'concurrency', 'group')).toBe(
+      'relay-preview-comment-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}',
+    );
+    expect(field(wf, 'concurrency', 'cancel-in-progress')).toBe(false);
+  });
+
   it('REQ-505: every action is pinned by commit, and the docs pin this one by commit too', () => {
     for (const file of [ACTION, PREVIEW, COMMENT, DEPLOY]) {
       for (const u of uses(file)) {
