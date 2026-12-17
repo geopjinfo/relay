@@ -126,23 +126,22 @@ describe('reads that a change or a new visit outdates', () => {
     });
   });
 
-  it('REQ-237: an open delivery list reads again while a delivery is pending', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const pending = {
-      id: 'msg_1',
-      event_type: 'webhook.test',
-      event_id: '1',
-      state: 'pending',
-      attempts: 0,
-      next_attempt_at: null,
-      last_attempt_at: null,
-      last_status: null,
-      last_error: null,
-      delivered_at: null,
-      created_at: '2026-12-17T09:00:00.000Z',
-    } satisfies WebhookDelivery;
+  const delivery = (nextAttemptAt: string | null): WebhookDelivery => ({
+    id: 'msg_1',
+    event_type: 'webhook.test',
+    event_id: '1',
+    state: 'pending',
+    attempts: nextAttemptAt === null ? 0 : 1,
+    next_attempt_at: nextAttemptAt,
+    last_attempt_at: null,
+    last_status: null,
+    last_error: null,
+    delivered_at: null,
+    created_at: '2026-12-17T09:00:00.000Z',
+  });
+  const deliveryReads = async (pending: () => WebhookDelivery): Promise<number> => {
     const path = '/webhooks/wh_1/deliveries?limit=100';
-    const h = hookHarness({ [`GET ${path}`]: () => json(200, { deliveries: [pending] }) });
+    const h = hookHarness({ [`GET ${path}`]: () => json(200, { deliveries: [pending()] }) });
     const { result } = renderHook(() => useWebhookDeliveries('wh_1', ''), {
       wrapper: h.wrapper,
     });
@@ -150,6 +149,19 @@ describe('reads that a change or a new visit outdates', () => {
       expect(result.current.isSuccess).toBe(true);
     });
     await act(() => vi.advanceTimersByTimeAsync(6_000));
-    expect(reads(h.calls, path)).toBeGreaterThan(1);
+    return reads(h.calls, path);
+  };
+
+  it('REQ-237: an open delivery list reads again while a delivery is pending', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    expect(await deliveryReads(() => delivery(new Date().toISOString()))).toBeGreaterThan(1);
+  });
+
+  it('REQ-237: a delivery its disabled endpoint holds, or one in a long backoff, is not polled', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    expect(await deliveryReads(() => delivery(null))).toBe(1);
+    cleanup();
+    const inAnHour = new Date(Date.now() + 3_600_000).toISOString();
+    expect(await deliveryReads(() => delivery(inAnHour))).toBe(1);
   });
 });
