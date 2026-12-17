@@ -357,6 +357,27 @@ describe('relay preview', () => {
     expect(md).toContain(`No workflow changes against ${inCode(base.slice(0, 12))}.`);
   });
 
+  it('REQ-505: a diff with a million backtick runs still renders the comment', () => {
+    const line = `~ nodes.a.params.message: "${'`x'.repeat(999)}" -> "\`\`y"`;
+    const md = renderPreview({
+      base: 'a'.repeat(40),
+      reports: [
+        {
+          path: 'relay/workflows/wf_ticks.json',
+          change: 'changed',
+          id: 'wf_ticks',
+          verdict: 'valid',
+          problems: [],
+          diff: Array.from({ length: 1_000 }, () => line),
+          narration: { before: null, after: null },
+          cases: [],
+        },
+      ],
+    });
+    expect(md.length).toBeLessThanOrEqual(MAX_COMMENT_CHARS);
+    expect(md).toContain('ticks');
+  });
+
   it('REQ-505: the comment stays under the size limit and names what it left out', () => {
     const report = (n: number) => ({
       path: `relay/workflows/wf_${String(n)}.json`,
