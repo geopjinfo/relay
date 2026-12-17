@@ -101,6 +101,12 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - With both the org plan's AI spend limit and workspace budgets on, an AI step's hold is the price the plan admitted, never a newer price committed in between (REQ-752, D-3498, #1624).
 - AI spend insights read model prices from the same snapshot as the week's spend, and a week or digest date the calendar lacks, such as February 30, is refused as an invalid argument instead of failing in the database (REQ-599, D-3498, #1624).
 - The security page's audit highlights keep denied events outside sign-in when no area is selected (REQ-600, D-3498, #1624).
+- Saving a test case with a revision above 2147483647 answers 409 `revision_conflict` instead of 500 (REQ-337, D-3501, #1624).
+- Two webhook deliveries failing at once on an endpoint whose failure window ran out no longer deadlock, and retention no longer deletes an old delivery that a redelivery made pending while the purge waited on it (REQ-237, D-3501, #1624).
+- Accepting a security warning while another acceptance of it, already due for review, commits now records the new acceptance instead of answering that the warning is already accepted (REQ-602, D-3501, #1624).
+- A second schedule fire of an occurrence that already has its run no longer writes a `queued` event for a run that never exists (REQ-233, D-3501, #1624).
+- A retry policy version written while a run is being created applies to every attempt of that run or to none, never only to its later attempts (REQ-584, D-3501, #1624).
+- A spend anomaly sweep that rolls up a day another sweep already rolled up adds no rollup rows for it (REQ-598, D-3501, #1624).
 
 ## [v2.0.3] - 2026-12-17
 
