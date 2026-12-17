@@ -71,7 +71,7 @@ describe('reads that a change or a new visit outdates', () => {
       user_id: TEST_SESSION.user.id,
       email: TEST_SESSION.user.email,
       role: 'admin',
-    } as WorkspaceMember;
+    };
     const h = hookHarness({
       [`PATCH /workspace/members/${me.user_id}`]: () => new Response(null, { status: 204 }),
       'GET /auth/methods': () => json(200, { local: true, oidc: false }),
