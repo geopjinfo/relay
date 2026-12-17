@@ -1,6 +1,6 @@
 // Generated from apps/api/openapi.production.json by openapi-typescript. Do not edit:
 // run `pnpm openapi:update` after a route change (REQ-228).
-// Stamp: source 1dab18b79fcede93e89d93195a3e70f40c71612b294c78422c99960464436a80, body 183defcaec856d7359a1ecfd219d8ba2eda4adc818f07c402c90043c31169378.
+// Stamp: source b83ec6eb5a5deb25ee7249d12fb5df95bb4c8e4ad1428f22509967be7798c766, body 3171e5dfcbee1fd8c75c2378a7a18bbd0c1cb296a0a8c523fc78af822bc448cd.
 
 export interface paths {
   '/account': {
@@ -4727,7 +4727,7 @@ export interface paths {
           };
           content: {
             'application/json': {
-              keys: components['schemas']['Shared_890ef6c7f202'][];
+              keys: components['schemas']['Shared_ec7dd74abae6'][];
             };
           };
         };
@@ -4811,7 +4811,7 @@ export interface paths {
               label: string;
               monthly_budget_micros: string;
               revoked_at: components['schemas']['Shared_d5331bca9299'];
-              routes: components['schemas']['Shared_47570cc60e69'];
+              routes: components['schemas']['Shared_6af0e5e0216a'];
               rpm_limit: number;
               /** @description Spend so far this UTC month */
               spent_this_month_micros: string;
@@ -4916,7 +4916,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['Shared_890ef6c7f202'];
+            'application/json': components['schemas']['Shared_ec7dd74abae6'];
           };
         };
         /** @description Default Response */
@@ -41073,6 +41073,8 @@ export interface components {
       /** @enum {string} */
       status: 'queued' | 'running' | 'waiting_approval' | 'succeeded' | 'failed' | 'cancelled';
     };
+    /** @description The `<connection>/<model>` routes it may call */
+    Shared_6af0e5e0216a: string[];
     Shared_06c1a20f55a2: {
       api_version: string;
       auth_schemes: components['schemas']['Shared_5c8838a85e2c'];
@@ -41705,17 +41707,6 @@ export interface components {
       after: string | null;
       before: string | null;
     };
-    Shared_890ef6c7f202: {
-      created_at: components['schemas']['Shared_33bf769891c9'];
-      id: string;
-      label: string;
-      monthly_budget_micros: string;
-      revoked_at: components['schemas']['Shared_d5331bca9299'];
-      routes: components['schemas']['Shared_47570cc60e69'];
-      rpm_limit: number;
-      /** @description Spend so far this UTC month */
-      spent_this_month_micros: string;
-    };
     Shared_951f4d15a01b: {
       value: number | null;
       version: number;
@@ -41985,8 +41976,6 @@ export interface components {
       revision: number;
       updated_at: components['schemas']['Shared_33bf769891c9'];
     };
-    /** @description The `<connection>/<model>` routes it may call */
-    Shared_47570cc60e69: string[];
     Shared_72556a412759: {
       /** @enum {string} */
       action: 'cancel' | 'rerun';
@@ -42787,6 +42776,17 @@ export interface components {
     };
     Shared_e815776c08bc: {
       documents: components['schemas']['Shared_b927c23469f0'][];
+    };
+    Shared_ec7dd74abae6: {
+      created_at: components['schemas']['Shared_33bf769891c9'];
+      id: string;
+      label: string;
+      monthly_budget_micros: string;
+      revoked_at: components['schemas']['Shared_d5331bca9299'];
+      routes: components['schemas']['Shared_6af0e5e0216a'];
+      rpm_limit: number;
+      /** @description Spend so far this UTC month */
+      spent_this_month_micros: string;
     };
     Shared_eda3d28d8615: {
       api_key?: number;

@@ -50,6 +50,8 @@ export interface ChatRequest {
   readonly idempotencyKey: string | undefined;
   /** Relay's `x-relay-call-phase`: which of the step's calls this is (REQ-570). */
   readonly callPhase?: CallPhase;
+  /** False when the step key was longer than the log keeps: such a call never replays (REQ-570). */
+  readonly replayable?: false;
   readonly traceId: string | undefined;
   readonly otelTraceId: string | undefined;
   /** The caller's `x-prism-cache: allow`: this call may be answered from the cache (REQ-280). */
@@ -876,6 +878,7 @@ export function createGatewayService(config: GatewayConfig, deps: GatewayDeps) {
       req.stream !== true &&
       req.idempotencyKey !== undefined &&
       req.callPhase !== undefined &&
+      req.replayable !== false &&
       routed.zeroRetention !== true
         ? replayKey(key, req.idempotencyKey, req.callPhase, alias, maxTokens, req.body)
         : undefined;

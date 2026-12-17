@@ -692,7 +692,7 @@ it('REQ-434: the System health landing shows the provisioned workspace identity 
   const { calls } = renderSignedIn({ hash: '#/settings/admin' });
   const overview = within(await screen.findByRole('region', { name: 'System health' }));
   expect(await overview.findByText('Default workspace')).toBeInTheDocument();
-  expect(overview.getByText('ws_default')).toBeInTheDocument();
+  expect(await overview.findByText('ws_default')).toBeInTheDocument();
   expect(overview.queryByRole('textbox')).not.toBeInTheDocument();
   expect(
     await overview.findByText(
@@ -703,6 +703,69 @@ it('REQ-434: the System health landing shows the provisioned workspace identity 
   expect(calls.some(({ path }) => path.startsWith('/workspace') || path === runtimePath)).toBe(
     false,
   );
+});
+
+it('REQ-434: the System health landing names the selected workspace by its own ID', async () => {
+  const workspaces = [
+    { id: 'ws_prod', slug: 'prod', name: 'Prod', role: 'owner', archived: false },
+  ];
+  const org = {
+    id: 'org_1',
+    slug: 'acme',
+    name: 'Acme',
+    role: 'owner',
+    personal: false,
+    workspaces,
+  };
+  renderSignedIn({
+    hash: '#/settings/admin',
+    routes: {
+      'GET /me/orgs': () =>
+        json(200, {
+          orgs: [org],
+          last_used: { org_id: 'org_1', workspace_id: 'ws_prod' },
+          can_create_org: true,
+        }),
+    },
+  });
+  const overview = within(await screen.findByRole('region', { name: 'System health' }));
+  expect(await overview.findByText('ws_prod')).toBeInTheDocument();
+  expect(overview.queryByText('ws_default')).not.toBeInTheDocument();
+});
+
+it('REQ-434: the System health landing shows no workspace ID until the workspaces are read', async () => {
+  let answer: (r: Response) => void = () => undefined;
+  renderSignedIn({
+    hash: '#/settings/admin',
+    routes: {
+      'GET /me/orgs': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    },
+  });
+  const overview = within(await screen.findByRole('region', { name: 'System health' }));
+  await overview.findByText('Workspace ID');
+  expect(overview.queryByText('ws_default')).not.toBeInTheDocument();
+  answer(
+    json(200, {
+      orgs: [
+        {
+          id: 'org_1',
+          slug: 'acme',
+          name: 'Acme',
+          role: 'owner',
+          personal: false,
+          workspaces: [
+            { id: 'ws_prod', slug: 'prod', name: 'Prod', role: 'owner', archived: false },
+          ],
+        },
+      ],
+      last_used: { org_id: 'org_1', workspace_id: 'ws_prod' },
+      can_create_org: true,
+    }),
+  );
+  expect(await overview.findByText('ws_prod')).toBeInTheDocument();
 });
 
 it('REQ-434: Limits sits in one panel of rows, with boot settings in their own panel', async () => {

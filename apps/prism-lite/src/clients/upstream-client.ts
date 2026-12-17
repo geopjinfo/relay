@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { StreamingUpstream, Upstream, UpstreamCall, UpstreamResult } from '../domain/ports.js';
 import { openStream, statusFailure } from './upstream-stream.js';
 
@@ -30,6 +31,12 @@ async function readBounded(res: Response, max: number): Promise<string | undefin
   }
   return Buffer.concat(chunks).toString('utf8');
 }
+
+/** A usable completion, for built-in providers and connections alike; usage may be absent. */
+export const Completion = z.object({
+  error: z.never().optional(),
+  choices: z.array(z.object({ message: z.object({ content: z.string().nullable() }) })).min(1),
+});
 
 const count = (v: unknown): number | undefined =>
   typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : undefined;
@@ -78,6 +85,13 @@ export function createUpstreamClient(config: UpstreamClientConfig): Upstream & S
           // (REQ-276, ASVS 15.3.2). A redirect fails the call as unavailable.
           redirect: 'error',
         });
+        // A refusal is judged by its status alone; its body is never read, so its size or a
+        // stall can't turn a 429 into a 502 or delay the failover.
+        const refused = statusFailure(res.status);
+        if (refused !== undefined) {
+          await res.body?.cancel();
+          return refused;
+        }
         // The same signal bounds the body, so a provider that stalls mid-reply still times out.
         text = await readBounded(res, config.maxResponseBytes);
       } catch (err) {
@@ -89,7 +103,17 @@ export function createUpstreamClient(config: UpstreamClientConfig): Upstream & S
           message: timedOut ? 'upstream timed out' : 'upstream unreachable',
         };
       }
-      return interpretCompletion(res.status, text);
+      const result = interpretCompletion(res.status, text);
+      // A 200 with no usable choice carries no completion, so it must not pass as an answer.
+      if (result.kind === 'ok' && !Completion.safeParse(result.body).success) {
+        return {
+          kind: 'failed',
+          failure: 'unavailable',
+          status: res.status,
+          message: 'no completion',
+        };
+      }
+      return result;
     },
   };
 }

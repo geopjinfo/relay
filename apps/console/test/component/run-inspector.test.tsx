@@ -444,6 +444,40 @@ describe('run detail v2', () => {
     expect(said).toHaveFocus();
   });
 
+  it('REQ-287: an inline vote short of the quorum says more approvals are needed, not that the run continues', async () => {
+    const user = userEvent.setup();
+    renderSignedIn({
+      hash: '#/runs/run_1',
+      routes: {
+        'GET /runs/run_1': () => json(200, waiting),
+        'GET /approvals/apr_9': () => json(200, approval),
+        'POST /approvals/apr_9/approve': () =>
+          json(200, { ...approval, run_status: 'waiting_approval' }),
+      },
+    });
+    const callout = await screen.findByRole('note', { name: 'Waiting for approval' });
+    await user.click(await within(callout).findByRole('button', { name: 'Approve' }));
+    await user.click(
+      within(await screen.findByRole('alertdialog', { name: 'Approve apr_9?' })).getByRole(
+        'button',
+        { name: 'Approve' },
+      ),
+    );
+    const said = await screen.findByText('Vote recorded. More approvals are needed.');
+    expect(said).toHaveFocus();
+    expect(screen.queryByText(/The run continues/)).not.toBeInTheDocument();
+    act(() => {
+      if (toggleView() !== 'simple') toggleView();
+    });
+    try {
+      expect(said).toHaveTextContent('Vote recorded. More approvals are needed.');
+    } finally {
+      act(() => {
+        if (toggleView() !== 'developer') toggleView();
+      });
+    }
+  });
+
   it('REQ-245: a decision the api refuses shows its error and keeps the buttons', async () => {
     const user = userEvent.setup();
     renderSignedIn({

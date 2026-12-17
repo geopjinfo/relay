@@ -8,7 +8,7 @@ const Micros = z.string().regex(/^\d{1,16}$/);
 // The same shape as a provider connection's route selector (`<connection>/<model>`), bounded.
 const Route = z
   .string()
-  .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/);
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}\/[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$/);
 
 function hasControl(text: string): boolean {
   for (let i = 0; i < text.length; i += 1) {

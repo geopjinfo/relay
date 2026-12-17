@@ -78,6 +78,31 @@ describe('type-to-confirm', () => {
     expect(posts(calls)).toEqual(['/api-keys/key_1/revoke']);
   });
 
+  it('REQ-212: after a revoke succeeds, focus moves to the key’s Audit history link, not the page top', async () => {
+    const user = userEvent.setup();
+    let key: typeof KEY | (Omit<typeof KEY, 'revoked_at'> & { revoked_at: string }) = KEY;
+    renderSignedIn({
+      hash: '#/settings/api-keys',
+      routes: {
+        'GET /api-keys': () => json(200, { api_keys: [key] }),
+        'POST /api-keys/key_1/revoke': () => {
+          key = { ...KEY, revoked_at: DATE };
+          return json(200, key);
+        },
+      },
+    });
+    await user.click(await screen.findByRole('button', { name: 'Revoke Deploy' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Revoke API key?' });
+    await user.type(
+      within(dialog).getByRole('textbox', { name: 'Type Deploy to confirm' }),
+      'Deploy{Enter}',
+    );
+    expect(await screen.findByText('Revoked')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: 'Audit history for Deploy' })).toHaveFocus();
+    });
+  });
+
   it('REQ-362: revoking a secret version is enabled only once the secret name is typed', async () => {
     const user = userEvent.setup();
     let version: SecretVersion = SECRET;
