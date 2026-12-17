@@ -10732,16 +10732,16 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** D-3432's reasons still hold, and one recipe per release keeps the published dates and commits comparable.
 - **Trade-off:** as in D-3432, the gate record names a commit one before the tag, and the Stripe row keeps its 2026-12-09 run.
 
-## D-3473 Worker fixes from backlog chunk 1622-02
+## D-3473 A shredded key fails the step for good; worker lease and hold fixes
 - **Date:** 2026-12-17
-- **Context:** issue #1622 lists worker defects: a crypto-shredded key escaping the three key resolvers, OAuth2 token waits that ignored a cancel or deadline that landed during their sleep, budget holds that undercount dense-script prompts, a `__proto__` node id lost from the outputs, an eval heartbeat that could outlive shutdown's release, a claim batch handing out one run twice, and three account email and webhook items.
+- **Context:** issue #1622 lists worker defects: a crypto-shredded key escaping the three key resolvers, OAuth2 token waits that ignored a cancel or deadline that landed during their sleep, budget holds that undercount dense-script prompts, a `__proto__` node id lost from the outputs (in the worker and the sandbox simulator), an eval heartbeat that could outlive shutdown's release, a claim batch handing out one run twice, and three account email and webhook items.
 - **Decision:**
   - The secret, connection and run-key resolvers read keys through `keyOrShredded`: a `WorkspaceKeyShreddedError` becomes a permanent `secret_unavailable` (`ai_run_key_missing` for the run key); a KEK outage stays transient and a database failure still throws.
   - The shared helper is caught at the read, not around the transaction, as the webhook sender already does, so other repository errors keep their path.
   - The OAuth2 wait checks the cancel and the deadline again after its sleep, before another read or claim.
   - A hold counts ASCII at three characters a token and every other code point as a whole token; no tokenizer is bundled.
-  - Step outputs are a `Map`, turned into own properties with `Object.fromEntries` for the template scope.
+  - Step outputs are a `Map`, turned into own properties with `Object.fromEntries` for the template scope, in the worker and in the sandbox simulator alike, so a simulation agrees with the run.
   - The eval heartbeat skips a tick while a beat is out, so the one tracked promise is the only one that can extend the lease.
-  - `claimMany` replaces an earlier lease for the same run with the newer one instead of returning both.
+  - `claimMany` replaces an earlier lease for the same run with the newer one instead of returning both, and still stops after `limit` claim attempts, so a run reclaimed again and again can't spin one batch.
 - **Why:** each fix stays inside the service that owns the behaviour, with no schema change.
-- **Trade-off:** dense-script holds are up to three times larger, so a step near its budget is refused sooner. Not started for budget: lease-loss logging on the account email retry and failure settles, skipping a reset email whose token has expired (the outbox carries no expiry, so it needs a migration and an api change), and emitting webhook outcome metrics after the settlement commits.
+- **Trade-off:** dense-script holds are up to three times larger, so a step near its budget is refused sooner. Three items are not deferred but moved to the `fix/backlog-1622-03` branch (D-3474): lease-loss logging on the account email retry and failure settles, skipping a reset email whose token has expired (the outbox carries no expiry, so it needs a migration and an api change), and emitting webhook outcome metrics after the settlement commits.

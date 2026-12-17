@@ -8,7 +8,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ### Fixed
 - A step whose secret, connection or routed AI run key sits under a crypto-shredded workspace or org key now fails at once with `secret_unavailable` (`ai_run_key_missing` for the run key) instead of being treated as a worker crash and reclaimed, and a routed eval in such a workspace ends instead of staying claimed until its lease runs out (REQ-763, D-3473, #1622).
 - An `ai` step's budget hold now counts a token for each character of CJK and other non-ASCII text, so a repair attempt on a dense-script prompt can no longer spend past the budget the hold let it into (REQ-417, D-3473, #1622).
-- A node whose id is `__proto__` now has its output reachable from templates, in the same claim and after a resume (REQ-062, D-3473, #1622).
+- A node whose id is `__proto__` now has its output reachable from templates, in the same claim, after a resume and in a sandbox simulation (REQ-062, D-3473, #1622).
 - Worker leases (REQ-466, REQ-283, REQ-264, D-3473, #1622): a step cancelled, or whose wait ran out, while waiting on another worker's OAuth2 token refresh no longer reads again and sends a token or starts a refresh; an eval run handed back at shutdown is no longer held until its lease runs out by a slow earlier heartbeat; and a run reclaimed within the same claim batch is started once, under its newer lease.
 
 ## [v2.0.3] - 2026-12-17
