@@ -10837,14 +10837,14 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:**
   - GitHub's verified primary email passes the same Zod email check as account sign-up, else it is null.
   - The token call refuses a client id or secret with a lone surrogate as `invalid_request` before encoding, in Basic and body auth alike; every connection `Credential` refuses one at the input boundary.
-  - `Connection`, `Keep-Alive`, `Upgrade` and `Expect` join the reserved header names shared by `api_key` and `hmac`.
+  - `Connection`, `Keep-Alive`, `Upgrade` and `Expect` join the reserved header names shared by `api_key` and `hmac`. The OpenAPI import and `call_operation` use the same nine names: both read `RESERVED_HEADER_NAMES` from `@relay/engine`, and a contract test keeps the connection contract's copy equal to it (the contract can't import the engine at run time).
   - `ProviderAllowlist` refuses a repeated provider and base URL pair rather than letting the first entry win.
   - Route-test text fields are cut by whole code points to a UTF-16 cap, and `finishReason` to the schema's 100 (`ROUTE_FINISH_REASON_CHARS`); the wire schema is unchanged.
   - OTLP header names are lowercased as each pair is parsed; the resolved export endpoint drops trailing slashes. Resource attribute keys stay case-sensitive.
   - The code step's clock (and the host's `started` signal) starts after the input is parsed in the guest, but before the source is evaluated, since a body that closes the wrapper early runs code there.
   - A thrown value whose `String()` throws reports `a value with no string form`.
   - The builder layout's node-id key has no length cap, as `NodeDefinition.id`; the 448 KiB layout cap stays.
-  - `isCheckedFirst` also requires the condition to read no GET lookup other than the one feeding it on that way in.
+  - `isCheckedFirst` also requires the condition to read no GET lookup other than the one feeding it on that way in. Recovery uses the same predicate, so a failed send behind a condition that reads two lookups is now refused as `unknown_dispatch_outcome` instead of restarting at the last lookup. Migration 0084's prefix copy keeps its looser shape check; the api refuses first, so the SQL never sees such a run.
   - Deferred: comment `node_id` alignment. `workflow_comments.node_id` and review comments carry a `CHECK` of 1 to 200 characters and an index, so lifting the API cap needs a migration and a decision on a node-id cap for definitions.
 - **Why:** each fix makes a producer and its consumer agree on one limit or rule, at the boundary where a bad value enters.
-- **Trade-off:** a workflow whose condition compares two lookups now shows `unprotected_send` even where no loop makes one stale; a long step id still can't take comments until the deferred change lands.
+- **Trade-off:** a workflow whose condition compares two lookups now shows `unprotected_send` even where no loop makes one stale, and a failed run of one can no longer be recovered past an unknown send outcome; an imported spec with an API key in one of the four new reserved headers now lists it as unsupported; a long step id still can't take comments until the deferred change lands.
