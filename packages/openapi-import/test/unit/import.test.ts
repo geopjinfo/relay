@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { createAjv, jsonDepthWithin } from '@relay/engine';
+import { createAjv } from '@relay/engine';
 import { describe, expect, it } from 'vitest';
 import {
   importOpenApi,
@@ -12,6 +12,7 @@ import {
   type Json,
   type JsonObject,
 } from '../../src/index.js';
+import { sharedDepthWithin } from '../../src/document.js';
 
 const fixture = (name: string): string =>
   readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
@@ -598,15 +599,15 @@ describe('importOpenApi', () => {
     // Each level holds the next twice: 2^60 paths, but only 60 distinct arrays.
     let shared: unknown = [];
     for (let i = 0; i < 60; i += 1) shared = [shared, shared];
-    expect(jsonDepthWithin({ a: shared }, 62)).toBe(true);
-    expect(jsonDepthWithin({ a: shared }, 61)).toBe(false);
+    expect(sharedDepthWithin({ a: shared }, 62)).toBe(true);
+    expect(sharedDepthWithin({ a: shared }, 61)).toBe(false);
     // A shared value met shallow first and deeper later still counts at its deepest.
     const leaf = [[1]];
-    expect(jsonDepthWithin([leaf, [[leaf]]], 5)).toBe(true);
-    expect(jsonDepthWithin([leaf, [[leaf]]], 4)).toBe(false);
+    expect(sharedDepthWithin([leaf, [[leaf]]], 5)).toBe(true);
+    expect(sharedDepthWithin([leaf, [[leaf]]], 4)).toBe(false);
     const loop: unknown[] = [];
     loop.push([loop]);
-    expect(jsonDepthWithin({ loop }, 128)).toBe(false);
+    expect(sharedDepthWithin({ loop }, 128)).toBe(false);
   });
 
   it('REQ-493: refuses remote and file references without fetching them', () => {
@@ -702,6 +703,50 @@ describe('importOpenApi', () => {
       components: { responses: { Made: { $ref: 'other.yaml#/Made' } } },
     });
     expect(refusal(importOpenApi(viaComponent))).toBe('remote_ref');
+  });
+
+  it('REQ-493: a nonlocal $ref inside any response schema refuses the spec, even for a skipped operation', () => {
+    const ok = {
+      description: 'ok',
+      content: { 'application/json': { schema: { type: 'string' } } },
+    };
+    const withSchema = (code: string, schema: unknown): string =>
+      spec({
+        paths: {
+          '/x': {
+            get: {
+              responses: {
+                '200': ok,
+                [code]: { description: 'm', content: { 'application/json': { schema } } },
+              },
+            },
+          },
+        },
+      });
+    expect(refusal(importOpenApi(withSchema('201', { $ref: 'https://evil.example.com/s' })))).toBe(
+      'remote_ref',
+    );
+    expect(refusal(importOpenApi(withSchema('400', { $ref: 'other.yaml#/E' })))).toBe('remote_ref');
+    const nested = { type: 'object', properties: { e: { items: [{ $ref: 'other.yaml#/E' }] } } };
+    expect(refusal(importOpenApi(withSchema('400', nested)))).toBe('remote_ref');
+    // Data that only looks like a reference is not one.
+    const data = {
+      type: 'object',
+      default: { $ref: 'http://y' },
+      examples: [{ $ref: 'http://z' }],
+    };
+    expect(imported(importOpenApi(withSchema('400', data))).operations).toHaveLength(1);
+    const skippedForParams = spec({
+      paths: {
+        '/x': {
+          get: {
+            parameters: [{ name: 'p', in: 'bogus', schema: { type: 'string' } }],
+            responses: { '200': ok, '201': { $ref: 'https://evil.example.com/r' } },
+          },
+        },
+      },
+    });
+    expect(refusal(importOpenApi(skippedForParams))).toBe('remote_ref');
   });
 
   it('REQ-493: contains with minContains 0 and no maxContains keeps its meaning and compiles', () => {

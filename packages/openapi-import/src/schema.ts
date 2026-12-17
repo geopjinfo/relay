@@ -202,6 +202,34 @@ function keywords(
   return out;
 }
 
+/**
+ * Refuses a nonlocal `$ref` anywhere `normalizeSchema` would read one, without converting the
+ * schema: for responses no step reads, whose other problems don't matter. `seen` is shared
+ * across calls so a schema many operations share is walked once.
+ */
+export function assertLocalRefs(schema: unknown, seen: Set<object>): void {
+  const stack: unknown[] = [schema];
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    if (typeof node !== 'object' || node === null || seen.has(node)) continue;
+    seen.add(node);
+    // A list here is `items` in its 3.0 tuple form or an allOf-style list of subschemas.
+    if (Array.isArray(node)) {
+      for (const item of node) stack.push(item);
+      continue;
+    }
+    if (!isObject(node)) continue;
+    const ref = node['$ref'];
+    if (typeof ref === 'string' && !ref.startsWith('#'))
+      throw new ImportRefusal('remote_ref', `the spec has a non-local $ref: ${clip(ref)}`);
+    for (const [key, value] of Object.entries(node)) {
+      if (SUBSCHEMA.has(key) || SUBSCHEMA_LIST.has(key)) stack.push(value);
+      else if (SUBSCHEMA_MAP.has(key) && isObject(value)) {
+        for (const item of Object.values(value)) stack.push(item);
+      }
+    }
+  }
+}
+
 // Ajv's strict mode refuses these without their partner; OpenAPI tools write them anyway.
 const PARTNER: Readonly<Record<string, string>> = {
   then: 'if',

@@ -18,6 +18,7 @@ import {
 import { checkSchema } from './check.js';
 import { authSchemes, operationTags, securityAlternatives, type AuthScheme } from './auth.js';
 import {
+  assertLocalRefs,
   decodePointerToken,
   normalizeSchema,
   type Converted,
@@ -228,11 +229,14 @@ function importDocument(doc: JsonObject): ImportedSpec {
     }
   };
   budget -= Buffer.byteLength(JSON.stringify(schemes));
+  const refChecked = new Set<object>();
   for (const c of candidates) {
     const label = `${c.method.toUpperCase()} ${c.path}`;
     const ctx: SchemaContext = { version, defName, refs: new Set(), warn, cache };
     const before = budget;
     try {
+      // Before params: a remote reference refuses the spec even when the operation is skipped.
+      assertLocalResponses(doc, c.operation, refChecked);
       const params = paramsSchema(doc, c, ctx, defs);
       const output = outputSchema(doc, c.operation, ctx);
       const reached = closure(new Set(ctx.refs), defs);
@@ -601,15 +605,6 @@ function outputSchema(
 ): Json {
   const responses = operation['responses'];
   if (!isObject(responses)) return {};
-  // Every response's reference is followed, so one past the response read as output can't point
-  // outside the spec unseen; other problems there don't matter, since nothing reads it.
-  for (const value of Object.values(responses)) {
-    try {
-      resolve(doc, 'responses', value);
-    } catch (err) {
-      if (!(err instanceof SchemaProblem)) throw err;
-    }
-  }
   const codes = Object.keys(responses)
     .filter((code) => /^2(\d\d|XX)$/i.test(code))
     .sort((a, b) => a.toUpperCase().localeCompare(b.toUpperCase()));
@@ -618,6 +613,34 @@ function outputSchema(
     if (json.found) return json.schema === undefined ? {} : normalizeSchema(json.schema, ctx);
   }
   return {};
+}
+
+/**
+ * Follows every response's reference chain and reads each of its schemas for a nonlocal `$ref`,
+ * so one past the response read as output can't point outside the spec unseen. Other problems
+ * there don't matter, since nothing reads it.
+ */
+function assertLocalResponses(
+  doc: JsonObject,
+  operation: Readonly<Record<string, unknown>>,
+  seen: Set<object>,
+): void {
+  const responses = operation['responses'];
+  if (!isObject(responses)) return;
+  for (const value of Object.values(responses)) {
+    let response: Readonly<Record<string, unknown>>;
+    try {
+      response = resolve(doc, 'responses', value);
+    } catch (err) {
+      if (!(err instanceof SchemaProblem)) throw err;
+      continue;
+    }
+    const content = response['content'];
+    if (!isObject(content)) continue;
+    for (const media of Object.values(content)) {
+      if (isObject(media)) assertLocalRefs(media['schema'], seen);
+    }
+  }
 }
 
 function operationId(c: Candidate): string {

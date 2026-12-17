@@ -259,47 +259,15 @@ export function jsonBytesUpTo(value: unknown, limit: number): number {
  * recursion. The byte cap alone allows thousands of levels, which overflow JSON.stringify.
  */
 export function jsonDepthWithin(value: unknown, max: number): boolean {
-  if (value === null || typeof value !== 'object') return true;
-  // A value parsed from YAML aliases can repeat one object many times: each is walked once and
-  // its height kept, while the path being walked still catches a cycle.
-  const heights = new WeakMap<object, number>();
-  const onPath = new WeakSet<object>();
-  const frames: {
-    readonly node: object;
-    readonly items: unknown[];
-    next: number;
-    tallest: number;
-  }[] = [];
-  const enter = (node: object): boolean => {
-    if (frames.length >= max) return false;
-    onPath.add(node);
-    frames.push({
-      node,
-      items: Array.isArray(node) ? node : Object.values(node),
-      next: 0,
-      tallest: 0,
-    });
-    return true;
-  };
-  if (!enter(value)) return false;
-  for (let top = frames.at(-1); top !== undefined; top = frames.at(-1)) {
-    if (top.next < top.items.length) {
-      const item = top.items[top.next];
-      top.next += 1;
-      if (item === null || typeof item !== 'object') continue;
-      const known = heights.get(item);
-      if (known !== undefined) {
-        if (frames.length + known > max) return false;
-        top.tallest = Math.max(top.tallest, known);
-      } else if (onPath.has(item) || !enter(item)) return false;
-      continue;
+  const stack: { readonly v: unknown; readonly depth: number }[] = [{ v: value, depth: 0 }];
+  while (stack.length > 0) {
+    const top = stack.pop();
+    if (top === undefined || top.v === null || typeof top.v !== 'object') continue;
+    const depth = top.depth + 1;
+    if (depth > max) return false;
+    for (const item of Array.isArray(top.v) ? top.v : Object.values(top.v)) {
+      stack.push({ v: item, depth });
     }
-    frames.pop();
-    onPath.delete(top.node);
-    const height = top.tallest + 1;
-    heights.set(top.node, height);
-    const parent = frames.at(-1);
-    if (parent !== undefined) parent.tallest = Math.max(parent.tallest, height);
   }
   return true;
 }
