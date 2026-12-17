@@ -61,6 +61,22 @@ describe('org SSO sign-in starts (REQ-736)', () => {
   });
 });
 
+describe('org SSO sign-in start failure (REQ-736)', () => {
+  it('REQ-736: a lookup that throws redirects to sign-in with sso_unavailable', async () => {
+    const service: OrgSsoLoginService = {
+      start: () => Promise.reject(new Error('database down')),
+      finish: () => Promise.reject(new Error('not used')),
+    };
+    const c = createOrgSsoLoginController(
+      service,
+      { logout: () => Promise.reject(new Error('no prior session here')) },
+      () => 1_000,
+    );
+    const res = await c.start('a@acme.test', '203.0.113.9', log);
+    expect(res.headers?.location).toBe('/console/#/sign-in?error=sso_unavailable');
+  });
+});
+
 describe('org SAML sign-in (REQ-737 part two)', () => {
   it('REQ-737: the session the browser held at start ends, though the IdP POST drops the Lax cookie', async () => {
     const held = 'h'.repeat(43);

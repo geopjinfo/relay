@@ -164,7 +164,14 @@ export function createOrgSsoLoginController(
         log.warn({ ip }, 'org sso sign-in starts over the limit');
         return failed('unavailable', SUCCESS_STATUS.orgSsoStart);
       }
-      const res = await service.start(email);
+      let res;
+      try {
+        res = await service.start(email);
+      } catch (err) {
+        // The browser came for a redirect, so a failed lookup still lands on the sign-in page.
+        log.error({ err }, 'org sso sign-in could not start');
+        return failed('unavailable', SUCCESS_STATUS.orgSsoStart);
+      }
       if (!res.ok) {
         log.info({ reason: res.reason, detail: res.detail }, 'org sso sign-in could not start');
         return failed(res.reason, SUCCESS_STATUS.orgSsoStart);
