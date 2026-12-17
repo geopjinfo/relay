@@ -11490,3 +11490,19 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Not reproduced: `PRISM_SWEEP_MS` and `PRISM_ATTEMPT_TIMEOUT_MS` are already bounded to 2147483647 (`MAX_TIMER_MS`).
 - **Why:** each fix keeps the existing failover, replay and grant shapes and changes only the value or step that was wrong.
 - **Trade-off:** a provider that ends a stream with `data: [DONE]` and no blank line now fails the stream; existing semantic cache rows stop matching once and refill under the new model name; a step key over 200 characters loses replay instead of being refused.
+
+## D-3560 Console fixes for settings inheritance, serving version, project flags and the simulator
+- **Date:** 2026-12-17
+- **Context:** several console paths showed or sent the wrong thing after a partial failure or a race: runtime settings could not hand a value back to the next level, the workflow page trusted cached versions and the draft trigger, a failed flags read read as "projects off", and the Simulation panel let sample reads, unpins and capture deadlines go stale.
+- **Decision:**
+  - Runtime settings show **Clear workspace value** while `workspace_value` is set, sending `{ version, value: null }`; Save still only sends numbers (D-3256).
+  - The serving version beside the status hides while the versions read is in error, even with cached pages.
+  - With `draft_changed` true, the Trigger panel reads the published version's definition (`GET /workflows/{id}/versions/{n}`) and shows loading or an error with retry until it has it.
+  - A failed `/ops/flags` read with no cached flags keeps a project-addressed list disabled and shows the error with retry; the unaddressed list is unchanged.
+  - Picked and captured samples share one load counter taken before the read; typing in the body bumps it, so only the newest load fills the body.
+  - After each good read of saved pins, a pending unpin not in flight is dropped when the pin is absent; a present pin is still deleted, and a failed read proves nothing.
+  - A capture address is retired at `expires_at` by a timer; polling continues one interval past it to catch a late capture, and a failed last read says capture couldn't be confirmed.
+  - The dev server proxies `/capture` like the other contract routes.
+  - Not started for the diff budget: keeping a pin edit until a refreshed list contains that exact value, and separating capture success from the captured body's load with a retry.
+- **Why:** each fix keeps a failure or an out-of-order reply from being shown as a fact, with the smallest change at the component that owns the state.
+- **Trade-off:** the Trigger panel costs one extra cached read when the draft differs, and briefly shows loading; the capture timer trusts the browser clock against the server's `expires_at`.

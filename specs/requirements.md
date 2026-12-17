@@ -2440,6 +2440,7 @@ Depends on REQ-430 and REQ-448. Decision D-1080.
 - `hook_ip` is bound by its org value; `hook_workflow` and `api_key` let a workspace override.
 - An org owner or admin, signed in as a workspace admin, sets org values at `PUT /settings/org/{key}` with the observed `org_version`. API keys and the demo token are refused, as is the graded profile. A workspace write to a value its org binds is a 403 and the read shows `readonly: true`.
 - A `null` value at either level clears it at the current version, so the next level applies; rows are kept and versions keep counting. Every org write is audited as `org_setting_changed` in the same transaction.
+- The console's runtime settings offer **Clear workspace value** while the workspace has its own value, sending `null` at the current version.
 - Org values live in `org_settings`, under RLS that shows the api only the org owning its transaction's workspace; the api gets no DELETE and the worker no access.
 - An org value change drops the api process's cached settings for every workspace it holds, not only the writer's, so an OIDC sign-in in another workspace of the org reads the new TOTP rule at once; another api replica reads it within its 5 s cache (D-3442).
 - Credentials: `pickByProvider` keeps one connection per provider, and a workspace's own connection replaces the org's for the same provider. REQ-460 uses it when connections land.

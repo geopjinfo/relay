@@ -6,6 +6,10 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
+- Runtime limits and Security offer **Clear workspace value** on a setting the workspace set itself, so the organization or default value applies again instead of being pinned (REQ-450, D-3560, #1623).
+- The workflow page no longer shows a stale serving version beside the status after the version history fails to read again, and with a live-edited draft its Trigger panel describes the serving version's trigger rather than the draft's (REQ-302, D-3560, #1623).
+- A workflows list opened at a project no longer falls back to the whole workspace when the feature flags fail to read; it shows the error with Try again (REQ-451, D-3560, #1623).
+- In the builder's Simulation panel, an older saved-sample read no longer replaces a newer choice or what you typed, an unpin whose reply was lost stops being retried once the saved pins show it gone, and a capture address is retired at its deadline even when status checks fail; in development the console proxies `/capture` so a copied capture address reaches the API (REQ-335, REQ-336, D-3560, #1623).
 - At the org's member limit, an admin can still invite someone who is already in another of the org's workspaces; only an invite that would add a seat is refused (REQ-752, D-3526, #1621).
 - Console error reports are held to 10 in any 60 seconds rather than per fixed minute, so they can't take nearly twice their share of the api's error reporting budget (REQ-474, D-3526, #1621).
 - `GET /approvals/{approvalId}/votes` no longer returns an approver's form answer without the vote it was committed with (REQ-287, D-3526, #1621).
