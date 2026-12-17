@@ -3646,7 +3646,7 @@ Depends on REQ-430 and REQ-435. Decision D-930.
 
 - On a fresh production install with the setup flag enabled, the first signed-in workspace owner gets a guided setup. The flag is off by default and the wizard never shows under graded.
 - The owner can save a workspace name and confirm the existing local or OIDC sign-in method without changing its configuration.
-- When OIDC is configured, the owner can invite teammates through REQ-435. The owner can continue without inviting anyone with either sign-in method.
+- When OIDC or SAML (REQ-737) is configured, or the install runs multi-tenancy (REQ-701), the owner can invite teammates through REQ-435; a single-tenant install with local sign-in only says invitations need one of these (D-3492). The owner can continue without inviting anyone with either sign-in method.
 - The owner can pick a showcase or blank workflow to finish setup.
 - The owner can skip setup and resume from the last saved step. Completion suppresses the first-run prompt for the workspace.
 - The wizard shows a four-step strip (Workspace name, Check sign-in, Invite teammates, Choose a workflow) as an ordered list with the current step marked; done steps are filled and the current one fills as it opens. Each step slides 16 px in from the right. Reduced motion shows both at once.
@@ -4883,6 +4883,7 @@ Depends on REQ-448. Decision D-1180.
 Part two, the console (D-1182):
 
 - Settings > Admin > Projects (`#/settings/admin/projects`) shows the workspace's projects as nested lists. Admins and owners rename and move a project in one form whose Save sends only what changed, create a project inside any project, and delete one after a confirm; the parent choices leave out the project itself, its own projects and any parent that would make the tree deeper than five levels. Other members read the tree with no controls. An api refusal shows as an error and leaves the tree as the api holds it. The default project has no parent field and no delete.
+- A parent picked in the create or edit form that stops being a valid choice before Save (deleted, or now under the project or too deep after a refresh) stays selected as "Unavailable project", and Save is refused with "is no longer available. Pick another." rather than moving the project to the top level (D-3492).
 - The workflows list opens a project as a folder at `#/workflows?project=…`: the projects rail marks it among every project shown as folders (D-3314, which replaced the breadcrumb and the folder links of its child projects), and the list holds its own workflows (`project_id`); "Include nested projects" (`nested=1`) adds theirs (`include_subprojects=true`). With no project the list is every workflow, as before, with All workflows marked in the rail.
 - The Projects link, the page and the folders appear only when the api's boot flags report `RELAY_WORKSPACE_PROJECTS` on under `production`; otherwise the console makes no project call and ignores a project in the address. An address naming a project waits for the flags before reading the list.
 - The list shows once the flags are read and, where projects are on, the projects read has answered or failed (D-3025). Until then the table skeleton holds the place, so the projects column never pushes a painted list aside on a wide screen or down on a phone.

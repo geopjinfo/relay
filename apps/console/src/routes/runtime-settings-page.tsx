@@ -196,10 +196,20 @@ export function RuntimeSettingsPage({ section }: { section: 'limits' | 'security
         <div className={PANEL_LIST}>
           {sectionSettings.map((setting) => {
             const title = `setting-${setting.key}`;
-            // Name whoever set the value in effect, so an inherited value isn't credited to the workspace.
+            // Name whoever set the value in effect: an inherited, environment or default value isn't
+            // the workspace author's, even when a workspace value sits under it.
             const fromOrg = setting.source === 'org';
-            const changedBy = fromOrg ? setting.org_changed_by : setting.changed_by;
-            const changedAt = fromOrg ? setting.org_changed_at : setting.changed_at;
+            const fromWorkspace = setting.source === 'workspace';
+            const changedBy = fromOrg
+              ? setting.org_changed_by
+              : fromWorkspace
+                ? setting.changed_by
+                : null;
+            const changedAt = fromOrg
+              ? setting.org_changed_at
+              : fromWorkspace
+                ? setting.changed_at
+                : null;
             return (
               <article
                 key={setting.key}

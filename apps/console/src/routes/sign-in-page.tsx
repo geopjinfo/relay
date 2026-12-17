@@ -256,7 +256,10 @@ export function SignInPage(props: {
             <a
               className={buttonClass('ghost', 'w-full')}
               href={SAML_START_PATH}
-              onClick={rememberChatLink}
+              onClick={() => {
+                markFreshSignIn(true);
+                rememberChatLink();
+              }}
             >
               <Shield {...ICON} />
               Sign in with SAML

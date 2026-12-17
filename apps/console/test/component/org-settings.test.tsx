@@ -152,7 +152,9 @@ describe('v3 usage and limits (REQ-755)', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('At the limit, no new workflow can be made.')).toBeInTheDocument();
     expect(
-      screen.getByText("Shown for reference; storage isn't held to the limit yet."),
+      screen.getByText(
+        'At the limit, new samples and knowledge-base documents are refused until some are deleted or the plan grows.',
+      ),
     ).toBeInTheDocument();
   });
 
