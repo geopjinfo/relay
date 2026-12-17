@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { loadCatalog, loadSeedWorkflows, type WorkflowDefinition } from '@relay/engine';
+import {
+  EXTENSION_CATALOG_FILE,
+  loadCatalog,
+  loadExtensionCatalog,
+  loadSeedWorkflows,
+  type WorkflowDefinition,
+} from '@relay/engine';
 import { triggerPath, workflowFacts } from '../../../src/lib/workflow-facts.js';
 import { catalogJson, seedsJson } from '../../support/api-harness.js';
 
@@ -32,6 +38,23 @@ describe('workflow facts (REQ-621)', () => {
       sideEffects: [],
       aiSteps: 0,
     });
+  });
+
+  it('REQ-621: an extension side effect such as send_email is listed when the extension is loaded', () => {
+    const extension = loadExtensionCatalog(EXTENSION_CATALOG_FILE);
+    const def = {
+      id: 'wf_x',
+      name: 'x',
+      trigger: { type: 'manual' },
+      entry: 'a',
+      limits: { max_steps: 2 },
+      nodes: [
+        { id: 'a', type: 'send_email', params: {}, next: 'b' },
+        { id: 'b', type: 'code', params: {}, next: null },
+      ],
+    } satisfies WorkflowDefinition;
+    expect(workflowFacts(def, catalog, extension).sideEffects).toEqual(['send_email']);
+    expect(workflowFacts(def, catalog, null).sideEffects).toEqual([]);
   });
 
   it('REQ-621: an http_request GET is a read, as the engine runs it; other methods are side effects', () => {

@@ -898,7 +898,7 @@ export function createWorkflowService(deps: {
         return ok({
           workflows: page.workflows.map((serving) => ({
             serving,
-            facts: workflowFacts(serving.definition, catalog),
+            facts: workflowFacts(serving.definition, catalog, deps.extension),
           })),
           nextCursor:
             page.next === null
