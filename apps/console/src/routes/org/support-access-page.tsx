@@ -53,7 +53,11 @@ export function SupportAccessPage(): JSX.Element {
   const { refetch } = grants;
   useEffect(() => {
     const at = Date.now();
-    const ends = (listed ?? []).map((g) => Date.parse(g.expires_at)).filter((t) => t > at);
+    // Ended grants stay out, so a refetch that returns the same list still arms the next one.
+    const ends = (listed ?? [])
+      .filter((g) => !ended.has(g.id))
+      .map((g) => Date.parse(g.expires_at))
+      .filter((t) => t > at);
     if (ends.length === 0) return undefined;
     const timer = window.setTimeout(
       () => {
@@ -67,7 +71,7 @@ export function SupportAccessPage(): JSX.Element {
     return () => {
       window.clearTimeout(timer);
     };
-  }, [listed, refetch]);
+  }, [listed, ended, refetch]);
 
   if (grants.isPending) return <Loading />;
   if (grants.error instanceof ApiError && grants.error.status === 403)
