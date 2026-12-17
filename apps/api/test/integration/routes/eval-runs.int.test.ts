@@ -410,7 +410,11 @@ describe('eval runs (REQ-283)', () => {
        VALUES ('evr_11111111-0000-0000-0000-000000000001', 'ws_evals_other', 'pager', 1, 1, '2026-01-01 00:00:00+00')`,
     );
     const theirs = Buffer.from(
-      JSON.stringify(['eval_runs', '2030-01-01T00:00:00.000000Z', 'evr_theirs_0002']),
+      JSON.stringify([
+        'eval_runs',
+        '2030-01-01T00:00:00.000000Z',
+        'evr_11111111-0000-0000-0000-000000000002',
+      ]),
     ).toString('base64url');
     const res = await get(`/ai/eval-runs?suite=pager&cursor=${theirs}`);
     expect(res.statusCode, res.body).toBe(200);
