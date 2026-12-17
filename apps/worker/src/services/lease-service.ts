@@ -376,7 +376,10 @@ export function createLeaseService(
           return renewed(leases);
         }
         if (lease === null) break;
-        leases.push(lease);
+        // A lease that lapsed mid-batch can come back reclaimed; the older one is already lost.
+        const stale = leases.findIndex((l) => l.runId === lease.runId);
+        if (stale === -1) leases.push(lease);
+        else leases[stale] = lease;
       }
       return leases;
     }
