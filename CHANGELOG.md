@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- The api and worker images upgrade `login.defs` and `passwd` over the pinned Node base, which carries shadow-utils CVE-2026-150246 (fixed in 1:4.17.5-0+deb13u1), so the image scan is clear again (REQ-271, D-3525, no issue).
+
 ## [v2.0.3] - 2026-12-17
 
 ### Changed

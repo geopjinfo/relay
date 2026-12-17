@@ -10731,3 +10731,11 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the same split as D-3432: the 20 test proofs by `pnpm proof:update` on the cut commit `4fd3f55e`; the graded gate and `req:coverage --strict` on `99e75959`, the v2.0.3 code one commit before the cut; the ignores-key drill on `4fd3f55e` against the loopback stand-in. All dated 2026-12-17.
 - **Why:** D-3432's reasons still hold, and one recipe per release keeps the published dates and commits comparable.
 - **Trade-off:** as in D-3432, the gate record names a commit one before the tag, and the Stripe row keeps its 2026-12-09 run.
+
+## D-3525 The runtime images also move shadow-utils past CVE-2026-150246
+- **Date:** 2026-12-17
+- **Context:** the image scan (REQ-271) now reports CVE-2026-150246 (HIGH) in `login.defs` and `passwd` of the pinned `node:26.15.x-slim` base, fixed in Debian 1:4.17.5-0+deb13u1. Every gate that builds the api and worker images fails until it moves.
+- **Decision:** the existing D-1965 apt step upgrades `login.defs passwd` alongside `libc6 libc-bin`, with the same proxy and CA handling and the same single step; the Dockerfile test pins the package list.
+- **Why:** the same targeted upgrade D-1965 used keeps the base digest pinned and changes only the patched packages.
+- **Trade-off:** the step now has two reasons to exist; its TODO names both versions to wait for before dropping it.
+
