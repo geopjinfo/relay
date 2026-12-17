@@ -101,6 +101,13 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - With both the org plan's AI spend limit and workspace budgets on, an AI step's hold is the price the plan admitted, never a newer price committed in between (REQ-752, D-3498, #1624).
 - AI spend insights read model prices from the same snapshot as the week's spend, and a week or digest date the calendar lacks, such as February 30, is refused as an invalid argument instead of failing in the database (REQ-599, D-3498, #1624).
 - The security page's audit highlights keep denied events outside sign-in when no area is selected (REQ-600, D-3498, #1624).
+- The support desk explains a guard-flagged escalation, and the usage page says that at the storage limit new samples and knowledge-base documents are refused (REQ-548, REQ-755, D-3492, #1623).
+- Workspaces: Rename starts from the latest name, a second open Rename can't save while another change is pending, and a create that fails after Cancel shows its error on the page (REQ-730, D-3492, #1623).
+- Outbound webhooks: submitting a new endpoint withdraws an open Undo, and redelivering to a disabled endpoint says the delivery waits until it is enabled (REQ-362, REQ-252, D-3492, #1623).
+- A project's picked parent that disappears in a refresh is refused instead of moving the project to the top level, and the secret fields stay locked while a secret saves (REQ-451, REQ-223, D-3492, #1623).
+- The setup wizard offers invitations when SAML is on; the code step's Back stays off while a sign-in is checked; SAML sign-in marks the tab like OIDC, so the org picker and two-step guide follow it (REQ-431, REQ-722, REQ-731, REQ-737, D-3492, #1623).
+- A retrying or slow runs link whose profile read failed shows the error with Try again instead of the whole list (REQ-369, D-3492, #1623).
+- Runtime settings: history offers a rollback for every version but the one in place and is read again after a save conflict, and an environment or default value no longer shows the workspace author (REQ-444, REQ-434, D-3492, #1623).
 
 ## [v2.0.3] - 2026-12-17
 

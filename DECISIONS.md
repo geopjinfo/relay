@@ -11322,3 +11322,18 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** v2.0.3 is cut again at `a753fc8c`, with the backlog entries moved from [Unreleased] into the v2.0.3 section (`f8c3cf56`). The proof follows D-3462's split on the new commits: gate and `req:coverage --strict` on `a753fc8c`, the test proofs and the ignores-key drill on `f8c3cf56`. The first cut is never tagged.
 - **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
 - **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
+
+## D-3492 Console fixes for triage, workspaces, webhooks, sign-in, runs and runtime settings
+- **Date:** 2026-12-17
+- **Context:** a batch of minor console defects: missing or wrong copy (guard escalation, storage limit, setup invitations with SAML), forms that kept stale or editable state across overlapping requests (workspace rename and create, project parent, secret fields, code-step Back), an Undo left open past a webhook create, a runs link that silently dropped its filter when the profile read failed, and runtime settings history and attribution that went by list position and the wrong author.
+- **Decision:**
+  - Workspace Rename reseeds its draft from the current name when opened, Save is disabled and the submit ignored while another workspace change is pending, and a create error is hidden on the page only while its dialog is open.
+  - The webhook create submit withdraws an open Undo, as edit and confirm already do; redelivery's confirm text says a disabled endpoint's delivery waits for enable (the api already parks it at `'infinity'`).
+  - The project parent select is controlled and keeps a vanished choice as "Removed project"; submit refuses it rather than letting the browser fall back to Top level.
+  - Setup invitations follow `methods.oidc || methods.saml`; the REQ-431 bullet now names SAML.
+  - The runs history waits on a profile that has data, not only one still pending, and a failed read shows its error with Try again.
+  - Setting history compares `entry.version` with `setting.version`, and a save conflict invalidates that setting's history; the "Changed by" line uses workspace metadata only for a workspace-sourced value.
+  - Not reproduced: a failed reread after a 409 org settings save already fails the save (`use-organization.ts`, `throwOnError`), and an Undo after a workspace switch is already refused by `useUndoToast`'s `staysInWorkspace` check.
+  - Deferred: Undo for the transition the webhook PATCH applied needs the api to report the transition and a conditional reverse (contract and OpenAPI change); carrying an invite through OIDC and SAML needs both start and callback flows and their route schemas changed. Not started for the diff budget: a Clear action for one workspace override.
+- **Why:** each fix makes the page say or send what the server will actually do, using the guards sibling paths already have.
+- **Trade-off:** a create that fails after Cancel now shows its error on the page as well, and the project select holds a placeholder option until the person picks another parent.
