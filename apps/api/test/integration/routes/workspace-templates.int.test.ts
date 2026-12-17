@@ -491,6 +491,37 @@ describe('workspace templates in the gallery (REQ-345 part two)', () => {
     expect(text).not.toContain(REDACTED);
   }, 20_000);
 
+  it('REQ-345: marker text in the template name is a name, not a value to fill in', async () => {
+    await workflowWithSample('wf_tpl_named');
+    const name = `Example ${REDACTED}`;
+    const res = await call(prod, 'POST', '/workflows/wf_tpl_named/template-preview', {
+      template_id: 'gold_named',
+      name,
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    const p = TemplatePreview.parse(JSON.parse(res.body));
+    expect(p.manifest.definition.name).toBe(name);
+    expect(p.manifest.fields.map((f) => f.pointer)).not.toContain('/name');
+    expect(p.changes.map((c) => c.pointer)).not.toContain('/name');
+    const saved = await call(prod, 'POST', '/workspace-templates', {
+      workflow_id: 'wf_tpl_named',
+      template_id: 'gold_named',
+      name,
+      preview_sha256: p.preview_sha256,
+    });
+    expect(saved.statusCode, saved.body).toBe(201);
+    const made = await call(prod, 'POST', '/templates/gold_named/instantiate', {
+      id: 'wf_from_named',
+      values: {
+        '/nodes/1/params/headers/Authorization': 'Bearer tok_new_1234',
+        '/nodes/1/params/headers/X-Shop-Token': 'shp_new_5678',
+        '/nodes/1/params/url': 'https://crm.example.test/gold?api_key=k_new_99&ref=x',
+      },
+    });
+    expect(made.statusCode, made.body).toBe(201);
+    expect(TemplateInstantiateResponse.parse(JSON.parse(made.body)).workflow.name).toBe(name);
+  }, 20_000);
+
   it('REQ-345: a checked-in id wins over a saved copy, and without the flag the gallery is the checked-in set', async () => {
     const manifest = await saveAs('wf_tpl_shadow', 'gold_shadow');
     // As if a later deploy shipped a template under an id this workspace had already saved.

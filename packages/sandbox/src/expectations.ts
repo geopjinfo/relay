@@ -1,5 +1,5 @@
 import type { TestCaseExpect } from '@relay/contract';
-import { stepSpec, type Catalog, type ExtensionCatalog } from '@relay/engine';
+import { READ_METHODS, stepSpec, type Catalog, type ExtensionCatalog } from '@relay/engine';
 import type { SimulationEvent } from './simulator.js';
 
 interface DefinitionNodes {
@@ -12,7 +12,8 @@ interface DefinitionNodes {
 
 /**
  * The nodes whose steps count as sends (REQ-337, the template samples' rule from REQ-344): a
- * side-effect node, except an `http_request` GET, which reads.
+ * side-effect node, except an `http_request` GET and a `call_operation` GET, HEAD or OPTIONS,
+ * which read.
  */
 export function sendingNodeIds(
   definition: DefinitionNodes,
@@ -24,7 +25,9 @@ export function sendingNodeIds(
       .filter(
         (n) =>
           stepSpec(catalog, extension, n.type)?.sideEffect === true &&
-          !(n.type === 'http_request' && n.params?.['method'] === 'GET'),
+          !(n.type === 'http_request' && n.params?.['method'] === 'GET') &&
+          // An operation's pinned method decides, as the planner's step key does.
+          !(n.type === 'call_operation' && READ_METHODS.has(String(n.params?.['method']))),
       )
       .map((n) => n.id),
   );

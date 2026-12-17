@@ -56,7 +56,7 @@ import {
 import type { NodeDef, WorkflowDefinition } from '../definition/definition.js';
 import { assertNever } from '../assert-never.js';
 import { isJsonObject } from '../json-object.js';
-import { checkCron } from '../schedule/cron.js';
+import { checkCronFires } from '../schedule/cron.js';
 import { compileInputSchema, compileOutputSchema, errorFieldPath } from '../schema/json-schema.js';
 import { redactionIssues } from '../templates/redaction.js';
 import { templateReferences } from '../templates/resolve.js';
@@ -283,7 +283,7 @@ function checkSchedule(def: WorkflowDefinition, options: ValidateOptions, issues
   ) {
     return;
   }
-  const problem = checkCron(cron, timezone ?? 'UTC');
+  const problem = checkCronFires(cron, timezone ?? 'UTC');
   // A zone is part of when a cron fires, so a bad one is invalid_cron too, at its own path.
   if (problem !== null) issues.error('invalid_cron', `trigger.${problem.field}`, problem.message);
 }

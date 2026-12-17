@@ -25,6 +25,7 @@ import type { Logger } from '../observability/logger.js';
 import { recordAudit } from './audit.js';
 import { fail, ok, type Result } from './result.js';
 import type { SandboxService } from './sandbox-service.js';
+import { isFieldPlace } from './template-service.js';
 
 export interface WorkspaceTemplateRepositories {
   readonly workflows: Pick<WorkflowRepository, 'get'>;
@@ -213,13 +214,14 @@ export function createWorkspaceTemplateService(deps: {
           : n;
       }),
     };
-    const changes: TemplateChange[] = markers(definition).map((pointer) => ({
+    const stripped = markers(definition).filter(isFieldPlace);
+    const changes: TemplateChange[] = stripped.map((pointer) => ({
       kind: 'secret_stripped',
       sample: null,
       pointer,
     }));
     // Whoever uses the template fills each stripped value in.
-    const fields = markers(definition).map((pointer) => ({
+    const fields = stripped.map((pointer) => ({
       label: pointer === '/trigger/secret' ? 'Webhook secret' : `Value for ${pointer}`,
       pointer,
     }));
