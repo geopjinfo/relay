@@ -2660,7 +2660,7 @@ export function wireApi(w: Wiring): WiredApi {
               createRerunPreviewService(uow, w.catalog, declarations),
               { idempotencyKeys },
             ),
-            { inputCheck: usageOn },
+            { inputCheck: usageOn, idempotencyKeys },
           ),
           bulkActionRoutes(
             createBulkActionController(
