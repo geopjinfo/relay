@@ -8,7 +8,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [v2.0.3] - 2026-12-17
 
 ### Changed
-- The published proof is re-recorded for v2.0.3 (REQ-484, REQ-594, D-3462, no issue): the gate's duplicate count (0 in 32 sends) and the Must Have coverage (318 of 318) come from the 2026-12-17 graded gate run on `99e75959` (verification report section 11), the ignores-key drill (10 repeats from 10 kills) from 2026-12-17 on `4fd3f55e` against the stand-in (E-025), and the 20 test proofs from `4fd3f55e`.
+- The published proof is re-recorded for v2.0.3 (REQ-484, REQ-594, D-3462, D-3550, no issue): the gate's duplicate count (0 in 32 sends) and the Must Have coverage (318 of 318) come from the 2026-12-17 graded gate run on `a753fc8c` (verification report section 11), the ignores-key drill (10 repeats from 10 kills) from 2026-12-17 on `f8c3cf56` against the stand-in (E-025), and the 20 test proofs from `f8c3cf56`.
 
 ### Fixed
 - The member removal dialog counts an approval as stalled when the other people its policy names can't decide it: a viewer on the workflow, a member capped to viewer by a project grant, or, with `RELAY_NO_SELF_APPROVAL`, the person who started the run (REQ-733, D-3497, #1624).
