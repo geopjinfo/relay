@@ -119,6 +119,43 @@ describe('workflow detail layout (REQ-302)', () => {
     });
   });
 
+  it('REQ-302: with a changed draft, Trigger describes the serving version, not the draft', async () => {
+    const draft = workflowFor(WF);
+    const serving = { ...draft.definition, trigger: { type: 'manual' as const } };
+    renderSignedIn({
+      hash: `#/workflows/${WF}`,
+      routes: {
+        ...routes,
+        [`GET /workflows/${WF}/versions`]: () =>
+          json(200, {
+            workflow_id: WF,
+            published_version: 1,
+            draft_changed: true,
+            versions: [
+              { version: 1, created_at: '2026-11-28T10:00:00.000Z', serving: true, git: null },
+            ],
+            next_before: null,
+          }),
+        [`GET /workflows/${WF}/versions/1`]: () =>
+          json(200, {
+            version: 1,
+            created_at: '2026-11-28T10:00:00.000Z',
+            serving: true,
+            git: null,
+            workflow_id: WF,
+            definition: serving,
+          }),
+      },
+    });
+    await waitFor(() => {
+      expect(
+        within(screen.getByRole('region', { name: 'Trigger' })).getByText('manual'),
+      ).toBeVisible();
+    });
+    const panel = within(screen.getByRole('region', { name: 'Trigger' }));
+    expect(panel.queryByText('Webhook URL')).not.toBeInTheDocument();
+  });
+
   it('REQ-251: a draft’s Run now is off in the head and says why', async () => {
     const draft: Workflow = { ...workflowFor(WF), status: 'draft' };
     renderSignedIn({

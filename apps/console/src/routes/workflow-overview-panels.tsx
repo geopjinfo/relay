@@ -1,5 +1,5 @@
 import type { JSX } from 'react';
-import type { Workflow } from '@relay/contract';
+import type { Workflow, WorkflowDefinition } from '@relay/contract';
 import { hrefFor } from '../app/router.js';
 import { curlExample } from '../app/curl-example.js';
 import { CopyButton } from '../components/copy-button.js';
@@ -12,6 +12,7 @@ import { RelativeTime } from '../components/relative-time.js';
 import { StatusChip } from '../components/status-chip.js';
 import { formatDuration } from '../components/time.js';
 import { RECENT_RUNS_LIMIT, useWorkflowRecentRuns } from '../hooks/use-overview.js';
+import { useVersionDefinition } from '../hooks/use-workflow-console.js';
 
 const RECENT_ROWS = RECENT_RUNS_LIMIT;
 
@@ -111,9 +112,14 @@ export function WorkflowRecentRuns(props: { workflowId: string }): JSX.Element {
  * header, or the trigger API call, with a request to copy. The secret never shows here; the
  * request reads it from `$RELAY_SECRET`, and the builder's trigger setup is where it is set.
  */
-export function WorkflowTrigger(props: { workflow: Workflow; origin?: string }): JSX.Element {
+export function WorkflowTrigger(props: {
+  workflow: Workflow;
+  origin?: string;
+  /** The serving version's trigger, when the draft differs from it. */
+  trigger?: WorkflowDefinition['trigger'];
+}): JSX.Element {
   const { workflow } = props;
-  const { trigger } = workflow.definition;
+  const trigger = props.trigger ?? workflow.definition.trigger;
   // The console always talks to the api on its own origin (same-origin credentials), so this is the api's origin.
   const origin = props.origin ?? window.location.origin;
   const kind = trigger.type === 'webhook' ? 'webhook' : 'manual';
@@ -173,6 +179,31 @@ export function WorkflowTrigger(props: { workflow: Workflow; origin?: string }):
           </pre>
         </div>
       </div>
+    </Panel>
+  );
+}
+
+/**
+ * Trigger for the version that actually serves: a live-edited draft can change the trigger
+ * type, and the API starts runs from the published definition, so the draft's would mislead.
+ */
+export function ServingTrigger(props: {
+  workflow: Workflow;
+  /** The published version when the draft differs from it; null when the draft is what serves. */
+  servingVersion: number | null;
+}): JSX.Element {
+  const serving = useVersionDefinition(props.workflow.id, props.servingVersion);
+  if (props.servingVersion === null) return <WorkflowTrigger workflow={props.workflow} />;
+  if (serving.data !== undefined) {
+    return <WorkflowTrigger workflow={props.workflow} trigger={serving.data.trigger} />;
+  }
+  return (
+    <Panel titleId="workflow-trigger-title" title="Trigger">
+      {serving.isError ? (
+        <ErrorBanner error={serving.error} onRetry={() => void serving.refetch()} />
+      ) : (
+        <Loading />
+      )}
     </Panel>
   );
 }
