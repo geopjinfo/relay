@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery, type UseQueryResult } from '@tanstack/react
 import { useState } from 'react';
 import type {
   Run,
+  RunLinks,
   RunList,
   RunSummary,
   RunVersion,
@@ -31,14 +32,18 @@ import {
 } from './polling.js';
 import { queryKeys } from './query-keys.js';
 
-/** Polls and focus refetches stop once the run is terminal, or after a 4xx (REQ-036). */
-function keepPolling(data: Run | undefined, error: unknown): boolean {
+/**
+ * Polls and focus refetches stop once the run and every run it called are terminal, or after a
+ * 4xx (REQ-036, REQ-285). A child is often cancelled after its parent has ended.
+ */
+function keepPolling(data: (Run & RunLinks) | undefined, error: unknown): boolean {
   // 408 and 429 are transient; any other 4xx won't change by asking again.
   const status = error instanceof ApiError ? error.status : null;
   if (status !== null && status >= 400 && status < 500 && status !== 408 && status !== 429) {
     return false;
   }
-  return data === undefined || !isTerminal(data.status);
+  if (data === undefined || !isTerminal(data.status)) return true;
+  return (data.child_runs ?? []).some((child) => !isTerminal(child.status));
 }
 
 function allFinished(list: RunList | undefined): boolean {
@@ -180,14 +185,14 @@ export function useRunCounts(from: string | null): UseQueryResult<Stats> {
   });
 }
 
-/** The version a run executes and the one serving now (REQ-374); read once per run page visit. */
+/** The version a run executes and the one serving now (REQ-374); read once per run page. */
 export function useRunVersion(runId: string): UseQueryResult<RunVersion> {
   const { client } = useApi();
   return useQuery({
     queryKey: queryKeys.runVersion(runId),
     queryFn: ({ signal }) => getRunVersion(client, runId, signal),
     staleTime: Infinity,
-    // Stale only while the page stays open: a publish elsewhere must show on the next visit.
+    // The serving version moves with publish and rollback, so each visit reads it afresh.
     refetchOnMount: 'always',
     retry: false,
   });
