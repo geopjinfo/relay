@@ -260,7 +260,9 @@ describe('REQ-585: the demo email relay', () => {
     const port = typeof address === 'object' && address !== null ? address.port : 0;
     const relay = await relayTo(new URL(`http://127.0.0.1:${String(port)}`));
     const ended = await new Promise<string>((resolve) => {
-      const timer = setTimeout(() => { resolve('still open'); }, 2_000);
+      const timer = setTimeout(() => {
+        resolve('still open');
+      }, 2_000);
       const req = request(
         { host: '127.0.0.1', port: relay.port, method: 'POST', path: '/email/send' },
         (res) => {

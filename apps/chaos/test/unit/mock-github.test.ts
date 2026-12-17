@@ -7,12 +7,7 @@ import {
   githubCallsFromManifests,
   mockGithub,
 } from '../../src/mock-github.js';
-import type {
-  LedgerEntry,
-  LedgerResult,
-  MockLedger,
-  StoredAnswer,
-} from '../../src/mock-ledger.js';
+import type { LedgerEntry, LedgerResult, MockLedger, StoredAnswer } from '../../src/mock-ledger.js';
 import { loadShowcaseManifests } from '../../src/scripted-model.js';
 
 // REQ-509 part three: the demo's mock GitHub answers the incident showcase's revert call with the
@@ -211,10 +206,7 @@ describe('REQ-574: the mock GitHub keeps its answers in a ledger', () => {
     stop = undefined;
   });
 
-  async function serve(
-    answer: (e: LedgerEntry) => Promise<LedgerResult>,
-    stored?: StoredAnswer,
-  ) {
+  async function serve(answer: (e: LedgerEntry) => Promise<LedgerResult>, stored?: StoredAnswer) {
     const seen: LedgerEntry[] = [];
     const ledger: MockLedger = {
       record: (e) => {

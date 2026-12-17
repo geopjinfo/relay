@@ -139,7 +139,9 @@ describe('REQ-509: the scripted demo model', () => {
         id: 'wf_items',
         definition: {
           id: 'wf_items',
-          nodes: [{ id: 'ask', type: 'ai', params: { prompt: 'First: {{trigger.body.items.0}}.' } }],
+          nodes: [
+            { id: 'ask', type: 'ai', params: { prompt: 'First: {{trigger.body.items.0}}.' } },
+          ],
         },
         samples: [
           {
@@ -197,7 +199,12 @@ describe('REQ-509: the scripted demo model', () => {
   });
 
   it('REQ-509: an oversized body still gets its 400, even when more of it is on the way', async () => {
-    const model = scriptedModel({ script, host: '127.0.0.1', port: 0, log: pino({ level: 'silent' }) });
+    const model = scriptedModel({
+      script,
+      host: '127.0.0.1',
+      port: 0,
+      log: pino({ level: 'silent' }),
+    });
     servers.push(model);
     const port = await model.start();
     const status = await new Promise<number | string>((resolve) => {
