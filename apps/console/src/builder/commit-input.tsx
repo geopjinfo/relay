@@ -62,7 +62,8 @@ export function Commit(props: {
             change(e.target.value);
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') commit(shown.text);
+            // Enter that confirms an IME composition belongs to the composition, not the field.
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit(shown.text);
           }}
           className={FIELD_INPUT}
         />
