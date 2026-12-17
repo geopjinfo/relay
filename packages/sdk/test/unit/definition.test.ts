@@ -14,6 +14,9 @@ import {
   schedule,
   step,
   webhook,
+  httpRequest,
+  type HttpRequestParams,
+  type NotifyParams,
   type RequestBody,
   type Step,
   type WorkflowDefinition,
@@ -183,6 +186,37 @@ describe('definition builder (REQ-503)', () => {
     expect(() => defineWorkflow({ ...base, entry: 'a', nodes: { a: fn }, edges: {} })).toThrow(
       'node "a": params must be plain JSON values',
     );
+  });
+
+  it('REQ-503: a BigInt, a cycle or a class instance in params is refused before anything is sent', () => {
+    const cyclic: Record<string, unknown> = { a: 1 };
+    cyclic['self'] = cyclic;
+    const shared = { x: 1 };
+    for (const params of [
+      { body: { value: 1n } },
+      cyclic,
+      { at: new Date(0) },
+      { n: Number.NaN },
+    ]) {
+      expect(() =>
+        defineWorkflow({ ...base, entry: 'a', nodes: { a: step('x', params) }, edges: {} }),
+      ).toThrow('node "a": params must be plain JSON values');
+    }
+    // The same object twice is not a cycle, and an undefined property is left out as JSON does.
+    const def = defineWorkflow({
+      ...base,
+      entry: 'a',
+      nodes: { a: step('x', { one: shared, two: [shared], skip: undefined }) },
+      edges: {},
+    });
+    expect(def.nodes[0]?.params).toMatchObject({ one: { x: 1 }, two: [{ x: 1 }] });
+  });
+
+  it('REQ-503: a params object typed with an exported interface goes to its factory', () => {
+    const p: NotifyParams = { channel: 'email', to: 'sam@example.com', message: 'Approved' };
+    const h: HttpRequestParams = { method: 'GET', url: 'https://api.example.test/x' };
+    expect(notify(p).params).toEqual(p);
+    expect(httpRequest(h).params).toEqual(h);
   });
 
   it('REQ-503: a condition branch may be null, and edges may loop back', () => {

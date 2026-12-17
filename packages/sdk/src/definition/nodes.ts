@@ -13,40 +13,48 @@ export interface Step<T extends string = string, B extends boolean = boolean> {
 
 // Each factory types the catalog's params (pack/data/node_catalog.json) and still lets later
 // params through, such as the `model` of an ai step or the `success_statuses` of an http_request.
+// The index signature in each interface lets a variable typed with it go to its factory.
 type Open<P> = P & Params;
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 export type ConditionOp = 'equals' | 'not_equals' | 'greater_than' | 'less_than' | 'contains';
 
 export interface HttpRequestParams {
+  readonly [param: string]: unknown;
   readonly method: HttpMethod;
   readonly url: string;
   readonly headers?: Params;
   readonly body?: Params;
 }
 export interface ConditionParams {
+  readonly [param: string]: unknown;
   readonly left: string;
   readonly op: ConditionOp;
   readonly right: string;
 }
 export interface DelayParams {
+  readonly [param: string]: unknown;
   readonly seconds: number;
 }
 export interface NotifyParams {
+  readonly [param: string]: unknown;
   readonly channel: 'email' | 'chat';
   readonly to: string;
   readonly subject?: string;
   readonly message: string;
 }
 export interface AiParams {
+  readonly [param: string]: unknown;
   readonly prompt: string;
   /** JSON Schema 2020-12; use enums so the model can only pick declared values. */
   readonly output_schema: Params;
 }
 export interface ApprovalParams {
+  readonly [param: string]: unknown;
   readonly message: string;
 }
 export interface OrderActionParams {
+  readonly [param: string]: unknown;
   readonly action: 'refund' | 'replacement';
   readonly order_id: string;
   readonly amount_usd?: number;
