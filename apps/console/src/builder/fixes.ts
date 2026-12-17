@@ -277,9 +277,9 @@ export function fixesFor(
       const key = prefix === undefined ? '' : issue.path.slice(prefix.length);
       if (key === '' || !single(definition, node) || !Object.hasOwn(node.params ?? {}, key))
         return [];
-      // The check can lag the draft: never remove a param the step's current type takes.
+      // The check can lag the draft: remove only a key the step's current type is known to lack.
       const props: unknown = catalog.find((c) => c.type === node.type)?.params_schema['properties'];
-      if (typeof props === 'object' && props !== null && Object.hasOwn(props, key)) return [];
+      if (typeof props !== 'object' || props === null || Object.hasOwn(props, key)) return [];
       return [
         {
           label: `Remove ${key}`,

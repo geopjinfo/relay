@@ -50,6 +50,19 @@ const ACT: CatalogNode = {
   },
 };
 
+const NOTIFY: CatalogNode = {
+  ...ACT,
+  type: 'notify',
+  side_effect: false,
+  requires_approval: false,
+  params_schema: {
+    type: 'object',
+    properties: Object.fromEntries(
+      ['channel', 'to', 'subject', 'message'].map((k) => [k, { type: 'string' }]),
+    ),
+  },
+};
+
 describe('fixesFor (REQ-516)', () => {
   it('REQ-516: an approval-path warning adds an approval on its run and selects it', () => {
     const ungated: WorkflowDefinition = {
@@ -202,10 +215,10 @@ describe('fixesFor (REQ-516)', () => {
       node_id: 'notify_customer',
       field: 'colour',
     });
-    const fixes = fixesFor(def, err);
+    const fixes = fixesFor(def, err, [NOTIFY]);
     expect(fixes.map((f) => f.label)).toEqual(['Remove colour']);
     expect(applied(fixes, def)).toEqual(triage);
-    expect(fixesFor(triage, err)).toEqual([]);
+    expect(fixesFor(triage, err, [NOTIFY])).toEqual([]);
   });
 
   it('REQ-516: an old finding no longer true of the current step offers no destructive fix', () => {
@@ -233,6 +246,25 @@ describe('fixesFor (REQ-516)', () => {
     expect(fixesFor(def, stale)).toEqual([]);
   });
 
+  it('REQ-516: an unknown param is not removed while the step type has no catalog entry', () => {
+    const i = at('notify_customer');
+    const def: WorkflowDefinition = {
+      ...triage,
+      nodes: triage.nodes.map((n, k) =>
+        k === i ? { ...n, params: { ...n.params, colour: 'red' } } : n,
+      ),
+    };
+    const err = issue({
+      code: 'unknown_param',
+      path: `nodes.${String(i)}.params.colour`,
+      node_id: 'notify_customer',
+      field: 'colour',
+    });
+    // Catalog not loaded yet, or loaded without this type: nothing says the key is unknown now.
+    expect(fixesFor(def, err)).toEqual([]);
+    expect(fixesFor(def, err, [ACT])).toEqual([]);
+  });
+
   it('REQ-516: a param key with a dot is removed whole, never the key before the dot', () => {
     const i = at('notify_customer');
     const def: WorkflowDefinition = {
@@ -248,7 +280,7 @@ describe('fixesFor (REQ-516)', () => {
       node_id: 'notify_customer',
       field: 'to',
     });
-    const fixes = fixesFor(def, err);
+    const fixes = fixesFor(def, err, [NOTIFY]);
     expect(fixes.map((f) => f.label)).toEqual(['Remove to.cc']);
     expect(applied(fixes, def)).toEqual(triage);
   });
