@@ -141,6 +141,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - A spend anomaly driven by a price scheduled ahead is named `price_change` once that price takes effect, even when an interim price for the model was added after it (REQ-598, D-3502, #1624).
 - A trial org's demo workflows are published together: a showcase that cannot be read leaves the workspace without the pack too, and a seed's fresh id is checked before it is stored (REQ-719, D-3502, #1624).
 - Workflow id generation refuses a time or random input that cannot make a 26-character ULID, and worker presence times are typed as dates (REQ-705, REQ-223b, D-3502, #1624).
+- An OpenAPI import counts path items given by reference toward the 2,000-operation cap, refuses a nonlocal `$ref` in any response's reference or schema rather than only the one read as output, even for an operation skipped for its parameters, refuses a `true` or `false` subschema past the 64-level limit, keeps a `contains` with `minContains: 0` and no `maxContains` compilable, and checks the depth of a value YAML aliases repeat without walking it again for every alias (REQ-493, D-3507, #1625).
+- An integration version diff reports `deprecated: true` added beside an unchanged `$ref`, and no longer takes a large `multipleOf` ratio such as 1000000001 to 2 for a whole multiple (REQ-495, D-3507, #1625).
+- Test case `expect.sends` no longer counts a pinned step, which never runs, in `relay test`, previews, saved-case runs and the builder's Save as a test case, and an expected array matches objects inside it by keys and values whatever their key order (REQ-337, D-3507, #1625).
 
 ## [v2.0.3] - 2026-12-17
 
