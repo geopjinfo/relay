@@ -31,6 +31,9 @@ async function readBounded(res: Response, max: number): Promise<string | undefin
   return Buffer.concat(chunks).toString('utf8');
 }
 
+const hasChoice = (body: Record<string, unknown>): boolean =>
+  Array.isArray(body.choices) && body.choices.length > 0;
+
 const count = (v: unknown): number | undefined =>
   typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : undefined;
 
@@ -78,6 +81,13 @@ export function createUpstreamClient(config: UpstreamClientConfig): Upstream & S
           // (REQ-276, ASVS 15.3.2). A redirect fails the call as unavailable.
           redirect: 'error',
         });
+        // A refusal is judged by its status alone; its body is never read, so its size or a
+        // stall can't turn a 429 into a 502 or delay the failover.
+        const refused = statusFailure(res.status);
+        if (refused !== undefined) {
+          await res.body?.cancel();
+          return refused;
+        }
         // The same signal bounds the body, so a provider that stalls mid-reply still times out.
         text = await readBounded(res, config.maxResponseBytes);
       } catch (err) {
@@ -89,7 +99,18 @@ export function createUpstreamClient(config: UpstreamClientConfig): Upstream & S
           message: timedOut ? 'upstream timed out' : 'upstream unreachable',
         };
       }
-      return interpretCompletion(res.status, text);
+      const result = interpretCompletion(res.status, text);
+      // A 200 with no choices carries no completion, so it must not pass as an answer. Provider
+      // connections check their own completion shape after interpretCompletion.
+      if (result.kind === 'ok' && !hasChoice(result.body)) {
+        return {
+          kind: 'failed',
+          failure: 'unavailable',
+          status: res.status,
+          message: 'no completion',
+        };
+      }
+      return result;
     },
   };
 }
