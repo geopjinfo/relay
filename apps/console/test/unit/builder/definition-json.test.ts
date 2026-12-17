@@ -95,6 +95,18 @@ describe('definition JSON (REQ-324)', () => {
         d['entry'] = 'missing';
       }),
     ).toBe('ok');
+    // A draft whose last step was deleted starts at End, which the canvas draws.
+    expect(
+      bad((d) => {
+        d['entry'] = '';
+        d['nodes'] = [];
+      }),
+    ).toBe('ok');
+    expect(
+      bad((d) => {
+        d['name'] = '';
+      }),
+    ).toBe('"name" must be a text value.');
   });
 
   it('REQ-324: an optional part the builder reads is refused when it has the wrong shape', () => {
