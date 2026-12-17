@@ -1477,16 +1477,17 @@ function checkLimits(
       'max_ai_tokens is recorded but not enforced: AI steps are not stopped when the run passes it',
     );
   }
-  // 0 means the workflow is meant to spend no AI tokens (D-272), so an AI node contradicts it.
+  // 0 means the workflow is meant to spend no AI tokens (D-272), so a model node contradicts it.
   if (tokens === 0) {
     def.nodes.forEach((node, index) => {
-      if (node.type === 'ai') {
+      if (node.type === 'ai' || node.type === 'agent') {
+        const kind = node.type === 'ai' ? 'AI' : 'Agent';
         issues.warn(
           'ai_token_budget_zero',
           `nodes.${String(index)}`,
           enforced.includes('max_ai_tokens')
-            ? `AI node "${node.id}" is in a workflow whose max_ai_tokens is 0, so it fails before calling the model`
-            : `AI node "${node.id}" is in a workflow whose max_ai_tokens is 0; once limits are enforced it fails`,
+            ? `${kind} node "${node.id}" is in a workflow whose max_ai_tokens is 0, so it fails before calling the model`
+            : `${kind} node "${node.id}" is in a workflow whose max_ai_tokens is 0; once limits are enforced it fails`,
         );
       }
     });
