@@ -1,4 +1,9 @@
-import type { WorkflowDefinition, WorkflowUi, WorkflowUiNode } from '@relay/contract';
+import {
+  LAYOUT_COORD_MAX,
+  type WorkflowDefinition,
+  type WorkflowUi,
+  type WorkflowUiNode,
+} from '@relay/contract';
 import type { CardPosition } from './card-position.js';
 import type { BranchNames } from './condition-model.js';
 import { buildGraph, TRIGGER_ID, type Graph } from './graph-model.js';
@@ -188,5 +193,7 @@ export function newNotePlace(
   const step = (count % 5) * 24;
   // Every fifth note starts a new column, so the sixth doesn't land on the first.
   const column = Math.floor(count / 5) * (NOTE_SIZE.w + 24);
-  return { x: left + column + step, y: top - NOTE_SIZE.h - 48 + step };
+  // A card saved near the edge of the stored range leaves no room above: the note sits on the edge.
+  const inRange = (v: number): number => Math.min(LAYOUT_COORD_MAX, Math.max(-LAYOUT_COORD_MAX, v));
+  return { x: inRange(left + column + step), y: inRange(top - NOTE_SIZE.h - 48 + step) };
 }

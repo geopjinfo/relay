@@ -542,6 +542,7 @@ export {
   BuilderDraftResponse,
   BuilderView,
   DescribedDraftResponse,
+  LAYOUT_COORD_MAX,
   WorkflowUi,
   WorkflowUiGroup,
   WorkflowUiNode,
