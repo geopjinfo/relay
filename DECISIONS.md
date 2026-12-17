@@ -11358,3 +11358,23 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Deferred: Unlink counting only configured providers needs `relay_unlink_identity` to learn the install's providers, a function change with its own decision.
 - **Why:** each page now acts on, and announces, the state the person sees.
 - **Trade-off:** the wrong-account invite still needs two steps (sign out, sign in) rather than one button, and the eval editor's fields stay focusable but read-only while saving.
+
+## D-3489 Console AI routes, AI usage windows, quorum votes, audit refusals and spec reads (#1623)
+- **Date:** 2026-12-17
+- **Context:** console pages acted on state that had moved on: the run key and default route took input while saving, a retired unsaved pick was still sent, route step problems stayed on a position after a reorder, a route save closed whichever editor was open, a gated change could not reach eval runs past the first page, the usage split read a later window end than the totals, the month forecast was cached across months, sub-cent gridlines all read $0, a quorum vote read as a finished approval, a late answer on the approval card could move a card opened since, the inbox hid approvals decided here from Decided, a refused org audit refetch kept its rows, and a slow spec file read overwrote typed text.
+- **Decision:**
+  - Replace run key ignores clicks while minting and reads Minting… or Replacing…; the default route select is disabled while it saves.
+  - An unsaved default pick no longer listed falls back to the saved route with a note; a retired saved default still shows.
+  - Reordering or removing route steps clears a step problem; Save checks again.
+  - Edit on another route does nothing while a route save is out, rather than tracking which editor a result belongs to; it carries `aria-disabled` meanwhile.
+  - The gate fields reuse `LoadOlderRuns` and `useLoadOlderRuns` from the eval pages, so focus moves to the base run select when the last page lands.
+  - The usage split sends `to` = the roll-up's `to`; the forecast query key carries the UTC month.
+  - Gridline labels allow as many decimals as the step needs, at most six.
+  - `outcomeText`, the approval card and the run inspector's callout check `response.status === 'pending'` before treating an approve as a decision.
+  - The inbox's sent set filters the Pending tab only.
+  - The org audit table, count and Load more render only without a refusal.
+  - Editing the spec text or clearing the file choice advances the read generation.
+  - The approval card ignores an answer for an approval other than the one open now (a ref read at answer time); a normal completion still opens the next one. The page was only safe because the shell keys its error boundary by route, which remounts it per address; the card no longer depends on that.
+  - Deferred: the integration mark `<img>` loads without `X-Relay-Workspace`, so a tab on a non-default workspace can show the default workspace's mark for a shared name; the fix needs a workspace-addressed mark URL or fetching the SVG through the api client, an api or design choice.
+- **Why:** each fix keys work to the state it was started from, as sibling pages already do.
+- **Trade-off:** Edit stays focusable but inert during a route save, announced only as unavailable; the forecast key follows the browser's UTC month, so a clock far off the server's reads a new month a little early or late.

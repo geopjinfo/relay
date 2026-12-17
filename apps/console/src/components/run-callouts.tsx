@@ -19,6 +19,8 @@ function outcomeText(outcome: DecisionOutcome, view: View): string | null {
   switch (outcome.kind) {
     case 'decided':
       if (outcome.decision === 'reject') return 'Rejected. The run ends as cancelled.';
+      // A vote short of the policy's quorum leaves the gate, and the run, waiting (REQ-287).
+      if (outcome.response.status === 'pending') return 'Vote recorded. More approvals are needed.';
       // The Simple view (REQ-359) says when without naming the worker, as the confirm does.
       return view === 'simple'
         ? 'Approved. The run carries on in a moment.'

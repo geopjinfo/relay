@@ -245,6 +245,30 @@ describe('org audit page (REQ-735)', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('REQ-735: a filtered view refused on a later read drops the rows it had shown', async () => {
+    const user = userEvent.setup();
+    let reads = 0;
+    const { queryClient } = open({
+      'GET /org/audit-events': () => json(200, list([newer])),
+      'GET /org/audit-events?workspaceId=ws_2': () => {
+        reads += 1;
+        return reads === 1
+          ? json(200, list([newer]))
+          : apiError(403, 'forbidden', 'Owner or admin required');
+      },
+    });
+    await user.selectOptions(await workspaceSelect(), 'ws_2');
+    await waitFor(() => {
+      expect(reads).toBe(1);
+    });
+    await screen.findByRole('table');
+    await queryClient.invalidateQueries();
+    expect(
+      await screen.findByText('Only org owners and admins can see the org audit.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
   it('REQ-735: a 403 says only org owners and admins can see the org audit', async () => {
     open({ 'GET /org/audit-events': () => apiError(403, 'forbidden', 'Owner or admin required') });
     expect(
