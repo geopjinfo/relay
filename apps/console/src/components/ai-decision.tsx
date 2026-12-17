@@ -37,7 +37,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 // The engine unwraps one ```json fence before parsing (executors/ai.ts); the card reads it the same way.
 const FENCED = /^```(?:json)?[ \t]*\n([\s\S]*?)\n```$/;
 
-function parsed(raw: string): unknown {
+/** Model text as the engine parses it, or the text itself when it isn't JSON. */
+export function parsedModelText(raw: string): unknown {
   const trimmed = raw.trim();
   try {
     return JSON.parse(FENCED.exec(trimmed)?.[1] ?? trimmed);
@@ -134,7 +135,7 @@ export function aiDecision(
     repair:
       one === undefined || two === undefined
         ? null
-        : jsonDiff(parsed(one.raw_text), parsed(two.raw_text)),
+        : jsonDiff(parsedModelText(one.raw_text), parsedModelText(two.raw_text)),
   };
 }
 

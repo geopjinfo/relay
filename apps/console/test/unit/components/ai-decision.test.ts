@@ -120,10 +120,21 @@ describe('AI decision card model', () => {
       stepSeq: 2,
       nodeId: 'route',
     });
-    const other = withRoute({ left: '{{nodes.classify2.output.category}}', op: 'equals', right: 'x' });
+    const other = withRoute({
+      left: '{{nodes.classify2.output.category}}',
+      op: 'equals',
+      right: 'x',
+    });
     expect(aiDecision(classify(), other, steps).way.kind).toBe('next');
-    const real = withRoute({ left: '{{ nodes.classify.output.category }}', op: 'equals', right: 'x' });
-    expect(aiDecision(classify(), real, steps).way).toMatchObject({ kind: 'condition', stepSeq: 2 });
+    const real = withRoute({
+      left: '{{ nodes.classify.output.category }}',
+      op: 'equals',
+      right: 'x',
+    });
+    expect(aiDecision(classify(), real, steps).way).toMatchObject({
+      kind: 'condition',
+      stepSeq: 2,
+    });
   });
 
   it('REQ-370: a loop never borrows the condition of a later pass of the same step', () => {
