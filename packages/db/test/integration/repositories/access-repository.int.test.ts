@@ -95,8 +95,8 @@ describe('access repository', () => {
         );
         for (let i = 0; i < 200; i++) {
           const waiting = await db.pool.query(
-            `SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND pid <> $1`,
-            [deleter.processID],
+            `SELECT 1 FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'`,
           );
           if ((waiting.rowCount ?? 0) > 0) break;
           await new Promise((r) => setTimeout(r, 25));

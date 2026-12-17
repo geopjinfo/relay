@@ -508,20 +508,21 @@ describe('org import refuses a bundle that reaches outside its org (REQ-769)', (
         mode: 'fresh',
         actor: 'test-operator',
       });
-      let settled = false;
+      const state = { settled: false };
       const outcome = importing.then(
         () => 'imported',
         (err: unknown) => (err instanceof OrgImportError ? err.message : String(err)),
       );
       void outcome.then(() => {
-        settled = true;
+        state.settled = true;
       });
       // Commit the new org once the import either finished or is waiting on its address.
-      for (let i = 0; i < 200 && !settled; i++) {
+      for (let i = 0; i < 200 && !state.settled; i++) {
         const waiting = await count(
           db,
           `SELECT count(*) FROM pg_stat_activity
-            WHERE wait_event_type = 'Lock' AND wait_event = 'advisory'`,
+            WHERE datname = current_database() AND wait_event_type = 'Lock'
+              AND wait_event = 'advisory'`,
         );
         if (waiting > 0) break;
         await new Promise((r) => setTimeout(r, 25));
