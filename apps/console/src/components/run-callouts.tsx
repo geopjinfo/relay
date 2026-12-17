@@ -215,7 +215,7 @@ function RunErrorHero(props: {
     <Note label="Run error" tone="danger" icon={CircleX}>
       <h2 className="m-0 text-base">{entry.title}</h2>
       {error.code === 'max_steps_exceeded' && (
-        <p className="m-0">{stepCapPlain(props.run.max_steps)}</p>
+        <p className="m-0">{stepCapPlain(props.run.steps_executed, props.run.max_steps)}</p>
       )}
       <p className="m-0">{entry.safe}</p>
       <p className="m-0">{entry.next}</p>
