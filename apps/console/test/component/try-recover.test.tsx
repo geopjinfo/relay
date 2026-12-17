@@ -3,7 +3,7 @@ import '../support/dom.js';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { DemoRunList, DemoWorkflowList, Run } from '@relay/contract';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../../src/api/api-fetch.js';
 import { createVisitorStore } from '../../src/api/demo-visitor-store.js';
 import { createTokenStore } from '../../src/api/token-store.js';
@@ -274,6 +274,35 @@ describe('#/try recovery and email outage (REQ-585)', () => {
     });
     await openRun(user);
     expect(await screen.findByRole('button', { name: 'Recover' })).toBeDisabled();
+  });
+
+  it('REQ-585: a plan refused while the worker check is pending offers Recover once it clears', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+      let reads = 0;
+      renderTry({
+        'GET /chaos/demo/stats': () => json(200, STATS),
+        [`GET /demo/runs/${RUN_ID}`]: () => json(200, runAs('failed')),
+        [`GET /demo/runs/${RUN_ID}/recover`]: () =>
+          ++reads === 1
+            ? json(200, {
+                outcome: 'ineligible',
+                reason: 'worker_step_ceiling_unverified',
+                impact: { carried: [], runs_again: [], gates_asked_again: [], blocked: [] },
+              })
+            : json(200, PLAN),
+      });
+      await openRun(user);
+      await waitFor(() => {
+        expect(reads).toBe(1);
+      });
+      expect(screen.queryByRole('button', { name: 'Recover' })).toBeNull();
+      await vi.advanceTimersByTimeAsync(RECOVERY_POLL_MS);
+      expect(await screen.findByRole('button', { name: 'Recover' })).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('REQ-585: a refusal that clears on its own is read again, and a lasting one is not', () => {
