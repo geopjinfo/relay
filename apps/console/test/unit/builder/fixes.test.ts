@@ -208,6 +208,31 @@ describe('fixesFor (REQ-516)', () => {
     expect(fixesFor(triage, err)).toEqual([]);
   });
 
+  it('REQ-516: an old finding no longer true of the current step offers no destructive fix', () => {
+    const i = at('issue_refund');
+    // The step is now an order action, which takes `action`: the old finding is out of date.
+    const unknown = issue({
+      code: 'unknown_param',
+      path: `nodes.${String(i)}.params.action`,
+      node_id: 'issue_refund',
+      field: 'action',
+    });
+    expect(fixesFor(triage, unknown, [ACT])).toEqual([]);
+    // The AI step was replaced by another kind of step under the same id.
+    const def: WorkflowDefinition = {
+      ...triage,
+      limits: { ...triage.limits, max_ai_tokens: 0 },
+      nodes: triage.nodes.map((n) => (n.id === 'classify' ? { ...n, type: 'approval' } : n)),
+    };
+    const stale = issue({
+      code: 'ai_token_budget_zero',
+      severity: 'warning',
+      path: `nodes.${String(at('classify'))}`,
+      node_id: 'classify',
+    });
+    expect(fixesFor(def, stale)).toEqual([]);
+  });
+
   it('REQ-516: a param key with a dot is removed whole, never the key before the dot', () => {
     const i = at('notify_customer');
     const def: WorkflowDefinition = {

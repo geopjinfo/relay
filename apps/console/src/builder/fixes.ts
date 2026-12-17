@@ -277,6 +277,9 @@ export function fixesFor(
       const key = prefix === undefined ? '' : issue.path.slice(prefix.length);
       if (key === '' || !single(definition, node) || !Object.hasOwn(node.params ?? {}, key))
         return [];
+      // The check can lag the draft: never remove a param the step's current type takes.
+      const props: unknown = catalog.find((c) => c.type === node.type)?.params_schema['properties'];
+      if (typeof props === 'object' && props !== null && Object.hasOwn(props, key)) return [];
       return [
         {
           label: `Remove ${key}`,
@@ -317,7 +320,8 @@ export function fixesFor(
       ];
     }
     case 'ai_token_budget_zero': {
-      if (!single(definition, node) || definition.limits.max_ai_tokens !== 0) return [];
+      if (!single(definition, node) || node.type !== 'ai' || definition.limits.max_ai_tokens !== 0)
+        return [];
       return [
         deleteFix(node.id, node),
         {
