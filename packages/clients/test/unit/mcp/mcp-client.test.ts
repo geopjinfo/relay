@@ -395,6 +395,32 @@ describe('MCP client (REQ-470)', () => {
     expect(err).toMatchObject({ code: 'response_too_large', class: 'permanent' });
   });
 
+  it('REQ-470: the GET stream caps each message, not the stream, so many small ones pass', async () => {
+    let stream: ServerResponse | null = null;
+    onGet = (res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write(': open\n\n');
+      stream = res;
+    };
+    answer = (rpc, res) => {
+      if (rpc.method !== 'tools/list') return false;
+      res.writeHead(202).end();
+      const log = JSON.stringify({
+        jsonrpc: '2.0',
+        method: 'notifications/message',
+        params: { level: 'info', data: 'q'.repeat(1_000) },
+      });
+      for (let i = 0; i < 12; i += 1) stream?.write(`event: message\r\ndata: ${log}\r\n\r\n`);
+      const tools = [{ name: 'one', inputSchema: { type: 'object' } }];
+      const message = JSON.stringify({ jsonrpc: '2.0', id: rpc.id, result: { tools } });
+      stream?.end(`event: message\ndata: ${message}\n\n`);
+      return true;
+    };
+    const tools = await listMcpTools({ url }, opts({ timeoutMs: 1_500, maxResponseBytes: 8 * 1024 }));
+    expect(seen.map((s) => s.method)).toContain('GET');
+    expect(tools.map((t) => t.name)).toEqual(['one']);
+  });
+
   it('REQ-470: a 200 that is not MCP (an HTML page) is permanent', async () => {
     answer = (_rpc, res) => {
       res.writeHead(200, { 'content-type': 'text/html' }).end('<html>login</html>');
