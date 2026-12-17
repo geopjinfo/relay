@@ -10731,3 +10731,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the same split as D-3432: the 20 test proofs by `pnpm proof:update` on the cut commit `4fd3f55e`; the graded gate and `req:coverage --strict` on `99e75959`, the v2.0.3 code one commit before the cut; the ignores-key drill on `4fd3f55e` against the loopback stand-in. All dated 2026-12-17.
 - **Why:** D-3432's reasons still hold, and one recipe per release keeps the published dates and commits comparable.
 - **Trade-off:** as in D-3432, the gate record names a commit one before the tag, and the Stripe row keeps its 2026-12-09 run.
+
+## D-3463 Gateway 404s, SSO start failures, decision-log bounds, parked redeliveries and auth docs
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects across the api: a bare gateway 404 read as a missing connection, an org SSO start whose lookup threw answered JSON, decision-log bounds lost their microseconds in a `Date`, a redelivery on a disabled endpoint showed a due time, and the production OpenAPI document gave sign-in routes bearer security and several text bodies `application/json`.
+- **Decision:**
+  - The connection adapter returns `not_found` only for a 404 carrying the gateway's `error.code` `not_found`, as the route and key adapters already do; any other 404 is `unavailable` with `status_404`.
+  - The org SSO start catches a rejected lookup, logs it and redirects with `unavailable`, as the callback already does.
+  - `DecisionLogFilter.from`/`to` are the validated UTC strings, cast with `::timestamptz` in the query, as the audit read does.
+  - Redeliver reads the endpoint's `disabled_at` `FOR SHARE` first, endpoints before deliveries as `update()` locks them, and sets `next_attempt_at` to `'infinity'` when it is disabled, else `now()`; an enable or disable in flight is waited for, and enabling already makes parked rows due.
+  - `docs.ts` names the public sign-in routes in an explicit set rather than an `/auth/*` prefix, so a new auth route still defaults to bearer until someone decides; `/auth/session`, `/auth/logout` and `/sandbox/simulate/live` are session.
+  - `TEXT_RESPONSES` lists the remaining text routes; the graded `openapi.json` is unchanged.
+  - Not reproduced on this branch, already fixed: the gateway admin URL and `RELAY_PUBLIC_URL` query/fragment checks (`hasQueryOrFragment`), the timer caps (`MAX_TIMER_MS`), the Stripe secret list check (`usableSecretList`), all in f104723, and account/org session use counting (eb5c474).
+- **Why:** each fix matches a sibling path that already behaved correctly, so the change is small and the behaviour is consistent.
+- **Trade-off:** a redelivery now waits for an endpoint enable or disable that has not committed, and holds a share lock on the endpoint row until it commits, so an edit of the same endpoint waits behind it. Without that lock a redelivery racing an enable read the endpoint as still disabled and parked the delivery at `'infinity'` on an enabled endpoint, where no claim ever reached it. The worker's `failed`/`succeeded` lock a delivery before its endpoint, the opposite order, as against `update()` already; they only meet a redelivery on a delivery whose lease expired mid-send, and Postgres breaks that deadlock by failing one side: the redelivery answers an error and can be asked again, or the worker's result write is lost and the expired lease lets the delivery be claimed again.

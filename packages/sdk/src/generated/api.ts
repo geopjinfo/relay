@@ -1,6 +1,6 @@
 // Generated from apps/api/openapi.production.json by openapi-typescript. Do not edit:
 // run `pnpm openapi:update` after a route change (REQ-228).
-// Stamp: source 72c8743703cb9698c182532d3634292898b67f85d2615ddf389e1582d66551bf, body 0e5afbd3427aeb402cf4503a8a17eb1580d59ce71354bbbbfce20c55b0a5050a.
+// Stamp: source a8e40c5aac606e1aea2d727a46f60ba5e00135e20cb261f4d8de6dabff905b05, body 1896954e779644198ba8fa152a10ade3c8f7a85f8ce5fa3b461ed49af41970cc.
 
 export interface paths {
   '/account': {
@@ -7830,7 +7830,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': string;
+            'text/csv': string;
           };
         };
         /** @description Default Response */
@@ -15562,7 +15562,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': string;
+            'image/svg+xml': string;
           };
         };
         /** @description Default Response */
@@ -15656,7 +15656,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': string;
+            'image/svg+xml': string;
           };
         };
         /** @description Default Response */
@@ -18820,7 +18820,8 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': string;
+            'application/x-ndjson': string;
+            'text/csv': string;
           };
         };
         /** @description Default Response */
@@ -25081,7 +25082,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': string;
+            'application/x-ndjson': string;
           };
         };
         /** @description Default Response */
@@ -30093,7 +30094,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': string;
+            'application/x-ndjson': string;
           };
         };
         /** @description Default Response */
@@ -30228,7 +30229,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': string;
+            'image/svg+xml': string;
           };
         };
         /** @description Default Response */
