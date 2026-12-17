@@ -61,17 +61,16 @@ afterEach(() => {
 
 /** The browser's own observer, stubbed so a test can hand it entries. */
 function stubObserver(systemReduced: boolean) {
-  const observer = {
-    callback: (_: Partial<IntersectionObserverEntry>[]) => undefined,
+  type Entries = Partial<IntersectionObserverEntry>[];
+  const observer: { callback: (entries: Entries) => void; unobserved: number } = {
+    callback: () => undefined,
     unobserved: 0,
   };
   vi.stubGlobal(
     'IntersectionObserver',
     class {
-      constructor(cb: (entries: Partial<IntersectionObserverEntry>[]) => void) {
-        observer.callback = (entries) => {
-          cb(entries);
-        };
+      constructor(cb: (entries: Entries) => void) {
+        observer.callback = cb;
       }
       observe(): void {
         return undefined;
