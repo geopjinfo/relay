@@ -158,6 +158,31 @@ describe('eval suite editor', () => {
     expect(await screen.findByText('Saved version 3.')).toBeInTheDocument();
   });
 
+  it('REQ-283: a save that fails offers the removed case back again', async () => {
+    const user = userEvent.setup();
+    open('owner', {
+      'POST /ai/eval-suites/triage': () =>
+        json(422, {
+          error: {
+            code: 'invalid_eval_case',
+            message: 'a case is not valid',
+            details: [{ code: 'invalid_eval_case', path: 'cases.0.id', message: 'Taken' }],
+          },
+        }),
+    });
+    await user.click(await screen.findByRole('button', { name: 'Edit cases' }));
+    setText('Paste cases (JSON)', '[{"id":"crash","input":{"s":"x"},"expected":{"c":"bug"}}]');
+    await user.click(screen.getByRole('button', { name: 'Add pasted cases' }));
+    await user.click(screen.getByRole('button', { name: 'Remove case 1' }));
+    await screen.findByRole('button', { name: 'Undo' });
+    await user.click(screen.getByRole('button', { name: 'Save version 3' }));
+    expect(await screen.findByLabelText('Case 1 id')).toHaveAccessibleDescription('Taken');
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Case put back')).toBeInTheDocument();
+    expect(screen.getByLabelText('Case 1 id')).toHaveValue('refund');
+    expect(screen.getByLabelText('Case 2 id')).toHaveValue('crash');
+  });
+
   it('REQ-283: pasted cases are checked, then appended', async () => {
     const user = userEvent.setup();
     open('editor');

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type JSX } from 'react';
+import { useEffect, useId, useRef, useState, type JSX } from 'react';
 import type { EvalCase, EvalSuite, EvalSuiteSave } from '@relay/contract';
 import {
   EVAL_SUITE_NAME,
@@ -11,7 +11,8 @@ import { ErrorBanner } from '../components/error-banner.js';
 import { FIELD_CODE, FIELD_TEXTAREA } from '../components/field.js';
 import { Loading } from '../components/loading.js';
 import { Panel } from '../components/panel.js';
-import { useUndoToast } from '../components/undo-toast.js';
+import { TOAST_TIMEOUT } from '../components/toaster.js';
+import { useUndoToast, type UndoOffer } from '../components/undo-toast.js';
 import { VERBS } from '../copy/copy.js';
 import { useEvalSuite, useSaveEvalSuite } from '../hooks/use-evals.js';
 import { CARD_CELL, CARD_ROW, retryUnlessRefused, Table } from './ai-evals-parts.js';
@@ -153,6 +154,24 @@ function SuiteEditor(props: {
   const undo = useUndoToast(`eval-suite-cases:${base?.name ?? 'new'}`);
   const { withdraw } = undo;
   useEffect(() => withdraw, [withdraw]);
+  // The last removal's offer, so a save that fails can give back the Undo it withdrew.
+  const removal = useRef<UndoOffer | null>(null);
+  const lapse = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(
+    () => () => {
+      clearTimeout(lapse.current);
+    },
+    [],
+  );
+  // Kept as long as its toast shows, so only an offer still on screen comes back.
+  const keepRemoval = (offer: UndoOffer | null) => {
+    clearTimeout(lapse.current);
+    removal.current = offer;
+    if (offer !== null)
+      lapse.current = setTimeout(() => {
+        removal.current = null;
+      }, TOAST_TIMEOUT.withAction);
+  };
 
   // The save sends a snapshot and closes the editor on success, so the draft holds still meanwhile.
   const held = save.isPending;
@@ -182,17 +201,20 @@ function SuiteEditor(props: {
 
   const remove = (index: number, gone: Row) => {
     edit(setRows)(rows.filter((r) => r.key !== gone.key));
-    undo.offer({
+    const offer: UndoOffer = {
       title: `Removed case ${gone.id === '' ? String(index + 1) : gone.id}`,
       label: VERBS.undo,
       undo: () => {
+        keepRemoval(null);
         stale();
         setRows((now) => [...now.slice(0, index), gone, ...now.slice(index)]);
         return Promise.resolve();
       },
       done: 'Case put back',
       refresh: [],
-    });
+    };
+    keepRemoval(offer);
+    undo.offer(offer);
   };
 
   const addPasted = () => {
@@ -228,6 +250,7 @@ function SuiteEditor(props: {
   const submit = () => {
     setTried(true);
     if (result.body === null) return;
+    const last = removal.current;
     withdraw();
     const target = base?.name ?? name;
     save.mutate(
@@ -235,6 +258,10 @@ function SuiteEditor(props: {
       {
         onSuccess: props.onSaved,
         onError: (error) => {
+          if (last !== null) {
+            keepRemoval(last);
+            undo.offer(last);
+          }
           // A 409's detail is the latest version, which the conflict banner already covers.
           if (error instanceof ApiError && error.status !== 409) {
             setServer(new Map(error.details.map((d) => [d.path, d.message])));
