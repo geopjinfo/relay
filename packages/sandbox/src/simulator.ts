@@ -719,7 +719,8 @@ export async function simulate(
   let toolApproval: GateRow | null = null;
   // A guarded ai step's approval, bound to its step like the worker's guard read (REQ-499).
   let guardApproval: GateRow | null = null;
-  const outputs: Record<string, { readonly output: unknown }> = {};
+  // A Map, then fromEntries' own properties: a node id such as `__proto__` stays a plain key.
+  const outputs = new Map<string, { readonly output: unknown }>();
   const world = { sends: 0, refundedOrders: new Set<string>() };
   const ai = live === null ? simulatedAiExecutor(input.ai) : liveAiExecutor(live);
   const codeStep = code === null ? null : codeExecutor({ runner: code.runner });
@@ -783,7 +784,7 @@ export async function simulate(
         stepsExecuted,
         currentNodeId,
         openStep: null,
-        scope: { trigger: { body: input.triggerBody }, nodes: { ...outputs } },
+        scope: { trigger: { body: input.triggerBody }, nodes: Object.fromEntries(outputs) },
         latestGate,
         stepCeiling: input.stepCeiling ?? DEFAULT_STEP_CEILING,
         lastSensitiveStepSeq: lastSensitive,
@@ -1088,7 +1089,7 @@ export async function simulate(
         at_ms: clock,
       };
       if (!push(done)) return overBudget();
-      outputs[node.id] = { output: result.output };
+      outputs.set(node.id, { output: result.output });
       history.push({
         stepSeq: planned.stepSeq,
         nodeId: node.id,

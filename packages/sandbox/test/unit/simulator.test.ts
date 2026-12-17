@@ -475,6 +475,33 @@ describe('simulate (REQ-333)', () => {
     expect(endOf(events).status).toBe('succeeded');
   });
 
+  it('REQ-062: a node named __proto__ keeps its output, so a later template reads it', async () => {
+    const call = (id: string, body: unknown, next: string | null) => ({
+      id,
+      type: 'http_request',
+      params: { method: 'POST', url: 'https://api.example.test/x', body },
+      next,
+    });
+    const definition: WorkflowDefinition = {
+      id: 'wf_sim_proto',
+      name: 'proto',
+      trigger: { type: 'manual' },
+      entry: '__proto__',
+      limits: { max_steps: 5, timeout_seconds: 60, max_ai_tokens: 0 },
+      nodes: [
+        call('__proto__', { a: 1 }, 'echo'),
+        call('echo', { got: '{{nodes.__proto__.output.status}}' }, null),
+      ],
+    };
+    const events = await run(definition);
+    expect(steps(events).map((s) => [s.node_id, s.status])).toEqual([
+      ['__proto__', 'succeeded'],
+      ['echo', 'succeeded'],
+    ]);
+    expect(steps(events)[1]?.input).toMatchObject({ body: { got: '200' } });
+    expect(endOf(events).status).toBe('succeeded');
+  });
+
   it('REQ-333: the time budget stops a simulation on the wall clock', async () => {
     let t = 0;
     const events = await simulate(

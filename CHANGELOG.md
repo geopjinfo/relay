@@ -49,6 +49,10 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Promotion preview and publish accept the bundle of any definition that fit the 1 MiB limit at the source, instead of answering 413 once the export envelope pushed it over (REQ-590, D-3465, #1621).
 - The re-run route's API document promises an `Idempotency-Key` replay only when `RELAY_TRIGGER_IDEMPOTENCY` is on (REQ-230, D-3465, #1621).
 - A Slack Approve or Reject press is acknowledged before the decision is made, so a slow database no longer makes Slack show an error for a decision that went through; a drain waits for presses already acknowledged (REQ-461, D-3465, #1621).
+- A step whose secret, connection or routed AI run key sits under a crypto-shredded workspace or org key now fails at once with `secret_unavailable` (`ai_run_key_missing` for the run key) instead of being treated as a worker crash and reclaimed, and a routed eval in such a workspace ends instead of staying claimed until its lease runs out (REQ-763, D-3473, #1622).
+- An `ai` step's budget hold now counts a token for each character of CJK and other non-ASCII text, so a repair attempt on a dense-script prompt can no longer spend past the budget the hold let it into (REQ-417, D-3473, #1622).
+- A node whose id is `__proto__` now has its output reachable from templates, in the same claim, after a resume and in a sandbox simulation (REQ-062, D-3473, #1622).
+- Worker leases (REQ-466, REQ-283, REQ-264, D-3473, #1622): a step cancelled, or whose wait ran out, while waiting on another worker's OAuth2 token refresh no longer reads again and sends a token or starts a refresh; an eval run handed back at shutdown is no longer held until its lease runs out by a slow earlier heartbeat; and a run reclaimed within the same claim batch is started once, under its newer lease.
 
 ## [v2.0.3] - 2026-12-17
 

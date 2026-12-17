@@ -678,6 +678,22 @@ describe('cooperative cancel at the fence', () => {
     expect(res.outcome).toBe('requested');
   }
 
+  it('REQ-062: a node named __proto__ keeps its output as an own entry, in the claim and after resuming', async () => {
+    const runId = await trigger(
+      definition([
+        say('__proto__', 'first', 'echo'),
+        say('echo', 'got {{nodes.__proto__.output.notification_id}}', 'wait'),
+        { id: 'wait', type: 'delay', params: { seconds: 20 }, next: 'after' },
+        say('after', 'again {{nodes.__proto__.output.notification_id}}'),
+      ]),
+    );
+    await service().runHandler(await claim(runId), ctx());
+    await db.pool.query('UPDATE jobs SET run_at = now() WHERE run_id = $1', [runId]);
+    await service().runHandler(await claim(runId), ctx());
+    expect((await readState(runId)).run).toMatchObject({ status: 'succeeded' });
+    expect(client.sent.map(messageOf)).toEqual(['first', 'got n_1', 'again n_1']);
+  });
+
   it('REQ-234: a limit cancel ends the run with the limit as its code', async () => {
     const runId = await trigger(definition([say('only', 'hi')]));
     const lease = await claim(runId);
