@@ -274,6 +274,29 @@ describe('run detail v2', () => {
     expect(await axeViolations(called)).toEqual([]);
   });
 
+  it('REQ-285: a finished run keeps reading until each called run has finished too', async () => {
+    let kid = 'running';
+    renderSignedIn({
+      hash: '#/runs/run_1',
+      routes: {
+        'GET /runs/run_1': () =>
+          json(200, {
+            ...failed,
+            child_runs: [
+              { run_id: 'run_kid', step_seq: 1, workflow_id: 'provision_accounts', status: kid },
+            ],
+          }),
+      },
+    });
+    const called = await screen.findByRole('list', { name: 'Called runs' });
+    expect(within(called).getByText('Running')).toBeInTheDocument();
+    // The parent ended; the child is cancelled afterwards.
+    kid = 'cancelled';
+    expect(
+      await within(called).findByText('Cancelled', {}, { timeout: 5_000 }),
+    ).toBeInTheDocument();
+  });
+
   it('REQ-384: a tenant run names its tenant, and the Developer view lists the swapped secrets', async () => {
     const tenanted = {
       ...failed,

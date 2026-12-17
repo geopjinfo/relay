@@ -217,6 +217,9 @@ export async function openStream(
   async function* rest(): AsyncGenerator<StreamEvent> {
     try {
       for (;;) {
+        // Events already buffered, [DONE] included, don't outlast the limit: a slow write
+        // downstream can hold the next read past it without any read ever being cut short.
+        if (live.timedOut) throw new StreamFailure('timeout', 'upstream timed out');
         arm(req.idleMs);
         const e = await next();
         clearTimeout(gap);
