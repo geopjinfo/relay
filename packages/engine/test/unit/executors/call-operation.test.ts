@@ -19,11 +19,8 @@ import { UpstreamError } from '../../../src/ports/side-effect-client.js';
 import { FakeSideEffectClient } from '../../support/fake-side-effect-client.js';
 import { readPackJson } from '../../support/pack-data.js';
 import { definitionConnectionNames } from '../../../src/secrets/connection-ref.js';
-import {
-  operationKey,
-  validateDefinition,
-  type PublishOperation,
-} from '../../../src/validate/validate-definition.js';
+import { operationKey, type PublishOperation } from '../../../src/validate/pinned-operation.js';
+import { validateDefinition } from '../../../src/validate/validate-definition.js';
 
 const { pack, extension } = loadCatalogs(readPackJson('node_catalog.json'), { extension: true });
 const ctx = { attempt: 1, signal: new AbortController().signal, workspaceId: 'ws_1' };

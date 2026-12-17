@@ -66,6 +66,7 @@ import {
 } from '../schema/json-schema.js';
 import { redactionIssues } from '../templates/redaction.js';
 import { PARAMS_MAX_DEPTH, templateReferences } from '../templates/resolve.js';
+import { operationKey, pinnedOperationOf, type PublishOperation } from './pinned-operation.js';
 import {
   FIXED_DESTINATION_TYPES,
   isSecretRef,
@@ -618,13 +619,9 @@ function checkTrigger(
     }
   }
   // With schedules on, checkSchedule reads the cron with the scheduler's own parser instead.
-  if (
-    type === 'schedule' &&
-    options.schedules !== true &&
-    config.cron !== undefined &&
-    config.cron.trim() !== ''
-  ) {
-    const fields = config.cron.trim().split(/\s+/);
+  const legacyCron = options.schedules === true ? '' : (config.cron?.trim() ?? '');
+  if (type === 'schedule' && legacyCron !== '') {
+    const fields = legacyCron.split(/\s+/);
     if (fields.length !== 5 || !fields.every((f) => CRON_FIELD.test(f))) {
       issues.error(
         'invalid_cron',
@@ -999,13 +996,9 @@ function checkPinnedOperation(
   options: ValidateOptions,
   issues: IssueList,
 ): void {
-  const version = node.params?.['version'];
+  const v = node.params?.['version'];
   // The run refuses a zero or fractional version before any lookup; negatives have their own error.
-  if (
-    typeof version === 'number' &&
-    version >= 0 &&
-    !(Number.isSafeInteger(version) && version >= 1)
-  ) {
+  if (typeof v === 'number' && v >= 0 && (v === 0 || !Number.isSafeInteger(v))) {
     issues.error('invalid_param_type', `${base}.params.version`, 'must be a whole number from 1');
     return;
   }
@@ -1553,40 +1546,6 @@ function checkUsage(def: WorkflowDefinition, options: ValidateOptions, issues: I
   });
 }
 
-/** What publish needs of a pinned operation (REQ-494, D-1517). */
-export interface PublishOperation {
-  readonly method: string;
-  readonly paramsCheck: unknown;
-  readonly outputCheck: unknown;
-}
-
-/** The key `ValidateOptions.operations` is read by. */
-export const operationKey = (integration: string, version: number, operation: string): string =>
-  JSON.stringify([integration, version, operation]);
-
-export interface PinnedOperationRef {
-  readonly integration: string;
-  readonly version: number;
-  readonly operation: string;
-}
-
-/** The operation a call_operation node pins, when its three names are literal. */
-export function pinnedOperationOf(node: NodeDef): PinnedOperationRef | null {
-  if (node.type !== 'call_operation') return null;
-  const integration = node.params?.['integration'];
-  const version = node.params?.['version'];
-  const operation = node.params?.['operation'];
-  if (
-    typeof integration !== 'string' ||
-    typeof operation !== 'string' ||
-    typeof version !== 'number' ||
-    !Number.isSafeInteger(version) ||
-    version < 1
-  )
-    return null;
-  return { integration, version, operation };
-}
-
 /**
  * Structural publish validation (D-005): every problem with its own code, in definition order.
  * Cycles are allowed. A sensitive node with no approval on some path is a warning, not an error.
@@ -1722,11 +1681,8 @@ export function validateDefinition(
     seenIds.add(node.id);
     // The param checks below recurse, so a deeper value would overflow the stack instead of failing.
     if (node.params !== undefined && !jsonDepthWithin(node.params, PARAMS_MAX_DEPTH)) {
-      issues.error(
-        'invalid_param_type',
-        `${base}.params`,
-        `params nest more than ${String(PARAMS_MAX_DEPTH)} levels deep`,
-      );
+      const deep = `params nest more than ${String(PARAMS_MAX_DEPTH)} levels deep`;
+      issues.error('invalid_param_type', `${base}.params`, deep);
       return;
     }
 
