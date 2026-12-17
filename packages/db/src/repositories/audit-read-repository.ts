@@ -253,8 +253,9 @@ export function createAuditReadRepository(
              channel, area, action, target_type, target_id, outcome, summary, request_id,
              trace_id, sealed
         FROM relay_org_audit_page(${JSON.stringify(filter)}::jsonb,
-          ${after?.occurredAt ?? null}::timestamptz, ${after?.id ?? null}::bigint, ${limit})
-       ORDER BY occurred_at DESC, id DESC`.execute(db);
+          ${after?.occurredAt ?? null}::timestamptz, ${after?.id ?? null}::bigint, ${limit}) AS p
+       -- Qualified, so ties sort by the bigint id the cursor compares, not the text alias.
+       ORDER BY p.occurred_at DESC, p.id DESC`.execute(db);
     return res.rows;
   }
   const toOrgRecord = (r: Row & { workspace_id: string }): OrgAuditEventRecord => ({
