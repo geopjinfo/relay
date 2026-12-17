@@ -11587,3 +11587,19 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Allowing `@` in an external key's model segment is left to D-3512 (branch fix/backlog-1626-04), whose prism-lite migration 0030 redefines the route check in 0022's mint function.
 - **Why:** each fix follows a path that already behaved correctly (the stream's own read timeout, per-workspace retention, the chat path's handling of missing usage), keeping the change small.
 - **Trade-off:** a provider's real count above two billion tokens is billed by estimate; a slow key-error write may land after the answer returns; a prompt that holds `[SEP]` as text now embeds as that special token, as the model itself would read it.
+
+## D-3514 Landing motion preferences, console URL links, demo retries and proof reports
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects on the landing site and its tooling: the counters ignored the page's own Reduce motion switch and could start on a partial first sighting, the hero read the preference only at mount, the footer toggle skipped its pressed state when storage threw, a `$&` in the console URL was read as a replacement pattern, the demo restarted a retried step at its first attempt and narrated a failed AI step as an answer, the Compose health check counted as a page view, and `pnpm proof:update` stopped without recording a failure when the runner left no report.
+- **Decision:**
+  - One module, `apps/site/src/motion/preference.ts`, gives the effective preference (page switch or system) and a change subscription (a `MutationObserver` on `data-motion` plus the media query's `change`); the counters, hero and demo all read it.
+  - The counters require `intersectionRatio >= 1`, check the preference on each sighting and on each frame, so turning Reduce on mid-count lands the figure.
+  - The hero keeps its header listener independent and toggles the loop and parallax on each change; a queued parallax frame checks the flag and the offsets are cleared.
+  - The toggle updates the page and `aria-pressed` first and only then persists, warning when storage refuses.
+  - `withTryLink` and `withAccountLinks` pass replacement callbacks, so the URL is literal.
+  - A restart resumes from `state.shown - 1`; a non-succeeded `ai` or `condition` step reads its status; the fixture guard accepts only the four `DemoStep` statuses.
+  - The site's Compose health check sends `DNT: 1`, using the existing skip rule.
+  - A missing `report.json` reads as no file reported, so every proof records `FAILED`, and the command exits non-zero.
+  - Not changed: the privacy notice still lists export and account deletion as planned, since REQ-784 pins that wording and moving them needs a new notice version and an operator decision on the hosted trial. The two `prism:verify` accounting items (a burst across a database minute, and a repeat run inside the 30 s pad) were not started in this change.
+- **Why:** each fix uses the path the code already had (the DNT skip rule, `withSiteChrome`'s callbacks, the "never reported" branch), so behaviour elsewhere is unchanged.
+- **Trade-off:** the counters read the preference every frame while counting (420 ms at most), and the hero host gains a `watchMotion` member that test hosts must supply.

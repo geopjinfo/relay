@@ -194,6 +194,11 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - A provider token count larger than the request log holds is treated as no usage and estimated, instead of failing the log write and dropping the call from reports; a stream past its total limit ends as a timeout even when `[DONE]` was already read (REQ-126, REQ-523, D-3513, #1626).
 - Prompt capture purges a body whose log row is gone even while another workspace keeps older log rows, and the request log pages straight off its index (REQ-419, D-3513, #1626).
 - BYOK resolves a model listed under a second allowlist entry for the same provider; a route test or simulator call whose provider sends `usage: null` is estimated instead of failing with 502; and recording a refused provider key no longer holds a fallback answer past the attempt's time (REQ-653, REQ-338, REQ-412, D-3513, #1626).
+- On the landing page, the counters and hero follow the footer's Reduce motion switch and any change to it, a count waits until its figure is fully in view, and the switch shows pressed even when the browser's storage is full (REQ-399, D-3514, #1626).
+- A configured console URL containing `$&` or `$'` now links Sign in, Sign up and See it live to that literal address (REQ-486, D-3514, #1626).
+- The demo's Restart worker on a retried step resumes the attempt it stopped, a failed AI or condition step reads as failed rather than as an answer, and a recording with an unknown step status is refused (REQ-508, D-3514, #1626).
+- With site analytics on, the Compose health check is no longer counted as a page view (REQ-403, D-3514, #1626).
+- `pnpm proof:update` records `FAILED` for every proof when the test runner exits without writing its report, instead of keeping the last passing results (REQ-594, D-3514, #1626).
 
 ## [v2.0.3] - 2026-12-17
 
