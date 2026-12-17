@@ -91,8 +91,11 @@ export function transportError(
   err: unknown,
   timeout: AbortSignal,
   signal: AbortSignal,
+  status?: number,
 ): UpstreamError {
   if (err instanceof UpstreamError) return err;
+  // A failure reading an answer's body keeps the answer's status: a 2xx was already charged.
+  const answered = status === undefined ? {} : { status };
   // Nothing was sent, and the same URL resolves the same way next time, so retrying can't help.
   const blocked = blockedBy(err);
   if (blocked !== undefined) {
@@ -112,12 +115,14 @@ export function transportError(
   if (timeout.aborted || TIMEOUT_CODES.has(codeOf(err) ?? '')) {
     return new UpstreamError('upstream_timeout', 'transient', 'upstream call timed out', {
       cause: err,
+      ...answered,
     });
   }
   if (signal.aborted) {
     // Lease loss or shutdown: the worker drops this result, so the class only has to be honest.
     return new UpstreamError('upstream_timeout', 'transient', 'upstream call aborted', {
       cause: err,
+      ...answered,
     });
   }
   const detail = err instanceof Error ? err.message : String(err);
@@ -127,6 +132,7 @@ export function transportError(
     `upstream connection failed: ${detail}`,
     {
       cause: err,
+      ...answered,
       ...(neverConnected(err) ? { notSent: true } : {}),
     },
   );
@@ -212,6 +218,7 @@ export async function exchange(
     req.form !== undefined
       ? new URLSearchParams(Object.entries(req.form)).toString()
       : (req.rawJson ?? (req.json === undefined ? undefined : JSON.stringify(req.json)));
+  let answeredStatus: number | undefined;
   try {
     const res = await request(req.url, {
       method: req.method,
@@ -221,6 +228,7 @@ export async function exchange(
       ...(opts.dispatcher === undefined ? {} : { dispatcher: opts.dispatcher }),
     });
     const status = res.statusCode;
+    answeredStatus = status;
     const resHeaders = flatHeaders(res.headers);
     const declared = Number(resHeaders['content-length']);
     let bytes: Buffer | undefined;
@@ -267,7 +275,7 @@ export async function exchange(
       return { status, headers: resHeaders, body: text, unparsedJson: true, tooLarge: false };
     }
   } catch (err) {
-    throw transportError(err, timeout, opts.signal);
+    throw transportError(err, timeout, opts.signal, answeredStatus);
   }
 }
 
