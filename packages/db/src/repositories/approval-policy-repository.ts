@@ -518,10 +518,11 @@ export function createApprovalPolicyRepository(
               sql<ApprovalNoticeKind>`${kind}::text`.as('kind'),
               sql<number>`${number}::integer`.as('number'),
             ])
-            .where(({ not, exists, selectFrom }) =>
-              not(
-                exists(
-                  selectFrom('approval_notices as x')
+            .where((eb) =>
+              eb.not(
+                eb.exists(
+                  eb
+                    .selectFrom('approval_notices as x')
                     .select('x.id')
                     .where('x.approval_id', '=', approvalId)
                     .where('x.kind', '=', kind)
