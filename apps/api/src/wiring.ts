@@ -16,7 +16,6 @@ import {
   createAccessRepository,
   createSecurityAcceptanceRepository,
   createAiBudgetRepository,
-  createPromptRepository,
   createAiDriftRepository,
   createAiHealthRepository,
   createMembersRepository,
@@ -527,6 +526,7 @@ import {
   slackRoutesFor,
   teamsRoutesFor,
 } from './wiring/approval-channels.js';
+import { workflowRiskRepos } from './wiring/workflow-risk.js';
 import {
   connectionRoutesFor,
   mcpConnectionViews,
@@ -2715,12 +2715,9 @@ export function wireApi(w: Wiring): WiredApi {
               createWorkflowRiskService({
                 uow: createUnitOfWork(
                   w.db,
-                  (ex) => ({
-                    workflows: createWorkflowRepository(ex, currentScope()),
-                    ...(flagOn(flags.flags, 'RELAY_AI_BUDGETS')
-                      ? { budgets: createAiBudgetRepository(ex, currentScope()) }
-                      : {}),
-                    ...(promptsOn ? { prompts: createPromptRepository(ex, currentScope()) } : {}),
+                  workflowRiskRepos({
+                    budgets: flagOn(flags.flags, 'RELAY_AI_BUDGETS'),
+                    prompts: promptsOn,
                   }),
                   hooks,
                 ),
