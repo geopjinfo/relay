@@ -30,6 +30,7 @@ import {
   durationParts,
   formFields,
   parseField,
+  SELECT_UNSET,
   unlistedParams,
   type DurationUnit,
   type FormField,
@@ -216,7 +217,7 @@ export function Field(props: {
           }}
           className={FIELD_INPUT}
         >
-          <option value="">{field.required ? 'Pick one' : 'Not set'}</option>
+          <option value={SELECT_UNSET}>{field.required ? 'Pick one' : 'Not set'}</option>
           {field.options.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
