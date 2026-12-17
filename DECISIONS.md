@@ -11322,3 +11322,21 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** v2.0.3 is cut again at `a753fc8c`, with the backlog entries moved from [Unreleased] into the v2.0.3 section (`f8c3cf56`). The proof follows D-3462's split on the new commits: gate and `req:coverage --strict` on `a753fc8c`, the test proofs and the ignores-key drill on `f8c3cf56`. The first cut is never tagged.
 - **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
 - **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
+
+## D-3487 Console write ordering, rereads, motion preference and list state (#1623)
+- **Date:** 2026-12-17
+- **Context:** console hooks still had small ordering and staleness defects: write answers an older read could overwrite, reads that a change or a later visit outdates, motion that ignored a preference changed mid-gesture, and list state lost on a reread or a remount. This also takes the items D-3486 left not started.
+- **Decision:**
+  - The knowledge base document delete, the secret bindings save and the publish/rollback action await `cancelQueries` before `setQueryData`; the retention save checks `stays()` before it cancels.
+  - `useSlugState` ignores both settlements of a check whose signal was aborted.
+  - `useRunVersion` sets `refetchOnMount: 'always'`, so `staleTime: Infinity` holds only within one visit.
+  - Saving a workspace template invalidates `queryKeys.templates()`.
+  - The deliveries list polls with `pollInterval(LIST_POLL_MS)` and `POLLED` only while a listed delivery is `pending`.
+  - A member change to the signed-in user rereads the session with `probeSession`; a `token_only` answer (api out of reach) keeps the session as it was.
+  - `CountUp` checks `prefersReducedMotion()` each frame; `useSwipeApprove` reads it through `useSyncExternalStore` on the motion preference; `useRowEntrance` compares the top rows in order.
+  - A budget stop's sentence reads the limits from the sandbox's end message, with the default budget as fallback; a non-approval step is a gate only while its `guard` has no `approval_id`.
+  - The inbox drops frozen rows up to the last one the refreshed first page still lists, unless listed; saved views refused by storage stay in a module map by key until the page reloads; the test-run basis stores `caseIdentity` (revision and content).
+  - Not reproduced: the org member Undo deadline already counts from the request's start (`sentAt` in `onMutate`, `apps/console/src/hooks/use-org-settings.ts:317`).
+  - Deferred: loading uploaded integration marks through the authenticated, workspace-aware api needs a binary read path in the api client and object-URL handling at every mark call site.
+- **Why:** each fix follows a pattern a sibling hook already uses (cancel before a saved write, pause-aware polling, a preference subscription), at the hook that owns the state.
+- **Trade-off:** an open delivery list with a delivery stuck in retry polls every 5 s until it settles or the list closes; a case saved again with the same revision and content keeps its result, since a run would check the same thing; frozen inbox rows below the last shared row are kept until a later page read says otherwise.
