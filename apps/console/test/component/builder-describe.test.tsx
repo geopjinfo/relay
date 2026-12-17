@@ -752,6 +752,26 @@ describe('describe into a builder draft', () => {
     expect(screen.queryByRole('button', { name: 'Review it' })).toBeNull();
   });
 
+  it('REQ-562: Review it waits while the waiting draft is discarded, and returns if that fails', async () => {
+    let answer: (r: Response) => void = () => {};
+    const { user } = await openBuilder({
+      [`GET /workflows/${WF}/builder/draft`]: () => json(200, described(4)),
+      [`DELETE /workflows/${WF}/builder/draft`]: () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    await user.click(await screen.findByRole('button', { name: 'Discard it' }));
+    await user.click(screen.getByRole('button', { name: 'Review it' }));
+    expect(screen.queryByText(/Showing the draft saved earlier/)).toBeNull();
+    await act(async () => {
+      answer(apiError(500, 'internal', 'Down'));
+      await Promise.resolve();
+    });
+    await user.click(await screen.findByRole('button', { name: 'Review it' }));
+    expect(await screen.findByText(/Showing the draft saved earlier/)).toBeTruthy();
+  });
+
   it('REQ-562: reviewing a waiting draft says it was saved earlier, not just drafted', async () => {
     const { user } = await openBuilder({
       [`GET /workflows/${WF}/builder/draft`]: () => json(200, described(4)),
