@@ -101,15 +101,15 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - With both the org plan's AI spend limit and workspace budgets on, an AI step's hold is the price the plan admitted, never a newer price committed in between (REQ-752, D-3498, #1624).
 - AI spend insights read model prices from the same snapshot as the week's spend, and a week or digest date the calendar lacks, such as February 30, is refused as an invalid argument instead of failing in the database (REQ-599, D-3498, #1624).
 - The security page's audit highlights keep denied events outside sign-in when no area is selected (REQ-600, D-3498, #1624).
-- The sign-in footer announces the service status to screen readers when it arrives; after sign-up the "Check your inbox" heading takes focus, and its "Change it" link reopens the sign-up form with the invite kept (REQ-722, REQ-720, REQ-732, D-3488, #1623).
+- The sign-in footer announces the service status to screen readers when it arrives; after sign-up the "Check your inbox" heading takes focus, and its "Change it" link reopens the sign-up form with the name, address and invite kept and focus on the address (REQ-722, REQ-720, REQ-732, D-3488, #1623).
 - Choosing Reduced motion while a signed-out page is open now stops its art following the pointer (REQ-348, D-3488, #1623).
 - Signed in as another account, a refused invite says to sign out first, and the invite opens again after signing in as the invited address (REQ-732, D-3488, #1623).
 - The password reset confirmation names the address the link was sent to, not one typed while the request was sending (REQ-723, D-3488, #1623).
-- Two-step set-up's Cancel waits while a code is being checked, so an earlier key can no longer turn on after a new one is shown (REQ-725, D-3488, #1623).
+- Two-step set-up's Cancel, and the guided set-up's Back and Start again, wait while a code is being checked, so an earlier key can no longer turn on after a new one is shown (REQ-725, REQ-799, D-3488, #1623).
 - An account deletion blocked by sole ownership also links to the workspace Members page, where a workspace's owner is set (REQ-726, D-3488, #1623).
-- The settings landing shows the selected workspace's ID instead of always `ws_default`, and the NL compiler add-on card names `AI_MODEL` and `NL_COMPILER_RECORDINGS_FILE` for recorded answers (REQ-434, REQ-798, D-3488, #1623).
+- The settings landing shows the selected workspace's ID instead of always `ws_default` (nothing while the workspace list loads), and the NL compiler add-on card names `AI_MODEL` and `NL_COMPILER_RECORDINGS_FILE` for recorded answers (REQ-434, REQ-798, D-3488, #1623).
 - Prompt capture's dialog and status say masking covers the formats Relay recognises and that others, such as a bare run of digits, are stored as sent (REQ-424, D-3488, #1623).
-- An eval suite's Run starts the version its button names, and while a suite save is pending the editor holds its draft and withdraws Undo (REQ-283, D-3488, #1623).
+- An eval suite's Run starts the version its button names, and while a suite save is pending the editor holds its draft and withdraws Undo, offering a removed case back if the save fails (REQ-283, D-3488, #1623).
 - The AI setup card keeps a passed test per workspace, and a test the api refuses for an unknown route or a missing run key reopens the step (REQ-426, D-3488, #1623).
 
 ## [v2.0.3] - 2026-12-17

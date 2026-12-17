@@ -11328,15 +11328,15 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Context:** a batch of minor console defects (#1623): signed-out pages that changed without a screen reader hearing it, Reduced motion read only on mount, sign-up and reset pages that lost or misnamed what was sent, a two-step Cancel that raced a pending confirm, settings that named the wrong workspace or too few requirements, and eval and AI setup actions that acted on something other than what the page showed.
 - **Decision:**
   - The sign-in footer's status sits in a `role="status"` span mounted before `/ready` answers.
-  - `AccessLayout` takes `focusOnEntry`; the inbox page shown after sign-up uses it, and its Change it link clears the sign-up's sent state, keeping the invite in memory.
+  - `AccessLayout` takes `focusOnEntry`; the inbox page shown after sign-up uses it, and its Change it link clears the sign-up's sent state, keeping the invite in memory and handing the sent name and address back to the form, which focuses the address (the password is typed again).
   - auth.css holds `.auth-drift` still under both Reduced motion selectors, so a preference chosen after mount wins without a listener.
   - A signed-in 403 on accept remembers the invite and says to sign out from the account menu first; no sign-out is started from the invite page.
-  - Reset keeps the trimmed address its request sent; two-step's `startAgain` does nothing while a confirm is pending and Cancel is disabled then.
+  - Reset keeps the trimmed address its request sent; while a two-step confirm is pending `start` and `startAgain` do nothing, and the Account card's Cancel and the guide's Back and Start again are disabled, since the guide shares the same set-up hook.
   - The `sole_org_owner` callout links both org members and workspace Members, since the code doesn't say which ownership blocks.
-  - The settings landing reads the workspace ID from `currentSpace`, falling back to `ws_default`; the compiler card lists `NL_COMPILER_RECORDINGS_FILE`.
+  - The settings landing reads the workspace ID from `currentSpace`, falling back to `ws_default` only once `/me/orgs` has answered; the compiler card lists `NL_COMPILER_RECORDINGS_FILE`.
   - Prompt capture copy calls masking best effort and names a bare run of digits as kept.
-  - Run posts `{ version }` from the button; a pending suite save makes the draft read-only, disables case buttons and withdraws Undo.
-  - The AI setup pass is stored per active workspace (the old key stays the no-workspace key), and a 404 or 409 refusal clears it for that route only.
+  - Run posts `{ version }` from the button; a pending suite save makes the draft read-only, disables case buttons and withdraws Undo, and a failed save offers the last removal back if its toast was still showing when Save was pressed.
+  - The AI setup pass is stored per workspace the tab's calls go to, `currentSpace(orgs, active)` (the tab's pick, else the api's last used one), so a never-switched tab doesn't share the unscoped key; the old key stays for an install with no workspace list, the card waits for `/me/orgs`, and a 404 or 409 refusal clears the pass for that route only.
   - Deferred: Unlink counting only configured providers needs `relay_unlink_identity` to learn the install's providers, a function change with its own decision.
 - **Why:** each page now acts on, and announces, the state the person sees.
 - **Trade-off:** the wrong-account invite still needs two steps (sign out, sign in) rather than one button, and the eval editor's fields stay focusable but read-only while saving.
