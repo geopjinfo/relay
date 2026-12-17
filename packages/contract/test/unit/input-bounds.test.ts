@@ -4,6 +4,7 @@ import { GatewayKeyInput } from '../../src/gateway-keys.js';
 import { SubjectErasureRequest } from '../../src/retention.js';
 import { SampleCreateRequest } from '../../src/samples.js';
 import { PutSecretRequest } from '../../src/secrets.js';
+import { flagsNeeded } from '../../src/template-manifest.js';
 import { WaitEventRequest } from '../../src/waitpoints.js';
 import { WorkflowDefinition } from '../../src/workflows.js';
 
@@ -70,5 +71,16 @@ describe('contract input bounds', () => {
     const deep = req(nested(8_000));
     expect(deep.success).toBe(false);
     expect(deep.error?.issues[0]?.message).toContain('nested');
+  });
+
+  it('REQ-469: ai_cache and ai_routes add the flags publish checks them under', () => {
+    const needed = flagsNeeded({
+      trigger: { type: 'manual' },
+      nodes: [],
+      ai_cache: true,
+      ai_routes: { ask: 'support' },
+    }).map((n) => n.flag);
+    expect(needed).toEqual(['RELAY_AI_CACHE', 'RELAY_PROVIDER_CONNECTIONS']);
+    expect(flagsNeeded({ trigger: { type: 'manual' }, nodes: [] })).toEqual([]);
   });
 });
