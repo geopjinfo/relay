@@ -174,10 +174,16 @@ export function Field(props: {
   // Cancel goes back to the button; an insert puts focus in the field, after the data.
   const [back, setBack] = useState(true);
   const [caret, setCaret] = useState<{ at: number; n: number } | null>(null);
+  const changeData = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (caret === null) return;
-    box.current?.focus();
-    box.current?.setSelectionRange(caret.at, caret.at);
+    // A field that now only reads data draws no input, and Insert data may be gone with it.
+    if (box.current === null) {
+      changeData.current?.focus();
+      return;
+    }
+    box.current.focus();
+    box.current.setSelectionRange(caret.at, caret.at);
   }, [caret]);
   // Inserting or removing data is its own undo step. Typing before it already ended, since
   // reaching the button or chip took focus out of the field; the round ends again after it.
@@ -190,16 +196,9 @@ export function Field(props: {
   // mixed with data, data a step can't read, and JSON stay the field to type in.
   const simple = useView() === 'simple';
   const [typing, setTyping] = useState(false);
-  const loneOf = (text: string) => {
-    const parts = data === undefined || field.kind === 'json' ? [] : templateParts(text);
-    const first = parts.length === 1 ? parts[0] : undefined;
-    return first?.kind === 'ref' ? first : null;
-  };
-  const dataOnly = (text: string): boolean => {
-    const ref = loneOf(text);
-    return simple && !typing && ref !== null && data?.state(ref) === 'ok';
-  };
-  const lone = loneOf(shown.text);
+  const parts = data === undefined || field.kind === 'json' ? [] : templateParts(shown.text);
+  const first = parts.length === 1 ? parts[0] : undefined;
+  const lone = first?.kind === 'ref' ? first : null;
   const asData = simple && !typing && lone !== null && data?.state(lone) === 'ok';
   const common = {
     id,
@@ -328,6 +327,7 @@ export function Field(props: {
           </output>
           <div className="flex flex-wrap gap-1">
             <Button
+              ref={changeData}
               variant="secondary"
               className="px-2! py-0.5! text-xs"
               onClick={() => {
@@ -394,8 +394,7 @@ export function Field(props: {
             onPick={(path) => {
               const at = picking ?? { start: shown.text.length, end: shown.text.length };
               const next = insertRef(shown.text, at.start, at.end, path);
-              // With no input drawn after the pick, focus goes back to the button that opened it.
-              setBack(dataOnly(next.text));
+              setBack(false);
               setPicking(null);
               replace(next.text, next.caret);
             }}
