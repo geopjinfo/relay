@@ -76,6 +76,19 @@ describe('insight wording check', () => {
     }
   });
 
+  it('REQ-599: refuses a minus sign the facts do not hold, and keeps the unsigned figure', () => {
+    const plain = { ...insights, week_micros: '12000000' };
+    expect(checkWording(plain, 'AI spend was $12.00.')).toMatchObject({ ok: true });
+    for (const text of [
+      'AI spend was -$12.00.',
+      'AI spend was \u2212$12.00.',
+      'AI spend was $12.00, a change of -23%.',
+      'AI spend was $12.00 over -42 calls.',
+    ]) {
+      expect(checkWording(plain, text).ok, text).toBe(false);
+    }
+  });
+
   it('REQ-599: refuses an empty, overlong or marked-up answer, or one without the week spend', () => {
     expect(checkWording(insights, '  ')).toEqual({ ok: false, reason: 'empty' });
     expect(checkWording(insights, `$12.35 ${'a'.repeat(MAX_WORDED_CHARS)}`)).toEqual({

@@ -112,10 +112,12 @@ function allowedFigures(i: AiInsights, known: readonly string[]): Set<string> {
 const withoutNames = (text: string, known: readonly string[]): string =>
   known.reduce((t, n) => t.split(n).join(' '), text);
 
-// A date, an amount, a percentage or a plain number, with thousands commas allowed.
+// A date, an amount, a percentage or a plain number, with thousands commas allowed. A leading
+// minus is part of the figure, so "-$12.00" never passes for "$12.00"; after a letter or digit
+// it is a hyphen ("gpt-4o", "1-2"), not a sign.
 const FIGURE =
-  /\d{4}-\d{2}-\d{2}|\$\s?\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s?%|\d[\d,]*(?:\.\d+)?/g;
-const normalise = (figure: string): string => figure.replace(/[\s,]/g, '');
+  /\d{4}-\d{2}-\d{2}|(?:(?<![A-Za-z0-9])[-\u2212])?(?:\$\s?\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s?%|\d[\d,]*(?:\.\d+)?)/g;
+const normalise = (figure: string): string => figure.replace(/[\s,]/g, '').replace('\u2212', '-');
 
 // Shown as plain text everywhere, but a link or markup in it would still read as one: tags,
 // emphasis, a scheme, www., or a domain followed by a path or a common top-level domain.
