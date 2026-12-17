@@ -49,14 +49,15 @@ const REASONS = ['Not within policy', 'Need more information', 'Duplicate'] as c
 
 const STEP_TEXT: Readonly<Record<Decision, (id: string) => string>> = {
   approve: (id) =>
-    `Confirm approving ${id}. The run continues past this gate when a worker picks it up.`,
+    `Confirm approving ${id}. Once the required approvals are recorded, the run continues past this gate when a worker picks it up.`,
   reject: (id) =>
     `Rejecting ${id}. Give a reason, then confirm. The run stops here and ends as cancelled.`,
 };
 
 // The Simple view (REQ-359) leaves the approval id and the worker out.
 const SIMPLE_STEP_TEXT: Readonly<Record<Decision, string>> = {
-  approve: 'Confirm approving this request. The run carries on past this step in a moment.',
+  approve:
+    'Confirm approving this request. Once the required approvals are recorded, the run carries on past this step in a moment.',
   reject: 'Give a reason, then confirm rejecting. The run stops here and ends as cancelled.',
 };
 

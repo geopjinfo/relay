@@ -155,15 +155,17 @@ export function nextStepText(
 ): string | null {
   const gate = definition.nodes.find((n) => n.id === approval.node_id);
   if (gate === undefined) return null;
+  // A quorum gate stays pending after one approve, so the step waits on every required vote.
   const reject = 'Reject and the run ends as cancelled.';
+  const quorum = 'once the required approvals are recorded';
   const nextId = gate.next ?? null;
-  if (nextId === null) return `Approve and the run finishes here. ${reject}`;
+  if (nextId === null) return `Approve and the run finishes here ${quorum}. ${reject}`;
   const next = definition.nodes.find((n) => n.id === nextId);
   if (simple || next === undefined) {
-    return `Approve and the run goes on to the step ${simple ? plainStepName(nextId) : nextId}. ${reject}`;
+    return `Approve and the run goes on to the step ${simple ? plainStepName(nextId) : nextId} ${quorum}. ${reject}`;
   }
   const seq = String(approval.step_seq + 1);
-  return `Approve and the run goes on to ${nextId} (${next.type}) as step ${seq}. ${reject}`;
+  return `Approve and the run goes on to ${nextId} (${next.type}) as step ${seq} ${quorum}. ${reject}`;
 }
 
 /**

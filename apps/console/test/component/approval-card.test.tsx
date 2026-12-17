@@ -363,7 +363,7 @@ describe('approval card in the Simple view (REQ-359)', () => {
     await openCard('apr_1', world([a1, a2]));
     await user.click(within(bar()).getByRole('button', { name: 'Approve' }));
     expect(live()).toHaveTextContent(
-      'Confirm approving this request. The run carries on past this step in a moment.',
+      'Confirm approving this request. Once the required approvals are recorded, the run carries on past this step in a moment.',
     );
     expect(within(bar()).getByText(/^Confirm approving this request/)).toBeVisible();
     await user.click(within(bar()).getByRole('button', { name: 'Confirm approve' }));
