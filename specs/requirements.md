@@ -559,7 +559,7 @@ Criteria from SAD §13.1 (cross-cutting concerns). Entries still marked proposal
 - The api and the worker parse env with Zod once at startup. A missing or invalid variable stops the process with a non-zero exit and a message naming the variable, before any port opens or any job is claimed.
 - `RELAY_DEMO_TOKEN=change-me` is refused when `NODE_ENV` isn't `development`.
 - Every key in each app's Zod config schema appears in `.env.example` as a `KEY=` line, or `# KEY=` when left unset; a unit test reads both and fails on a missing key (SAD §13 env schema).
-- The worker's `WORKER_DRAIN_MS`, `HTTP_TIMEOUT_MS` and `AI_TIMEOUT_MS` above 2,147,483,647 ms, the longest delay Node's timers take, stop the worker at startup, like the api's `API_DRAIN_MS` and `AI_TIMEOUT_MS` (REQ-073).
+- The worker's `WORKER_DRAIN_MS`, `WORKER_POLL_MS`, `WORKER_LEASE_MS`, `WORKER_HEARTBEAT_MS`, `HTTP_TIMEOUT_MS` and `AI_TIMEOUT_MS` above 2,147,483,647 ms, the longest delay Node's timers take, stop the worker at startup, like the api's `API_DRAIN_MS` and `AI_TIMEOUT_MS` (REQ-073).
 
 ### REQ-071 Strict request bodies and body limit (G, AC §2, SAD §11, §13.1.7, CODING_STANDARDS §7)
 - An unknown key in a request object whose shape we own (the trigger envelope, the definition's top level, `trigger`, `limits` and each node) is rejected with a 4xx in the contract error shape.
