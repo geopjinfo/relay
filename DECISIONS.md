@@ -10830,3 +10830,18 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the same targeted upgrade D-1965 used keeps the base digest pinned and changes only the patched packages.
 - **Trade-off:** the step now has two reasons to exist; its TODO names both versions to wait for before dropping it.
 
+## D-3479 Builder canvas, clipboard and call_operation edges (#1623)
+- **Date:** 2026-12-17
+- **Context:** a set of minor builder defects: layout saves that one long step id, one far-moved card or escaped note text could block; an opening view and Tidy that ignored saved places and selection; focus and undo gaps in the Groups and Notes lists; a timed zoom announcement; clips that pasted orphaned steps or copied what paste refuses; and `call_operation` re-picks that dropped or kept the wrong values.
+- **Decision:**
+  - `uiFor` leaves out a step whose id is over the sidecar's 200-character key limit; the step keeps its automatic place, and the contract is unchanged.
+  - Every landed position, drag or arrow key, step or note, is clamped to the contract's +/-1,000,000 before it is drawn and recorded (`withinLayout`).
+  - A note's cost against `NOTES_TEXT_BUDGET` is the larger of its characters and its JSON-escaped UTF-8 bytes / 3, so the 80,000 budget bounds the stored notes at 240,000 bytes; the Notes list refuses an edit that would overrun.
+  - The opening view and Tidy work from the drawn positions and keep note and step selection; Ungroup focuses a neighbouring group name or the Groups heading.
+  - Notes get the same `typingRound` undo key as other fields, ended on blur.
+  - The zoom announcement waits for the React Flow promise of the move; a counter drops an older move's or an unmounted toolbar's answer.
+  - `parseClip` refuses a clip with a step unreachable from its first; `copyRefusal` runs the paste checks at copy time and the editor shows the reason instead of writing the clipboard.
+  - `pickOperation` keeps header values case-insensitively under the new operation's spelling, and keeps `auth` only when the old and new operations' first servers share an origin (an unreadable old operation counts as different); `authOptions` skips an alternative with two needs on one header.
+  - `inferSchema` leaves an array over 100 items untyped; `indentText` starts at 0 for a caret at 0; `membersOf` appends in place.
+- **Why:** each fix keeps the console inside limits the api already enforces, or makes the canvas behave the way its other paths already do.
+- **Trade-off:** the origin check is conservative: a connection that allows both origins is still dropped and must be chosen again. Long CJK step names can still fill the layout with 1,000 steps; that needs a per-label budget, left for later. The zoom announcement change has no new test, since jsdom cannot delay React Flow's queued fit.
