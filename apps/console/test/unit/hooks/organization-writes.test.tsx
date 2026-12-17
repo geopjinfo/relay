@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { AccessPolicyWrite } from '@relay/contract';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { queryKeys } from '../../../src/hooks/query-keys.js';
@@ -54,8 +55,8 @@ describe('organization writes (REQ-449)', () => {
 
 describe('access policy save (REQ-729)', () => {
   it('REQ-729: a read that answers after the save never puts the old policy back', async () => {
-    const OLD = { mode: 'invite_only', domains: [], default_role: 'viewer' };
-    const NEW = { mode: 'anyone', domains: [], default_role: 'editor' };
+    const OLD: AccessPolicyWrite = { mode: 'invite_only', domains: [], default_role: 'viewer' };
+    const NEW: AccessPolicyWrite = { mode: 'anyone', domains: [], default_role: 'editor' };
     const reads = [heldResponse(), heldResponse()];
     const h = hookHarness({
       'GET /settings/access': () => reads.shift()?.promise ?? json(200, OLD),
