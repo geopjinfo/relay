@@ -1,3 +1,5 @@
+import { LONE_SURROGATE } from './json-object.js';
+
 /**
  * The eval suite save rules (REQ-283), with no zod: EvalSuiteSave (full Zod) and its console twin
  * in eval-suite-save (Zod Mini) both build from these, so a limit or message changes in one place.
@@ -31,11 +33,6 @@ export const EVAL_SUITE_MESSAGES = Object.freeze({
 });
 
 export const utf8Bytes = (s: string): number => new TextEncoder().encode(s).length;
-
-const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
-
-/** UTF-8 turns an unpaired surrogate into U+FFFD, so such a string never round-trips as bytes. */
-export const hasLoneSurrogate = (s: string): boolean => LONE_SURROGATE.test(s);
 
 /**
  * Whether a string or key anywhere in `value` holds NUL or an unpaired surrogate. Postgres refuses

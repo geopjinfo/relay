@@ -50,7 +50,7 @@ export const GatewayKeyInput = z.strictObject({
   rpm_limit: z.int().min(1).max(10_000),
   monthly_budget_micros: z
     .string()
-    .regex(/^\d{1,13}$/)
+    .regex(/^\d{1,13}$/, { abort: true })
     .refine((v) => BigInt(v) <= 1_000_000_000_000n, { error: 'at most 1000000000000 micros' }),
 });
 export type GatewayKeyInput = z.infer<typeof GatewayKeyInput>;

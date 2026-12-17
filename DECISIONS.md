@@ -11158,3 +11158,20 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Deferred: keeping enum answers over 200 characters in the drift denominator needs a stored stand-in or a wider `ai_enum_daily.value` (0126 caps it at 200) and changes the rollup an existing test pins; one snapshot for audit verification needs a repeatable-read unit of work, which the unit of work does not offer today.
 - **Why:** each fix reads or locks what the answer depends on in one place, using a lock or statement shape a sibling path already uses, with no migration.
 - **Trade-off:** an import now waits for an org creation or rename holding one of its addresses, and an org creation at the import's own slug can deadlock with it, which Postgres resolves by failing one side; a grant waits for an in-flight delete of its member or workflow.
+
+## D-3505 Contract input bounds, narration and undo read-back
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects in `@relay/contract`: limits that disagreed with what other schemas accept, refinements that threw or let through input the store then changes or refuses, and two helpers that mishandled unusual keys and values.
+- **Decision:**
+  - `GET /events` drops the 100-character cap on `workflow_id`, so the filter takes every id a definition takes; capping workflow ids at create would break existing workflows.
+  - The gateway key budget's digit regex aborts, so `BigInt` never sees a non-numeric string.
+  - Secret values and erasure subjects refuse unpaired surrogates, through one `LONE_SURROGATE` pattern in `json-object.ts` that the knowledge base and eval suite rules now share.
+  - Sample data and wait payloads refuse nesting past `USAGE_JSON_MAX_DEPTH` (64): Node 26's `JSON.stringify` copes with the depths the byte caps allow, but Postgres jsonb refuses about 32,000 levels with a stack depth error.
+  - `TEMPLATE_FLAGS` gains `ai_cache` (`RELAY_AI_CACHE`) and `ai_routes` (`RELAY_PROVIDER_CONNECTIONS`) rows with their publish options.
+  - A stored workspace template has the flags its definition needs merged into `requires` when read, so a row saved before those rows existed still parses and is hidden while its flag is off; no data migration, since the rule can grow again and a read-time merge covers every later row too.
+  - `stepIdempotency` returns null for an `http_request` whose method is exactly `GET`, the planner's read rule.
+  - Narration's template pattern excludes `{` inside a ref, as the engine's does, which makes it linear; object and array enum choices are shown as JSON.
+  - `readUndoHandler` builds its results from entries, so a `__proto__` node id or param stays an own key.
+  - Deferred: Slack button values and simulator node ids keep their 200-character caps. Slack limits a button value to 2,000 characters, so it can't take every id, and the graded OpenAPI document pins `stop_after`'s `maxLength`; matching them means capping node ids at publish, a product decision.
+- **Why:** each schema now refuses at validation what storage or a later step would otherwise turn into a 500, a stuck waitpoint or silently changed data.
+- **Trade-off:** a sample or wait payload more than 64 levels deep that Postgres could store is now refused; the webhook delivery filter keeps its own 100-character `workflow_id` cap for now.

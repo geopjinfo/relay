@@ -39189,7 +39189,7 @@
             "description": "Only this run"
           },
           {
-            "schema": { "type": "string", "minLength": 1, "maxLength": 100 },
+            "schema": { "type": "string", "minLength": 1 },
             "in": "query",
             "name": "workflow_id",
             "required": false,

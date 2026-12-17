@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   REDACTED,
+  RedactedDefinition,
   TemplateManifest,
   WORKSPACE_TEMPLATE_BYTES,
   WORKSPACE_TEMPLATE_SAMPLES_MAX,
@@ -166,9 +167,25 @@ export function scrubParams(
 const sha256 = (value: unknown): string =>
   createHash('sha256').update(canonicalJson(value)).digest('hex');
 
+/**
+ * A stored manifest with the flags its definition needs added to `requires`: a row saved before a
+ * `TEMPLATE_FLAGS` rule existed lacks that flag, and must stay readable and hidden while it is off.
+ */
+function withNeededFlags(manifest: unknown): unknown {
+  if (typeof manifest !== 'object' || manifest === null || Array.isArray(manifest)) return manifest;
+  const definition = RedactedDefinition.safeParse(Reflect.get(manifest, 'definition'));
+  if (!definition.success) return manifest;
+  const stored: unknown = Reflect.get(manifest, 'requires');
+  // A present but malformed list stays as stored, so the parse below still fails on it.
+  if (stored !== undefined && (!Array.isArray(stored) || stored.length === 0)) return manifest;
+  const kept: readonly unknown[] = stored ?? [];
+  const requires = [...new Set([...kept, ...flagsNeeded(definition.data).map((f) => f.flag)])];
+  return requires.length === 0 ? manifest : { ...manifest, requires };
+}
+
 /** A stored manifest; one that no longer parses is a bug worth a loud failure. */
 function manifestOf(row: WorkspaceTemplateRow): WorkspaceTemplateView {
-  const parsed = TemplateManifest.safeParse(row.manifest);
+  const parsed = TemplateManifest.safeParse(withNeededFlags(row.manifest));
   if (!parsed.success) throw new Error(`workspace template ${row.id} holds an invalid manifest`);
   return { ...row, manifest: parsed.data };
 }

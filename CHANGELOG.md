@@ -31,6 +31,14 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - A schedule's "Next times" list moves on as its times pass, and a new cron or zone counts from when it is set rather than from when the trigger panel opened (REQ-329, D-3482, #1623).
 - An imported operation step shows "Sent once" from its connection only after the operation's server is read, so a vendor that may repeat the call is never shown as sent once while it loads (REQ-480, REQ-494, D-3482, #1623).
 - The publish estimate counts the longest way through a loop when a step is first reached inside it, and its AI calls and cost lines say a step the worker retries calls the model, and costs, again (REQ-373, D-3482, #1623).
+- `GET /events` now takes a `workflow_id` filter of any length, so a workflow with an id over 100 characters can be filtered on (REQ-235, D-3505, #1625).
+- Creating a gateway key with a non-numeric `monthly_budget_micros` answers 400 instead of failing with a server error (REQ-423, D-3505, #1625).
+- A secret value or an erasure subject holding an unpaired surrogate is refused with 400 instead of being stored or matched as U+FFFD (REQ-223, REQ-267, D-3505, #1625).
+- Sample data and wait event payloads nested more than 64 levels deep are refused with 400 instead of failing to store, which left a delivered waitpoint pending (REQ-334, REQ-284, D-3505, #1625).
+- A saved template that uses `ai_cache` or `ai_routes` now requires `RELAY_AI_CACHE` or `RELAY_PROVIDER_CONNECTIONS`, so the gallery hides it when that flag is off instead of listing a template that can't simulate; one saved before this change is read the same way, rather than failing the whole gallery (REQ-507, D-3505, #1625).
+- The builder no longer shows an idempotency badge on an `http_request` GET, which sends no key (REQ-480, D-3505, #1625).
+- Workflow narration stays fast on text with long runs of opening braces, shows object and array enum choices as JSON, and no longer fails on an enum value like `{"toString":0}` (REQ-327, D-3505, #1625).
+- Reading saved undo actions back keeps one for a node whose id is `__proto__` (REQ-583, D-3505, #1625).
 - A provider connection call that meets a bare 404 from a gateway or proxy without the route now reports the gateway as unavailable instead of "Connection not found"; only the gateway's own `not_found` means the connection or key is missing (REQ-411, D-3463, #1621).
 - Org SSO sign-in sends the browser back to the sign-in page with `sso_unavailable` when the domain lookup fails, instead of answering with a JSON error (REQ-736, D-3463, #1621).
 - The decisions log and its CSV export keep microseconds in the `from` and `to` bounds, so two bounds within one millisecond no longer make an empty range (REQ-371, D-3463, #1621).

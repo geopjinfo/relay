@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { QueryInt, Timestamp } from './common.js';
-import { hasLoneSurrogate } from './eval-suite-rules.js';
+import { LONE_SURROGATE } from './json-object.js';
 
 /**
  * A secret's name (REQ-223): a letter, then letters, digits and `_`, at most 64 characters, the
@@ -30,7 +30,7 @@ export const PutSecretRequest = z.strictObject({
     .string()
     .min(1)
     .max(SECRET_VALUE_MAX)
-    .refine((v) => !hasLoneSurrogate(v), 'must not hold an unpaired surrogate'),
+    .refine((v) => !LONE_SURROGATE.test(v), { error: 'value must not hold an unpaired surrogate' }),
 });
 export type PutSecretRequest = z.infer<typeof PutSecretRequest>;
 

@@ -550,4 +550,42 @@ describe('workspace templates in the gallery (REQ-345 part two)', () => {
     expect(shipped.every((t) => t.source === undefined)).toBe(true);
     expect((await call(galleryOnly, 'GET', '/templates/gold_hidden')).statusCode).toBe(404);
   }, 20_000);
+
+  it('REQ-507: a template saved before ai_cache needed a flag still reads, and is hidden while RELAY_AI_CACHE is off', async () => {
+    const manifest = await saveAs('wf_tpl_legacy', 'gold_legacy');
+    // Stored as save wrote it then: ai_cache kept, `requires` derived without it.
+    const legacy = {
+      ...manifest,
+      requires: undefined,
+      id: 'gold_legacy_cache',
+      definition: { ...manifest.definition, ai_cache: true },
+    };
+    await prod.tdb.pool.query(
+      `INSERT INTO workspace_templates
+         (workspace_id, id, name, manifest, manifest_sha256, source_workflow_id)
+       VALUES ('ws_default', 'gold_legacy_cache', 'Legacy', $1, $2, 'wf_tpl_legacy')`,
+      [JSON.stringify(legacy), '0'.repeat(64)],
+    );
+    try {
+      const ids = (await gallery(prod)).map((t) => t.id);
+      expect(ids).toContain('gold_legacy');
+      expect(ids).not.toContain('gold_legacy_cache');
+      expect((await call(prod, 'GET', '/templates/gold_legacy_cache')).statusCode).toBe(404);
+      const saved = await call(prod, 'GET', '/workspace-templates');
+      expect(saved.statusCode, saved.body).toBe(200);
+      expect(
+        WorkspaceTemplateList.parse(JSON.parse(saved.body)).templates.map((t) => t.id),
+      ).toContain('gold_legacy_cache');
+      const read = await call(prod, 'GET', '/workspace-templates/gold_legacy_cache');
+      expect(read.statusCode, read.body).toBe(200);
+      expect(WorkspaceTemplate.parse(JSON.parse(read.body)).manifest.requires).toContain(
+        'RELAY_AI_CACHE',
+      );
+    } finally {
+      await prod.db
+        .deleteFrom('workspace_templates')
+        .where('id', '=', 'gold_legacy_cache')
+        .execute();
+    }
+  }, 20_000);
 });
