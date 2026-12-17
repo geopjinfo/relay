@@ -10731,3 +10731,19 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the same split as D-3432: the 20 test proofs by `pnpm proof:update` on the cut commit `4fd3f55e`; the graded gate and `req:coverage --strict` on `99e75959`, the v2.0.3 code one commit before the cut; the ignores-key drill on `4fd3f55e` against the loopback stand-in. All dated 2026-12-17.
 - **Why:** D-3432's reasons still hold, and one recipe per release keeps the published dates and commits comparable.
 - **Trade-off:** as in D-3432, the gate record names a commit one before the tag, and the Stripe row keeps its 2026-12-09 run.
+
+## D-3503 Client edge cases: bounded feed subscription, embedder checks, SMTP and HTTP answers
+- **Date:** 2026-12-17
+- **Context:** a pass over the Redis feed and the outbound clients in `packages/clients` found twelve edge cases where an answer was misread or a wait had no end.
+- **Decision:**
+  - The Redis feed bounds each tick's wait for SUBSCRIBE by the command timeout and keeps the one attempt for the next tick, so a late answer adds no second listener; `stop()` aborts the wait first.
+  - `exchange` keeps the answer's status on an error while reading its body, and the embedder books the fallback token estimate for such a 2xx before rethrowing; a repeated embedding index is refused.
+  - The embeddings base URL is checked on `href` for `?` and `#`, the same rule as the api's `hasQueryOrFragment`, which `packages/clients` can't import.
+  - Strict structured output also requires no `anyOf` at the root.
+  - Opening a recordings file ends a last line that parses as JSON with a newline and truncates one that doesn't, the same rule the loader applies.
+  - The Stripe preview's `credit` sums negative lines whose `parent.subscription_item_details.proration` is true.
+  - SMTP: EMESSAGE on DATA without a reply code, and EPROTOCOL on the session other than an invalid greeting, are transient `upstream_invalid_response`; everything else without a code stays `invalid_request`.
+  - `exchange` keeps a JSON media type (`application/json` or `+json`) the request names and replaces any other; a 304 skips the declared-length check; the guarded fetch gives a 205 a null body.
+  - The MCP client counts a size-cap failure on the GET stream against the pending request; dropped GET streams and its 405 stay untracked.
+- **Why:** each was a real misread: a shutdown that waited out its deadline, a usage total missing a charged batch, a send recorded as never made, or a valid answer refused.
+- **Trade-off:** SMTP stays code-based: a failure nodemailer gives with no command is still read as a refusal before sending, since its pre-connect checks report that way. An oversized message on the MCP GET stream that isn't the pending reply now also names `response_too_large`.
