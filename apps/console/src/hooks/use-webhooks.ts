@@ -12,7 +12,9 @@ import {
   testWebhook,
   updateWebhook,
 } from '../api/endpoints.js';
+import { POLLED, useLive } from '../app/live.js';
 import { WEBHOOK_SECRET_ISSUANCE } from '../app/settings.js';
+import { LIST_POLL_MS, pollInterval } from './polling.js';
 import { queryKeys } from './query-keys.js';
 
 export type WebhookChange =
@@ -113,8 +115,15 @@ export function useWebhookWrites<Visit>(handlers: {
 /** One webhook's recent deliveries, filtered by state. */
 export function useWebhookDeliveries(id: string, state: WebhookDelivery['state'] | '') {
   const { client } = useApi();
+  const live = useLive();
   return useQuery({
     queryKey: queryKeys.webhookDeliveries(id, state),
     queryFn: ({ signal }) => listWebhookDeliveries(client, id, state, signal),
+    // A worker settles a pending delivery after the list was read, so it reads again until none is.
+    refetchInterval: (query) =>
+      query.state.data?.some((d) => d.state === 'pending') === true
+        ? pollInterval(LIST_POLL_MS, live, query.state)
+        : false,
+    meta: POLLED,
   });
 }

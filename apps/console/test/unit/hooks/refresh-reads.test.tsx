@@ -1,0 +1,114 @@
+// @vitest-environment jsdom
+import type { WebhookDelivery, WorkspaceMember } from '@relay/contract';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useMemberChange } from '../../../src/hooks/use-members.js';
+import { useRunVersion } from '../../../src/hooks/use-runs.js';
+import { useTemplates } from '../../../src/hooks/use-templates.js';
+import { useWebhookDeliveries } from '../../../src/hooks/use-webhooks.js';
+import { useSaveWorkspaceTemplate } from '../../../src/hooks/use-workspace-templates.js';
+import { json } from '../../support/fake-api.js';
+import { hookHarness } from '../../support/hook-harness.js';
+import { TEST_SESSION } from '../../support/render.js';
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  window.sessionStorage.clear();
+});
+
+const reads = (calls: { method: string; path: string }[], path: string): number =>
+  calls.filter((c) => c.method === 'GET' && c.path === path).length;
+
+describe('reads that a change or a new visit outdates', () => {
+  it('REQ-374: each visit to a run page reads the serving version again', async () => {
+    const h = hookHarness({
+      'GET /runs/run_1/version': () =>
+        json(200, {
+          run_id: 'run_1',
+          workflow_id: 'wf_1',
+          workflow_version: 1,
+          current_version: 1,
+        }),
+    });
+    const first = renderHook(() => useRunVersion('run_1'), { wrapper: h.wrapper });
+    await waitFor(() => {
+      expect(first.result.current.isSuccess).toBe(true);
+    });
+    first.unmount();
+    renderHook(() => useRunVersion('run_1'), { wrapper: h.wrapper });
+    await waitFor(() => {
+      expect(reads(h.calls, '/runs/run_1/version')).toBe(2);
+    });
+  });
+
+  it('REQ-345: saving a template reads the gallery again', async () => {
+    const h = hookHarness({
+      'GET /templates': () => json(200, { templates: [] }),
+      'POST /workspace-templates': () => json(201, { id: 'tpl_1', name: 'Mine' }),
+    });
+    const { result } = renderHook(
+      () => ({ gallery: useTemplates(), save: useSaveWorkspaceTemplate() }),
+      { wrapper: h.wrapper },
+    );
+    await waitFor(() => {
+      expect(result.current.gallery.isSuccess).toBe(true);
+    });
+    await act(() =>
+      result.current.save.mutateAsync({
+        workflow_id: 'wf_1',
+        template_id: 'mine',
+        preview_sha256: 'a'.repeat(64),
+      }),
+    );
+    await waitFor(() => {
+      expect(reads(h.calls, '/templates')).toBe(2);
+    });
+  });
+
+  it('REQ-435: changing one’s own role reads the session again, so the shell follows it', async () => {
+    const me: WorkspaceMember = {
+      user_id: TEST_SESSION.user.id,
+      email: TEST_SESSION.user.email,
+      role: 'admin',
+    } as WorkspaceMember;
+    const h = hookHarness({
+      [`PATCH /workspace/members/${me.user_id}`]: () => new Response(null, { status: 204 }),
+      'GET /auth/methods': () => json(200, { local: true, oidc: false }),
+      'GET /auth/session': () => json(200, { ...TEST_SESSION, workspace_role: 'viewer' }),
+    });
+    const done = vi.fn();
+    const { result } = renderHook(() => useMemberChange(done), { wrapper: h.wrapper });
+    await act(() => result.current.mutateAsync({ member: me, role: 'viewer' }));
+    const now = h.sessions.get();
+    expect(now.status === 'signed_in' && now.session.workspace_role).toBe('viewer');
+    expect(done).toHaveBeenCalledOnce();
+  });
+
+  it('REQ-237: an open delivery list reads again while a delivery is pending', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const pending = {
+      id: 'msg_1',
+      event_type: 'webhook.test',
+      event_id: '1',
+      state: 'pending',
+      attempts: 0,
+      next_attempt_at: null,
+      last_attempt_at: null,
+      last_status: null,
+      last_error: null,
+      delivered_at: null,
+      created_at: '2026-12-17T09:00:00.000Z',
+    } satisfies WebhookDelivery;
+    const path = '/webhooks/wh_1/deliveries?limit=100';
+    const h = hookHarness({ [`GET ${path}`]: () => json(200, { deliveries: [pending] }) });
+    const { result } = renderHook(() => useWebhookDeliveries('wh_1', ''), {
+      wrapper: h.wrapper,
+    });
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    await act(() => vi.advanceTimersByTimeAsync(6_000));
+    expect(reads(h.calls, path)).toBeGreaterThan(1);
+  });
+});

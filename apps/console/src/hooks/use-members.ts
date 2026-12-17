@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
+import { use, useCallback, useMemo } from 'react';
 import type {
   InviteCreated,
   InviteWrite,
@@ -8,8 +8,10 @@ import type {
   WorkspaceRole,
 } from '@relay/contract';
 import { useApi } from '../api/api-context.js';
+import { probeSession } from '../api/session-probe.js';
 import { actorName, type ActorType } from '../app/actor-name.js';
 import { MEMBER_INVITATION } from '../app/settings.js';
+import { SessionsContext } from '../app/shell.js';
 import { useSessionUserId } from '../app/use-signed-in.js';
 import { queryKeys } from './query-keys.js';
 
@@ -51,6 +53,15 @@ export function useActorName(enabled = true): (id: string | null, type?: ActorTy
 export function useMemberChange(done: (change: MemberChange) => void) {
   const { client } = useApi();
   const cache = useQueryClient();
+  const sessions = use(SessionsContext);
+  // The shell reads the role from the session, so a change to one's own membership rereads it.
+  const rereadSession = async (userId: string): Promise<void> => {
+    const now = sessions?.get();
+    if (now?.status !== 'signed_in' || now.session.user.id !== userId) return;
+    const state = await probeSession(client);
+    // An api out of reach keeps the session as it was; every request is still checked.
+    if (state.status !== 'token_only') sessions?.set(state);
+  };
   return useMutation({
     mutationFn: async ({ member, role }: MemberChange) => {
       const path = `${MEMBERS}/${encodeURIComponent(member.user_id)}`;
@@ -65,6 +76,7 @@ export function useMemberChange(done: (change: MemberChange) => void) {
       await Promise.all([
         cache.invalidateQueries({ queryKey: queryKeys.members() }),
         cache.invalidateQueries({ queryKey: queryKeys.audit() }),
+        rereadSession(change.member.user_id),
       ]);
       done(change);
     },
