@@ -539,6 +539,7 @@ function WebhookManagement({
           }
           onSave={(body) => {
             trigger.current = null;
+            undo.withdraw();
             issue.mutate({ kind: 'create', body });
           }}
         />

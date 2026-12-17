@@ -1998,6 +1998,40 @@ it('REQ-362: deleting a webhook withdraws its open Undo', async () => {
   });
 });
 
+it('REQ-362: submitting a new webhook withdraws an open Undo; opening and cancelling keeps it', async () => {
+  const user = userEvent.setup();
+  let webhooks: Webhook[] = [WEBHOOK];
+  renderSignedIn({
+    hash: '#/settings/outbound-webhooks',
+    routes: {
+      'GET /webhooks': () => json(200, { webhooks }),
+      'PATCH /webhooks/whk_1': () => {
+        webhooks = [{ ...WEBHOOK, enabled: false, disabled_reason: 'manual' }];
+        return json(200, webhooks[0]);
+      },
+      'POST /webhooks': () => new Promise<Response>(() => undefined),
+    },
+  });
+  await confirmAction(
+    user,
+    await screen.findByRole('button', { name: 'Disable webhook' }),
+    'Disable',
+  );
+  await toasts().findByRole('button', { name: 'Undo' });
+  await user.click(screen.getByRole('button', { name: 'Add webhook' }));
+  let dialog = screen.getByRole('alertdialog', { name: 'Create webhook endpoint' });
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(toasts().getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Add webhook' }));
+  dialog = screen.getByRole('alertdialog', { name: 'Create webhook endpoint' });
+  await user.type(within(dialog).getByLabelText('Endpoint URL'), 'https://example.test/other');
+  await user.click(within(dialog).getByLabelText('run.failed'));
+  await user.click(within(dialog).getByRole('button', { name: 'Create webhook' }));
+  await waitFor(() => {
+    expect(toasts().queryAllByRole('button', { name: 'Undo' })).toEqual([]);
+  });
+});
+
 it('REQ-362: an Undo that answers after sign-out says nothing to the next person', async () => {
   const user = userEvent.setup();
   let release: () => void = () => undefined;
