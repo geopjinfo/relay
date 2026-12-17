@@ -3480,7 +3480,7 @@ Moves are edits (D-1759):
 - The answer is `application/x-ndjson`, one `SimulationEvent` per line (`step`, `approval`, then exactly one `end` with `succeeded`, `failed`, `cancelled`, `stopped` or `budget_exceeded`). A simulation stops at 500 events, 5 s or 256 KiB and still ends with an `end` line.
 - It writes no row and makes no network call: `packages/sandbox` (shared by the api and the `relay` CLI, D-743) may not import `@relay/db`, `@relay/clients`, `undici`, `pg` or Node's network, file and process modules (lint). One api process runs at most 4 simulations at once; the next gets 429 `rate_limited` with `Retry-After: 1`.
 - The simulated model meets every `allOf` branch and the keywords beside it: the tightest bounds, every required name and each property's schemas together. (D-3458)
-- A fixture answer is held to the step's `max_response_bytes` (`response_too_large`), every executor waits only for the time left in the run's budget, and a byte budget below the 2,048 bytes kept for the end event is refused before the run starts. (D-3508)
+- A fixture answer is held to the step's `max_response_bytes` (`response_too_large`), measured as the real client reads it (a text body by its bytes, no body as 0), every executor waits only for the time left in the run's budget, and a byte budget below the 2,048 bytes kept for the end event is refused before the run starts. (D-3508)
 
 ### REQ-335 Test UX (v2 Must, G7c)
 Depends on REQ-333, REQ-315 and REQ-334. Decisions D-860, D-861.

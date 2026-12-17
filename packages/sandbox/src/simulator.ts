@@ -224,6 +224,9 @@ export type SimulationEnd = Extract<SimulationEvent, { type: 'end' }>;
 type EndStatus = SimulationEnd['status'];
 type EndDetails = Pick<SimulationEnd, 'node_id' | 'error'>;
 
+// A fixture without a body still answers `{}`, but weighs 0 bytes as a real empty answer does.
+const BODYLESS = new WeakSet<OutboundResponse>();
+
 function httpResponse(status: number, body: unknown): Promise<OutboundResponse> {
   if (status < 200 || status > 299) {
     return Promise.reject(
@@ -235,7 +238,10 @@ function httpResponse(status: number, body: unknown): Promise<OutboundResponse> 
       ),
     );
   }
-  return Promise.resolve({ status, body: body === undefined ? {} : body, replayed: false });
+  if (body !== undefined) return Promise.resolve({ status, body, replayed: false });
+  const response: OutboundResponse = { status, body: {}, replayed: false };
+  BODYLESS.add(response);
+  return Promise.resolve(response);
 }
 
 function orderActionResponse(
@@ -342,12 +348,13 @@ function withinSizeLimit(request: OutboundRequest, response: OutboundResponse): 
   const limit = request.maxResponseBytes;
   if (limit === undefined) return response;
   const body = response.body;
+  // The real client reads a text answer as its raw bytes, not as a JSON string literal.
   const size =
     body instanceof Uint8Array
       ? body.byteLength
-      : body === undefined
+      : body === undefined || BODYLESS.has(response)
         ? 0
-        : Buffer.byteLength(JSON.stringify(body), 'utf8');
+        : Buffer.byteLength(typeof body === 'string' ? body : JSON.stringify(body), 'utf8');
   if (size <= limit) return response;
   throw new UpstreamError(
     'response_too_large',

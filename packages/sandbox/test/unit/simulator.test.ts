@@ -7,11 +7,11 @@ import {
   DEFAULT_BUDGET,
   SIMULATED_WORLD_URL,
   simulate,
-  SimulationBudgetError,
   type LiveModel,
   type SimulationEvent,
   type SimulationInput,
 } from '../../src/simulator.js';
+import { SimulationBudgetError } from '../../src/index.js';
 
 vi.mock('../../../../packages/engine/src/schema/json-schema.js', { spy: true });
 
@@ -683,6 +683,21 @@ describe('simulate keeps the worker semantics at the edges (REQ-333)', () => {
       http: { call: { status: 200, body: { x: 1 } } },
     });
     expect(endOf(fits).status).toBe('succeeded');
+  });
+
+  it('REQ-333: a text answer counts its own bytes and an answer without a body counts none', async () => {
+    const text = await run(get({ max_response_bytes: 3 }), {
+      http: { call: { status: 200, body: 'abc' } },
+    });
+    expect(endOf(text).status).toBe('succeeded');
+    const none = await run(get({ max_response_bytes: 1 }), { http: { call: { status: 204 } } });
+    expect(endOf(none).status).toBe('succeeded');
+    const over = await run(get({ max_response_bytes: 2 }), {
+      http: { call: { status: 200, body: 'abc' } },
+    });
+    expect(steps(over)).toMatchObject([
+      { status: 'failed', error: { code: 'response_too_large' } },
+    ]);
   });
 
   it('REQ-572: a listed non-2xx status keeps an explicit null body', async () => {

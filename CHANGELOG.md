@@ -102,8 +102,8 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - AI spend insights read model prices from the same snapshot as the week's spend, and a week or digest date the calendar lacks, such as February 30, is refused as an invalid argument instead of failing in the database (REQ-599, D-3498, #1624).
 - The security page's audit highlights keep denied events outside sign-in when no area is selected (REQ-600, D-3498, #1624).
 - The simulator now fails a fixture answer larger than the step's `max_response_bytes` with `response_too_large`, keeps an explicit `null` body on a status listed in `success_statuses`, and with `stop_after` stops after a step that points back to itself, as a real run would (REQ-333, REQ-572, D-3508, #1625).
-- `simulate()` called directly gives every step only the time left in its budget, refuses a byte budget too small for the end event with `SimulationBudgetError`, and keeps a single end event when the `onEvent` observer throws (REQ-333, REQ-338, D-3508, #1625).
-- The SDK's `defineWorkflow` throws `DefinitionError` for params holding a BigInt, a cycle, a class instance or a non-finite number instead of failing when the definition is sent, and a variable typed with an exported params interface such as `NotifyParams` can be passed to its factory (REQ-503, D-3508, #1625).
+- `simulate()` called directly gives every step only the time left in its budget, refuses a byte budget too small for the end event with `SimulationBudgetError` (exported from `@relay/sandbox`), and keeps a single end event when the `onEvent` observer throws (REQ-333, REQ-338, D-3508, #1625).
+- The SDK's `defineWorkflow` throws `DefinitionError` for params holding a BigInt, a cycle, a class instance or a non-finite number instead of failing when the definition is sent, and a variable typed with an exported params type such as `NotifyParams` can be passed to its factory (REQ-503, D-3508, #1625).
 - `pnpm openapi:update` stamps the generated SDK types with a hash of the same document bytes it generated them from (REQ-228, D-3508, #1625).
 
 ## [v2.0.3] - 2026-12-17

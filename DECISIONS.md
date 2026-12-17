@@ -11327,13 +11327,13 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Date:** 2026-12-17
 - **Context:** the simulator differed from a real run at several edges: it ignored `max_response_bytes` on simulated answers, turned an explicit `null` body on a listed non-2xx status into `{}`, kept running a self-pointing node past `stop_after`, gave each executor call a fresh full-budget signal, returned an end event larger than a tiny byte budget, and appended a second end event when the observer threw on the first. In the SDK, `structuredClone` let BigInt, cycles and class instances through as params, exported params interfaces could not be passed to their factories, and the generator stamped its output from a second read of the OpenAPI document.
 - **Decision:**
-  - The simulated client applies `max_response_bytes` to the JSON-serialised fixture body after the status check, as the real client does, and keeps an explicit `null` body on a listed status.
+  - The simulated client applies `max_response_bytes` to the fixture body after the status check, as the real client does: a text body counts its raw UTF-8 bytes, a body-less fixture counts 0, anything else its JSON; an explicit `null` body on a listed status is kept.
   - `stop_after` stops unless the step is an agent tool call or an agent turn whose output is `tool_call`; the next node id alone is no longer the signal.
   - Every executor gets `AbortSignal.timeout` of the budget's remaining time, so retries and later steps share one deadline.
-  - `simulate()` throws `SimulationBudgetError` (a `RangeError`) when `maxBytes` is below the 2,048 bytes kept for the end event.
+  - `simulate()` throws `SimulationBudgetError` (a `RangeError`, exported from `@relay/sandbox`) when `maxBytes` is below the 2,048 bytes kept for the end event.
   - `end()` reports an observer failure to `onError` and keeps the recorded outcome.
   - `defineWorkflow` checks params are plain JSON (finite numbers, plain objects and arrays, no cycles; undefined properties are dropped as JSON drops them) before cloning.
-  - Each exported params interface carries a `[param: string]: unknown` index signature.
+  - The exported params shapes (`NotifyParams` and the rest) are type aliases, not interfaces: an alias gets an implicit index signature, so a typed variable goes to its factory while `keyof`, `Omit`, `implements` and excess-property checks keep the named keys; an explicit index signature would have widened all four. The typed-params tests assert this at compile time through `packages/sdk/test/tsconfig.json`, which `pnpm tsc -b` builds.
   - `generate()` reads the document once and hashes those bytes for the stamp.
   - Not reproduced: a node named `__proto__` (outputs are a `Map` read through `Object.fromEntries`, pinned by an existing test).
   - Deferred: a `null` child output in the `children` fixture; it needs the public `POST /sandbox/simulate` schema and its graded OpenAPI shape widened from a JSON object, which a pinned test also states.
