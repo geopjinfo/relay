@@ -44,6 +44,7 @@ it('REQ-238: a denied handler binding counts and warns without exposing the hand
       .spyOn(repositories.workflows, 'publish')
       .mockResolvedValue({ kind: 'changed' });
     vi.spyOn(repositories.workflows, 'get').mockResolvedValue(record);
+    vi.spyOn(repositories.workflows, 'getTriggerTarget').mockResolvedValue(null);
     const securityEvent = vi.fn();
     const log = pino({ level: 'silent' });
     const warn = vi.spyOn(log, 'warn');
@@ -357,6 +358,7 @@ it('REQ-451: a handler binding to a workflow in a project that caps the editor i
       .spyOn(repositories.workflows, 'publish')
       .mockResolvedValue({ kind: 'changed' });
     vi.spyOn(repositories.workflows, 'get').mockResolvedValue(record);
+    vi.spyOn(repositories.workflows, 'getTriggerTarget').mockResolvedValue(null);
     const service = createWorkflowService({
       uow: { transaction: (fn) => fn(repositories) },
       workspaceId: DEFAULT_WORKSPACE_ID,
@@ -1023,6 +1025,83 @@ it('REQ-706: a promoted new workflow gets a server id in multi mode and keeps th
       ['wf_01SERVERPICKED', 'invoice-flow'],
       ['invoice-flow', undefined],
     ]);
+  } finally {
+    await db.destroy();
+  }
+});
+
+it('REQ-705: a handler named by slug is checked against the grant on the workflow it resolves to', async () => {
+  const db = createDb(new Pool());
+  try {
+    const now = new Date(0);
+    const definition: WorkflowRecord['definition'] = {
+      id: 'wf_source',
+      name: 'Source',
+      trigger: { type: 'manual' },
+      entry: 'say',
+      limits: { max_steps: 5, timeout_seconds: 60, max_ai_tokens: 0 },
+      nodes: [
+        {
+          id: 'say',
+          type: 'notify',
+          params: { channel: 'chat', to: '#x', message: 'hi' },
+          next: null,
+        },
+      ],
+      on_failure: { workflow_id: 'alerts' },
+    };
+    const record: WorkflowRecord = {
+      id: 'wf_source',
+      name: 'Source',
+      description: null,
+      status: 'draft',
+      definition,
+      createdAt: now,
+      updatedAt: now,
+      publishedAt: null,
+      publishedVersion: null,
+    };
+    const repositories = createRepositories(db);
+    const publish = vi
+      .spyOn(repositories.workflows, 'publish')
+      .mockResolvedValue({ kind: 'changed' });
+    vi.spyOn(repositories.workflows, 'get').mockResolvedValue(record);
+    const target = vi.spyOn(repositories.workflows, 'getTriggerTarget').mockResolvedValue({
+      id: 'wf_01handler',
+      status: 'published',
+      version: 1,
+      definition: { ...definition, id: 'wf_01handler', on_failure: undefined },
+    });
+    const service = createWorkflowService({
+      uow: { transaction: (fn) => fn(repositories) },
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      catalog: loadCatalog(catalogJson),
+      pageKey: () => null,
+      failureRouting: true,
+    });
+    const actor: Actor = {
+      kind: 'session',
+      sessionId: 'ses_test',
+      userId: 'usr_test',
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      role: 'viewer',
+      grants: new Map([
+        ['wf_source', 'editor'],
+        ['wf_01handler', 'editor'],
+      ]),
+      caps: new Map(),
+    };
+    const result = await service.publish(
+      record.id,
+      pino({ level: 'silent' }),
+      auditSourceOf(actor, null, null),
+      actor,
+      '192.0.2.1',
+    );
+    expect(target).toHaveBeenCalledWith('alerts', 'slug');
+    // Past the grant check, the stubbed publish reports a concurrent change.
+    expect(result).toMatchObject({ ok: false, error: { code: 'workflow_changed' } });
+    expect(publish).toHaveBeenCalledOnce();
   } finally {
     await db.destroy();
   }

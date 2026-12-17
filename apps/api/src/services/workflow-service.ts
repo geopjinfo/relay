@@ -824,9 +824,11 @@ export function createWorkflowService(deps: {
       if (actor === undefined)
         return fail('forbidden', 'Failure handler binding needs a platform actor');
       const action = 'runs:trigger';
+      // Grants key on the stored id, and the router resolves the reference slug first.
+      const target = await repos.workflows.getTriggerTarget(handler.workflow_id, 'slug');
       const verdict = decide(actor, action, {
         workspaceId: workspaceOf(deps.workspaceId),
-        workflowId: handler.workflow_id,
+        workflowId: target?.id ?? handler.workflow_id,
       });
       if (!verdict.allowed) {
         deps.events?.record(
