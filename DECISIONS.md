@@ -11322,3 +11322,18 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** v2.0.3 is cut again at `a753fc8c`, with the backlog entries moved from [Unreleased] into the v2.0.3 section (`f8c3cf56`). The proof follows D-3462's split on the new commits: gate and `req:coverage --strict` on `a753fc8c`, the test proofs and the ignores-key drill on `f8c3cf56`. The first cut is never tagged.
 - **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
 - **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
+
+## D-3494 Simulation panel replay, fixtures, baselines and pin reads
+- **Date:** 2026-12-17
+- **Context:** the builder's Simulation panel replayed outputs from steps a run reached after the chosen step, dropped fixtures for a step with the id `__proto__`, validated hidden AI answers on a live run, could save a budget-stopped run as a test case, could show a save note under a newer result, and lost all saved samples when a pin vanished between the list and its read (#1623).
+- **Decision:**
+  - "Test this step" collects replay pins only from the events before the chosen step's first visit; the author's own pins still apply, and the chosen step stays unpinned.
+  - Approvals, AI fixtures and pins are built in `Map`s and turned into the body with `Object.fromEntries`, so any step id is an own key.
+  - `buildRequest` takes the live mode; a live request carries no `ai` fixtures and parses none, while the settings stay for the next simulated run.
+  - The panel shows `LIVE_SIMULATION_NOTICE` when AI steps call the model, chosen from the result's own mode while a result is on screen.
+  - `baselineProblem` refuses a `budget_exceeded` result as a test case before any call; failed, cancelled and stopped results stay saveable.
+  - The save note is keyed to the request the case was built from, so a newer result hides it and playback does not.
+  - The stored test data read retries once from a fresh list when a pin's detail read is `not_found`; any other error, or a second `not_found`, still fails the read.
+  - Left for a follow-up change: the sample-load token, unpin reconciliation against a successful read, the pin-edit identity check in `refresh`, the capture origin under Vite, capture expiry, and confirming the captured body loaded. They each change the panel's or capture's state machine, and `test-panel.tsx` is already over the console's 700-line cap.
+- **Why:** each fix makes the request or the saved case match what the author chose and saw, without changing the api.
+- **Trade-off:** a pin that keeps vanishing between reads still fails the load after one retry; `test-panel.tsx` grows by 14 lines while on the size-debt list.

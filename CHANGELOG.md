@@ -101,6 +101,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - With both the org plan's AI spend limit and workspace budgets on, an AI step's hold is the price the plan admitted, never a newer price committed in between (REQ-752, D-3498, #1624).
 - AI spend insights read model prices from the same snapshot as the week's spend, and a week or digest date the calendar lacks, such as February 30, is refused as an invalid argument instead of failing in the database (REQ-599, D-3498, #1624).
 - The security page's audit highlights keep denied events outside sign-in when no area is selected (REQ-600, D-3498, #1624).
+- "Test this step" in the builder's Simulation panel no longer replays an output from a step the last run reached after the chosen one, a step with the id `__proto__` keeps its Reject, AI answer and pin, and a run with the real model ignores the hidden AI answers and says AI steps can be billed (REQ-335, D-3494, #1623).
+- A simulation that stopped at its budget can no longer be saved as a test case, and a save confirmation stays with the result it saved (REQ-337, D-3494, #1623).
+- The Simulation panel reads saved pins again when one is unpinned or replaced between the list and its read, instead of losing all saved samples and pins (REQ-335, D-3494, #1623).
 
 ## [v2.0.3] - 2026-12-17
 
