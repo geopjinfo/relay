@@ -11327,13 +11327,13 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Date:** 2026-12-17
 - **Context:** a batch of minor prism-lite defects: built-in upstream replies and streams read looser than the OpenAI and SSE rules, config accepted values the clients or the image could not use, and the key route pattern was narrower than a connection's model names.
 - **Decision:**
-  - The built-in client classifies a refusal from its status and cancels the body unread; a 200 object without a non-empty `choices` array fails over as `unavailable`. `interpretCompletion` itself is unchanged, since provider connections check their own completion shape after it.
+  - The built-in client classifies a refusal from its status and cancels the body unread; a 200 fails over as `unavailable` unless it matches the `Completion` shape provider connections already used (at least one choice with string or null `message.content`, no `error`), now one schema shared by both clients. `interpretCompletion` itself is unchanged.
   - The SSE reader takes any CRLF, LF or CR ending followed by a blank line as an event end, never reading CR+LF as two lines; the last `event:` field names a block; a partial block at EOF is dropped, so a `[DONE]` without its blank line is "ended without [DONE]".
-  - The Bearer scheme is matched case-insensitively. A step key longer than 200 characters drops its call phase, so it never replays, rather than truncating into a key another step could share; the log still keeps 200 characters.
+  - The Bearer scheme is matched case-insensitively. A step key longer than 200 characters keeps its call phase but is marked not replayable (`replayable: false` on the request), so it never replays rather than truncating into a key another step could share, and its repair call still stays out of the exact-match cache; the log still keeps 200 characters.
   - Provider URLs are checked on the parsed path with no `?` or `#`, and lose a trailing slash. `PRISM_PORT` must be 1 to 5 decimal digits.
   - The embedder's model name adds 12 hex of the vocab hash and the token limit, so cached vectors made with other preprocessing never match.
   - The startup migration check also needs the 0026 `workspace_id` columns and names 0026 in its error.
-  - The key route pattern allows `@` in the model part in the contract, the service and `prism.mint_external_key`, replaced by a new migration with only the pattern changed.
+  - The key route pattern allows `@` in the model part in the contract, the service, the console form and `prism.mint_external_key`, replaced by migration 0030 with only the pattern changed and `SET LOCAL lock_timeout = '5s'` as in 0028 and 0029. With external keys on, startup checks the mint function's source for the widened pattern and names 0030 if it is missing, rather than failing an `@` mint with a 500.
   - Not reproduced: `PRISM_SWEEP_MS` and `PRISM_ATTEMPT_TIMEOUT_MS` are already bounded to 2147483647 (`MAX_TIMER_MS`).
 - **Why:** each fix keeps the existing failover, replay and grant shapes and changes only the value or step that was wrong.
 - **Trade-off:** a provider that ends a stream with `data: [DONE]` and no blank line now fails the stream; existing semantic cache rows stop matching once and refill under the new model name; a step key over 200 characters loses replay instead of being refused.
