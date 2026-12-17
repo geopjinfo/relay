@@ -10745,3 +10745,21 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Not reproduced on this branch, already fixed: the gateway admin URL and `RELAY_PUBLIC_URL` query/fragment checks (`hasQueryOrFragment`), the timer caps (`MAX_TIMER_MS`), the Stripe secret list check (`usableSecretList`), all in f104723, and account/org session use counting (eb5c474).
 - **Why:** each fix matches a sibling path that already behaved correctly, so the change is small and the behaviour is consistent.
 - **Trade-off:** a redelivery now waits for an endpoint enable or disable that has not committed, and holds a share lock on the endpoint row until it commits, so an edit of the same endpoint waits behind it. Without that lock a redelivery racing an enable read the endpoint as still disabled and parked the delivery at `'infinity'` on an enabled endpoint, where no claim ever reached it. The worker's `failed`/`succeeded` lock a delivery before its endpoint, the opposite order, as against `update()` already; they only meet a redelivery on a delivery whose lease expired mid-send, and Postgres breaks that deadlock by failing one side: the redelivery answers an error and can be asked again, or the worker's result write is lost and the expired lease lets the delivery be claimed again.
+
+## D-3464 Small correctness fixes across api helpers (#1621)
+- **Date:** 2026-12-17
+- **Context:** thirteen small defects in api helpers: queue key encoding, the definition diff, catalog schemas, account email links, sample anonymisation, session cookie presence, SVG mark styles, inbound email strings, insight wording checks, discovery facts and draft risk.
+- **Decision:**
+  - A rendered queue key that starts `sha256:` is hashed like an over-long one, so literal and hashed keys never meet; other keys keep their stored form.
+  - The definition diff keys nodes with `Object.fromEntries` and reads only own properties on both sides.
+  - The catalog's `call_workflow.workflow_id` and `wait_event.event` schemas carry the engine's `CALLED_WORKFLOW_ID` and `EVENT_NAME_PATTERN` sources.
+  - Account email links accept the same three loopback hosts as `RELAY_PUBLIC_URL`'s config check (`localhost`, `127.0.0.1`, `[::1]`), restated locally since `lib/` does not import config.
+  - `stringsIn` pushes children one at a time instead of spreading them.
+  - `sessionCookieSent` checks for the exact cookie name on its own; `cookieFrom` still refuses a duplicate for authentication.
+  - The SVG mark sanitiser keeps each style declaration's `!important` (with optional space after `!`) until duplicates are resolved; later wins only at equal priority.
+  - Inbound email fields replace unpaired surrogates with U+FFFD before the cap, with a `u`-flag regex so valid pairs stay.
+  - A worded figure includes a leading minus (`-` or U+2212) unless it follows a letter or digit, and links are checked on the text before workflow names are taken out.
+  - `workflowFacts` looks types up with the engine's `stepSpec`, given discovery's extension catalog, and skips a `call_operation` with a read method (`READ_METHODS`) as the planner does.
+  - Risk scoring takes registry prompt bodies in its context; the service reads them for any hashes the definition names when the prompt registry is on, and an unreadable reference counts as templated.
+- **Why:** each fix sits where the value is decided, reuses the engine's own rule where one exists, and keeps existing results for inputs that were already right.
+- **Trade-off:** a job queued before this release with a literal key starting `sha256:` keeps its old key, so for one drain it groups apart from new runs with the same input. A plus sign before a figure is still read as unsigned. A draft naming a prompt the workspace doesn't have scores as untrusted input rather than as nothing.

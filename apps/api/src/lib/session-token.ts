@@ -62,7 +62,11 @@ export function sessionTokenFrom(cookieHeader: string | undefined): string | nul
 
 /** True when a session cookie was sent at all, well-formed or not (REQ-216's events). */
 export function sessionCookieSent(cookieHeader: string | undefined): boolean {
-  return cookieFrom(cookieHeader, SESSION_COOKIE) !== null;
+  // Presence by exact name alone: a duplicated cookie is refused, yet its rejection still counts.
+  return (cookieHeader ?? '').split(';').some((part) => {
+    const eq = part.indexOf('=');
+    return eq !== -1 && part.slice(0, eq).trim() === SESSION_COOKIE;
+  });
 }
 
 /** The Set-Cookie value that stores a session for `maxAgeSeconds`. */

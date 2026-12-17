@@ -16,6 +16,7 @@ import {
   createAccessRepository,
   createSecurityAcceptanceRepository,
   createAiBudgetRepository,
+  createPromptRepository,
   createAiDriftRepository,
   createAiHealthRepository,
   createMembersRepository,
@@ -2719,6 +2720,7 @@ export function wireApi(w: Wiring): WiredApi {
                     ...(flagOn(flags.flags, 'RELAY_AI_BUDGETS')
                       ? { budgets: createAiBudgetRepository(ex, currentScope()) }
                       : {}),
+                    ...(promptsOn ? { prompts: createPromptRepository(ex, currentScope()) } : {}),
                   }),
                   hooks,
                 ),
