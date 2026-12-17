@@ -109,4 +109,11 @@ describe('org export CLI', () => {
     await expect(stat(out)).rejects.toThrow();
     await expect(stat(`${out}.partial`)).rejects.toThrow();
   }, 30_000);
+
+  it('REQ-769: checks the --out directory before exporting anything', async () => {
+    const out = join(tempDir, 'no-such-dir', 'org-a.jsonl');
+    const result = await orgExport(db.url, ['--org', tenants.a.orgId, '--out', out]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain("can't open the --out directory");
+  }, 30_000);
 });
