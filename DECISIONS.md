@@ -10731,3 +10731,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the same split as D-3432: the 20 test proofs by `pnpm proof:update` on the cut commit `4fd3f55e`; the graded gate and `req:coverage --strict` on `99e75959`, the v2.0.3 code one commit before the cut; the ignores-key drill on `4fd3f55e` against the loopback stand-in. All dated 2026-12-17.
 - **Why:** D-3432's reasons still hold, and one recipe per release keeps the published dates and commits comparable.
 - **Trade-off:** as in D-3432, the gate record names a commit one before the tag, and the Stripe row keeps its 2026-12-09 run.
+
+## D-3473 Worker fixes from backlog chunk 1622-02
+- **Date:** 2026-12-17
+- **Context:** issue #1622 lists worker defects: a crypto-shredded key escaping the three key resolvers, OAuth2 token waits that ignored a cancel or deadline that landed during their sleep, budget holds that undercount dense-script prompts, a `__proto__` node id lost from the outputs, an eval heartbeat that could outlive shutdown's release, a claim batch handing out one run twice, and three account email and webhook items.
+- **Decision:**
+  - The secret, connection and run-key resolvers read keys through `keyOrShredded`: a `WorkspaceKeyShreddedError` becomes a permanent `secret_unavailable` (`ai_run_key_missing` for the run key); a KEK outage stays transient and a database failure still throws.
+  - The shared helper is caught at the read, not around the transaction, as the webhook sender already does, so other repository errors keep their path.
+  - The OAuth2 wait checks the cancel and the deadline again after its sleep, before another read or claim.
+  - A hold counts ASCII at three characters a token and every other code point as a whole token; no tokenizer is bundled.
+  - Step outputs are a `Map`, turned into own properties with `Object.fromEntries` for the template scope.
+  - The eval heartbeat skips a tick while a beat is out, so the one tracked promise is the only one that can extend the lease.
+  - `claimMany` replaces an earlier lease for the same run with the newer one instead of returning both.
+- **Why:** each fix stays inside the service that owns the behaviour, with no schema change.
+- **Trade-off:** dense-script holds are up to three times larger, so a step near its budget is refused sooner. Not started for budget: lease-loss logging on the account email retry and failure settles, skipping a reset email whose token has expired (the outbox carries no expiry, so it needs a migration and an api change), and emitting webhook outcome metrics after the settlement commits.
