@@ -127,7 +127,7 @@ describe('org audit (migration 0161)', () => {
       'SELECT coalesce(max(id), 0)::text AS n FROM audit_events',
     );
     // Next ids are 10^k - 1 and 10^k, which sort the other way round as text.
-    const boundary = 10 ** (String(max.rows[0]?.n ?? '0').length + 1);
+    const boundary = 10 ** ((max.rows[0]?.n ?? '0').length + 1);
     await db.pool.query(`SELECT setval(pg_get_serial_sequence('audit_events', 'id'), $1)`, [
       boundary - 2,
     ]);
