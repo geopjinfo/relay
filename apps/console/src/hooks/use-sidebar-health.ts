@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useApi } from '../api/api-context.js';
 import { getSystemHealth } from '../api/system-health.js';
-import { useLive } from '../app/live.js';
+import { OPTIONAL, useLive } from '../app/live.js';
 import { queryKeys } from './query-keys.js';
 
 /** One sample every 30 s, ten kept: the footer's five minutes (D-3131). */
@@ -23,5 +23,6 @@ export function useSidebarHealth() {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: false,
+    meta: OPTIONAL,
   });
 }
