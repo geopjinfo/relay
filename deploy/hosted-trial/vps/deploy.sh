@@ -42,11 +42,16 @@ version=${version#v}
 major=${version%%.*}
 rest=${version#*.}
 minor=${rest%%.*}
-case "$major.$minor" in
+patch=${rest#*.}
+patch=${patch%%[!0-9]*}
+[ "$rest" = "$minor" ] && patch=0
+case "$major.$minor.${patch:-x}" in
   *[!0-9.]* | .* | *.) die "can't read the docker compose version '$version'" ;;
 esac
-if [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -lt 24 ]; }; then
-  die "docker compose $version is too old; 2.24 or later is needed"
+# !override in the VPS overlay needs the compose-go that 2.24.4 shipped.
+if [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && { [ "$minor" -lt 24 ] ||
+  { [ "$minor" -eq 24 ] && [ "$patch" -lt 4 ]; }; }; }; then
+  die "docker compose $version is too old; 2.24.4 or later is needed"
 fi
 
 random() {
@@ -115,10 +120,17 @@ ENV
   echo "Made $ENV_FILE (mode 600)."
 fi
 
+# An editor can leave the env file without a final newline; appending then would join two lines.
+end_with_newline() {
+  [ -s "$ENV_FILE" ] && [ -n "$(tail -c 1 "$ENV_FILE")" ] && printf '\n' >>"$ENV_FILE"
+  return 0
+}
+
 # An env file from before the trial had its own Postgres password gets one now.
 if ! grep -q '^RELAY_VPS_POSTGRES_PASSWORD=' "$ENV_FILE"; then
   command -v openssl >/dev/null || die "openssl is needed to make the Postgres password"
   pg=$(random_hex) || die "openssl couldn't make the Postgres password"
+  end_with_newline
   printf '%s\n' "# The trial's Postgres login (user relay), added by deploy.sh; every up sets it." \
     "RELAY_VPS_POSTGRES_PASSWORD=$pg" >>"$ENV_FILE"
   echo "Added RELAY_VPS_POSTGRES_PASSWORD to $ENV_FILE; the next up sets it on the database."
@@ -160,6 +172,7 @@ ENV
 
 if [ "${RELAY_VPS_ACCOUNT:-}" = true ] && ! grep -q '^RELAY_DEMO_ACCOUNT_PASSWORD=' "$ENV_FILE"; then
   settings=$(account_settings)
+  end_with_newline
   printf '%s\n' "$settings" >>"$ENV_FILE"
   echo "Added the demo account's settings to $ENV_FILE; the password is there."
   set -a
@@ -171,6 +184,7 @@ fi
 if [ "${RELAY_VPS_ACCOUNT:-}" = true ] && ! grep -q '^PRISM_GATEWAY_PASSWORD=' "$ENV_FILE"; then
   gw=$(openssl rand -base64 30 | tr -dc 'A-Za-z0-9' | head -c 20) || die "openssl couldn't make the gateway's password"
   [ ${#gw} -eq 20 ] || die "openssl couldn't make the gateway's password"
+  end_with_newline
   printf '%s\n' "# Prism-lite's prism_gateway database login, set on every up." "PRISM_GATEWAY_PASSWORD=$gw" >>"$ENV_FILE"
   PRISM_GATEWAY_PASSWORD=$gw
   export PRISM_GATEWAY_PASSWORD
@@ -229,8 +243,10 @@ compose() {
 
 ready() {
   local port=${RELAY_VPS_EDGE_PORT:-18088}
-  for _ in $(seq 1 30); do
-    if curl -fsS -o /dev/null "http://127.0.0.1:$port/ready"; then
+  # A deadline rather than a count: an edge that accepts and then stalls must not stretch the wait.
+  local deadline=$((SECONDS + 60))
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    if curl -fsS --max-time 5 -o /dev/null "http://127.0.0.1:$port/ready"; then
       echo "Trial is up: http://127.0.0.1:$port/ready answers 200. Point the proxy here."
       return 0
     fi
