@@ -154,12 +154,13 @@ export async function exportBundle(
       continue;
     }
     workflows.push({ ...definition });
-  }
-  if (workflows.length > MAX_BUNDLE_WORKFLOWS) {
-    io.err(
-      `${String(workflows.length)} workflows are more than a bundle holds (${String(MAX_BUNDLE_WORKFLOWS)}); name them in smaller sets with relay export <id ...>`,
-    );
-    return EXIT.failed;
+    // One past the limit already decides the refusal; reading the rest would only cost requests.
+    if (workflows.length > MAX_BUNDLE_WORKFLOWS) {
+      io.err(
+        `more than ${String(MAX_BUNDLE_WORKFLOWS)} workflows would go in the bundle, the most it holds; name them in smaller sets with relay export <id ...>`,
+      );
+      return EXIT.failed;
+    }
   }
   const bundle: Bundle = { relay_bundle: 1, workflows, secrets: [...names].sort() };
   const target = resolve(io.cwd ?? process.cwd(), opts.out);

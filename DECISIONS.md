@@ -11329,7 +11329,7 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:**
   - The visitor kill route catches a rejected gate call and answers 502 `gate_failed` in the api's error shape, as for a gate that answers with a failure.
   - `refresh()` waits out an in-flight ledger read and then starts its own, so the reset's final count is read after the last side effect.
-  - `relay export` refuses past 500 workflows (the bundle schema's own limit, now one constant) with exit 1 and no file, rather than splitting the bundle.
+  - `relay export` refuses past 500 workflows (the bundle schema's own limit, now one constant) with exit 1 and no file, rather than splitting the bundle; it stops reading definitions at the 501st that would go in.
   - `relay tail` sleeps at most until its deadline, then polls once more before timing out.
   - `relay discover` prints a schema-valued `additionalProperties` as its type ("every field is string"), or "must match a schema" when it has no type; an empty schema stays "any object".
   - The diff keys nodes with `Object.fromEntries` and reads only own properties, so `__proto__` and `constructor` ids are ordinary nodes.
@@ -11337,7 +11337,7 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - The merged pull request lookup reads pages of 100 until a short one, at most 10 pages; a longer list is a lookup failure, which deploys without a link.
   - The preview report caps the workflow id at the same 2,000 characters as a diff line; it is shown nowhere in the comment.
   - The longest backtick run is found in a loop instead of a `Math.max` spread.
-  - `relay-preview-comment.yml` gets a concurrency group on the head repository and branch with `cancel-in-progress: false`; the head check already inside the job then decides.
+  - `relay-preview-comment.yml` gets a concurrency group on the head repository and branch with `cancel-in-progress: false`. GitHub cancels a waiting job whenever another queues, and previews finish out of push order, so a group alone could drop the newest preview (pushes A, B, C finishing A, C, B: B's job cancels C's, then A and B fail the head check). Each job therefore first looks up the pull request's current head and, when it has moved on, posts the newest completed preview run for that commit that kept a report (same head repository and branch), passing its commit to the Action's new `head-sha` input; the head check inside the job then decides. The last job queued always runs, so the newest preview is posted.
   - Deferred: keeping the lease valid until the gate acts. The gate has no database access by design (REQ-491), so binding a kill to the lease needs a new gate contract.
 - **Why:** each fix keeps the existing contract and changes only the edge that broke it; the export limit and the pagination cap fail loudly rather than write or link something wrong.
-- **Trade-off:** a workspace over 500 workflows exports in named sets; a commit with more than 1,000 associated pull requests deploys without a link; a visitor's kill can still hit a worker that finished the run a moment before.
+- **Trade-off:** a workspace over 500 workflows exports in named sets; a commit with more than 1,000 associated pull requests deploys without a link; a visitor's kill can still hit a worker that finished the run a moment before; a comment job makes up to three more GitHub API reads, and while the newest head's preview is still running a job for an older push posts nothing (that preview's own job posts it).

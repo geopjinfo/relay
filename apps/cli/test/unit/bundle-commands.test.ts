@@ -174,9 +174,23 @@ describe('relay export and import bundles (REQ-380)', () => {
     const res = await run(['export', '--out', 'b.json'], api.fetch, { cwd });
     expect(res.code).toBe(EXIT.failed);
     expect(res.err).toEqual([
-      '501 workflows are more than a bundle holds (500); name them in smaller sets with relay export <id ...>',
+      'more than 500 workflows would go in the bundle, the most it holds; name them in smaller sets with relay export <id ...>',
     ]);
     expect(res.out).toEqual([]);
+    expect(existsSync(join(cwd, 'b.json'))).toBe(false);
+  });
+
+  it('REQ-380: export stops reading workflows once the bundle would pass 500', async () => {
+    const cwd = tmp();
+    const defs = Array.from({ length: 600 }, (_, i) => ({ ...plain, id: `wf_${String(i)}` }));
+    const api = fakeApi({
+      ...serving(defs),
+      'GET /workflows': json(defs.map((d) => workflowRow(d))),
+    });
+    const res = await run(['export', '--out', 'b.json'], api.fetch, { cwd });
+    expect(res.code).toBe(EXIT.failed);
+    expect(api.calls.some((c) => c.path.includes('wf_500'))).toBe(true);
+    expect(api.calls.some((c) => c.path.includes('wf_501'))).toBe(false);
     expect(existsSync(join(cwd, 'b.json'))).toBe(false);
   });
 
