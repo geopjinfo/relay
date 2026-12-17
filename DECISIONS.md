@@ -11044,3 +11044,21 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Deferred: comment `node_id` alignment. `workflow_comments.node_id` and review comments carry a `CHECK` of 1 to 200 characters and an index, so lifting the API cap needs a migration and a decision on a node-id cap for definitions.
 - **Why:** each fix makes a producer and its consumer agree on one limit or rule, at the boundary where a bad value enters.
 - **Trade-off:** a workflow whose condition compares two lookups now shows `unprotected_send` even where no loop makes one stale, and a failed run of one can no longer be recovered past an unknown send outcome; an imported spec with an API key in one of the four new reserved headers now lists it as unsupported; a long step id still can't take comments until the deferred change lands.
+
+## D-3506 Publish refuses what the run refuses, and smaller contract and eval fixes (#1625)
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects where publish, preview or a report said yes to something a later step refuses: review decisions without a body, inherited template names, publish checks for `call_operation`, agents, cron, nested params, template detection and Airtable matches, two `eval:nl` rates and OAuth URL suggestions.
+- **Decision:**
+  - `ReviewDecisionRequest` is nullish like the approval `DecisionRequest`, so no body, `null` and `{}` all decide; a supplied note is still checked.
+  - The template preview checks an inherited workflow name with the request schema's own `name` rule (at most 200, the column's bound) and refuses a failing one as `invalid_request` at `name`; a name sent with the request still overrides it.
+  - Publish refuses a `call_operation` version of 0 or a fraction with `invalid_param_type`; negatives keep the catalog's own error.
+  - `ai_token_budget_zero` covers `agent` nodes too and names the node kind. The console offers no quick fix for the agent case yet.
+  - With schedules on, only `checkCron` (croner, the scheduler's parser) judges a cron; the legacy field check stays for schedules off.
+  - Node params may nest at most `PARAMS_MAX_DEPTH` (64) levels counting the params object: publish checks it without recursion before any param check, and `resolveDeep` fails the step as `template_unresolved` past it. Not in `parseDefinition`: stored drafts are parsed on every read, so an old deep draft would stop loading.
+  - `operationKey`, `pinnedOperationOf` and their types move to `validate/pinned-operation.ts` (same `@relay/engine` exports), keeping `validate-definition.ts` under its size ceiling.
+  - Publish checks decide whether a value is templated with the run's template reader, so an unclosed `{{` is literal text and its literal checks apply.
+  - Airtable match literals go through the executor's `matchProblem`; templated values still wait for the run.
+  - Structural match requires a draft (`got === 'workflow'`). An early `secret_copied` or `redaction_placeholder` issue now comes with the answer's own shape issues, so schema validity is read from them.
+  - OAuth URL suggestions refuse a literal `?` or `#` anywhere in the normalised URL.
+- **Why:** each check now uses the same rule as the step that would otherwise refuse later, at the earliest point the value is known.
+- **Trade-off:** a definition with params nested past 64 levels, or an unclosed `{{` in a field with a literal rule, no longer publishes; a policy failure's repair message can list a shape issue beside it.

@@ -6,6 +6,13 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
+- Approving a draft review or requesting changes with no body, or a `null` body, now works like sending `{}` instead of answering 400 (REQ-591, D-3506, #1625).
+- A template preview of a workflow whose name is over 200 characters, with no `name` given, is refused as `invalid_request` instead of succeeding and then failing the save (REQ-345, D-3506, #1625).
+- Publish now refuses what the run would refuse anyway: a `call_operation` version of 0 or a fraction, node params nested more than 64 levels (also refused at run time instead of overflowing the stack), an Airtable match literal of `null`, a number past 1e21, text with a carriage return or over 1,000 characters, and a literal with a `{{` that never closes (such as an over-long `retrieve` query) (REQ-494, REQ-003, REQ-473, REQ-475, D-3506, #1625).
+- An `agent` node in a workflow whose `max_ai_tokens` is 0 gets the `ai_token_budget_zero` warning, as an `ai` node does (REQ-202, D-3506, #1625).
+- With schedules on, a schedule's cron is checked only by the scheduler's parser, so a cron such as `0 0 * * MON#2` publishes (REQ-233, D-3506, #1625).
+- `pnpm eval:nl` no longer counts nl_011's accepted refusal as a structural match, and counts an answer with no answer shape as schema-invalid even when it also copied a secret or a redaction placeholder (REQ-563, D-3506, #1625).
+- The OpenAPI import leaves out an OAuth URL ending in a bare `?` or `#` (REQ-494, D-3506, #1625).
 - The member removal dialog counts an approval as stalled when the other people its policy names can't decide it: a viewer on the workflow, a member capped to viewer by a project grant, or, with `RELAY_NO_SELF_APPROVAL`, the person who started the run (REQ-733, D-3497, #1624).
 - The console's Undo for a member removal now runs out 15 minutes after the removal was sent, so it is never offered after the api stops accepting it (REQ-733, D-3497, #1624).
 - With `DATABASE_HOLD_CAP_MS` set, a transaction whose COMMIT would wait on a deferred constraint check past the cap now rolls back instead of committing late (REQ-746, D-3497, #1624).

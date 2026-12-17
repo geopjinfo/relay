@@ -708,6 +708,7 @@ v2 builds on a frozen graded core: `RELAY_PROFILE=graded` keeps v1 behaviour, an
 ### REQ-202 Unenforced limits are not silent (v2 Must, G0)
 - Publishing a definition that sets `limits.timeout_seconds` gets the warning `limit_not_enforced` at `limits.timeout_seconds`; one that sets `limits.max_ai_tokens` gets it at `limits.max_ai_tokens`. The workflow still publishes.
 - `max_ai_tokens: 0` means the workflow is meant to spend no AI tokens (D-272). An `ai` node in such a workflow gets the warning `ai_token_budget_zero` at that node's path; the three seeds that use 0 have no AI node and get none.
+- An `agent` node, which spends the same budget, gets the same warning at its path, naming it as an Agent node (D-3506, #1625).
 - Every seed still publishes with no errors, and no warning other than `limit_not_enforced`.
 
 ### REQ-204 The graded test-id set is pinned (v2 Must, G0)
@@ -3794,6 +3795,7 @@ Depends on REQ-341. Decision D-1802. Part two lists workspace templates in the g
   - the trigger secret, credential headers, any value sent under a credential-looking name (auth, token, key, secret, password, session, cookie, signature) in a `headers`, `header`, `query` or `path` group, the value of any URL query parameter named that way and a URL's userinfo become `[Redacted]`, and each becomes a template field to fill in; a `$secret` or `$connection` reference is a name and stays;
   - up to 5 trigger samples become template samples named `Sample N`, every string leaf replaced by a placeholder of the same shape (email, date, URL, text) unless the stripped definition itself spells that string; keys, numbers and booleans stay; each is re-run in the simulator for its `expected_status` and `sends`, and one that can't run is listed in `left_out`;
   - `changes` lists every stripped secret and replaced string by pointer, and `preview_sha256` is the manifest's hash.
+- With no `name` sent, the template takes the workflow's name; one over 200 characters answers 400 `invalid_request` at `name` from the preview and the save alike, so a preview never shows what the save can't store (D-3506, #1625).
 - A workflow with no runnable trigger sample answers 409 `template_needs_sample`. A busy simulator (429) or one that fails unexpectedly answers that error instead of leaving the sample out.
 - `POST /workspace-templates` (`workflows:write`) builds the preview again and stores it only when its hash equals the `preview_sha256` sent (else 409 `template_preview_stale`). A built-in or taken id answers 409 `template_exists`; past 100 per workspace, 409 `template_limit_reached`. The save is audited as `template_saved` with counts only.
 - `GET /workspace-templates`, `GET /workspace-templates/{templateId}` (`workflows:read`) and `DELETE /workspace-templates/{templateId}` (`workflows:write`, audited) list, read and remove them.
