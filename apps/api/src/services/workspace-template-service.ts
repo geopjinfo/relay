@@ -16,6 +16,7 @@ import type {
   WorkflowRepository,
   WorkspaceTemplateRepository,
   WorkspaceTemplateRow,
+  WorkspaceTemplateSummaryRow,
 } from '@relay/db';
 import { anonymise, stringsIn } from '../lib/anonymise.js';
 import type { AuditSource } from '../lib/audit-source.js';
@@ -41,7 +42,7 @@ export interface PreviewView {
 }
 
 /** A saved template as the list shows it; its manifest is read only by `get`. */
-export type WorkspaceTemplateSummaryView = WorkspaceTemplateRow;
+export type WorkspaceTemplateSummaryView = WorkspaceTemplateSummaryRow;
 
 export interface WorkspaceTemplateView extends Omit<WorkspaceTemplateRow, 'manifest'> {
   readonly manifest: TemplateManifest;
@@ -65,7 +66,7 @@ export interface WorkspaceTemplateService {
     source: AuditSource,
     log: Logger,
   ): Promise<Result<WorkspaceTemplateView>>;
-  list(): Promise<Result<readonly WorkspaceTemplateRow[]>>;
+  list(): Promise<Result<readonly WorkspaceTemplateSummaryView[]>>;
   get(id: string): Promise<Result<WorkspaceTemplateView>>;
   /** Every saved manifest, for the template gallery (REQ-345 part two). */
   manifests(): Promise<Result<readonly TemplateManifest[]>>;
@@ -385,7 +386,7 @@ export function createWorkspaceTemplateService(deps: {
       });
     },
 
-    list: () => uow.transaction(async (repos) => ok(await repos.workspaceTemplates.list())),
+    list: () => uow.transaction(async (repos) => ok(await repos.workspaceTemplates.summaries())),
 
     get: (id) =>
       uow.transaction(async (repos) => {
