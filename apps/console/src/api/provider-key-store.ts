@@ -22,13 +22,23 @@ export function createProviderKeyStore(storage: Storage | null): ProviderKeyStor
       return fallback;
     }
   };
+  // Set once a write is refused: storage may still hold an older key, so memory is read instead.
+  let memoryOnly = false;
   return {
-    get: () => safe((s) => s.getItem(KEY), memory),
+    get: () => (memoryOnly ? memory : safe((s) => s.getItem(KEY), memory)),
     set: (key) => {
       memory = key;
-      safe((s) => {
+      if (memoryOnly) return;
+      const stored = safe((s) => {
         s.setItem(KEY, key);
-      }, undefined);
+        return true;
+      }, false);
+      if (storage !== null && !stored) {
+        memoryOnly = true;
+        safe((s) => {
+          s.removeItem(KEY);
+        }, undefined);
+      }
     },
     clear: () => {
       memory = null;

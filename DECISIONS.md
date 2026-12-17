@@ -10777,3 +10777,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - `HTTP_TIMEOUT_MS` above the timer limit was already refused at startup (`WORKER_ENV_SCHEMA`), so nothing changed there.
 - **Why:** each refusal or check sits where the value or the state is first known, so a bad setting stops the worker before it claims work and a stop ends work without starting more.
 - **Trade-off:** a worker that loses the due-work read three times in a row shows no values until its next read, though its old ones may still have been right; the other worker's read covers that gap.
+
+## D-3475 Console auth, timeouts and paging follow what the api actually sends
+- **Date:** 2026-12-17
+- **Context:** several console calls assumed more than the api promises: any 401 ended the token or cookie session, four calls kept a deadline shorter than the api's own budget, the grant history read one page, and the provider key store read storage after storage had refused the write.
+- **Decision:**
+  - A 401 clears the token or ends the cookie session only when its body is the contract's `unauthorized` error, as `openRunEvents` already required; any other 401 is a plain request error. The session probe and invite accept use the same rule, so a proxy's 401 there keeps the token prompt or shows a failure instead of the sign-in page; the pasted-token check still counts any 401 as refused, as REQ-038 says.
+  - Route tests wait 45 s (the api's 35 s gateway budget plus room).
+  - Own-key compile waits 3 x 120 s + 10 s, the largest `RELAY_BYOK_TIMEOUT_MS` for a first answer and two repairs; chat keeps 130 s.
+  - OpenAPI imports wait 40 s (15 s fetch plus 15 s importer thread); a timeout invalidates the integration and the list, since the import may have been stored.
+  - The grant history is an infinite query on `next_cursor` with a Load older grants button; only a failed first read replaces the table, and a failed reread or next page shows its banner beside the rows.
+  - The provider key store switches to memory-only after a refused write and removes any older stored copy.
+  - Deferred: a workflow id of `.` or `..` can't be addressed by path, since browsers fold `%2E` too, so it needs the api to refuse such ids. Builder presence per visit and per tab needs a visit id in the contract and the presence table.
+- **Why:** the console can't read the api's settings (SAD 5.3), so each deadline is the largest the api can use, and only the contract's own error code says a credential failed.
+- **Trade-off:** a compile that the api has really lost now spins for up to six minutes before the console says so.

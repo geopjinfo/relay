@@ -267,21 +267,23 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
         };
       }
 
+      const parsed = body.kind === 'json' ? contractError(body.value) : null;
+      // A proxy can return its own 401; only Relay's auth error says the credential failed.
+      const refused = response.status === 401 && parsed?.code === 'unauthorized';
       // Only the token this request sent is cleared; a late 401 mustn't wipe a newer one.
-      if (response.status === 401 && token !== null && deps.tokens.get() === token) {
+      if (refused && token !== null && deps.tokens.get() === token) {
         deps.tokens.clear();
       }
       // With no token, a 401 on a data call means the session cookie stopped working; a late one
       // from a session that has since been replaced says nothing about the new one.
       if (
-        response.status === 401 &&
+        refused &&
         token === null &&
         !path.startsWith('/auth/') &&
         deps.sessionGeneration?.() === generation
       ) {
         deps.onSessionEnded?.();
       }
-      const parsed = body.kind === 'json' ? contractError(body.value) : null;
       const fallback = response.ok
         ? `The api answered ${String(response.status)} with a body that isn't JSON.`
         : `The api answered ${String(response.status)} without details.`;

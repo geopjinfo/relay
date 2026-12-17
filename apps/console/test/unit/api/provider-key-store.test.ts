@@ -28,4 +28,31 @@ describe('provider key store (REQ-653)', () => {
     expect(store.clear()).toBe(true);
     expect(store.get()).toBeNull();
   });
+
+  it('REQ-653: once storage refuses a write, the memory copy is the key, not an older stored one', () => {
+    const held = new Map<string, string>([['relay.addons.provider_key', 'sk-old-key']]);
+    const full: Storage = {
+      get length() {
+        return held.size;
+      },
+      clear: () => {
+        held.clear();
+      },
+      getItem: (k) => held.get(k) ?? null,
+      key: () => null,
+      removeItem: (k) => {
+        held.delete(k);
+      },
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+    };
+    const store = createProviderKeyStore(full);
+    store.set('sk-new-key');
+    expect(store.get()).toBe('sk-new-key');
+    store.set('sk-newer-key');
+    expect(store.get()).toBe('sk-newer-key');
+    expect(store.clear()).toBe(true);
+    expect(store.get()).toBeNull();
+  });
 });

@@ -245,6 +245,7 @@ Requirements for `apps/console`. SAD = [docs/architecture/SAD.md](../docs/archit
 - With no token held, the console shows the token prompt. The token is kept in `sessionStorage` only.
 - Every api call sends `Authorization: Bearer <token>`.
 - A 401 clears the token and returns to the prompt.
+- Only a 401 whose body is Relay's `unauthorized` error clears the token or ends a cookie session; a proxy's own 401 is shown as a failed request and leaves both (D-3475).
 - No token is built into the bundle: no `VITE_` variable carries it, and a search of `apps/console/dist` for the demo token finds nothing.
 - A browser that blocks or fills `sessionStorage` or `localStorage` never stops the console (D-3456): the token, workspace and visitor stores, the fresh sign-in mark and the two-step prompt keep working from memory for the page's life.
 - A pasted token is checked at once with one read that sends it (and keeps it nowhere): the prompt says the api accepts it, or that the api refused it under the field with the field marked invalid. Only a 401 counts as refused; no answer says nothing, and Continue always tries the token. Typing is never sent, and an edit drops the answer.
@@ -6532,6 +6533,7 @@ Part two, second slice (D-2340): the operator sees the grant history and which o
 
 Part two, third slice (D-2703): the operator pages through a grant history longer than one page.
 - `GET /operator/orgs/{orgId}/support/grants` also takes `cursor`, the previous page's `next_cursor`, and answers `{"grants": [...], "next_cursor": ...}`: the next grant id to page after, or null on the last page. Paging with the same `limit` walks the whole history newest first (by creation time, then id) with no gap or repeat, as `GET /operator/orgs` pages (REQ-780).
+- Console: the "Grant history" table shows the first page, and a "Load older grants" button adds the next page while `next_cursor` is set (D-3475).
 - A cursor that isn't a grant id (`sgr_...`), or names no grant of this org (another org's grant included), is 400; a bad `limit` is still 400. An unknown org is still 404 whatever the cursor, and so is a non-operator.
 - The api role reads a page only through `relay_operator_grant_page(org, after, limit)`, a definer function in migration 0207 that only it may run, the limit held to 1 to 101 (a page and one more). It places the cursor by the grant's own creation time in the database, so no clock precision is lost; it still reads no `support_grants` row outside the org asked for.
 
