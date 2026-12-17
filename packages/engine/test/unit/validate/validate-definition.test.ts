@@ -370,6 +370,24 @@ describe('validateDefinition', () => {
     ]);
   });
 
+  it('REQ-233: validation refuses a cron that compiles but never fires, as publish does', () => {
+    const result = validateDefinition(
+      definition({ trigger: { type: 'schedule', cron: '0 0 30 2 *', timezone: 'UTC' } }),
+      catalog,
+      { schedules: true },
+    );
+    expect(result.ok ? [] : result.errors.map((e) => [e.code, e.path])).toEqual([
+      ['invalid_cron', 'trigger.cron'],
+    ]);
+    // A leap day fires every fourth year, so it still passes.
+    const leap = validateDefinition(
+      definition({ trigger: { type: 'schedule', cron: '0 0 29 2 *' } }),
+      catalog,
+      { schedules: true },
+    );
+    expect(leap.ok).toBe(true);
+  });
+
   it('REQ-265: priority needs RELAY_PRIORITY, works on any trigger, and is high or normal', () => {
     const issues = (trigger: Record<string, unknown>, options: ValidateOptions) => {
       const result = validateDefinition(definition({ trigger }), catalog, options);

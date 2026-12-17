@@ -56,7 +56,7 @@ import {
 import type { NodeDef, WorkflowDefinition } from '../definition/definition.js';
 import { assertNever } from '../assert-never.js';
 import { isJsonObject } from '../json-object.js';
-import { checkCron } from '../schedule/cron.js';
+import { checkCron, nextFireAfter } from '../schedule/cron.js';
 import { compileInputSchema, compileOutputSchema, errorFieldPath } from '../schema/json-schema.js';
 import { redactionIssues } from '../templates/redaction.js';
 import { templateReferences } from '../templates/resolve.js';
@@ -283,9 +283,15 @@ function checkSchedule(def: WorkflowDefinition, options: ValidateOptions, issues
   ) {
     return;
   }
-  const problem = checkCron(cron, timezone ?? 'UTC');
+  const zone = timezone ?? 'UTC';
+  const problem = checkCron(cron, zone);
   // A zone is part of when a cron fires, so a bad one is invalid_cron too, at its own path.
   if (problem !== null) issues.error('invalid_cron', `trigger.${problem.field}`, problem.message);
+  // Five fields repeat within the 400-year calendar cycle, so asking from the epoch gives the
+  // answer publish gets from the database clock (D-2979).
+  else if (nextFireAfter(cron, zone, new Date(0)) === null) {
+    issues.error('invalid_cron', 'trigger.cron', `cron "${cron.trim()}" never fires`);
+  }
 }
 
 export const TRIGGER_PRIORITIES: readonly string[] = ['high', 'normal'];
