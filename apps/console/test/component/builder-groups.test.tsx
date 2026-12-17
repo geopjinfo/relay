@@ -171,6 +171,25 @@ describe('groups on the builder canvas (REQ-326 part four)', () => {
     });
   });
 
+  it('REQ-326: after Ungroup, focus moves to the next group name, or the heading when none is left', async () => {
+    const two: WorkflowUi = {
+      ...STORED,
+      nodes: { ...STORED.nodes, refund_gate: { x: 162, y: 432, group_id: 'g2' } },
+      groups: [...STORED.groups, { id: 'g2', label: 'Refunds' }],
+    };
+    const { user } = await openBuilder({
+      [`GET /workflows/${WF}/builder`]: () =>
+        json(200, { workflow, ui: two, revision: 4, updated_at: null }),
+    });
+    await user.click(within(groupsPanel()).getByRole('button', { name: 'Ungroup Intake' }));
+    expect(within(groupsPanel()).getByRole('textbox', { name: 'Group 1 name' })).toHaveFocus();
+    expect(within(groupsPanel()).getByRole('textbox', { name: 'Group 1 name' })).toHaveValue(
+      'Refunds',
+    );
+    await user.click(within(groupsPanel()).getByRole('button', { name: 'Ungroup Refunds' }));
+    expect(within(groupsPanel()).getByRole('heading', { name: 'Groups' })).toHaveFocus();
+  });
+
   it('REQ-326: a frame is drawn, not a stop: no tab stop, no move help, and the arrows skip it', async () => {
     const { canvas } = await openBuilder();
     const frame = within(canvas).getByRole('group', { name: 'Group: Intake, 2 steps' });
