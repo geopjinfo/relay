@@ -99,7 +99,8 @@ export function useEvalSchedule(suite: string): UseQueryResult<EvalSchedule | nu
     refetchOnReconnect: focusRefetch(live),
     meta: POLLED,
   });
-  const lastRun = query.data?.last_run_id;
+  // A read of no schedule counts as seen (null), so the first fire after one is made still shows.
+  const lastRun = query.data === undefined ? undefined : (query.data?.last_run_id ?? null);
   const seen = useRef<{ suite: string; lastRun: string | null } | null>(null);
   useEffect(() => {
     if (lastRun === undefined) return;
