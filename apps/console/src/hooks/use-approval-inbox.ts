@@ -64,13 +64,15 @@ export function useApprovalInbox(status: ApprovalStatus | null): ApprovalInbox {
     refetchOnReconnect: false,
   });
 
+  const fresh = first.data?.approvals ?? [];
+  const listed = new Set(fresh.map((a) => a.id));
+  // Frozen rows up to the last one the first page still lists are within its range: one it
+  // no longer lists was decided since. Rows past that may just have moved down a page.
+  const reach = frozen?.rows.findLastIndex((a) => listed.has(a.id)) ?? -1;
+  const kept = (frozen?.rows ?? []).filter((a, i) => i > reach || listed.has(a.id));
   const seen = new Set<string>();
   const rows: Approval[] = [];
-  for (const a of [
-    ...(first.data?.approvals ?? []),
-    ...(frozen?.rows ?? []),
-    ...(older.data?.pages.flatMap((p) => p.approvals) ?? []),
-  ]) {
+  for (const a of [...fresh, ...kept, ...(older.data?.pages.flatMap((p) => p.approvals) ?? [])]) {
     if (seen.has(a.id)) continue;
     seen.add(a.id);
     if (status === null && a.status === 'pending') continue;
