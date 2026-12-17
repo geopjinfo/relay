@@ -101,6 +101,11 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - With both the org plan's AI spend limit and workspace budgets on, an AI step's hold is the price the plan admitted, never a newer price committed in between (REQ-752, D-3498, #1624).
 - AI spend insights read model prices from the same snapshot as the week's spend, and a week or digest date the calendar lacks, such as February 30, is refused as an invalid argument instead of failing in the database (REQ-599, D-3498, #1624).
 - The security page's audit highlights keep denied events outside sign-in when no area is selected (REQ-600, D-3498, #1624).
+- On the landing page, the counters and hero follow the footer's Reduce motion switch and any change to it, a count waits until its figure is fully in view, and the switch shows pressed even when the browser's storage is full (REQ-399, D-3514, #1626).
+- A configured console URL containing `$&` or `$'` now links Sign in, Sign up and See it live to that literal address (REQ-486, D-3514, #1626).
+- The demo's Restart worker on a retried step resumes the attempt it stopped, a failed AI or condition step reads as failed rather than as an answer, and a recording with an unknown step status is refused (REQ-508, D-3514, #1626).
+- With site analytics on, the Compose health check is no longer counted as a page view (REQ-403, D-3514, #1626).
+- `pnpm proof:update` records `FAILED` for every proof when the test runner exits without writing its report, instead of keeping the last passing results (REQ-594, D-3514, #1626).
 
 ## [v2.0.3] - 2026-12-17
 
