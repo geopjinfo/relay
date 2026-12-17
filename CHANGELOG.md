@@ -7,7 +7,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ### Fixed
 - VPS monitoring: alert mail inherited from an `smtps://` sender on a port other than 465 now uses implicit TLS instead of plaintext, and the demo account's services' logs reach Loki instead of being dropped (REQ-800, REQ-652, D-3561, #1626).
-- The Compose and runbook notes on `PRISM_DEMO_KEY` now say that unsetting it leaves an earlier seeded key valid, and how to rotate or disable it (REQ-520, D-3561, #1626).
+- The Compose and runbook notes on `PRISM_DEMO_KEY` now say that unsetting it leaves an earlier seeded key valid, and how to rotate, disable or re-enable it (REQ-520, D-3561, #1626).
 - At the org's member limit, an admin can still invite someone who is already in another of the org's workspaces; only an invite that would add a seat is refused (REQ-752, D-3526, #1621).
 - Console error reports are held to 10 in any 60 seconds rather than per fixed minute, so they can't take nearly twice their share of the api's error reporting budget (REQ-474, D-3526, #1621).
 - `GET /approvals/{approvalId}/votes` no longer returns an approver's form answer without the vote it was committed with (REQ-287, D-3526, #1621).

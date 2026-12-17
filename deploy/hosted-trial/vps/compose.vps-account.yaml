@@ -52,6 +52,7 @@ services:
     # compose.yaml already hardens it; merging *app again would repeat its lists.
     labels:
       traefik.enable: "false"
+    logging: *logging
     image: ${RELAY_TRIAL_IMAGES:-relay-trial}-prism-lite:${RELAY_TRIAL_TAG:-local}
     profiles: !override ["demo"]
     restart: "no"
@@ -73,6 +74,7 @@ services:
     # compose.yaml already hardens it; merging *app again would repeat its lists.
     labels:
       traefik.enable: "false"
+    logging: *logging
     image: ${RELAY_TRIAL_IMAGES:-relay-trial}-prism-lite:${RELAY_TRIAL_TAG:-local}
     profiles: !override ["demo"]
     restart: unless-stopped

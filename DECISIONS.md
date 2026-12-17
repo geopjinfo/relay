@@ -11497,7 +11497,9 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:**
   - `monitor.sh` sets `ALERT_SMTP_IMPLICIT_TLS=true` only for an inherited `smtps://` sender; `alertmanager-start.sh` keeps the template's `smtp_force_implicit_tls: true` line only then and deletes it otherwise, so port 465 keeps Alertmanager's own default and `smtp://` stays on STARTTLS.
   - The account overlay's `x-app` logging names `com.docker.compose.project,com.docker.compose.service` as `compose.vps.yaml` does, and `account-mock-world` shares it; Alloy's restrictive filter is unchanged.
-  - The Compose comment and the runbook say unsetting `PRISM_DEMO_KEY` only skips seeding, and show how to rotate (rerun with a new value) or disable (`enabled = false` on the `demo` key) it.
+  - The Compose comment and the runbook say unsetting `PRISM_DEMO_KEY` only skips seeding, and show how to rotate (rerun with a new value) or disable (`enabled = false` on the `demo` key) it; a rerun leaves `enabled` as it was, so they also show how to turn a disabled key back on.
+  - The overlay's `prism-lite` and `prism-migrate` take the same logging as the account services, since they run in the trial project too.
+  - The runbook's alert-mail step and REQ-800 say an inherited `smtps://` sender keeps implicit TLS on any port and `ALERT_SMTP_SMARTHOST` gets it only on 465.
   - Not started in this pass: Alloy project scoping under `-p`, Helm name suffix space, gateway rollout connection headroom, the hosted-trial operator credential, intake-held runs in the worker drain checks, the console ESLint scopes, TrustDesk subject/body provenance, eval corpus coverage and page-write rollback, and the two `prism:verify` accounting checks.
 - **Why:** each fix follows a convention the repo already has (the base overlay's log labels, the start script's sed deletion for optional lines) and touches only the files the defect lives in.
 - **Trade-off:** an operator who sets `ALERT_SMTP_SMARTHOST` directly still gets implicit TLS only on port 465; accounts already running need their containers recreated before the new log labels apply.
