@@ -202,8 +202,8 @@ export function sampleText(value: unknown): string | undefined {
 }
 
 // Hidden and reordering characters, but not line breaks or tabs, which a message keeps.
-// eslint-disable-next-line no-control-regex
 const HIDDEN =
+  // eslint-disable-next-line no-control-regex
   /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
 
 /**
@@ -211,13 +211,11 @@ const HIDDEN =
  * whole and with its line breaks. Only characters that would hide or reorder text are blanked.
  */
 export function exampleText(value: unknown): string | undefined {
-  const text =
-    typeof value === 'string'
-      ? value
-      : typeof value === 'number' || typeof value === 'boolean'
-        ? String(value)
-        : (JSON.stringify(value) as string | undefined);
-  return text?.replace(HIDDEN, ' ');
+  if (typeof value === 'string') return value.replace(HIDDEN, ' ');
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  // undefined has no JSON form, so it reads as no example rather than the word "undefined".
+  const json: unknown = JSON.stringify(value);
+  return typeof json === 'string' ? json.replace(HIDDEN, ' ') : undefined;
 }
 
 /** The example value at a template path, read from own keys only, or undefined. */

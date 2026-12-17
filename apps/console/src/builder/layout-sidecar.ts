@@ -1,9 +1,4 @@
-import {
-  LAYOUT_COORD_MAX,
-  type WorkflowDefinition,
-  type WorkflowUi,
-  type WorkflowUiNode,
-} from '@relay/contract';
+import type { WorkflowDefinition, WorkflowUi, WorkflowUiNode } from '@relay/contract';
 import type { CardPosition } from './card-position.js';
 import type { BranchNames } from './condition-model.js';
 import { buildGraph, TRIGGER_ID, type Graph } from './graph-model.js';
@@ -178,6 +173,9 @@ export function uiForSave(
   }
   return uiFor(base, definition, seed, laid);
 }
+
+// The furthest a saved card or note may sit from the origin on each axis (`WorkflowUi`'s `Coord`).
+const LAYOUT_COORD_MAX = 1_000_000;
 
 /** Where a new note goes: above the top left card, stepped so notes added in a row don't stack. */
 export function newNotePlace(

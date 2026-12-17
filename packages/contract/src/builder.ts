@@ -8,9 +8,7 @@ import { CompileQuestions } from './compile.js';
 export const WORKFLOW_UI_MAX_BYTES = 448 * 1_024;
 const utf8 = new TextEncoder();
 const NodeId = z.string().min(1).max(200);
-/** How far from the origin a stored card, note or trigger may sit, either way on each axis. */
-export const LAYOUT_COORD_MAX = 1_000_000;
-const Coord = z.number().min(-LAYOUT_COORD_MAX).max(LAYOUT_COORD_MAX);
+const Coord = z.number().min(-1_000_000).max(1_000_000);
 const Size = z.number().min(0).max(10_000);
 const Short = z.string().max(120);
 const ItemId = z.string().min(1).max(64);
