@@ -68,17 +68,24 @@ const gateway: BillingGateway = {
       currency: 'eur',
       unitAmount: id === 'price_year1' ? 19000 : 1900,
       interval: id === 'price_year1' ? 'year' : 'month',
+      intervalCount: 1,
     }),
   getSubscription: (id) =>
     Promise.resolve({
       id,
       itemId: 'si_int',
-      price: { id: 'price_team1', currency: 'eur', unitAmount: 1900, interval: 'month' },
+      price: {
+        id: 'price_team1',
+        currency: 'eur',
+        unitAmount: 1900,
+        interval: 'month',
+        intervalCount: 1,
+      },
     }),
   previewPriceChange: () => Promise.resolve({ amountDue: 17500, currency: 'eur', credit: -1500 }),
   changePrice: (change, key) => {
     changes.push({ priceId: change.priceId, key });
-    return Promise.resolve({ pending: false });
+    return Promise.resolve({ pending: false, replayed: false });
   },
 };
 const changes: { priceId: string; key: string }[] = [];

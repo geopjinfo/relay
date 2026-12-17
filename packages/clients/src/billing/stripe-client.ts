@@ -47,7 +47,10 @@ const recurringPrice = z.object({
   id: z.string(),
   currency: z.string(),
   unit_amount: z.number().int().nonnegative(),
-  recurring: z.object({ interval: z.enum(['day', 'week', 'month', 'year']) }),
+  recurring: z.object({
+    interval: z.enum(['day', 'week', 'month', 'year']),
+    interval_count: z.number().int().positive().default(1),
+  }),
 });
 const subscription = z.object({
   id: z.string(),
@@ -87,6 +90,8 @@ export interface StripePrice {
   readonly currency: string;
   readonly unitAmount: number;
   readonly interval: 'day' | 'week' | 'month' | 'year';
+  /** Bills every this many intervals: 3 with 'month' is quarterly. */
+  readonly intervalCount: number;
 }
 
 /** The one priced item a Relay subscription has. */
@@ -183,9 +188,13 @@ export interface StripeClient {
   previewPriceChange(change: PriceChange): Promise<PriceChangePreview>;
   /**
    * Invoices the prorated difference at once and applies the switch only once that is paid;
-   * `pending` when the payment didn't go through and Stripe holds the switch back.
+   * `pending` when the payment didn't go through and Stripe holds the switch back; `replayed`
+   * when Stripe answered from an earlier call with the same key.
    */
-  changePrice(change: PriceChange, idempotencyKey: string): Promise<{ readonly pending: boolean }>;
+  changePrice(
+    change: PriceChange,
+    idempotencyKey: string,
+  ): Promise<{ readonly pending: boolean; readonly replayed: boolean }>;
 }
 
 // Stripe's API takes form bodies; nested keys go in brackets.
@@ -212,6 +221,14 @@ export function createStripeClient(config: StripeClientConfig): StripeClient {
     form: Readonly<Record<string, string>> | null,
     idempotencyKey: string | null,
   ): Promise<unknown> {
+    return (await send(path, form, idempotencyKey)).body;
+  }
+
+  async function send(
+    path: string,
+    form: Readonly<Record<string, string>> | null,
+    idempotencyKey: string | null,
+  ): Promise<ExchangeResponse> {
     const res: ExchangeResponse = await exchange(
       {
         method: form === null ? 'GET' : 'POST',
@@ -230,7 +247,7 @@ export function createStripeClient(config: StripeClientConfig): StripeClient {
         dispatcher: config.dispatcher,
       },
     );
-    if (res.status >= 200 && res.status < 300) return res.body;
+    if (res.status >= 200 && res.status < 300) return res;
     const parsed = errorBody.safeParse(res.body);
     // Stripe's own message, never the request: the form can carry customer ids and URLs.
     throw new StripeError(
@@ -250,6 +267,7 @@ export function createStripeClient(config: StripeClientConfig): StripeClient {
     currency: p.currency,
     unitAmount: p.unit_amount,
     interval: p.recurring.interval,
+    intervalCount: p.recurring.interval_count,
   });
   const changeForm = (c: PriceChange): Record<string, string> => ({
     'items[0][id]': c.itemId,
@@ -378,7 +396,7 @@ export function createStripeClient(config: StripeClientConfig): StripeClient {
       };
     },
     async changePrice(change, idempotencyKey) {
-      const body = await post(
+      const res = await send(
         `/v1/subscriptions/${encodeURIComponent(change.subscriptionId)}`,
         {
           ...changeForm(change),
@@ -388,8 +406,11 @@ export function createStripeClient(config: StripeClientConfig): StripeClient {
         },
         idempotencyKey,
       );
-      const sub = parsed(updated, body);
-      return { pending: sub.pending_update !== undefined && sub.pending_update !== null };
+      const sub = parsed(updated, res.body);
+      return {
+        pending: sub.pending_update !== undefined && sub.pending_update !== null,
+        replayed: res.headers['idempotent-replayed'] === 'true',
+      };
     },
   };
 }

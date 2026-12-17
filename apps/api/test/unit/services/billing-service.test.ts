@@ -21,12 +21,14 @@ const MONTH: GatewayPrice = {
   currency: 'usd',
   unitAmount: 2000,
   interval: 'month',
+  intervalCount: 1,
 };
 const YEAR: GatewayPrice = {
   id: 'price_year',
   currency: 'usd',
   unitAmount: 20000,
   interval: 'year',
+  intervalCount: 1,
 };
 const NOW_MS = 1_800_000_000_000;
 
@@ -40,6 +42,13 @@ function setup(
     pending?: boolean;
     priceFails?: number;
     wrongInterval?: boolean;
+    /** Every price bills every this many intervals. */
+    intervalCount?: number;
+    /** Runs while a price read is in flight. */
+    onPriceRead?: () => void;
+    /** Stripe answers the change from an earlier call with the same key. */
+    replayed?: boolean;
+    auditFails?: boolean;
     /** The earlier session is no longer open: expiring it fails and its state is read. */
     earlierState?: {
       status: 'open' | 'complete' | 'expired' | 'missing';
@@ -52,7 +61,11 @@ function setup(
   const calls: { method: string; args: unknown[] }[] = [];
   const opened: string[] = [];
   const putBack: [string, string][] = [];
-  const audit = fakeAudit();
+  const recorded = fakeAudit();
+  const audit =
+    opts.auditFails === true
+      ? { ...recorded, append: () => Promise.reject(new Error('database went away')) }
+      : recorded;
   const repos: BillingRepositories = {
     billingAccounts: {
       current: () =>
@@ -109,17 +122,22 @@ function setup(
         return Promise.reject(new Error('stripe 503'));
       }
       const price = args[0] === YEAR.id ? YEAR : MONTH;
-      return reply(
-        'getPrice',
-        args,
-        opts.wrongInterval === true ? { ...price, interval: 'month' } : price,
-      );
+      opts.onPriceRead?.();
+      return reply('getPrice', args, {
+        ...price,
+        ...(opts.wrongInterval === true ? { interval: 'month' as const } : {}),
+        ...(opts.intervalCount === undefined ? {} : { intervalCount: opts.intervalCount }),
+      });
     },
     getSubscription: (...args) =>
       reply('getSubscription', args, { id: 'sub_1', itemId: 'si_1', price: opts.live ?? MONTH }),
     previewPriceChange: (...args) =>
       reply('previewPriceChange', args, { amountDue: 18500, currency: 'usd', credit: -1500 }),
-    changePrice: (...args) => reply('changePrice', args, { pending: opts.pending ?? false }),
+    changePrice: (...args) =>
+      reply('changePrice', args, {
+        pending: opts.pending ?? false,
+        replayed: opts.replayed ?? false,
+      }),
   };
   const service = createBillingService({
     uow: { transaction: (fn) => fn(repos) },
@@ -128,7 +146,7 @@ function setup(
     returnUrl: RETURN,
     now: opts.now ?? (() => NOW_MS),
   });
-  return { service, calls, opened, putBack, audited: audit.events };
+  return { service, calls, opened, putBack, audited: recorded.events };
 }
 
 // Price and subscription reads are checks, not Stripe writes.
@@ -550,6 +568,51 @@ describe('monthly or yearly billing (REQ-771 part four, D-2406)', () => {
       expect(res.ok ? null : res.error.message).toMatch(/preview the change again/);
       expect(calls.map((c) => c.method)).toEqual(['getSubscription']);
     }
+  });
+
+  it('REQ-771: a price that bills every 3 months is not sold as monthly', async () => {
+    const { service } = setup({}, undefined, { intervalCount: 3 });
+    await expect(service.prices(log)).rejects.toThrow(/bills every 3 month in Stripe/);
+    const change = setup(LIVE, undefined, { intervalCount: 3 });
+    await expect(
+      change.service.change('team', 'year', NOW_MS / 1000, log, TEST_SOURCE),
+    ).rejects.toThrow(/bills every 3 year/);
+    expect(change.calls.some((c) => c.method === 'changePrice')).toBe(false);
+  });
+
+  it('REQ-771: a preview that ages past 15 minutes during the price read is not sent to Stripe', async () => {
+    let t = NOW_MS;
+    const at = NOW_MS / 1000 - PRORATION_MAX_AGE_SECONDS;
+    const { service, calls } = setup(LIVE, undefined, {
+      now: () => t,
+      onPriceRead: () => (t += 1000),
+    });
+    const res = await service.change('team', 'year', at, log, TEST_SOURCE);
+    expect(res.ok ? null : res.error.message).toMatch(/preview the change again/);
+    expect(calls.some((c) => c.method === 'changePrice')).toBe(false);
+  });
+
+  it("REQ-771: an applied change is logged even when its audit row can't be written", async () => {
+    for (const pending of [false, true]) {
+      const lines: string[] = [];
+      const spy = pino({ level: 'info' }, { write: (l: string) => void lines.push(l) });
+      const { service } = setup(LIVE, undefined, { auditFails: true, pending });
+      await expect(service.change('team', 'year', NOW_MS / 1000, spy, TEST_SOURCE)).rejects.toThrow(
+        'database went away',
+      );
+      expect(lines.join('\n')).toContain(
+        pending
+          ? 'stripe interval change waits for payment'
+          : 'stripe subscription interval changed',
+      );
+    }
+  });
+
+  it('REQ-771: a replayed change the subscription no longer bills is refused, not audited as changed', async () => {
+    const { service, audited } = setup(LIVE, undefined, { replayed: true });
+    const res = await service.change('team', 'year', NOW_MS / 1000, log, TEST_SOURCE);
+    expect(res.ok ? null : res.error.message).toMatch(/preview the change again/);
+    expect(audited).toEqual([]);
   });
 
   it('REQ-771: a Stripe failure in the change propagates and nothing is audited', async () => {

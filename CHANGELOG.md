@@ -67,6 +67,10 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - A 168-hour support grant no longer fails when its week crosses the start of daylight saving time in the database's time zone (REQ-781, D-3496, #1624; migration 0229).
 - A verify or reset link requested while the account is being deleted is no longer issued and emailed after the deletion succeeds (REQ-726, D-3496, #1624).
 - The api and worker images upgrade `login.defs` and `passwd` over the pinned Node base, which carries shadow-utils CVE-2026-150246 (fixed in 1:4.17.5-0+deb13u1), so the image scan is clear again (REQ-271, D-3525, no issue).
+- Billing interval changes (REQ-771, D-3466, #1621): a Stripe price that bills every 2 or more months or years is refused instead of being listed as monthly or yearly; a preview that turns 15 minutes old while its price is read is refused before Stripe is called; a retried change Stripe replays after the subscription was switched back is 400 (preview again) instead of 204 and a `billing_interval_changed` row; the preview's `credit` counts only unused time, not a credit already pending on the customer; and a change is logged before its audit row, so Stripe's outcome is on record when the audit write fails.
+- A route gate compares the unrounded pass-rate drop with `max_drop_points`, so a drop of 33.33 points is refused by a gate of 33.3 and one of 16.67 passes a gate of 16.68 (REQ-501, D-3466, #1621).
+- An approval reminder is no longer queued for a gate that expired or was decided after the sweep picked it, nor after a later reminder number was recorded by another api; the sweep now locks the gate while it checks (REQ-488, D-3466, #1621).
+- The AI spend forecast no longer reports a workflow budget created during the read with zero spend; budget changes wait for the forecast's read (REQ-429, D-3466, #1621).
 
 ## [v2.0.3] - 2026-12-17
 

@@ -10915,3 +10915,16 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the same targeted upgrade D-1965 used keeps the base digest pinned and changes only the patched packages.
 - **Trade-off:** the step now has two reasons to exist; its TODO names both versions to wait for before dropping it.
 
+## D-3466 Gates, reminders, the spend forecast and billing changes decide on what they read last
+- **Date:** 2026-12-17
+- **Context:** several checks decided on a value read earlier than the write it guarded, or on a rounded one: route gates on the drop rounded to a tenth, reminder notices recorded before the gate was locked, the spend forecast's budgets read after its spend snapshot, and billing changes on a price check that dropped Stripe's `interval_count`, a quote age read before a Stripe call, and a replayed idempotent answer.
+- **Decision:**
+  - A route gate compares `-delta * 100` with `max_drop_points` plus 1e-9; the rounded drop stays for the message and audit.
+  - The reminder sweep locks the approval row (`noticeRun`, `FOR UPDATE OF a`) before `recordNotice`, which inserts only when no notice of that kind with an equal or higher number exists; an expired gate (`isExpired`) is recorded and sent nothing, like a decided one. Lock order stays approvals then runs; the sweep takes no job lock.
+  - The spend forecast takes the budget advisory lock (`aiBudgets.lock()`) before its spend read, the same lock budget writes take.
+  - The Stripe client reads `interval_count` (1 when absent) and `Idempotent-Replayed`; `offered` requires a count of 1; `change` rechecks the quote age after the price read, re-reads the subscription after a replayed answer and refuses when it no longer bills the target price, and logs before auditing.
+  - The preview's `credit` sums only negative lines whose `parent.subscription_item_details.proration` is true.
+  - Not changed: the schedule resume already reads under `getForUpdate`; the assignee-plus-escalation quorum is already refused by the distinct-people rule (#1604). Loading examples keeps failing the whole call when a later template fails (returning the loaded ones with per-template failures changes the response shape, a product call). The votes read and the builder read still use two statements; both need a single-statement or snapshot read and are left for a follow-up.
+- **Why:** each fix moves the decision next to the write it guards, under a lock the competing writer also takes, without a new isolation level for the unit of work.
+- **Trade-off:** a budget change waits for a running forecast read; a replayed change costs one more Stripe read; a gate of 33.33 now refuses a 1-in-3 drop it used to pass.
+
