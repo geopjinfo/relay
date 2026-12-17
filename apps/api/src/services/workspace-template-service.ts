@@ -175,7 +175,9 @@ function withNeededFlags(manifest: unknown): unknown {
   const definition = RedactedDefinition.safeParse(Reflect.get(manifest, 'definition'));
   if (!definition.success) return manifest;
   const stored: unknown = Reflect.get(manifest, 'requires');
-  const kept: readonly unknown[] = Array.isArray(stored) ? stored : [];
+  // A present but malformed list stays as stored, so the parse below still fails on it.
+  if (stored !== undefined && (!Array.isArray(stored) || stored.length === 0)) return manifest;
+  const kept: readonly unknown[] = stored ?? [];
   const requires = [...new Set([...kept, ...flagsNeeded(definition.data).map((f) => f.flag)])];
   return requires.length === 0 ? manifest : { ...manifest, requires };
 }
