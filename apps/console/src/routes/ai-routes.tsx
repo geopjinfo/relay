@@ -43,6 +43,7 @@ import {
   type ProviderConnection,
 } from '../hooks/use-ai-settings.js';
 import { useEvalRuns } from '../hooks/use-evals.js';
+import { LoadOlderRuns } from './ai-evals-parts.js';
 import { evalSuitesEnabled, useBootFlagsQuery } from '../hooks/use-profile.js';
 import {
   isForbidden,
@@ -398,6 +399,14 @@ function GateFields(props: {
               ))}
             </select>
           </label>
+          {/* The gate takes any eligible run, so one past the first page must be reachable. */}
+          <LoadOlderRuns
+            runs={runs}
+            quiet
+            load={() => {
+              void runs.fetchNextPage();
+            }}
+          />
         </>
       ) : (
         <label className={SETTINGS_LABEL}>
@@ -917,7 +926,8 @@ function RouteList(props: {
               name={name}
               writable={props.writable}
               onEdit={() => {
-                startEditing(route);
+                // A save's result closes the open editor, so another one waits until it lands.
+                if (!save.isPending) startEditing(route);
               }}
               onRetire={() => {
                 // Not disabled while one is sent: the closed dialog hands focus back to it.
