@@ -160,8 +160,13 @@ export async function forward(
     }
     // A 202 whose body breaks off may still have started the run: retry it like a lost answer,
     // which with signing replays that run under the same webhook-id.
-    const payload =
-      res.status === 202 ? await res.json().catch(() => BODY_LOST) : await readJson(res);
+    const payload: unknown =
+      res.status === 202
+        ? await res.json().then(
+            (v: unknown) => v,
+            () => BODY_LOST,
+          )
+        : await readJson(res);
     if (payload === BODY_LOST) {
       last = '202 with an unreadable body';
       if (attempt < attempts) await sleep(250 * 2 ** attempt);
