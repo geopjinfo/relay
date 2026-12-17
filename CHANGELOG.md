@@ -55,6 +55,11 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Worker leases (REQ-466, REQ-283, REQ-264, D-3473, #1622): a step cancelled, or whose wait ran out, while waiting on another worker's OAuth2 token refresh no longer reads again and sends a token or starts a refresh; an eval run handed back at shutdown is no longer held until its lease runs out by a slow earlier heartbeat; and a run reclaimed within the same claim batch is started once, under its newer lease.
 - Email channel run messages show the run's details, the View run button and the channel settings link whenever the worker has `RELAY_PUBLIC_URL`, not only with `RELAY_EMAIL_APPROVALS` on (REQ-464, D-3474, #1622). Approve and Reject links still need the flag.
 - The webhook attempt and endpoint-disabled metrics count an outcome only after it is stored, so a settle that rolls back or a give-back after another worker took the lease is no longer counted; an account email whose retry or failure lands after its lease passed on logs the lease loss instead of the outcome; and `--ai-route` on the demo org no longer republishes a workflow that was moved to draft while it waited for the row (REQ-237, REQ-728, REQ-719, D-3474, #1622).
+- Signing out now asks first while a member invitation or a template draft is still being issued, as it already did for API keys and webhook secrets, and a two-step refusal that answers after a sign-out no longer makes two-step mandatory for the next account (REQ-211, REQ-799, D-3476, #1623).
+- The workflow page's Recent runs now update on run events, a hidden tab no longer reads again after an event that arrived during a read, and pausing Live stops a refresh that was already queued (REQ-253a, REQ-253b, D-3476, #1623).
+- The operator limits editor shows "Install default", not "No limit", for an empty request limit (REQ-780, D-3476, #1623).
+- An AI budget or run cap keeps its workflow id exactly as picked, spaces included (REQ-438, D-3476, #1623).
+- Pasting deeply nested input on the Try page shows its problem instead of breaking the page; the overview chart keeps 24 columns when a read crosses an hour; and `#/runs?workflowId=a&workflowId=b` filters to `a`, as before (REQ-251, REQ-248, REQ-243, D-3476, #1623).
 
 ## [v2.0.3] - 2026-12-17
 

@@ -330,6 +330,130 @@ describe('live updates', () => {
     });
   });
 
+  it('REQ-253b: in a hidden tab, an event during a read waits for it and then only marks it stale', async () => {
+    allowRunEventStream();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    let send: (frame: string) => void = () => {
+      throw new Error('stream has not opened');
+    };
+    let finishFirst: (response: Response) => void = () => undefined;
+    const first = new Promise<Response>((resolve) => {
+      finishFirst = resolve;
+    });
+    let reads = 0;
+    const run = () => json(200, runOf('wf_expense_approval', { status: 'running' }));
+    const { calls } = renderSignedIn({
+      hash: '#/runs/run_1',
+      routes: {
+        'GET /events': () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                send = (frame) => {
+                  controller.enqueue(new TextEncoder().encode(frame));
+                };
+              },
+            }),
+            { headers: { 'content-type': 'text/event-stream' } },
+          ),
+        'GET /runs/run_1': () => {
+          reads += 1;
+          return reads === 1 ? first : run();
+        },
+      },
+    });
+    await waitFor(() => {
+      expect(reads).toBe(1);
+      expect(calls.some((call) => call.path === '/events')).toBe(true);
+    });
+    await act(async () => {
+      send(
+        `id: 1-2\nevent: run\ndata: ${JSON.stringify({
+          run_id: 'run_1',
+          workflow_id: 'wf_expense_approval',
+          seq: 2,
+          from_status: 'queued',
+          to_status: 'running',
+          current_node_id: null,
+          error_code: null,
+          at: '2026-12-03T10:00:00Z',
+        })}\n\n`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      finishFirst(run());
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    expect(reads).toBe(1);
+    visibility.mockReturnValue('visible');
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await waitFor(() => {
+      expect(reads).toBe(2);
+    });
+  });
+
+  it('REQ-253a: a batch armed before the tab was seen again reads nothing once Live is paused', async () => {
+    allowRunEventStream();
+    let send: (seq: number) => void = () => {
+      throw new Error('stream has not opened');
+    };
+    let reads = 0;
+    renderSignedIn({
+      hash: '#/runs/run_1',
+      routes: {
+        'GET /events': () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                send = (seq) => {
+                  const data = JSON.stringify({
+                    run_id: 'run_1',
+                    workflow_id: 'wf_expense_approval',
+                    seq,
+                    from_status: 'queued',
+                    to_status: 'running',
+                    current_node_id: null,
+                    error_code: null,
+                    at: '2026-12-03T10:00:00Z',
+                  });
+                  controller.enqueue(
+                    new TextEncoder().encode(`id: 1-${String(seq)}\nevent: run\ndata: ${data}\n\n`),
+                  );
+                };
+              },
+            }),
+            { headers: { 'content-type': 'text/event-stream' } },
+          ),
+        'GET /runs/run_1': () => {
+          reads += 1;
+          return json(200, runOf('wf_expense_approval', { status: 'running' }));
+        },
+      },
+    });
+    await screen.findByRole('button', { name: /^Live updates$/ });
+    await waitFor(() => {
+      expect(reads).toBe(1);
+    });
+    const pause = (ms: number) =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, ms));
+      });
+    await pause(50);
+    await act(async () => {
+      send(2);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      send(3);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    fireEvent.click(liveButton());
+    const paused = reads;
+    await pause(400);
+    expect(reads).toBe(paused);
+  });
+
   it('REQ-253b: resuming during a list read waits and fetches fresh data exactly once', async () => {
     allowRunEventStream();
     const streams: ReadableStreamDefaultController<Uint8Array>[] = [];

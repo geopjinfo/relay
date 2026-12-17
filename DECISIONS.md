@@ -10864,3 +10864,18 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Deferred: stopping a reset email whose link has expired before a late retry. It needs the minted expiry stored on `email_outbox` (a migration) and passed by every enqueue in the api, which is larger than this change.
 - **Why:** each fix reads state that has been committed or locked rather than state that might still change.
 - **Trade-off:** a webhook metric is now missed if the process dies between commit and the counter, which undercounts rather than counting what never happened.
+
+## D-3476 Console fixes for sign-out, live updates and small form edges
+- **Date:** 2026-12-17
+- **Context:** a pass over the console found sign-out skipping two credential guards, late answers from a finished session changing the next one, live-update gaps, and a few formatting and input edges.
+- **Decision:**
+  - Sign-out checks all four credential-issuing writes wherever they started, since sign-out unmounts the page without a navigation for its own guard.
+  - A two-step refusal counts only while its query or mutation is still in the cache; a cleared cache means the answer belongs to the session that left.
+  - Run events refresh `['runs', 'workflow-recent', id]` for the event's workflow; a follow-up after an in-flight read uses the hidden-tab rule; a direct flush cancels the armed batch timer.
+  - The limits editor names null as "Install default" for the two request limits, as the contract defines it.
+  - Budget workflow ids are sent untrimmed; only an empty field means none.
+  - Trigger input is checked with an explicit stack instead of recursion, with no new depth limit, since the api has none for run input.
+  - The overview chart starts at most `count - 1` buckets before its last, so a read that crosses a bucket edge still draws the range's width.
+  - Search parsing keeps the first of a repeated parameter, as v1's `URLSearchParams.get` did.
+- **Why:** each is the smallest change that restores the documented behaviour without a new dependency or API change.
+- **Trade-off:** a refusal from a query removed by a workspace move is ignored too; the moved page reads again and gets the refusal afresh. Deferred: the previous-window comparison of the overview (an equal-length baseline would change its key on every poll and defeat its ten-minute cache, a product call). Not started here and moved to the 1623-03 branch, to keep this change small: the late logout callback guard, a browser history owned outside render, per-call mutation callbacks across workspace moves, scoped announcer cancellation and held-row provenance.
