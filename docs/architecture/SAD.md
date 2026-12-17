@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-16 -->
+<!-- doc: vetted 2026-12-18 -->
 # Relay software architecture
 
 This is how Relay is built: the processes, the modules inside them, the tables, the crash windows and why each one is safe. Everything in the graded core is built and tagged `v1.0-graded`; the code, its tests and [DECISIONS.md](../../DECISIONS.md) win where this doc lags. Code sketches show the shape of the real interfaces and may leave fields out. Anything still marked "deferred", "not built" or "open" in section 17 is exactly that.
@@ -1758,9 +1758,9 @@ Config is parsed once at startup with Zod, from `process.env` (Node's `--env-fil
 | `AI_RECORD_TO` | path the worker appends each answer to, as a recordings line, set to `0600` at start; only with `direct`; refused under `graded` (REQ-551) | unset | no | worker | unset |
 | `WORKER_ID` | string, min 1. Becomes `lease_owner` and `application_name`; must differ per process, since the lease fence tells workers apart by it (D-414) | `hostname:pid:random` (section 7) | no | worker | unset, so the default applies |
 | `WORKER_METRICS_PORT` | int, 0 to 65535 (0 picks a free port, for tests) | 9464 ([D-121](../../DECISIONS.md)) | no | worker | 9464, not published |
-| `WORKER_LEASE_MS` | int, positive | 20000 graded ([D-025](../../DECISIONS.md), section 10), 10000 production ([D-1691](../../DECISIONS.md)) | no | worker | default |
-| `WORKER_HEARTBEAT_MS` | int, below `WORKER_LEASE_MS / 2` | a quarter of `WORKER_LEASE_MS` (5000 graded, 2500 production) | no | worker | default |
-| `WORKER_POLL_MS` | int, positive | 500 | no | worker | default |
+| `WORKER_LEASE_MS` | int, 1 to 2147483647 | 20000 graded ([D-025](../../DECISIONS.md), section 10), 10000 production ([D-1691](../../DECISIONS.md)) | no | worker | default |
+| `WORKER_HEARTBEAT_MS` | int, 1 to 2147483647, below `WORKER_LEASE_MS / 2` | a quarter of `WORKER_LEASE_MS` (5000 graded, 2500 production) | no | worker | default |
+| `WORKER_POLL_MS` | int, 1 to 2147483647 | 500 | no | worker | default |
 | `WORKER_CONCURRENCY` | int, at least 1 | 1 | no | worker | 1 |
 | `RELAY_WAKE_JITTER_MS` | int, 0 to 50. Upper bound of the random delay after a NOTIFY wake when `RELAY_NOTIFY_WAKE` is on (REQ-645) | 0 | no | worker | default |
 | `RELAY_CLAIM_BATCH` | int, 1 to `WORKER_CONCURRENCY`. A batch claims up to this many jobs or the free slot count, whichever is lower (REQ-645) | 1 | no | worker | default |

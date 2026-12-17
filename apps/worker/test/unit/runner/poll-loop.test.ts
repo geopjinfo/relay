@@ -609,6 +609,25 @@ describe('poll loop', () => {
     expect(leases.dbReleases.length).toBeGreaterThanOrEqual(1);
   });
 
+  it('REQ-646: a stop during the retry wait opens no further release transaction', async () => {
+    const leases = fakeLeases([lease('run_bad')]);
+    leases.dbReleaseAnswers = Array.from({ length: 50 }, () => new DatabaseFailureError('down'));
+    Object.assign(leases, { settings: { ...leases.settings, leaseMs: 60_000 } });
+    const loop = startPollLoop(
+      { pollMs: 5, concurrency: 1, retry },
+      {
+        leases,
+        logger: log,
+        random: () => 0.5,
+        runHandler: () => Promise.reject(new CommitFailedError(new Error('reset'))),
+      },
+    );
+    await tick(30);
+    expect(leases.dbReleases).toHaveLength(1);
+    await loop.stop();
+    expect(leases.dbReleases).toHaveLength(1);
+  });
+
   it('REQ-646: no heartbeat runs once the release after a database failure has started', async () => {
     const { leases } = await failWith(new CommitFailedError(new Error('reset')), {
       heartbeatMs: 5,

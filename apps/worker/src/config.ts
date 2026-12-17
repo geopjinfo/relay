@@ -93,9 +93,10 @@ export const WORKER_ENV_SCHEMA = z
     // Loopback unless compose sets 0.0.0.0 inside its network; the port is never published.
     METRICS_HOST: z.string().min(1).default('127.0.0.1'),
     // Unset takes the profile's numbers (leaseNumbers); both run on the database clock.
-    WORKER_LEASE_MS: int().optional(),
-    WORKER_HEARTBEAT_MS: int().optional(),
-    WORKER_POLL_MS: int().default(500),
+    // Each feeds a timer (the lease as the heartbeat's local deadline), which misfires past 2^31-1.
+    WORKER_LEASE_MS: int(1, MAX_TIMER_MS).optional(),
+    WORKER_HEARTBEAT_MS: int(1, MAX_TIMER_MS).optional(),
+    WORKER_POLL_MS: int(1, MAX_TIMER_MS).default(500),
     WORKER_CONCURRENCY: int().default(1),
     RELAY_WAKE_JITTER_MS: int(0, 50).default(0),
     RELAY_CLAIM_BATCH: int().default(1),
@@ -268,7 +269,9 @@ export const WORKER_ENV_SCHEMA = z
     // The bearer key goes here, so only https, or http to a loopback test double.
     RELAY_RESEND_URL: url
       .refine((v) => {
-        const u = new URL(v);
+        // Zod still runs this after the URL check fails, so a bad value must not throw here.
+        const u = URL.parse(v);
+        if (u === null) return false;
         return (
           u.protocol === 'https:' ||
           (u.protocol === 'http:' &&
@@ -284,8 +287,9 @@ export const WORKER_ENV_SCHEMA = z
     RELAY_PUBLIC_URL: z
       .url({ protocol: /^https$/ })
       .refine((v) => {
-        const u = new URL(v);
-        return u.search === '' && u.hash === '';
+        // A bare `?` or `#` leaves search and hash empty yet still breaks the appended path.
+        const u = URL.parse(v);
+        return u !== null && u.search === '' && u.hash === '' && !/[?#]/.test(v);
       }, 'must have no query or fragment')
       .optional(),
     // REQ-462: the Teams bot's Entra app registration, which posts approval cards. Required and

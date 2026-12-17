@@ -211,6 +211,21 @@ describe('worker config', () => {
     }
   });
 
+  it('REQ-070: poll, lease and heartbeat delays past the 32-bit timer delay stop the worker', () => {
+    const max = '2147483647';
+    const c = loadWorkerConfig({ ...BASE, WORKER_POLL_MS: max, WORKER_LEASE_MS: max });
+    expect([c.runner.pollMs, c.lease.leaseMs]).toEqual([2_147_483_647, 2_147_483_647]);
+    for (const name of ['WORKER_POLL_MS', 'WORKER_LEASE_MS', 'WORKER_HEARTBEAT_MS']) {
+      expect(errorFor({ ...BASE, [name]: '2147483648' }).variables, name).toContain(name);
+    }
+  });
+
+  it('REQ-070: a malformed resend or public URL is a named config error, not a crash', () => {
+    for (const name of ['RELAY_RESEND_URL', 'RELAY_PUBLIC_URL']) {
+      expect(errorFor({ ...BASE, [name]: 'not-a-url' }).variables, name).toEqual([name]);
+    }
+  });
+
   it('REQ-079: with AI_PROVIDER=direct a -latest model alias is refused', () => {
     const err = errorFor({ ...BASE, AI_PROVIDER: 'direct', AI_MODEL: 'gpt-x-latest' });
     expect(err.variables).toEqual(['AI_MODEL']);
@@ -1364,6 +1379,8 @@ describe('email approval links (REQ-464)', () => {
       'http://relay.example.com',
       'https://relay.example.com/#x',
       'https://relay.example.com/?a=1',
+      'https://relay.example.com/?',
+      'https://relay.example.com/#',
     ])
       expect(errorFor({ ...READY, RELAY_PUBLIC_URL: url }).variables).toEqual(['RELAY_PUBLIC_URL']);
   });

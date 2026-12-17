@@ -22,6 +22,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - A model-worded AI spend summary is refused when it negates a figure (`-$12.00`) or holds a domain split by a workflow id, and falls back to the template (REQ-599, D-3464, #1621).
 - Workflow discovery lists extension side effects such as `send_email` in `side_effects`, and leaves out a `call_operation` with a read method as it does an `http_request` GET (REQ-621, D-3464, #1621).
 - A draft's risk score now reads the text of a registry prompt its AI step names, so the draft scores as its published version will (REQ-601, D-3464, #1621).
+- The worker now stops at startup, naming the variable, when `WORKER_POLL_MS`, `WORKER_LEASE_MS` or `WORKER_HEARTBEAT_MS` is above 2,147,483,647 ms, which Node's timers fire at once; when `RELAY_RESEND_URL` or `RELAY_PUBLIC_URL` is not a URL, instead of crashing with a bare `TypeError`; and when `RELAY_PUBLIC_URL` ends in a bare `?` or `#`, which broke the console path of every approval link (REQ-070, REQ-464, D-3472, #1622).
+- In multi mode, a worker that keeps losing the due-work read to another worker now clears its `relay_org_jobs_due` values after three skipped reads, so its old count no longer holds up the dashboard's maximum (REQ-745, D-3472, #1622).
+- Worker shutdown and failed starts are tidier (REQ-073, REQ-215, REQ-237, REQ-646, D-3472, #1622): a metrics port clash now flushes traces before exiting 1, even when the drain fails; a lock timeout while creating future audit partitions no longer stops audit rows from being sealed; a stop during the backoff between lease hand-back attempts opens no further transaction; and a stop during webhook retention claims no new deliveries.
 
 ## [v2.0.3] - 2026-12-17
 
