@@ -473,6 +473,11 @@ function RouteEditor(props: {
   const setSteps = (steps: StepDraft[]) => {
     setDraft((d) => ({ ...d, steps }));
   };
+  // A step problem names a position, so a reorder would pin it on another step; Save re-checks.
+  const reorder = (steps: StepDraft[]) => {
+    setSteps(steps);
+    setProblem((p) => (p?.field === 'step' ? null : p));
+  };
   // Moves focus to the control a problem is about, so a keyboard user lands on what to fix.
   const show = (next: DraftProblem) => {
     setProblem(next);
@@ -676,10 +681,10 @@ function RouteEditor(props: {
               setSteps(draft.steps.map((s, i) => (i === index ? next : s)));
             }}
             onMove={(by) => {
-              setSteps(moveStep(draft.steps, index, by));
+              reorder(moveStep(draft.steps, index, by));
             }}
             onRemove={() => {
-              setSteps(draft.steps.filter((_, i) => i !== index));
+              reorder(draft.steps.filter((_, i) => i !== index));
             }}
           />
         ))}

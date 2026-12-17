@@ -307,6 +307,24 @@ describe('REQ-415: AI routes in Admin', () => {
     expect(posts(calls)).toEqual([]);
   });
 
+  it('REQ-415: moving a step clears its problem rather than leaving it on the step now in its place', async () => {
+    const user = userEvent.setup();
+    open({});
+    const card = within(await screen.findByRole('article', { name: 'fast' }));
+    await user.click(card.getByRole('button', { name: 'Edit' }));
+    const timeout = () =>
+      within(screen.getByRole('group', { name: 'Step 1' })).getByRole('textbox', {
+        name: 'Timeout in seconds',
+      });
+    await user.clear(timeout());
+    await user.type(timeout(), '500');
+    await user.click(screen.getByRole('button', { name: 'Save route' }));
+    expect(timeout()).toHaveAttribute('aria-invalid', 'true');
+    await user.click(screen.getByRole('button', { name: 'Move down step 1' }));
+    expect(timeout()).toHaveValue('5');
+    expect(timeout()).not.toHaveAttribute('aria-invalid');
+  });
+
   it('REQ-415: refuses a new route under a name already listed, without calling the api', async () => {
     const user = userEvent.setup();
     const { calls } = open({});
