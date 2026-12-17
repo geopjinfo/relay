@@ -11322,3 +11322,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** v2.0.3 is cut again at `a753fc8c`, with the backlog entries moved from [Unreleased] into the v2.0.3 section (`f8c3cf56`). The proof follows D-3462's split on the new commits: gate and `req:coverage --strict` on `a753fc8c`, the test proofs and the ignores-key drill on `f8c3cf56`. The first cut is never tagged.
 - **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
 - **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
+
+## D-3511 CLI case sync and deleted workflows, MCP config and body timeouts, route retirement headroom
+- **Date:** 2026-12-17
+- **Context:** the CLI read any 404 from a workflow's versions, test case or Git link route as a server without that feature, so a workflow deleted mid-command could pass as success; one failing case or output stopped the rest of a sync; a failed recovery read was reported as a confirmed draft. The MCP server let a non-url value escape config validation as a bare `TypeError` and turned a body cut off at the deadline into a non-timeout error. A gateway route saved up to version 1000 could no longer be retired.
+- **Decision:**
+  - After such a 404 the CLI reads `GET /workflows/{id}` again (`workflow-gone.ts`); only a workflow still there means the route is missing, otherwise the workflow's own failure is raised. This works for any server, not only ones whose 404 text names a missing route.
+  - Case pull and deploy name a case whose file can't be read or written, or whose request is refused or cut off, and go on with the others before exiting 1; `pull --all` likewise goes on after a definition the disk refuses.
+  - Deploy names a `relay/tests/<id>` folder whose plain id is longer than the 100 characters a tests folder takes, instead of skipping it; pull already named such cases. The 100-character rule itself is kept.
+  - A recovery read that fails after a failed publish reports the serving state as unknown; the draft message is kept for a state read back.
+  - The MCP config refinements use `URL.parse`, and a body read that fails after the request deadline is `api_timeout`; malformed JSON stays `api_invalid_response`.
+  - A route save stops at version 999, keeping version 1000 for a retirement; no migration, the table's 1 to 1000 check is unchanged.
+  - Not changed: the half-built-schema message in Prism migration 0012 (it shipped in v2.0.0 and its checksum is pinned; a repair note needs its own change), and `set_run_key`'s takeover guard, since no provisioning path can create an operator key named `run:<workspace>` (pack key ids exclude `:`, and the demo and BYOK ids are fixed).
+- **Why:** each failure is reported where it happens, and a success is only reported when the server confirmed it.
+- **Trade-off:** a 404 on those routes costs one extra read of the workflow, and a route now holds at most 999 live versions.

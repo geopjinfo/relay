@@ -101,6 +101,11 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - With both the org plan's AI spend limit and workspace budgets on, an AI step's hold is the price the plan admitted, never a newer price committed in between (REQ-752, D-3498, #1624).
 - AI spend insights read model prices from the same snapshot as the week's spend, and a week or digest date the calendar lacks, such as February 30, is refused as an invalid argument instead of failing in the database (REQ-599, D-3498, #1624).
 - The security page's audit highlights keep denied events outside sign-in when no area is selected (REQ-600, D-3498, #1624).
+- `relay pull` and `relay deploy` no longer report success when the workflow was deleted mid-command: a 404 from the versions, test case or Git link route is checked against the workflow first, so a deleted workflow fails rather than passing as a server without the feature (REQ-337, REQ-502, REQ-504, D-3511, #1626).
+- `relay deploy` and `relay pull` (including `pull --all`) name a test case they can't read, write or save, or whose request is cut off, and go on with the rest before exiting 1; deploy also names a tests folder whose workflow id is too long to sync instead of skipping it silently (REQ-337, REQ-504, D-3511, #1626).
+- A `relay deploy` whose publish failed and whose recovery can't read the workflow back now says its serving state is unknown, rather than that it is a draft and nothing serves (REQ-502, D-3511, #1626).
+- The MCP server names `RELAY_API_URL` or `RELAY_CONSOLE_URL` when the value is not a url at all, and a response body cut off by `MCP_HTTP_TIMEOUT_MS` is reported as `api_timeout` (REQ-134, REQ-131, D-3511, #1626).
+- A gateway route keeps its thousandth version for its retirement, so a route saved up to the version cap can still be retired (REQ-415, D-3511, #1626).
 
 ## [v2.0.3] - 2026-12-17
 
