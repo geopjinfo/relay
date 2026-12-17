@@ -1,4 +1,4 @@
-import { useId, useState, type JSX } from 'react';
+import { useId, type JSX } from 'react';
 import type { IntegrationOperation } from '@relay/contract';
 import { plainText } from '@relay/contract/narrate';
 import {
@@ -73,15 +73,17 @@ export function AuthChooser(props: {
   connections: readonly CatalogConnection[];
   /** False until the connection list has loaded, so "none can carry this" doesn't flash. */
   connectionsLoaded: boolean;
+  /** The alternative last picked; the form holds it, so it knows which headers are drawn. */
+  choice: number;
+  onChoice: (choice: number) => void;
   onAuth: (auth: Record<string, unknown> | undefined) => void;
   onLeave: () => void;
 }): JSX.Element {
   const id = useId();
   const options = authOptions(props.operation);
   const alternatives = options.kind === 'choices' ? options.alternatives : [];
-  const [choice, setPicked] = useState(0);
   // Alternatives can share a header, so which one shows depends on the choice too.
-  const picked = shownAlternative(alternatives, props.auth, choice);
+  const picked = shownAlternative(alternatives, props.auth, props.choice);
   const chosen = alternatives[picked] ?? alternatives[0] ?? [];
   const choose = (next: number): void => {
     // Headers only the other alternatives need are cleared, so the step never signs twice.
@@ -90,7 +92,7 @@ export function AuthChooser(props: {
       .flat()
       .map((n) => n.header)
       .filter((h) => !keep.has(h.toLowerCase()));
-    setPicked(next);
+    props.onChoice(next);
     props.onAuth(withoutHeaders(props.auth, others));
     props.onLeave();
   };

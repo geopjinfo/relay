@@ -71,16 +71,21 @@ const OPERATION_PARAMS: ReadonlySet<string> = new Set(['path', 'query', 'header'
 
 /**
  * Whether the credentials chooser shows everything in `auth`: only when it draws selects and
- * every header there is one the alternative it opens on needs. Otherwise the plain JSON field
+ * every header there is one the alternative it shows needs. Otherwise the plain JSON field
  * stays, so a value set some other way, or kept from another alternative, can be seen and cleared.
  */
-function chooserCovers(operation: AuthOperation, auth: unknown, connectionsOn: boolean): boolean {
+function chooserCovers(
+  operation: AuthOperation,
+  auth: unknown,
+  connectionsOn: boolean,
+  choice: number,
+): boolean {
   const options = authOptions(operation);
   if (auth === undefined) return true;
   if (options.kind !== 'choices' || !connectionsOn) return false;
   if (typeof auth !== 'object' || auth === null || Array.isArray(auth)) return false;
-  // A fresh mount opens on the first choice, so a header only another alternative needs is hidden.
-  const shown = options.alternatives[shownAlternative(options.alternatives, auth, 0)] ?? [];
+  // The same alternative the chooser draws, so a header only another one needs is never hidden.
+  const shown = options.alternatives[shownAlternative(options.alternatives, auth, choice)] ?? [];
   const headers = new Set(shown.map((n) => n.header.toLowerCase()));
   const seen = new Set<string>();
   // Each header once, holding a connection reference, else the selects can't show it.
@@ -459,6 +464,11 @@ export function StepForm(props: {
   const nameId = useId();
   // Production with connections on only; elsewhere the api refuses these params (REQ-465).
   const connections = useConnectionCatalog();
+  // Held here, not in the chooser, so the Auth JSON field knows which headers the chooser draws.
+  const [authChoice, setAuthChoice] = useState<{ key: string | null; choice: number }>({
+    key: null,
+    choice: 0,
+  });
   const entry =
     catalog.state === 'ready' && catalog.node !== undefined
       ? withHttpRequestExtras(catalog.node, connections.on)
@@ -500,8 +510,15 @@ export function StepForm(props: {
   // Until the operation loads, or when it can't, the plain JSON fields stay.
   const opForm =
     picked && pinned.data !== undefined ? operationForm(pinned.data.params_schema) : null;
+  const chooserKey =
+    pinned.data === undefined
+      ? null
+      : `${node.id}:auth:${pinned.data.integration}:${pinned.data.id}:${String(pinned.data.version)}`;
+  // A new step or pin starts back on the first alternative, as a fresh chooser would.
+  const choice = authChoice.key === chooserKey ? authChoice.choice : 0;
   const authDrawn =
-    pinned.data !== undefined && chooserCovers(pinned.data, node.params?.['auth'], connections.on);
+    pinned.data !== undefined &&
+    chooserCovers(pinned.data, node.params?.['auth'], connections.on, choice);
   const conditionField = (key: string, label?: string): JSX.Element | null => {
     const field = fields.find((f) => f.key === key);
     if (field === undefined) return null;
@@ -587,8 +604,12 @@ export function StepForm(props: {
       )}
       {opForm !== null && pinned.data !== undefined && (
         <AuthChooser
-          key={`${node.id}:auth:${pinned.data.integration}:${pinned.data.id}:${String(pinned.data.version)}`}
+          key={chooserKey}
           connectionsLoaded={connections.loaded}
+          choice={choice}
+          onChoice={(next) => {
+            setAuthChoice({ key: chooserKey, choice: next });
+          }}
           operation={pinned.data}
           auth={node.params?.['auth']}
           connectionsOn={connections.on}
