@@ -85,10 +85,10 @@ export interface DecisionLogFilter {
   readonly decider?: string;
   readonly workflowId?: string;
   readonly outcome?: Decision;
-  /** Decided at or after. */
-  readonly from?: Date;
-  /** Decided before. */
-  readonly to?: Date;
+  /** Decided at or after; a UTC time with up to microseconds, cast by Postgres. */
+  readonly from?: string;
+  /** Decided before; as `from`. */
+  readonly to?: string;
 }
 
 export interface DecisionLogPage {
@@ -417,8 +417,8 @@ export function createApprovalRepository(
         );
       if (workflowId !== undefined) q = q.where('r.workflow_id', '=', workflowId);
       if (outcome !== undefined) q = q.where('a.status', '=', outcome);
-      if (from !== undefined) q = q.where('a.decided_at', '>=', from);
-      if (to !== undefined) q = q.where('a.decided_at', '<', to);
+      if (from !== undefined) q = q.where('a.decided_at', '>=', sql<Date>`${from}::timestamptz`);
+      if (to !== undefined) q = q.where('a.decided_at', '<', sql<Date>`${to}::timestamptz`);
       if (after !== undefined)
         q = q.where(
           sql<boolean>`(a.decided_at, a.id) < (${after.createdAt}::timestamptz, ${after.id})`,
