@@ -1,21 +1,53 @@
+import { Kysely, PostgresDialect } from 'kysely';
 import { describe, expect, it } from 'vitest';
-import type { WorkflowRecord, WorkflowUiRow } from '@relay/db';
+import {
+  createRepositories,
+  type Database,
+  type WorkflowRecord,
+  type WorkflowUiRow,
+} from '@relay/db';
+import { parseDefinition } from '@relay/engine';
 import { createBuilderService } from '../../../src/services/builder-service.js';
 
-type Uow = Parameters<typeof createBuilderService>[0]['uow'];
-type Repos = Parameters<Parameters<Uow['transaction']>[0]>[0];
+// Repositories over a pool that never connects: only the two reads below are replaced and called.
+const db = new Kysely<Database>({
+  dialect: new PostgresDialect({ pool: () => Promise.reject(new Error('no database here')) }),
+});
+const real = createRepositories(db);
 
-const at = (x: number) => ({ x, y: 0 });
-const workflow = (ids: readonly string[]) =>
-  ({
+function workflow(ids: readonly string[]): WorkflowRecord {
+  const parsed = parseDefinition({
     id: 'wf_a',
+    name: 'Builder',
+    trigger: { type: 'manual' },
+    entry: ids[0],
+    limits: { max_steps: 5, timeout_seconds: 60, max_ai_tokens: 0 },
+    nodes: ids.map((id, i) => ({
+      id,
+      type: 'notify',
+      params: { channel: 'chat', to: '#x', message: 'hi' },
+      next: ids[i + 1] ?? null,
+    })),
+  });
+  if (!parsed.ok) throw new Error('bad test definition');
+  const at = new Date(0);
+  return {
+    id: 'wf_a',
+    name: 'Builder',
+    description: null,
     status: 'draft',
-    definition: { nodes: ids.map((id) => ({ id })) },
-  }) as unknown as WorkflowRecord;
+    definition: parsed.definition,
+    createdAt: at,
+    updatedAt: at,
+    publishedAt: null,
+    publishedVersion: null,
+  };
+}
+
 const layout = (revision: number, ids: readonly string[]): WorkflowUiRow => ({
   ui: {
     schema: 1,
-    nodes: Object.fromEntries(ids.map((id, i) => [id, at(i)])),
+    nodes: Object.fromEntries(ids.map((id, i) => [id, { x: i, y: 0 }])),
     notes: [],
     groups: [],
   },
@@ -37,7 +69,9 @@ describe('builder get', () => {
       ui = layout(2, ['a', 'b']);
     };
     const repos = {
+      ...real,
       workflows: {
+        ...real.workflows,
         get: () => {
           const read = wf;
           commitBetween();
@@ -45,13 +79,14 @@ describe('builder get', () => {
         },
       },
       workflowUi: {
+        ...real.workflowUi,
         get: () => {
           const read = ui;
           commitBetween();
           return Promise.resolve(read);
         },
       },
-    } as unknown as Repos;
+    };
     const service = createBuilderService({
       uow: { transaction: (fn) => fn(repos) },
       liveEdit: false,

@@ -124,9 +124,7 @@ export interface ApprovalPolicyRepository {
   /** Stores a decider's answers; a repeat of the same author and decision keeps the first. */
   saveAnswer(approvalId: string, answer: Omit<ApprovalAnswer, 'answeredAt'>): Promise<void>;
   /** The gate's votes and answers from one statement, so one snapshot: never a vote without its answer. */
-  listDecisions(
-    approvalId: string,
-  ): Promise<{ votes: ApprovalVote[]; answers: ApprovalAnswer[] }>;
+  listDecisions(approvalId: string): Promise<{ votes: ApprovalVote[]; answers: ApprovalAnswer[] }>;
   /** Pending gates whose pinned policy's wait has run out, oldest first, after `after`. */
   dueExpiries(limit: number, after?: DueExpiry): Promise<DueExpiry[]>;
   /** Whether this gate is still pending and past its pinned policy's wait, read now. */
@@ -432,7 +430,7 @@ export function createApprovalPolicyRepository(
     },
 
     async listDecisions(approvalId) {
-      const res = await sql<unknown>`
+      const res = await sql`
         SELECT 'vote' AS kind, user_id AS who, role, comment, NULL::text AS decision,
                NULL::int AS policy_version, NULL::jsonb AS answers, voted_at AS at
           FROM approval_votes WHERE workspace_id = ${ws} AND approval_id = ${approvalId}
