@@ -10731,3 +10731,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the same split as D-3432: the 20 test proofs by `pnpm proof:update` on the cut commit `4fd3f55e`; the graded gate and `req:coverage --strict` on `99e75959`, the v2.0.3 code one commit before the cut; the ignores-key drill on `4fd3f55e` against the loopback stand-in. All dated 2026-12-17.
 - **Why:** D-3432's reasons still hold, and one recipe per release keeps the published dates and commits comparable.
 - **Trade-off:** as in D-3432, the gate record names a commit one before the tag, and the Stripe row keeps its 2026-12-09 run.
+
+## D-3477 Console fixes for late answers, page-scoped state and template edges
+- **Date:** 2026-12-17
+- **Context:** a further pass over the console found labels and forms that read state at the wrong moment: a run's AI cost marked as capped before the run reached the cap, failure-handler templates disabled though the deployment runs them, masked query values trimmed, a late logout overriding a newer sign-in, page announcements outliving the page, held run rows reclassified by later polls, and a browser history made inside a render initializer.
+- **Decision:**
+  - `runSpendCapped` compares an unfinished run's capped end with the clock; the request keeps its one-day margin before the api's 31-day limit, so clock skew can't turn an open end into a 400.
+  - `unavailableReason` accepts `on_failure` while failure routing is on; it is an engine trigger, never in the pack catalog, and the flag-off case stays hidden by the template's `requires`.
+  - A masked non-header credential value is sent untrimmed; stored-secret names and header tokens are still trimmed.
+  - Sign-out writes `signed_out` only while the session that started it is still signed in, by the store's generation.
+  - The announcer exposes a per-key cancel, and `useAnnounceChange` cancels its key on unmount or key change.
+  - `useHeldRows` records each new row once, as waiting (first seen on the polled page) or loaded (first seen past it), until reveal or a sort change.
+  - `main.tsx` creates the hash history once and passes it to `App`; mounts without one (tests) keep the router's own.
+- **Why:** each is the smallest change that makes the shown state follow what actually happened, with no new dependency or API change.
+- **Trade-off:** a sign-out whose session already ended by a 401 now leaves the "session ended" notice in place instead of the plain sign-in page. Not reproduced: per-call mutation callbacks surviving a workspace move, because the move re-reads the shell and remounts the switcher, whose observer then has no listener (a test pins it). Deferred: resolving old org and workspace slugs in console links needs a new membership-checked api read of `slug_redirects`, which the api holds no grant on today.

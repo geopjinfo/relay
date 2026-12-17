@@ -5,6 +5,10 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- A run page says its AI cost covers the "first 31 days" only once the run has outlived that window; failure-handler templates show as available while failure routing is on; and a masked query or other non-header value in a saved template is sent exactly as typed, spaces included (REQ-418, REQ-342, REQ-345, D-3477, #1623).
+- A logout that answers after the session ended no longer signs out a newer sign-in; a runs-list announcement still waiting when you leave Runs is dropped; and a run waiting behind "Show N new runs", or one shown by Load more, keeps its place when a later poll changes the first page (REQ-211, REQ-253a, REQ-352, D-3477, #1623).
+
 ## [v2.0.3] - 2026-12-17
 
 ### Changed

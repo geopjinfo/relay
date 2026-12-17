@@ -2004,6 +2004,7 @@ Depends on REQ-301. Decision D-1508.
 
 ### REQ-352 Live-state motion (v2 Must, G7e)
 - On the v2 runs list a poll never moves a row: rows on screen keep their order (in both sorts), runs that arrive on the polled first page wait behind a "Show N new runs" button that puts them in place, and Load more appends at once. Changing the sort starts the order again.
+- A row keeps the way it first arrived until "Show N new runs" or a sort change: a waiting run that a later poll pushes off the first page stays waiting, and a Load more row that a later poll brings onto it stays shown.
 - A row whose status a poll changes tints its background once at `--dur-watch` through `src/motion/animate.ts`; under reduced motion nothing moves and the row shows a static "updated" mark (ADR-0005 rule 9).
 - Runs put in place by "Show N new runs" tint their row once for about a second (`--dur-watch` × 4, from the running tint to none); rows already on screen don't. With motion cut the tint doesn't play and each such row shows a static "new" mark (D-2270).
 - The status chip in a runs-list row and in the run detail summary morphs in (opacity and scale) at `--dur-instant` through `useMotion` when a poll changes it, and does nothing under reduced motion.
@@ -5109,6 +5110,7 @@ Part one, the page (D-1380):
 Part two, cost on the run page (D-1381):
 
 - In production with `RELAY_COST_LEDGER` on, a signed-in session's run page shows "AI cost" beside "AI tokens" for a run that used tokens, read from `GET /stats/ai-spend?runId=…` over a window from the run's creation. The window ends at the api's clock, or 31 days after creation for an older run, which the line then says. Calls with no price show as "N unpriced"; a run with tokens but no booked calls (the ledger was off when it ran) shows "not booked".
+- The run page says the cost covers the "first 31 days" only once the run has gone on past the window's end: a run still going whose capped end is ahead of the clock shows no such words.
 - The cost is read again whenever the run's token count changes while the page polls, and never otherwise. A failed read shows "unknown" without a banner, since the cost is a hint beside the run. A run with no tokens, a token tab, the graded profile and the flag off make no call.
 
 Part three, spend splits in the api (D-1382):
