@@ -214,9 +214,8 @@ export function createProviderConnections({
       input: ProviderKeyInput,
     ): Promise<Exclude<KeyChange, 'ok'> | ProviderKeyList> {
       const key = await seal(workspaceId, id, input.apiKey);
-      const change = await repo.rotate(workspaceId, id, key);
-      if (change !== 'ok') return change;
-      return { connectionId: id, keys: (await repo.keys(workspaceId, id)) ?? [] };
+      const keys = await repo.rotate(workspaceId, id, key);
+      return typeof keys === 'string' ? keys : { connectionId: id, keys };
     },
     async revoke(
       workspaceId: string,

@@ -11,6 +11,7 @@ import type {
   StoredConnection,
 } from '../../src/repositories/connection-repository.js';
 import type { UpstreamCall, UpstreamResult } from '../../src/domain/ports.js';
+import { ProviderKeyList, type ProviderKey } from '../../src/provider-connection-dependencies.js';
 import { createProviderConnections } from '../../src/services/provider-connections.js';
 
 const workspace = randomUUID();
@@ -41,6 +42,17 @@ function memoryRepo() {
   const keys: (NewKey & { revoked: boolean })[] = [];
   const errors = new Map<string, KeyError | null>();
   const active = () => keys.filter((k) => !k.revoked);
+  const listed = (): ProviderKey[] =>
+    keys.toReversed().map((k) => ({
+      id: k.secretRef,
+      state: k.revoked ? 'revoked' : k.secretRef === connection?.secretRef ? 'current' : 'previous',
+      keyLastFour: k.keyLastFour,
+      keyFingerprint: k.keyFingerprint,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      revokedAt: null,
+      lastError: errors.get(k.secretRef) ?? null,
+      lastErrorAt: null,
+    }));
   const repo: ConnectionRepository = {
     insert(row) {
       connection = row;
@@ -89,7 +101,7 @@ function memoryRepo() {
       if (active().length >= 2) return Promise.resolve('rotation_in_progress');
       keys.push({ ...key, revoked: false });
       connection = { ...connection, ...key };
-      return Promise.resolve('ok');
+      return Promise.resolve(listed());
     },
     revoke(_ws, id, keyId) {
       const key = keys.find((k) => k.secretRef === keyId);
@@ -101,7 +113,7 @@ function memoryRepo() {
       }
       return Promise.resolve('ok');
     },
-    keys: () => Promise.resolve([]),
+    keys: () => Promise.resolve(listed()),
     recordKeyError(_ws, keyId, error) {
       errors.set(keyId, error);
       return Promise.resolve();
@@ -171,6 +183,23 @@ describe('provider key rotation (REQ-412)', () => {
     expect(await s.connections.rotate(workspace, id, { apiKey: 'key-three-03' })).toMatchObject({
       connectionId: id,
     });
+  });
+
+  it('REQ-412: a rotation answers with its own key as current, even when another rotation lands before the answer', async () => {
+    const s = service();
+    const id = await enabledConnection(s, 'key-one-0001');
+    const rotate = s.repo.rotate.bind(s.repo);
+    vi.spyOn(s.repo, 'rotate').mockImplementationOnce(async (ws, conn, key) => {
+      const out = await rotate(ws, conn, key);
+      // Another admin revokes the first key and rotates again before this answer is read.
+      await s.connections.revoke(workspace, id, keyOf(s, 'key-one-0001'));
+      await s.connections.rotate(workspace, id, { apiKey: 'key-three-03' });
+      return out;
+    });
+    const out = await s.connections.rotate(workspace, id, { apiKey: 'key-two-0002' });
+    const current =
+      typeof out === 'string' ? undefined : out.keys.find((k) => k.state === 'current');
+    expect(current?.keyLastFour).toBe('0002');
   });
 
   it('REQ-412: when the provider refuses the current key, the call is sent once more with the previous key and the refusal is recorded', async () => {
@@ -295,7 +324,12 @@ describe('provider key rotation (REQ-412)', () => {
       expect((await app.inject({ method: 'GET', url })).statusCode).toBe(401);
       const rotated = await app.inject({ method: 'POST', url, headers, payload: { apiKey } });
       expect(rotated.statusCode, rotated.body).toBe(200);
-      expect(rotated.json()).toEqual({ connectionId: id, keys: [] });
+      const listed = ProviderKeyList.parse(rotated.json());
+      expect(listed.connectionId).toBe(id);
+      expect(listed.keys.map((k) => [k.state, k.keyLastFour])).toEqual([
+        ['current', apiKey.slice(-4)],
+        ['previous', '0001'],
+      ]);
       expect(rotated.body).not.toContain(apiKey);
       const third = await app.inject({
         method: 'POST',
