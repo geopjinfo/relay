@@ -122,7 +122,7 @@ describe('org due sampler', () => {
     error.mockRestore();
   });
 
-  it('REQ-745: a run of skipped passes clears the gauge, so this worker\'s old maximum ages out', async () => {
+  it("REQ-745: a run of skipped passes clears the gauge, so this worker's old maximum ages out", async () => {
     const published: (OrgDueRead | null)[] = [];
     let reads = 0;
     const sampler = startOrgDueSampler(5, {
