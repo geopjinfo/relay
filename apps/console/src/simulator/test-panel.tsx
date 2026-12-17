@@ -178,12 +178,13 @@ export function TestPanel(props: {
   // good read has the saved pins agreeing with it, so until then a failed write still shows.
   const [edits, setEdits] = useState<Readonly<Record<string, Record<string, unknown> | null>>>({});
   const pins = useMemo(() => {
-    const all: Record<string, Record<string, unknown>> = { ...storedPins };
+    // A Map, since assigning to a step id of `__proto__` would set the prototype instead.
+    const all = new Map(Object.entries(storedPins ?? {}));
     for (const [node, data] of Object.entries(edits)) {
-      if (data === null) Reflect.deleteProperty(all, node);
-      else all[node] = data;
+      if (data === null) all.delete(node);
+      else all.set(node, data);
     }
-    return all;
+    return Object.fromEntries(all);
   }, [storedPins, edits]);
   // Changes whose write hasn't succeeded: tried again after every good read.
   const unsynced = useRef(new Map<string, Record<string, unknown> | null>());
@@ -574,7 +575,7 @@ export function TestPanel(props: {
         <label key={n.id} className="grid gap-1 text-sm">
           {`Simulated decision for ${n.id}`}
           <select
-            value={settings.approvals[n.id] ?? 'approve'}
+            value={Object.hasOwn(settings.approvals, n.id) ? settings.approvals[n.id] : 'approve'}
             onChange={(e) => {
               const decision = e.target.value === 'reject' ? 'reject' : 'approve';
               setSettings((s) => ({ ...s, approvals: { ...s.approvals, [n.id]: decision } }));
