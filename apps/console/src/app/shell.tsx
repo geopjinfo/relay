@@ -376,6 +376,7 @@ export function Shell(): JSX.Element {
             )
               return;
             const methods = session.methods;
+            const generation = sessions.generation();
             setSigningOut(true);
             setSignOutFailed(false);
             // Polls stop first, so a late 401 can't read as the session having ended.
@@ -385,7 +386,10 @@ export function Shell(): JSX.Element {
             client
               .request('/auth/logout', { method: 'POST', cookieOnly: true })
               .then(() => {
-                sessions.set({ status: 'signed_out', methods, ended: false });
+                // The session may have ended meanwhile and a new one begun, which this must keep.
+                const current = sessions.get().status === 'signed_in';
+                if (current && sessions.generation() === generation)
+                  sessions.set({ status: 'signed_out', methods, ended: false });
                 notifyRunEventSignOut(session.runEventSession);
               })
               .catch(() => {
