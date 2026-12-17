@@ -106,13 +106,13 @@ export function pickOperation(
     );
     const old = prev[group];
     if (!isObject(old)) continue;
-    const kept = Object.fromEntries(
-      Object.entries(old).flatMap(([k, v]) => {
-        const name = names.get(key(k));
-        return name === undefined ? [] : [[name, v]];
-      }),
-    );
-    if (Object.keys(kept).length > 0) next[group] = kept;
+    const kept = new Map<string, unknown>();
+    for (const [k, v] of Object.entries(old)) {
+      const name = names.get(key(k));
+      // With two spellings of one header, the one the new operation uses wins, not key order.
+      if (name !== undefined && (!kept.has(name) || k === name)) kept.set(name, v);
+    }
+    if (kept.size > 0) next[group] = Object.fromEntries(kept);
   }
   if (form.body !== null && prev['body'] !== undefined) next['body'] = prev['body'];
   // A connection was chosen for this integration's server; another origin may not be one it

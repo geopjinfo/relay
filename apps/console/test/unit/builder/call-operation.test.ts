@@ -136,6 +136,22 @@ describe('REQ-494: operation pin', () => {
     expect(next).not.toHaveProperty('query');
   });
 
+  it('REQ-494: re-picking keeps the exact spelling when old params hold a header twice', () => {
+    const form = operationForm({
+      type: 'object',
+      properties: { header: { type: 'object', properties: { 'x-example': { type: 'string' } } } },
+    });
+    const pin = { integration: 'stripe', version: 2, operation: 'A', method: 'GET' } as const;
+    for (const header of [
+      { 'x-example': 'exact', 'X-Example': 'other' },
+      { 'X-Example': 'other', 'x-example': 'exact' },
+    ]) {
+      expect(pickOperation({ integration: 'stripe', header }, pin, form, true)['header']).toEqual({
+        'x-example': 'exact',
+      });
+    }
+  });
+
   it('REQ-494: a connection chosen for another integration is dropped on re-pick', () => {
     const next = pickOperation(
       { integration: 'github', auth: { Authorization: { $connection: 'gh' } } },
