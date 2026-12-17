@@ -523,6 +523,20 @@ describe('org members (REQ-733)', () => {
     expect((await orgs.members(ADM, 'org_m')).map((r) => r.userId)).toEqual([ADM]);
   });
 
+  it('REQ-733: taking every workspace from a workspace-only member keeps them in the org as a plain member', async () => {
+    const WSE = 'usr_m_wse';
+    await db.pool.query(`
+      INSERT INTO users (id, email) VALUES ('${WSE}', 'wse@example.com');
+      INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ('ws_m_b', '${WSE}', 'viewer');
+    `);
+    expect(await orgs.updateMember(ADM, 'org_m', WSE, { workspaces: [] })).toBe('done');
+    expect((await orgs.members(ADM, 'org_m')).find((r) => r.userId === WSE)).toMatchObject({
+      orgRole: 'member',
+      workspaces: [],
+    });
+    expect(await orgs.removeMember(ADM, 'org_m', WSE)).toBe('done');
+  });
+
   it("REQ-733: a sole workspace owner can't be removed from an org with no owner to take it", async () => {
     await db.pool.query(`
       INSERT INTO organizations (id, name, slug) VALUES ('org_m3', 'Ownerless', 'ownerless-m');

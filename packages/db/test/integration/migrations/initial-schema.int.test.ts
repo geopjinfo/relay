@@ -263,6 +263,7 @@ describe('initial migration', () => {
       '0224_workflow_revision_floor',
       '0225_billing_plan_limits',
       '0226_audit_seal_month_counts',
+      '0228_limit_values_and_member_edit',
     ]);
   });
 

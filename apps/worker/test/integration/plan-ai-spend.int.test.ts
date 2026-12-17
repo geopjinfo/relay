@@ -689,6 +689,55 @@ describe('plan AI spend limit in the worker (REQ-752)', () => {
     expect(s.run?.error?.message).toContain('$0.004999 spent');
   });
 
+  const askLimit = async (): Promise<{ readable: boolean; plan_limit: string | null }[]> => {
+    const client = await workerPool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SELECT set_config('relay.workspace_id', 'ws_default', true)`);
+      const res = await client.query<{ readable: boolean; plan_limit: string | null }>(
+        `SELECT readable, plan_limit::text FROM relay_plan_ai_spend('ws_default', 'run_x', 1, 1)`,
+      );
+      return res.rows;
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  };
+
+  it('REQ-752: a whole-number limit spelled with a fractional zero is read as that number; a fraction or one past bigint is unreadable', async () => {
+    const setRaw = (raw: string) =>
+      db.pool.query(
+        `UPDATE org_plans SET limits = jsonb_build_object('ai_spend_micros_per_month', $1::jsonb)
+          WHERE org_id = 'org_default'`,
+        [raw],
+      );
+    await setRaw('100.0');
+    expect(await askLimit()).toEqual([{ readable: true, plan_limit: '100' }]);
+    for (const raw of ['100.5', '1e19', '-1']) {
+      await setRaw(raw);
+      expect(await askLimit(), raw).toEqual([{ readable: false, plan_limit: null }]);
+    }
+  });
+
+  it("REQ-752: the limit is read after the org's hold lock, so a check that waited sees a limit changed meanwhile", async () => {
+    await planLimit(1_000_000);
+    const holder = await db.pool.connect();
+    try {
+      await holder.query('BEGIN');
+      await holder.query(
+        `SELECT pg_advisory_xact_lock(hashtextextended('relay.ai_plan_holds:org_default', 0))`,
+      );
+      const waiting = askLimit();
+      // Long enough for the check to reach the lock; the result proves which limit it read.
+      await new Promise((r) => setTimeout(r, 300));
+      await planLimit(5_000);
+      await holder.query('COMMIT');
+      expect(await waiting).toEqual([{ readable: true, plan_limit: '5000' }]);
+    } finally {
+      holder.release();
+    }
+  });
+
   it("REQ-752: relay_plan_ai_spend answers only for the transaction's own workspace", async () => {
     await planLimit(1_000);
     const ask = async (setting: string | null, workspaceId: string) => {
