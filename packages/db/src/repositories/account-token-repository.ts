@@ -85,6 +85,12 @@ export interface AccountTokenRepository {
     by: { readonly subject: string } | { readonly email: string },
     seconds: number,
   ): Promise<number>;
+  /**
+   * Locks the active user a verify or reset link is for until the transaction ends, so account
+   * deletion, which locks that row before it deletes their links, can't miss one issued under it.
+   * False when the user is gone or disabled.
+   */
+  holdUser(userId: string): Promise<boolean>;
   /** Deletes up to `limit` tokens that expired over `graceSeconds` ago; returns how many went. */
   sweep(graceSeconds: number, limit: number): Promise<number>;
 }
@@ -118,6 +124,12 @@ export function createAccountTokenRepository(db: Kysely<Database>): AccountToken
       };
       // Inside the caller's unit of work the lock lasts until it commits; alone, it needs its own.
       return db.isTransaction ? run(db) : db.transaction().execute(run);
+    },
+
+    async holdUser(userId) {
+      const res = await sql`SELECT 1 FROM users WHERE id = ${userId} AND disabled_at IS NULL
+                            FOR KEY SHARE`.execute(db);
+      return res.rows.length === 1;
     },
 
     async spend(tokenSha256, purpose) {
