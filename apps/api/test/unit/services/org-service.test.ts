@@ -593,6 +593,26 @@ describe('member removal impact and undo (REQ-733, D-2404)', () => {
     return { service, reads, undone };
   }
 
+  it('REQ-733: the impact passes RELAY_NO_SELF_APPROVAL on, so a run starter is not counted', async () => {
+    const asked: (boolean | undefined)[] = [];
+    const impactWith = (noSelfApproval?: boolean) =>
+      createOrgService({
+        orgs: {
+          ...repo({ access: admin }).orgs,
+          removalImpact: (_u, _o, _t, flag) => {
+            asked.push(flag);
+            return Promise.resolve('denied' as const);
+          },
+        },
+        multi: () => true,
+        newId,
+        ...(noSelfApproval === undefined ? {} : { noSelfApproval }),
+      }).removalImpact(ANA, 'acme', 'usr_bob');
+    await impactWith(true);
+    await impactWith();
+    expect(asked).toEqual([true, false]);
+  });
+
   it('REQ-733: the impact maps a lost role to 403 and a non-member to 404, and answers the counts with the undo window', async () => {
     const answer = (impact: Awaited<ReturnType<OrgRepository['removalImpact']>>) =>
       createOrgService({

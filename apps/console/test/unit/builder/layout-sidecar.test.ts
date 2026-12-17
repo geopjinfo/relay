@@ -111,6 +111,18 @@ describe('the builder layout sidecar (REQ-326 part three)', () => {
   });
 });
 
+describe('step ids the sidecar cannot key (REQ-326 part three)', () => {
+  it('REQ-326: a step id over 200 characters is left out, so the rest of the layout still saves', () => {
+    const long = 'x'.repeat(201);
+    const def = { ...definition, nodes: [...definition.nodes, { id: long, type: 'notify' }] };
+    const seed = seedFromUi(EMPTY_UI, layoutGraph(buildGraph(def)));
+    const ui = uiFor(EMPTY_UI, def, { ...seed, names: { route: 'Route it' } }, laid);
+    expect(WorkflowUi.safeParse(ui).success).toBe(true);
+    expect(Object.hasOwn(ui.nodes, long)).toBe(false);
+    expect(ui.nodes['route']?.label).toBe('Route it');
+  });
+});
+
 describe('layoutTooLarge (REQ-326 part three)', () => {
   const ui = (nodes: number, text = ''): WorkflowUi => ({
     schema: 1,
@@ -119,6 +131,16 @@ describe('layoutTooLarge (REQ-326 part three)', () => {
     ),
     notes: text === '' ? [] : [{ id: 'n1', x: 0, y: 0, w: 10, h: 10, text }],
     groups: [],
+  });
+
+  it('REQ-313: a step id as long as a definition allows keeps its place and its notes', () => {
+    const id = 's'.repeat(201);
+    const ui: WorkflowUi = {
+      ...EMPTY_UI,
+      nodes: { [id]: { x: 1, y: 2 } },
+      notes: [{ id: 'n1', x: 0, y: 0, w: 10, h: 10, text: 'why', attached_to: id }],
+    };
+    expect(WorkflowUi.safeParse(ui).success).toBe(true);
   });
 
   it('REQ-326: refuses what the sidecar caps refuse, before sending it', () => {

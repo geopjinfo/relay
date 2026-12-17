@@ -153,6 +153,8 @@ export function createChildRunRepository(
         .select('child.id')
         .where('child.status', 'in', LIVE)
         .where('child.parent_run_id', 'is not', null)
+        // Already asked: its worker ends it, and it must not hold back the orphans behind it.
+        .where('child.cancel_requested_at', 'is', null)
         .$if(ws !== undefined, (qb) => qb.where('child.workspace_id', '=', ws ?? ''))
         .where(sql<boolean>`w.status IS DISTINCT FROM 'pending'`)
         .orderBy('child.created_at')

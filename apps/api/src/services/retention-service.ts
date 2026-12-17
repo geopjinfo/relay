@@ -140,22 +140,32 @@ export function createRetentionJob(opts: RetentionJobOptions): RetentionJob {
     opts.metrics?.runsPurged(b.purged);
     // After the purge commits: the purge role can't write the audit table, so a crash between
     // the two loses this row but never a run that should have stayed (D-328).
-    await opts.apiUow.transaction(async ({ audit }) => {
-      await recordAudit(audit, RETENTION_SOURCE, {
-        area: 'data',
-        action: 'purge_batch',
-        targetType: 'workspace',
-        targetId: workspaceOf(opts.workspaceId),
-        summary: {
-          older_than_days: days,
-          workspace_days: from.workspaceDays,
-          plan_days: from.planDays,
-          purged: b.purged,
-          held: b.held,
-        },
+    const summary = {
+      older_than_days: days,
+      workspace_days: from.workspaceDays,
+      plan_days: from.planDays,
+      purged: b.purged,
+      held: b.held,
+    };
+    const workspaceId = workspaceOf(opts.workspaceId);
+    try {
+      await opts.apiUow.transaction(async ({ audit }) => {
+        await recordAudit(audit, RETENTION_SOURCE, {
+          area: 'data',
+          action: 'purge_batch',
+          targetType: 'workspace',
+          targetId: workspaceId,
+          summary,
+        });
+        return { ok: true };
       });
-      return { ok: true };
-    });
+    } catch (err: unknown) {
+      // The deletes are committed and the rows gone, so the log is the only record left of them.
+      opts.log.error(
+        { err, workspace_id: workspaceId, ...summary },
+        'runs purged but the audit row failed',
+      );
+    }
   }
 
   // Its own transaction, so a bad plan can't take the workspace's own setting down with it: the

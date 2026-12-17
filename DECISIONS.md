@@ -10959,3 +10959,103 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Deferred: settling a spend day that a long checkpoint spans needs a decision between bounding worker checkpoint transactions and re-rolling a settled day, and the Slack link's workspace needs the link, the console route, its request header and sign-in to carry it, more than this batch's budget.
 - **Why:** each fix is the smallest change that closes the gap on the path that had it, and keeps the request and background split, the lock order and the error contract as they are.
 - **Trade-off:** a workspace created during a shred now waits for the shred to commit and is then created in a shredded org with no key row; org deletion (REQ-726) is what keeps an org from gaining workspaces after its shred. `secret-put --if-absent` now always locks the workspace key row, even when it keeps the secret.
+
+## D-3497 Removal impact deciders, undo window start, capped deferred checks and db edge fixes
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects around member removal and the db package: the removal preview counted anyone named and still in the workspace as able to finish a gate, the console counted the undo window from the response, a capped transaction disarmed its cap before a COMMIT that could wait on a deferred check, concurrent migrate runs could both rebuild indexes outside the migration lock, DNS failures weren't database failures, the weak-login check ignored pg's query-parameter credentials, and query tracing took `extract(... FROM x)` operands for tables.
+- **Decision:**
+  - Migration 0230 adds `relay_org_member_removal_impact(..., p_no_self_approval boolean)`: another named person counts only with approver or more on the run's workflow (workspace role, a viewer project cap above the workflow unless admin or owner, any workflow grant), and under the flag never the run's starter. The three-argument signature stays for pods mid-rollout and asks the new one with the flag off. The org service passes `RELAY_NO_SELF_APPROVAL` through.
+  - The console counts the undo window from when the DELETE was sent (`onMutate`), not from a server deadline: a server timestamp would bring client clock skew in, and the send time is never after the api's `removed_at`.
+  - A capped unit of work runs `SET CONSTRAINTS ALL IMMEDIATE` while the cap is still armed. A deferred check that fails there now surfaces as its own error (23503/23505, or a 40P01 retried once) rather than `CommitFailedError`; the transaction is known to have rolled back, so that is safe, and uncapped transactions keep `CommitFailedError`. A statement timeout on the COMMIT doesn't work (Postgres disarms it before the commit's deferred triggers run), and keeping the cancel armed through COMMIT would let it reach the next borrower.
+  - `migrate()` takes node-pg-migrate's own advisory lock before the collation repair; session locks nest, the runner takes and releases its level, and `client.end()` releases ours. The waiter re-reads the collation and skips the rebuild.
+  - `ENOTFOUND` and `EAI_AGAIN` join the socket codes; the weak-login check reads a non-empty `user`/`password` query parameter first, the last one when it repeats, as pg-connection-string does; `describeQuery` skips a FROM inside a call's parentheses that don't open a subquery.
+  - Deferred: keeping the four-argument `relay_update_org` that 0201 dropped. That rollout window closed with 0201's release, and a skip-version upgrade meets other dropped signatures too (0222's removal functions), so it needs an upgrade-path rule rather than one wrapper.
+  - Not started (diff budget): `relay_expire_org_sessions` applies the initiating workspace's effective limits, its own overrides included, to every workspace of the org; the fix needs org-level limits from the service and each workspace's own overrides in the function.
+  - Not reproduced: the undo restoring an org role after a workspace-only rejoin and removal is already refused since 0222 (`rejoined_at`).
+- **Why:** each fix makes the code match the path that really decides: the decision route's role and self-approval checks, the database's undo window, the cap's contract, and pg's own credential and error handling.
+- **Trade-off:** the impact query walks project ancestors per named person per gate (bounded by five levels and the few people a policy names); a capped transaction pays one more round trip for `SET CONSTRAINTS`; the console's window can end up to one request's latency early.
+
+## D-3468 Example removal by slug, live-edit retry policies, erasure and replay counts
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects across the api: example removal refused every multi-mode example, a retry policy could not reach a step only the serving version runs, run reads and acknowledgements could interleave with an erasure, a purge batch's failed audit row aborted the retention pass, subject erasure counted vanished runs as held, a `true` property schema refused eval cases, event replay overshot a limit that is not a page multiple, and the retention health count stopped at or below its own warning threshold.
+- **Decision:**
+  - Migration 0231 redefines `relay_remove_example` from 0114 with two changes: the `example_` check reads the workflow's slug, which is the id in single mode and the loader's name in multi mode, and a tenant's secret bindings (0116, which cascade with the workflow) count as configuration, since multi mode is where both an example and its bindings can now meet; the row lock, lock order and grants are unchanged.
+  - A retry policy write accepts a step that calls out in the draft or, when a version serves, in that version's definition.
+  - `GET /runs/{runId}` and acknowledge load the run with `FOR KEY SHARE`, as the re-run preview does, so an erasure skips the run (held, or 503 `database_busy` for a single-run erase), since `relay_purge_lock` takes `SKIP LOCKED`.
+  - The retention pass catches a failed audit write after its batch commits and logs the workspace, threshold and counts, as explicit erasure does; the count and Prism cleanup go on.
+  - Subject erasure counts as held only selected runs still present in its second scan.
+  - Event replay asks each page for at most the remaining allowance plus one, and says `reset` only when that one extra event exists.
+  - The retention health count reaches `batch * 10 + 1` when that is over 10,000, and `backlog_capped` uses the same limit.
+  - Not changed: a later example failing (such as `plan_limit_reached`) still discards the response for examples already committed, since reporting them needs a response shape decision; subject erasure advancing past a fully held batch, the schedule retry delay against a re-fired occurrence, the provider key rotation audit snapshot, and the two plan-gate cache admission races were left for a later change to keep this one small.
+- **Why:** each fix is the smallest that restores the documented behaviour, reusing the lock modes and logging patterns the neighbouring code already uses.
+- **Trade-off:** a run being read or acknowledged is skipped by an erasure for that moment and reported as held; the backlog count reads up to 50,001 rows at the largest batch.
+
+## D-3467 Backlog fixes in builder drafts, bulk actions, child runs, the change feed, connections and invites (#1621)
+- **Date:** 2026-12-17
+- **Context:** minor defects found in api services: a draft's node ids parsed all or nothing, a replayed bulk claim reused the last attempt's item, `stop()` missed direct bulk ticks, a child call's deadline used the transaction's start time, requested orphan cancels filled the batch, change feed counts were lost with the cursor, connection refusals came after a key read that throws on a shredded key, consent stored a grant after a shred, and an invite skipped the seat check when no anchor workspace was found.
+- **Decision:**
+  - Draft node ids are read node by node; a node without a string id is skipped.
+  - The bulk claim callback clears the held item at the start of every invocation; every `tick()`, timer or direct, joins `inFlight`, which keeps no tick's value.
+  - A per-workspace loop may name a `halt`, called alongside the wait in its `stop()`; the bulk loop's halt is the processor's `stop()`, so multi-mode shutdown ends a tick after its current item.
+  - `lockWaitingChild` compares `deadline_at` with `clock_timestamp()`, as deliveries already do.
+  - `orphanedChildren` leaves out runs with `cancel_requested_at` set; their worker ends them at its next checkpoint.
+  - The change feed reports each consumer's committed count from the last position this process committed, even when a later batch is held elsewhere or fails.
+  - Connection check reads the key only for a found, enabled connection; consent decides missing, disabled and newer-version before the key read, and its final transaction locks the workspace key (key then connection, as PUT) so a shred during the exchange refuses with `consent_unavailable` while a KEK rewrap passes.
+  - An org invite with plan limits on and no anchor workspace answers `forbidden` (admins only): the anchor read finds none mostly when the admin was demoted after `adminOf`.
+  - Deferred: a cancel accepted for a leased run that then hits the reclaim cap (the SAD does not say whether `cancelled` or `failed` wins); a check result started before a disable and re-enable (needs a lifecycle revision on connections, a schema change). Not started for the diff budget: client error budget anchors, workspace invites at the member limit, archived workspace grants on invite accept, one snapshot for approval votes and answers, and for the builder workflow and layout.
+- **Why:** each fix follows a sibling path that already behaves correctly (wall-clock deadlines, the single-mode bulk stop, PUT's lock order).
+- **Trade-off:** an org with no workspace row at all also gets 403 on invite rather than a 500, since the two cases can't be told apart without another read; consent's final write now waits on the workspace key lock behind a concurrent PUT or rewrap; a requested orphan whose worker never checkpoints again is left to lease expiry and the reclaim cap rather than re-requested each pass.
+
+## D-3479 Builder canvas, clipboard and call_operation edges (#1623)
+- **Date:** 2026-12-17
+- **Context:** a set of minor builder defects: layout saves that one long step id, one far-moved card or escaped note text could block; an opening view and Tidy that ignored saved places and selection; focus and undo gaps in the Groups and Notes lists; a timed zoom announcement; clips that pasted orphaned steps or copied what paste refuses; and `call_operation` re-picks that dropped or kept the wrong values.
+- **Decision:**
+  - `uiFor` leaves out a step whose id is over the sidecar's 200-character key limit; the step keeps its automatic place but loses any name, branch names, group, fold or drafted mark set on it, and the contract is unchanged.
+  - Every landed position, drag or arrow key, step or note, is clamped to the contract's +/-1,000,000 before it is drawn and recorded (`withinLayout`).
+  - A note's cost against `NOTES_TEXT_BUDGET` is the larger of its characters and its JSON-escaped UTF-8 bytes / 3, so the 80,000 budget bounds the stored notes at 240,000 bytes; the Notes list refuses an edit that would overrun and says so in a polite live region (not a second `status`, which the builder's status line already is).
+  - The opening view and Tidy work from the drawn positions and keep note and step selection; Ungroup focuses a neighbouring group name or the Groups heading.
+  - Notes get the same `typingRound` undo key as other fields, ended on blur.
+  - The zoom announcement waits for the React Flow promise of the move; a counter drops an older move's or an unmounted toolbar's answer.
+  - `parseClip` refuses a clip with a step unreachable from its first; `copyRefusal` runs the paste checks at copy time and the editor shows the reason instead of writing the clipboard.
+  - `pickOperation` keeps header values case-insensitively under the new operation's spelling (that spelling's value wins when the old params hold two), and keeps `auth` only when the old and new operations' first servers share an origin (an unreadable old operation counts as different); `authOptions` skips an alternative with two needs on one header.
+  - `inferSchema` leaves an array over 100 items untyped; `indentText` starts at 0 for a caret at 0; `membersOf` appends in place.
+- **Why:** each fix keeps the console inside limits the api already enforces, or makes the canvas behave the way its other paths already do.
+- **Trade-off:** the origin check is conservative: a connection that allows both origins is still dropped and must be chosen again. Long CJK step names can still fill the layout with 1,000 steps; that needs a per-label budget, left for later. The zoom announcement's tests stub `useReactFlow` with promises they settle, so they pin the toolbar's ordering, not React Flow's own timing.
+
+## D-3480 Builder controls follow the draft they act on
+- **Date:** 2026-12-17
+- **Context:** a batch of minor console builder defects where a control acted on, or reported, something other than the current draft: hints typed from an older sample run, a failure shown on the wrong code step, a stale finding offering a destructive fix, shortcuts taken from a text field, and a few select, focus and comparison edge cases.
+- **Decision:**
+  - An operation parameter's select is kept only for an all-string enum; a mixed enum uses the field's typed input, so every value stays reachable.
+  - Code step hints read the sample run's input only while the result matches the draft; the old output stays shown as before.
+  - The failed sample-run flag holds the node that asked, and only a run with new events clears it, so playback does not.
+  - The canvas wrapper's copy, paste, undo and redo shortcuts skip text-taking targets (`takesText`), as `?` already did.
+  - `useLayoutSave` gains an `onSaved` callback, called when the latest pending layout saves; the editor clears only its own layout error.
+  - `draftChanges` keys a repeated step id as its own entry, so dropping one copy is a change to save.
+  - `diffGraph` adds a removed forward way to its reachability map, so a later removed way can close the loop.
+  - The JSON view allows an empty `entry` (End); `id` and `name` stay non-empty.
+  - `unknown_param` fixes are offered only when the step type's catalog schema exists and lacks the key; `ai_token_budget_zero` fixes need an `ai` step.
+  - Discard it on a waiting draft holds both actions until DELETE settles, and restores them on failure.
+  - Commit fields ignore Enter during IME composition, including Safari's composition-ending Enter (keyCode 229); an empty condition choice is labelled "Empty value" and stays selected.
+  - After an Insert data pick, focus goes to the field's input, or to Change the data when the field now reads only data and draws no input.
+  - Not changed: a failed layout read still opens the builder with page-state layout (a distinct error with a retry has to reseed the editor's layout and save revision after edits began, a design change), and data chips in JSON fields still come from the raw text (mapping decoded JSON strings back to source ranges needs its own tokenizer).
+- **Why:** each fix checks the current draft or target at the point of use, the smallest change that stops the stale state from showing.
+- **Trade-off:** a code step loses its typed hints after any edit until it is run again, and an `unknown_param` finding offers nothing until the next check when the catalog declares the key, and nothing at all while the step type has no catalog entry.
+
+## D-3504 Small correctness fixes across clients, contract and the code sandbox (#1625)
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects in shared packages: GitHub sign-in, OAuth client secrets, connection header names, the provider allowlist, route-test finish reasons, OTLP export config, the code sandbox, builder layout keys and the check-before-send predicate.
+- **Decision:**
+  - GitHub's verified primary email passes the same Zod email check as account sign-up, else it is null.
+  - The token call refuses a client id or secret with a lone surrogate as `invalid_request` before encoding, in Basic and body auth alike; every connection `Credential` refuses one at the input boundary.
+  - `Connection`, `Keep-Alive`, `Upgrade` and `Expect` join the reserved header names shared by `api_key` and `hmac`. The OpenAPI import and `call_operation` use the same nine names: both read `RESERVED_HEADER_NAMES` from `@relay/engine`, and a contract test keeps the connection contract's copy equal to it (the contract can't import the engine at run time).
+  - `ProviderAllowlist` refuses a repeated provider and base URL pair rather than letting the first entry win.
+  - Route-test text fields are cut by whole code points to a UTF-16 cap, and `finishReason` to the schema's 100 (`ROUTE_FINISH_REASON_CHARS`); the wire schema is unchanged.
+  - OTLP header names are lowercased as each pair is parsed; the resolved export endpoint drops trailing slashes. Resource attribute keys stay case-sensitive.
+  - The code step's clock (and the host's `started` signal) starts after the input is parsed in the guest, but before the source is evaluated, since a body that closes the wrapper early runs code there.
+  - A thrown value whose `String()` throws reports `a value with no string form`.
+  - The builder layout's node-id key has no length cap, as `NodeDefinition.id`; the 448 KiB layout cap stays.
+  - `isCheckedFirst` also requires the condition to read no GET lookup other than the one feeding it on that way in. Recovery uses the same predicate, so a failed send behind a condition that reads two lookups is now refused as `unknown_dispatch_outcome` instead of restarting at the last lookup. Migration 0084's prefix copy keeps its looser shape check; the api refuses first, so the SQL never sees such a run.
+  - Deferred: comment `node_id` alignment. `workflow_comments.node_id` and review comments carry a `CHECK` of 1 to 200 characters and an index, so lifting the API cap needs a migration and a decision on a node-id cap for definitions.
+- **Why:** each fix makes a producer and its consumer agree on one limit or rule, at the boundary where a bad value enters.
+- **Trade-off:** a workflow whose condition compares two lookups now shows `unprotected_send` even where no loop makes one stale, and a failed run of one can no longer be recovered past an unknown send outcome; an imported spec with an API key in one of the four new reserved headers now lists it as unsupported; a long step id still can't take comments until the deferred change lands.

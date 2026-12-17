@@ -117,7 +117,8 @@ function shapeProblem(value: Json): string | null {
     if (!TOP_KEYS.has(key)) return `The definition has an unknown key "${key}".`;
   }
   for (const key of ['id', 'name', 'entry'] as const) {
-    if (typeof value[key] !== 'string' || value[key] === '')
+    // An empty entry is End: what a draft holds once its last step is deleted.
+    if (typeof value[key] !== 'string' || (value[key] === '' && key !== 'entry'))
       return `"${key}" must be a text value.`;
   }
   if (!isObject(value['trigger']) || typeof value['trigger']['type'] !== 'string')

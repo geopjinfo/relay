@@ -132,6 +132,8 @@ export function createOrgInviteService(deps: {
         deps.planLimits === undefined
           ? null
           : await deps.orgs.anchorWorkspace(user.id, org.value.orgId);
+      // Without one the seat check can't run; most often a demotion raced adminOf, so refuse as such.
+      if (deps.planLimits !== undefined && anchor === null) return fail('forbidden', ADMINS_ONLY);
       const inTransaction = (
         work: (
           repos: OrgInviteRepositories,

@@ -185,11 +185,15 @@ export interface OrgRepository {
   ): Promise<MemberWrite>;
   /** Makes another member the owner; the caller, who must own the org, becomes an admin. */
   transferOrg(userId: string, orgId: string, targetId: string): Promise<MemberWrite>;
-  /** Asked by the remove dialog before a removal; also open to the member leaving. */
+  /**
+   * Asked by the remove dialog before a removal; also open to the member leaving. With
+   * `noSelfApproval`, a run's starter isn't counted among those who could finish its gate.
+   */
   removalImpact(
     userId: string,
     orgId: string,
     targetId: string,
+    noSelfApproval?: boolean,
   ): Promise<RemovalImpactRow | 'denied'>;
   /**
    * Puts back the latest removal of the target made in the last 15 minutes (D-2404); with
@@ -506,7 +510,7 @@ export function createOrgRepository(db: Kysely<Database>): OrgRepository {
       );
       return memberWrite(res.rows[0]?.result);
     },
-    async removalImpact(userId, orgId, targetId) {
+    async removalImpact(userId, orgId, targetId, noSelfApproval = false) {
       const res = await sql<{
         allowed: boolean | null;
         blocked: string | null;
@@ -514,7 +518,7 @@ export function createOrgRepository(db: Kysely<Database>): OrgRepository {
         approvals_named: number;
         approvals_stalled: number;
         approvals_voted: number;
-      }>`SELECT * FROM relay_org_member_removal_impact(${userId}, ${orgId}, ${targetId})`.execute(
+      }>`SELECT * FROM relay_org_member_removal_impact(${userId}, ${orgId}, ${targetId}, ${noSelfApproval})`.execute(
         db,
       );
       const row = res.rows[0];

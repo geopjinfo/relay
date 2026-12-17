@@ -265,21 +265,25 @@ export function createEventStreams(opts: EventStreamOptions): EventStreams {
     let at = from;
     let sent = 0;
     for (;;) {
-      const page = await opts.replay(at, PAGE);
-      deliver(s, page, false);
+      const allowance = opts.maxReplay - sent;
+      // One past the allowance tells a client that has caught up from one that needs a reset.
+      const limit = Math.min(PAGE, allowance + 1);
+      const page = await opts.replay(at, limit);
+      const over = page.length > allowance;
+      deliver(s, over ? page.slice(0, allowance) : page, false);
       if (isClosed(s)) return;
       await sink.drained();
       if (isClosed(s)) return;
-      sent += page.length;
-      const last = page.at(-1);
-      if (last === undefined || page.length < PAGE) return;
-      at = last.position;
-      if (sent >= opts.maxReplay) {
+      if (over) {
         // Too far behind to catch up event by event: the client refetches state. `last`
         // stays, so tail events already replayed aren't sent twice.
         if (!sink.write(frame('reset', { reason: 'replay_limit' }))) close(s);
         return;
       }
+      sent += page.length;
+      const last = page.at(-1);
+      if (last === undefined || page.length < limit) return;
+      at = last.position;
     }
   }
 

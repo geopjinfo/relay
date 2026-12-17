@@ -482,4 +482,52 @@ describe('member removal undo keeps to what the removal took (REQ-733, D-3440)',
     expect(await revoked('key_r_dem_admin')).toBe(true);
     expect(await revoked('key_r_dem_read')).toBe(false);
   });
+
+  it("REQ-733: a stalled gate counts only others whose workflow role lets them decide, and not the run's starter when self-approval is off", async () => {
+    await db.pool.query(`
+      INSERT INTO users (id, email) VALUES ('usr_ri_tgt', 'ri_tgt@example.com'),
+        ('usr_ri_vwr', 'ri_vwr@example.com'), ('usr_ri_cap', 'ri_cap@example.com'),
+        ('usr_ri_grt', 'ri_grt@example.com'), ('usr_ri_str', 'ri_str@example.com');
+      INSERT INTO org_memberships (user_id, org_id, role) VALUES ('usr_ri_tgt', 'org_r', 'member');
+      INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES
+        ('ws_r_a', 'usr_ri_tgt', 'approver'), ('ws_r_a', 'usr_ri_vwr', 'viewer'),
+        ('ws_r_a', 'usr_ri_cap', 'approver'), ('ws_r_a', 'usr_ri_grt', 'viewer'),
+        ('ws_r_a', 'usr_ri_str', 'approver');
+    `);
+    const wf = await insertWorkflow(db.pool, { workspaceId: 'ws_r_a' });
+    // A viewer cap on the workflow's project, and a grant that lifts a viewer on the workflow.
+    await db.pool.query(
+      `INSERT INTO project_grants (workspace_id, project_id, user_id, role, created_by)
+       SELECT 'ws_r_a', project_id, 'usr_ri_cap', 'viewer', $2 FROM workflows WHERE id = $1`,
+      [wf, OWN],
+    );
+    await db.pool.query(
+      `INSERT INTO workflow_grants (workspace_id, workflow_id, user_id, role)
+       VALUES ('ws_r_a', $1, 'usr_ri_grt', 'approver')`,
+      [wf],
+    );
+    await gate(wf, 'viewer_only', 1, ['usr_ri_tgt', 'usr_ri_vwr']);
+    await gate(wf, 'capped', 1, ['usr_ri_tgt', 'usr_ri_cap']);
+    await gate(wf, 'granted', 1, ['usr_ri_tgt', 'usr_ri_grt']);
+    const started = await gate(wf, 'starter', 1, ['usr_ri_tgt', 'usr_ri_str']);
+    await db.pool.query(
+      `UPDATE runs SET triggered_by_user_id = 'usr_ri_str'
+        WHERE id = (SELECT run_id FROM approvals WHERE id = $1)`,
+      [started],
+    );
+    expect(await orgs.removalImpact(ADM, 'org_r', 'usr_ri_tgt')).toMatchObject({
+      approvalsNamed: 4,
+      approvalsStalled: 2,
+    });
+    expect(await orgs.removalImpact(ADM, 'org_r', 'usr_ri_tgt', true)).toMatchObject({
+      approvalsNamed: 4,
+      approvalsStalled: 3,
+    });
+    // The signature older api pods call still answers, with self-approval allowed.
+    const old = await apiPool.query(
+      'SELECT approvals_stalled FROM relay_org_member_removal_impact($1, $2, $3)',
+      [ADM, 'org_r', 'usr_ri_tgt'],
+    );
+    expect(old.rows).toEqual([{ approvals_stalled: 2 }]);
+  });
 });

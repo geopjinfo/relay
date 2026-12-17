@@ -208,6 +208,7 @@ export {
   RouteCompleteRequest,
   RouteCompleteResult,
   ROUTE_COMPLETE_MAX_CHARS,
+  ROUTE_FINISH_REASON_CHARS,
   ROUTE_COMPLETE_MAX_MESSAGES,
   ROUTE_COMPLETE_MAX_TOKENS,
   RouteVersion,

@@ -266,6 +266,8 @@ describe('initial migration', () => {
       '0227_tree_replay_recovery_fixes',
       '0228_approvals_pending_total',
       '0229_limit_values_and_member_edit',
+      '0230_removal_impact_deciders',
+      '0231_example_removal_by_slug',
     ]);
   });
 
