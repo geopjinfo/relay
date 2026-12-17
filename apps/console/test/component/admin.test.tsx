@@ -705,6 +705,19 @@ it('REQ-434: the System health landing shows the provisioned workspace identity 
   );
 });
 
+it('REQ-434: an environment value over a workspace one credits no workspace author', async () => {
+  renderSignedIn({
+    hash: '#/settings/admin/limits',
+    routes: { [`GET ${runtimePath}`]: () => json(200, limits) },
+  });
+  const env = within(await screen.findByRole('article', { name: 'Hooks per workflow' }));
+  expect(env.getByText('Environment variable')).toBeInTheDocument();
+  expect(env.queryByText('Another member')).toBeNull();
+  expect(
+    env.queryByText((_, el) => el?.getAttribute('datetime') === storedLimit.changed_at),
+  ).toBeNull();
+});
+
 it('REQ-434: Limits sits in one panel of rows, with boot settings in their own panel', async () => {
   renderSignedIn({
     hash: '#/settings/admin/limits',
