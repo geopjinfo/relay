@@ -522,7 +522,7 @@ describe('REQ-585: the demo email outage switch', () => {
       },
       downUntil: () => down,
       port: 0,
-      stop: () => undefined,
+      stop: () => Promise.resolve(),
     };
     return relay;
   }

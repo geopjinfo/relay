@@ -11299,3 +11299,20 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - OAuth URL suggestions refuse a literal `?` or `#` anywhere in the normalised URL.
 - **Why:** each check now uses the same rule as the step that would otherwise refuse later, at the earliest point the value is known.
 - **Trade-off:** a definition with params nested past 64 levels, or an unclosed `{{` in a field with a literal rule, no longer publishes. An already published definition, or a run snapshot, with params nested 65 to about 2,000 levels ran before and now fails each such step with `template_unresolved`; deeper ones overflowed the stack before too. A policy failure's repair message can list a shape issue beside it.
+
+## D-3509 Demo mock worlds: TLS, drained shutdown, ledger replay and sample matching
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects in the chaos controller's demo services: the email relay spoke plaintext to an `https` mock world and left a send open when the mock world failed mid-answer; shutdown exited without waiting for the email, model and GitHub listeners; a failed COMMIT after a landed order reset skipped the counters' carry-over; the mock GitHub could not replay a stored answer once its samples stopped fitting, answered 503 when the prune removed a conflicting row between its insert and read, and refused a bodyless GET; the scripted model stopped at arrays, mis-split prompts whose sample values held the separator, and silently skipped an unreadable manifest.
+- **Decision:**
+  - The email relay picks `https.request` from the target's protocol, destroys the worker's response when the mock world's answer errors, and `stop()` resolves once every accepted send has closed, across servers an outage already closed.
+  - The controller's SIGTERM handler awaits the email, model, GitHub and controller servers, capped at 8 s (under Docker's 10 s stop grace), then ends the pools; a failure there exits 1.
+  - The order reset calls `onReset()` right after the reset lands, before COMMIT, since a rollback can't restore the mock world's ledger.
+  - `MockLedger.replay()` reads a row by key and request hash (`SELECT status, body FROM demo_mock.github_calls WHERE idempotency_key = $1 AND request_hash = $2`) before the fixtures are matched; on a miss the current fixtures and the atomic reservation run as before. No migration: `relay_demo_mock` already holds SELECT.
+  - `record()` retries the insert, up to three times, when the conflicting row is gone by the read.
+  - `readBody()` takes `optional`: the mock GitHub treats an empty GET or HEAD body as absent; POST keeps refusing an empty or malformed body.
+  - `lookup()` walks own data properties on arrays and objects, as `packages/engine/src/templates/resolve.ts` does; each sample carries its own prompt pattern with its trigger values as literals, earlier steps' outputs still wildcards, and differing answers that still fit stay `ambiguous`.
+  - `loadShowcaseManifests()` skips only `ENOENT` and throws naming the file for any other read failure.
+  - Not reproduced: the NOTICE claim (the Prism-lite image copies LICENSE, NOTICE and THIRD_PARTY_NOTICES.md at `apps/prism-lite/Dockerfile:54`); the bare gateway 404 (already `not_found` only with the gateway's own code, D-3463); an oversized body losing its 400 (on Node 26.15 the 400 arrives whether the rest of the body is sent at once or streamed; a test pins it).
+- **Why:** each fix makes a demo mock behave like the service it stands in for, or like the engine it serves, at the point where the request enters.
+- **Trade-off:** a keyed request now costs one extra ledger read before the fixtures are matched, and a refused request with a key reads the ledger (it still writes nothing). Shutdown can now take up to 8 s where it used to exit at once.
+
