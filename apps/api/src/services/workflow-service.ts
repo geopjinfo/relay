@@ -824,7 +824,6 @@ export function createWorkflowService(deps: {
       if (actor === undefined)
         return fail('forbidden', 'Failure handler binding needs a platform actor');
       const action = 'runs:trigger';
-      // Grants key on the stored id, and the router resolves the reference slug first.
       const target = await repos.workflows.getTriggerTarget(handler.workflow_id, 'slug');
       const verdict = decide(actor, action, {
         workspaceId: workspaceOf(deps.workspaceId),
@@ -1084,18 +1083,13 @@ export function createWorkflowService(deps: {
         const wf = await repos.workflows.get(id);
         if (wf === null) return notFound(id);
         const list = await repos.workflows.listVersions(id, page);
-        const serving =
-          wf.publishedVersion === null
-            ? null
-            : await repos.workflows.getVersion(id, wf.publishedVersion);
-        // The version holds the prompt text the draft's references name, so compare frozen forms.
+        const at = wf.publishedVersion;
+        const serving = at === null ? null : await repos.workflows.getVersion(id, at);
         const frozen = serving === null ? null : await freezePrompts(repos, wf.definition);
         return ok({
           workflow: wf,
           draftChanged:
-            serving === null ||
-            frozen?.ok !== true ||
-            canonicalJson(serving.definition) !== canonicalJson(frozen.value),
+            !frozen?.ok || canonicalJson(serving?.definition) !== canonicalJson(frozen.value),
           versions: list.versions,
           nextBefore: list.nextBefore,
         });
