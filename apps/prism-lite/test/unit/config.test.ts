@@ -117,6 +117,21 @@ describe('prism-lite config', () => {
     }
   });
 
+  it('REQ-127: a provider URL path ends in /v1, with no query or fragment, and loses a trailing slash', () => {
+    for (const bad of [
+      { PRISM_ALPHA_URL: 'http://localhost:9001/chat?x=/v1' },
+      { PRISM_ALPHA_URL: 'http://localhost:9001/v1?x=/v1' },
+      { PRISM_BETA_URL: 'http://localhost:9002/v2#/v1' },
+    ]) {
+      expect(() => loadPrismConfig({ ...BASE, ...bad })).toThrow(ConfigError);
+    }
+    const c = loadPrismConfig({ ...BASE, PRISM_ALPHA_URL: 'http://mock-llm:9001/v1/' });
+    expect(c.upstream.baseUrls).toEqual({
+      alpha: 'http://mock-llm:9001/v1',
+      beta: 'http://localhost:9002/v1',
+    });
+  });
+
   it('REQ-280: the cache TTL is off by default and capped at 30 days', () => {
     expect(loadPrismConfig({ ...BASE, PRISM_CACHE_TTL_SECONDS: '600' }).gateway.cacheTtlMs).toBe(
       600_000,

@@ -16,8 +16,15 @@ export const MINILM_MODEL_SHA256 =
   '6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452';
 const MINILM_DIR = '/relay/models/minilm-1';
 
-// A provider base URL, up to and including /v1, as the client appends /chat/completions.
-const v1Url = z.url().refine((v) => /\/v1\/?$/.test(v), 'must end in /v1');
+// A provider base URL, up to and including /v1, as the client appends /chat/completions: a query
+// or fragment would swallow that suffix, and a trailing slash would double it.
+const v1Url = z
+  .url()
+  .refine(
+    (v) => !/[?#]/.test(v) && /\/v1\/?$/.test(new URL(v).pathname),
+    'must end in /v1, with no query or fragment',
+  )
+  .transform((v) => v.replace(/\/$/, ''));
 
 // Prism-lite shares RELAY_PROFILE and RELAY_TENANCY with Relay (D-235). Graded refuses to start
 // the gateway, and provider connections require production. Only this file reads env.
