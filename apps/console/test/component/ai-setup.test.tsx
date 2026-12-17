@@ -160,6 +160,18 @@ describe('REQ-426: AI setup steps in Admin', () => {
     expect(screen.queryByRole('button', { name: 'Send a test prompt' })).not.toBeInTheDocument();
   });
 
+  it('REQ-426: a test the api refuses for an unknown route reopens the step for that route', async () => {
+    const user = userEvent.setup();
+    writeTestedRoute('fast');
+    open({ 'POST /ai/routes/fast/test': () => apiError(404, 'not_found', 'route fast not found') });
+    expect((await steps())[2]).toBe('Done: 3. Run a test prompt');
+    const card = within(await screen.findByRole('article', { name: 'Set up AI' }));
+    await user.click(card.getByRole('button', { name: 'Send a test prompt' }));
+    await card.findByText(/^Could not test fast\./);
+    expect((await steps())[2]).toBe('Next: 3. Run a test prompt');
+    expect(readTestedRoute()).toBeNull();
+  });
+
   it("REQ-426: a failed test keeps another route's earlier pass", async () => {
     const user = userEvent.setup();
     writeTestedRoute('other');
