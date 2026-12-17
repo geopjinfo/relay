@@ -75,6 +75,14 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Builder editing (REQ-316, REQ-318, REQ-518, D-3478, #1623): a typing run that ends where it began keeps Redo and the oldest Undo step, and a group whose last live step leaves is dropped and named even when a deleted member is kept for undo.
 - Condition builder (REQ-320, D-3478, #1623): a `null` enum value is offered as `null`, an enum value holding `{{...}}` is no longer offered (it would fail publish as a template), a closed loop of conditions no longer reads as an AND or OR group, and group commands refuse a step whose id is used twice instead of rewiring both copies.
 - Approval and Ask AI steps (REQ-321, REQ-322, D-3478, #1623): the approval message preview shows example values whole, with line breaks and past 60 characters, as the run renders them; "Use the composer" keeps a hand-written prompt and says why when it reads data an input can't hold, more than 50 pieces of data, or its instructions couldn't be kept.
+- `GET /ops/health` no longer warns of clock skew that a slow snapshot alone explains: the clock check allows half the snapshot's duration (new `details.uncertainty_ms`), and `instance.started_at` is now taken from a clock read with the uptime, so repeated checks agree (REQ-375, REQ-433, D-3469, #1621).
+- `/ready` answers 503 `draining` when the drain starts while its database ping is in flight (REQ-073, D-3469, #1621).
+- A sample, pin or captured request whose data holds a NUL character or an unpaired surrogate is refused with 400 `invalid_request` instead of failing to store with `internal_error`, and a secret value with an unpaired surrogate, which would not decrypt to the same string, is refused with 400 (REQ-334, REQ-223, D-3469, #1621).
+- Deleting a whole knowledge base now frees its storage for the next upload at once, as deleting a document does (REQ-752, D-3469, #1621).
+- A knowledge-base upload whose embedding fails reports `embedding_upstream_failed` even when booking the tokens already spent also fails (REQ-754, D-3469, #1621).
+- The security page describes an owner or admin without TOTP by the missing factor rather than as signing in only through SSO, and accepting a warning whose earlier acceptance lapsed during the page read now records a new acceptance (REQ-600, REQ-602, D-3469, #1621).
+- Session activity is recorded again on the next request when the database skipped an update as too soon after another api's, so an idle session no longer ends up to a minute early (REQ-586a, D-3469, #1621).
+- Chunking a large knowledge-base document with few breaks no longer slows quadratically with its length (REQ-475, D-3469, #1621).
 
 ## [v2.0.3] - 2026-12-17
 
