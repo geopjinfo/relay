@@ -2,8 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { EventsQuery } from '../../src/events.js';
 import { GatewayKeyInput } from '../../src/gateway-keys.js';
 import { SubjectErasureRequest } from '../../src/retention.js';
+import { SampleCreateRequest } from '../../src/samples.js';
 import { PutSecretRequest } from '../../src/secrets.js';
+import { WaitEventRequest } from '../../src/waitpoints.js';
 import { WorkflowDefinition } from '../../src/workflows.js';
+
+/** An object `levels` containers deep, built without recursion. */
+function nested(levels: number): Record<string, unknown> {
+  let v: unknown = 1;
+  for (let i = 1; i < levels; i += 1) v = [v];
+  return { v };
+}
 
 describe('contract input bounds', () => {
   it('REQ-235: the event filter takes every workflow id a definition takes', () => {
@@ -45,5 +54,21 @@ describe('contract input bounds', () => {
   it('REQ-223: a secret value with an unpaired surrogate is refused; a pair is kept', () => {
     expect(PutSecretRequest.safeParse({ value: 'a\ud800b' }).success).toBe(false);
     expect(PutSecretRequest.safeParse({ value: '\u{1F600}' }).data?.value).toBe('\u{1F600}');
+  });
+
+  it('REQ-334: deeply nested sample data is a validation issue about depth, not a throw', () => {
+    const res = SampleCreateRequest.safeParse({ name: 's', data: nested(20_000) });
+    expect(res.success).toBe(false);
+    expect(res.error?.issues[0]?.message).toContain('nested');
+    expect(SampleCreateRequest.safeParse({ name: 's', data: nested(10) }).success).toBe(true);
+  });
+
+  it('REQ-284: a wait payload nested past the depth cap is refused before it is stored', () => {
+    const req = (payload: Record<string, unknown>) =>
+      WaitEventRequest.safeParse({ name: 'paid', key: 'k', payload });
+    expect(req(nested(64)).success).toBe(true);
+    const deep = req(nested(8_000));
+    expect(deep.success).toBe(false);
+    expect(deep.error?.issues[0]?.message).toContain('nested');
   });
 });
