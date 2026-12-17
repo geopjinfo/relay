@@ -1171,6 +1171,7 @@ Part two, "Undo with" in the builder (D-1690):
 - The workers refuse `RELAY_WEBHOOKS` with `RELAY_SSRF_GUARD` off. An endpoint whose every attempt has failed for 5 days is disabled as `failing` and gets no more sends; its pending deliveries wait, with no due time, until it is enabled again, which clears that. Disabling by hand records `manual`. If the workspace key can't be opened, nothing is sent and no attempt is counted.
 - Finished deliveries are deleted 30 days after they were derived. `relay_webhook_deliveries_total{outcome}` and `relay_webhook_endpoints_disabled_total` count attempts and auto-disables.
 - A delivery pass waits for every claimed delivery to settle before it reports a failure, so no send outlives the pass that leased it (D-3454).
+- The console's open delivery list reads itself again while a pending delivery has an attempt due: every 5 s once one is due, otherwise when the soonest comes up (checked at least hourly). A delivery its disabled endpoint holds has no due time and is not polled (D-3487).
 
 ### REQ-440 Notifications: Slack, Teams and webhook channels (v2 Should, G9)
 
@@ -3678,6 +3679,7 @@ Depends on REQ-213 and REQ-432. Decision D-688.
 - Each successful change records a before/after diff in member audit history in the same transaction. Audit history excludes tokens, hashes and email addresses.
 - Settings → Admin → Access → Members and roles lets authorized users manage the roster, create an invitation and copy its one-time token. Graded registers no member endpoints and the demo-token console keeps its existing behavior.
 - Inviting starts from the roster (D-3302): Invite member in the Members panel's bar opens the invite form in a dialog. A refusal stays in the dialog with what was typed; an invitation closes it and focus moves to the token. Invite member is off while a change or invitation is in flight and while a token is on screen, and the dialog stays open while its invitation is in flight.
+- A role change or removal of the signed-in user rereads the session, so the console's controls follow the new role. Removing oneself drops the tab's workspace pick, so the console moves to the workspace the api serves next, or back to sign-in when none is left (D-3487).
 
 ### REQ-437 API keys, secrets, webhooks and schedules screens in Admin (v2 Must, G9, size M)
 
