@@ -288,6 +288,7 @@ export {
   type CheckLookup,
   operationOrigin,
   READ_METHODS,
+  RESERVED_HEADER_NAMES,
 } from './executors/call-operation.js';
 export {
   SLACK_API_ORIGIN,

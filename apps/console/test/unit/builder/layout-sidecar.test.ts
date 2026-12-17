@@ -133,6 +133,16 @@ describe('layoutTooLarge (REQ-326 part three)', () => {
     groups: [],
   });
 
+  it('REQ-313: a step id as long as a definition allows keeps its place and its notes', () => {
+    const id = 's'.repeat(201);
+    const ui: WorkflowUi = {
+      ...EMPTY_UI,
+      nodes: { [id]: { x: 1, y: 2 } },
+      notes: [{ id: 'n1', x: 0, y: 0, w: 10, h: 10, text: 'why', attached_to: id }],
+    };
+    expect(WorkflowUi.safeParse(ui).success).toBe(true);
+  });
+
   it('REQ-326: refuses what the sidecar caps refuse, before sending it', () => {
     expect(layoutTooLarge(ui(1_000))).toBeNull();
     expect(layoutTooLarge(ui(1_001))).toBe('it has more than 1000 steps');
