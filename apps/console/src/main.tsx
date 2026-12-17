@@ -1,3 +1,4 @@
+import { createHashHistory } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createApiClient } from './api/api-fetch.js';
@@ -50,6 +51,7 @@ createRoot(root).render(
     <App
       services={{ client, tokens, sessions, demo, workspace }}
       queryClient={createQueryClient(workspace.get())}
+      history={createHashHistory()}
     />
   </StrictMode>,
 );
