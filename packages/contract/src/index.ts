@@ -520,6 +520,7 @@ export {
   FailureStats,
   FailureStatsQuery,
   GradedStats,
+  MAX_FAILURE_GROUPS,
   ProductionStats,
   Stats,
   STATS_BUCKETS,

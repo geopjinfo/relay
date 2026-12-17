@@ -136,11 +136,14 @@ export const FailureGroup = z.strictObject({
   recent_run_ids: z.array(z.string()).max(10).describe('Up to 10, newest first'),
 });
 
+/** The most error groups `GET /stats/failures` returns. */
+export const MAX_FAILURE_GROUPS = 100;
+
 /** Runs that failed in the window, grouped by error code, most runs first (at most 100). */
 export const FailureStats = z.strictObject({
   from: Timestamp,
   to: Timestamp,
-  groups: z.array(FailureGroup).max(100),
+  groups: z.array(FailureGroup).max(MAX_FAILURE_GROUPS),
 });
 
 /** `GET /stats/ai-spend` query (REQ-281): the same window, optionally one workflow or one run. */

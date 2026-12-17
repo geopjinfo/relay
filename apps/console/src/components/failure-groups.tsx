@@ -1,5 +1,5 @@
 import type { JSX } from 'react';
-import type { FailureGroup } from '@relay/contract';
+import { MAX_FAILURE_GROUPS, type FailureGroup } from '@relay/contract';
 import { hrefFor } from '../app/router.js';
 import { TIME_RANGES, type TimeRange } from '../app/run-filter.js';
 import { useWorkspaceRole } from '../app/use-signed-in.js';
@@ -140,6 +140,8 @@ export function FailureGroups(props: {
   const groups = q.data.groups;
   if (groups.length === 0) return null;
   const total = groups.reduce((sum, g) => sum + g.runs, 0);
+  // At the cap the api may have left groups out, so the sum covers only those shown.
+  const capped = groups.length >= MAX_FAILURE_GROUPS;
   return (
     <Panel
       titleId="failure-groups-title"
@@ -147,7 +149,9 @@ export function FailureGroups(props: {
       flush
       actions={
         <span className="font-mono text-xs text-fg-muted" data-failure-total="">
-          {`${plural(total, 'failed run')} in ${plural(groups.length, 'group')}`}
+          {capped
+            ? `${plural(total, 'failed run')} in the first ${String(groups.length)} groups; more groups may exist`
+            : `${plural(total, 'failed run')} in ${plural(groups.length, 'group')}`}
         </span>
       }
     >
