@@ -11322,3 +11322,20 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** v2.0.3 is cut again at `a753fc8c`, with the backlog entries moved from [Unreleased] into the v2.0.3 section (`f8c3cf56`). The proof follows D-3462's split on the new commits: gate and `req:coverage --strict` on `a753fc8c`, the test proofs and the ignores-key drill on `f8c3cf56`. The first cut is never tagged.
 - **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
 - **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
+
+## D-3507 OpenAPI import limits, diff precision and test case sends
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects in the OpenAPI importer, its version diff and the test case checker: path references escaped the operation cap, a later response's nonlocal `$ref` slipped past, a boolean subschema escaped the depth limit, strict Ajv refused `minContains: 0` without `maxContains`, the depth walk rescanned values YAML aliases share, deprecation beside a ref went unreported, large `multipleOf` ratios rounded to whole multiples, pinned steps counted as sends, and objects inside expected arrays compared by key order.
+- **Decision:**
+  - The operation cap counts candidates and path-reference skips together, checked while collecting.
+  - Every response's reference chain is followed for `remote_ref`; other problems in a response that isn't the output still don't skip the operation.
+  - The schema depth guard runs before the boolean return.
+  - `minContains: 0` without `maxContains` gets `maxContains: Number.MAX_SAFE_INTEGER`, which keeps `contains` and its annotations for `unevaluatedItems` instead of dropping them.
+  - `jsonDepthWithin` keeps each container's height in a `WeakMap` and the walked path in a `WeakSet`; the byte count after it still counts every occurrence.
+  - The diff reports `deprecated` at the reference site only when neither the old side nor either target already carries it, so a deprecated def is reported once, under the def.
+  - `multipleOf` between safe integers uses `%`; a decimal ratio's slack is capped at 1e-6.
+  - `expect.sends` leaves out steps with `pinned: true`, in the sandbox checker and the console's saved case alike; an array compares objects inside it by keys and values.
+  - Not reproduced: order-sensitive security comparison (`securityKey` in `packages/engine/src/ports/operation-source.ts` already compares alternatives as sets, D-3499); a read-only `call_operation` in sends (already excluded through `READ_METHODS`, D-3470).
+  - Deferred: comparing a newly listed optional request property with the old object's `additionalProperties`. REQ-495 lists new optional request fields as not breaking, and the comparison would flag almost every such addition to an open object; that needs a product call.
+- **Why:** each fix makes the importer refuse or keep exactly what REQ-493 says, the diff report what changed where it changed, and the checker count only what a run tried.
+- **Trade-off:** the minContains rewrite adds a keyword the spec didn't write, and a decimal `multipleOf` ratio past about 1e9 with float error over a millionth is now reported as a change rather than passed.
