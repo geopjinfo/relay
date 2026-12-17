@@ -24,11 +24,25 @@ const source: AuditSource = {
 
 function service(bookFails: boolean) {
   const reported: unknown[] = [];
-  // The upload fails before its write, so only the read it makes first is needed.
-  const repos = {
-    knowledgeBases: { get: () => Promise.resolve(base) },
-    audit: { append: () => Promise.resolve() },
-  } as unknown as KnowledgeBaseRepos;
+  // The upload fails before its write, so only the read it makes first may be called.
+  const unused = (): never => {
+    throw new Error('not expected in this test');
+  };
+  const repos: KnowledgeBaseRepos = {
+    knowledgeBases: {
+      available: unused,
+      create: unused,
+      get: () => Promise.resolve(base),
+      list: unused,
+      remove: unused,
+      addDocument: unused,
+      addDocumentToCurrent: unused,
+      documents: unused,
+      removeDocument: unused,
+      nearest: unused,
+    },
+    audit: { append: unused },
+  };
   // The first batch is answered and metered, the second fails at the provider.
   const embedder: Embedder = {
     model: 'm',
@@ -57,7 +71,9 @@ describe('knowledge-base upload booking (REQ-754)', () => {
     const messages = reported.map((e) => (e instanceof Error ? e.message : String(e)));
     expect(messages).toHaveLength(2);
     expect(messages.some((m) => m.includes('provider said 503'))).toBe(true);
-    const booking = reported.find((e) => e instanceof Error && e.cause instanceof Error);
-    expect(booking instanceof Error ? (booking.cause as Error).message : null).toBe('ledger down');
+    const causes = reported.map((e) =>
+      e instanceof Error && e.cause instanceof Error ? e.cause.message : null,
+    );
+    expect(causes).toContain('ledger down');
   });
 });

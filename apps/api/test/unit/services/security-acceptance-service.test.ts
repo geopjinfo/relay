@@ -13,8 +13,13 @@ describe('accepting a security risk (REQ-602)', () => {
   it('REQ-602: an acceptance is weighed at a time no earlier than the posture read that raised the warning', async () => {
     let clock = T0;
     const seen: NewSecurityAcceptance[] = [];
-    const repos = {
+    const unused = (): never => {
+      throw new Error('not expected in this test');
+    };
+    const repos: SecurityAcceptanceRepositories = {
       acceptances: {
+        list: unused,
+        revoke: unused,
         accept: (f: NewSecurityAcceptance) => {
           seen.push(f);
           const row: SecurityAcceptance = {
@@ -30,7 +35,7 @@ describe('accepting a security risk (REQ-602)', () => {
         },
       },
       audit: { append: () => Promise.resolve() },
-    } as unknown as SecurityAcceptanceRepositories;
+    };
     const svc = createSecurityAcceptanceService({
       uow: { transaction: (fn) => fn(repos) },
       // A slow read: an acceptance can lapse while it runs, and the read then shows the warning.
