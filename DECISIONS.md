@@ -11322,3 +11322,22 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** v2.0.3 is cut again at `a753fc8c`, with the backlog entries moved from [Unreleased] into the v2.0.3 section (`f8c3cf56`). The proof follows D-3462's split on the new commits: gate and `req:coverage --strict` on `a753fc8c`, the test proofs and the ignores-key drill on `f8c3cf56`. The first cut is never tagged.
 - **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
 - **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
+
+## D-3490 Console forms keep their answers and say what the server will do (#1623)
+- **Date:** 2026-12-17
+- **Context:** a batch of console defects: screens that asked the api for defaults different from what they showed, guidance that didn't match how the api checks a request, and forms that dropped a request's answer or a later edit.
+- **Decision:**
+  - The integration diff sends the `from` and `to` its pickers show, worked out once from the detail and the address.
+  - The inbound webhooks callout says vendor `signature_scheme` triggers check the vendor's header and need neither `X-Relay-Secret` nor the Standard Webhooks headers.
+  - The mark editor counts reading the chosen files as busy, and a failed read returns a field problem.
+  - `OpenRunSteps` renders the section's own `useSupportRun` result instead of subscribing again.
+  - `FormDialog` takes `busy`: Cancel is disabled and Escape is ignored while it is set; the operator suspend dialogs use it, and the limits editor's Cancel is disabled while a save runs.
+  - A successful API key revoke focuses that row's Audit history link.
+  - Knowledge base upload and create fields go read-only (the file input disabled) while their request runs.
+  - Editing the invite form clears a refusal, never a pending request.
+  - The domain steps on Sign-in and access name the organization owner, the only role Single sign-on lets claim and verify.
+  - Billing shows the hold's cutoff as date, time and UTC, switches to "read-only since" once the page was opened after it, drops the charge claim from the interval switch notice, and resets the redirect on a `pageshow` from the back/forward cache.
+  - Not reproduced: the "No limit" label for the two request limits (`noneLabel` already says "Install default", `apps/console/src/app/operator-limits.ts:97`); Checkout-return polling (failed reads already count toward the 12 polls, `apps/console/src/hooks/use-billing.ts:51`, and a return from Stripe is a full load with an empty cache).
+  - Deferred: paging knowledge base documents past the newest 200 needs a cursor on the documents route and its contract.
+- **Why:** each screen now acts on the values it shows and keeps a request's answer where the person can read it.
+- **Trade-off:** the hold state is judged by the browser's clock when the page opens, not reported by the api, so a skewed clock or a page left open across the cutoff can show the wrong state until reload; read-only fields mean a writer waits for an upload to finish before starting the next draft.
