@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { RecoveryPreview } from '@relay/contract';
 import { ApiError, type ApiClient } from '../../api/api-fetch.js';
 import {
   addDemoVisitor,
@@ -147,6 +148,23 @@ export function useKillWorker(client: ApiClient, runId: string) {
   });
 }
 
+/** How often a refusal that clears on its own is read again. */
+export const RECOVERY_POLL_MS = 10_000;
+
+// Worker presence expires and refreshes, and a busy queue or active job settles.
+const PASSING_REFUSALS = new Set([
+  'worker_step_ceiling_unverified',
+  'source_job_active',
+  'queue_full',
+]);
+
+/** Polls only a passing refusal: any other plan holds until the run is shown again. */
+export function recoveryPoll(plan: RecoveryPreview | undefined): number | false {
+  return plan?.outcome === 'ineligible' && PASSING_REFUSALS.has(plan.reason)
+    ? RECOVERY_POLL_MS
+    : false;
+}
+
 /** The recovery plan for a failed run (REQ-585), read fresh whenever the run is shown failed. */
 export function useDemoRecoveryPlan(client: ApiClient, runId: string) {
   return useQuery({
@@ -154,6 +172,7 @@ export function useDemoRecoveryPlan(client: ApiClient, runId: string) {
     queryFn: ({ signal }) => getDemoRecovery(client, runId, signal),
     retry: false,
     staleTime: 0,
+    refetchInterval: (q) => recoveryPoll(q.state.data),
   });
 }
 

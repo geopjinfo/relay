@@ -9,6 +9,7 @@ import { createVisitorStore } from '../../src/api/demo-visitor-store.js';
 import { createTokenStore } from '../../src/api/token-store.js';
 import { App } from '../../src/app/app.js';
 import { createQueryClient } from '../../src/app/query-client.js';
+import { RECOVERY_POLL_MS, recoveryPoll } from '../../src/routes/try/use-trial.js';
 import { axeViolations } from '../support/axe.js';
 import { apiError, fakeFetch, json, type Responder } from '../support/fake-api.js';
 import { runOf, stepOf } from '../support/fixtures.js';
@@ -139,11 +140,31 @@ describe('#/try recovery and email outage (REQ-585)', () => {
       [`GET /demo/runs/${RUN_ID}`]: () => json(200, runAs('failed')),
       [`GET /demo/runs/${RUN_ID}/recover`]: () =>
         json(200, { outcome: 'existing_child', run_id: 'run_child' }),
+      [`POST /demo/runs/${RUN_ID}/recover`]: () =>
+        json(200, { run_id: 'run_child', status: 'running', recovery_of: RUN_ID }),
       'GET /demo/runs/run_child': () => json(200, { ...runAs('running'), run_id: 'run_child' }),
     });
     await openRun(user);
     await user.click(await screen.findByRole('button', { name: 'Open the recovered run' }));
     expect(await screen.findByRole('region', { name: 'Run run_child' })).toBeVisible();
+  });
+
+  it('REQ-585: opening an existing child confirms the recovery first, so a lost ownership record is repaired', async () => {
+    const user = userEvent.setup();
+    const { calls } = renderTry({
+      [`GET /demo/runs/${RUN_ID}`]: () => json(200, runAs('failed')),
+      [`GET /demo/runs/${RUN_ID}/recover`]: () =>
+        json(200, { outcome: 'existing_child', run_id: 'run_child' }),
+      [`POST /demo/runs/${RUN_ID}/recover`]: () => apiError(503, 'unavailable', 'database down'),
+      'GET /demo/runs/run_child': () => json(200, { ...runAs('running'), run_id: 'run_child' }),
+    });
+    await openRun(user);
+    await user.click(await screen.findByRole('button', { name: 'Open the recovered run' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The demo is busy right now');
+    expect(calls.some((c) => c.method === 'POST' && c.path === `/demo/runs/${RUN_ID}/recover`)).toBe(
+      true,
+    );
+    expect(screen.queryByRole('region', { name: 'Run run_child' })).toBeNull();
   });
 
   it('REQ-585: a refused recovery over the trial limit is explained, not shown as a code', async () => {
@@ -253,5 +274,14 @@ describe('#/try recovery and email outage (REQ-585)', () => {
     });
     await openRun(user);
     expect(await screen.findByRole('button', { name: 'Recover' })).toBeDisabled();
+  });
+
+  it('REQ-585: a refusal that clears on its own is read again, and a lasting one is not', () => {
+    const refused = (reason: string) => ({ outcome: 'ineligible' as const, reason });
+    expect(recoveryPoll(refused('worker_step_ceiling_unverified'))).toBe(RECOVERY_POLL_MS);
+    expect(recoveryPoll(refused('source_job_active'))).toBe(RECOVERY_POLL_MS);
+    expect(recoveryPoll(refused('queue_full'))).toBe(RECOVERY_POLL_MS);
+    expect(recoveryPoll(refused('run_not_failed'))).toBe(false);
+    expect(recoveryPoll(undefined)).toBe(false);
   });
 });
