@@ -11051,13 +11051,13 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:**
   - Field date-times also pass the calendar check on their date part; `validDate` builds the date with `setUTCFullYear`, which keeps years 0 to 99. Text and title caps count code points, and `cut` is in code points.
   - `flatten` keeps a null-prototype accumulator and quotes a key that holds `.`, `[`, `]` or is empty as `["…"]`, so every row label names one path.
-  - Initials take `Array.from(word)[0]`.
+  - Initials take `Array.from(word)[0]`; the invite card uses the shared `initials` helper too, with its `R` for a name with no letters.
   - The Simple view says "may already have sent", one wording for confirmed and possible sends together, as the preview lists them apart below.
   - The playback field's Enter calls `preventDefault`; the code boxes read a paste in `onPaste`, apart from the box's old digit, and a paste with no digits changes nothing.
   - An Undo action runs only while its offer is still the open one for its target.
   - `heldTarget` falls back to the default focus when the held control is disabled.
   - Queries marked `OPTIONAL` (the sidebar health read) don't count towards the connection state.
-  - Queue samples carry their read time, and those older than ten sample intervals are dropped.
+  - Queue samples carry their read time, and those older than ten sample intervals are dropped. Resuming live updates reads the sidebar health at once (unless the read was refused), so the pre-pause samples go then rather than a sample later; the read stays out of `POLLED`, which would retry a refused read on every resume and tab focus.
   - The switcher numbers each create; Cancel bumps the number, so a late answer doesn't move the person. The move after a create looks the address up in the re-read list.
   - Not reproduced: Undo after a workspace switch already refuses with a message (`undo-toast.ts`, `stays()`).
   - Deferred: copy feedback when three unrelated toasts are showing needs a choice between hiding one and dropping or delaying the "Couldn't copy" alert; paging within a dense timeline zoom needs a design for the paging control. Not started: Keep dropping a draft-only node label on the next layout autosave.
