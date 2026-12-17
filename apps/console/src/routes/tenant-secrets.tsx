@@ -206,7 +206,14 @@ export function TenantSecrets(props: { workflow: Workflow }): JSX.Element {
               const kept = loadedFrom === null ? drafts : { ...drafts, [loadedFrom]: map };
               setDrafts(kept);
               if (existing !== undefined) {
-                load(value, kept[existing.tenant] ?? existing.bindings, existing.tenant);
+                // A tenant may be named `constructor`, so only a draft of its own counts.
+                load(
+                  value,
+                  Object.hasOwn(kept, existing.tenant)
+                    ? (kept[existing.tenant] ?? existing.bindings)
+                    : existing.bindings,
+                  existing.tenant,
+                );
               } else if (loadedFrom !== null) load(value, {}, null);
               else setTenant(value);
             }}

@@ -364,6 +364,29 @@ describe('tenant secrets on a workflow (REQ-384)', () => {
     expect(puts(calls)).toEqual([]);
   });
 
+  it('REQ-384: typing a listed tenant named like an object property starts from its map', async () => {
+    const { user } = openWorkflow({
+      routes: {
+        [`GET /workflows/${WF}/secret-bindings`]: () =>
+          json(200, {
+            tenants: [
+              {
+                tenant: 'constructor',
+                bindings: { STRIPE_KEY: 'STRIPE_KEY_ACME' },
+                updated_at: AT,
+                updated_by: 'user:usr_1',
+              },
+            ],
+          }),
+      },
+    });
+    const section = await screen.findByRole('region', { name: 'Tenant secrets' });
+    await user.type(await within(section).findByRole('textbox', { name: 'Tenant' }), 'constructor');
+    expect(within(section).getByRole('combobox', { name: 'Sends for STRIPE_KEY' })).toHaveValue(
+      'STRIPE_KEY_ACME',
+    );
+  });
+
   it('REQ-384: the tenant secrets sit above the audit history', async () => {
     openWorkflow({
       routes: { [`GET /workflows/${WF}/secret-bindings`]: () => json(200, { tenants: [] }) },
