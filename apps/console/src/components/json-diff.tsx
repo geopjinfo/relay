@@ -20,7 +20,7 @@ const segment = (key: string, first: boolean): string =>
 /** An object's leaves keyed by path, three levels deep; deeper values stay whole. */
 export function flatten(value: unknown, prefix = '', depth = 0): Record<string, unknown> {
   // No prototype, so a `__proto__` key is stored like any other rather than hitting the setter.
-  const out = Object.create(null) as Record<string, unknown>;
+  const out: Record<string, unknown> = { __proto__: null };
   if (!isRecord(value) || depth === MAX_DEPTH) {
     out[prefix === '' ? 'value' : prefix] = value;
     return out;

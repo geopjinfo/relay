@@ -80,7 +80,7 @@ describe('live indicator text', () => {
 
   it('REQ-253a: an optional read that failed for good never reads as a lost connection', () => {
     const client = new QueryClient();
-    const failed = (key: string, meta?: Record<string, unknown>) => {
+    const failed = (key: string, meta: Record<string, unknown> = {}) => {
       const query = client.getQueryCache().build(client, { queryKey: [key], meta });
       query.setState({ ...query.state, status: 'error', error: new Error('down') });
       new QueryObserver(client, { queryKey: [key], meta, enabled: false }).subscribe(
