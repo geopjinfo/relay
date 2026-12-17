@@ -150,10 +150,9 @@ export function buildDraft(
     ]);
   }
   let webhookSecret: string | null = null;
-  if (
-    webhook &&
-    (chosenSecret !== undefined || Reflect.get(Object(trigger), 'secret') === REDACTED)
-  ) {
+  // A workspace template saved from a draft may have no secret at all; it gets one too.
+  const stored: unknown = Reflect.get(Object(trigger), 'secret');
+  if (webhook && (chosenSecret !== undefined || stored === REDACTED || stored === undefined)) {
     webhookSecret = chosenSecret === undefined ? newSecret() : null;
     Reflect.set(Object(trigger), 'secret', chosenSecret ?? webhookSecret);
   }
