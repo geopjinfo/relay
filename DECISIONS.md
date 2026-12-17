@@ -10850,7 +10850,7 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - The eval heartbeat skips a tick while a beat is out, so the one tracked promise is the only one that can extend the lease.
   - `claimMany` replaces an earlier lease for the same run with the newer one instead of returning both, and still stops after `limit` claim attempts, so a run reclaimed again and again can't spin one batch.
 - **Why:** each fix stays inside the service that owns the behaviour, with no schema change.
-- **Trade-off:** dense-script holds are up to three times larger, so a step near its budget is refused sooner. Three items are not deferred but moved to the `fix/backlog-1622-03` branch (D-3474): lease-loss logging on the account email retry and failure settles, skipping a reset email whose token has expired (the outbox carries no expiry, so it needs a migration and an api change), and emitting webhook outcome metrics after the settlement commits.
+- **Trade-off:** dense-script holds are up to three times larger, so a step near its budget is refused sooner. Lease-loss logging on the account email retry and failure settles and emitting webhook outcome metrics after the settlement commits are handled in D-3474; skipping a reset email whose token has expired stays deferred there (the outbox carries no expiry, so it needs a migration and an api change).
 
 ## D-3474 Run emails use the console URL on its own, and settle outcomes are counted after commit
 - **Date:** 2026-12-17
@@ -10878,7 +10878,7 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - The overview chart starts at most `count - 1` buckets before its last, so a read that crosses a bucket edge still draws the range's width.
   - Search parsing keeps the first of a repeated parameter, as v1's `URLSearchParams.get` did.
 - **Why:** each is the smallest change that restores the documented behaviour without a new dependency or API change.
-- **Trade-off:** a refusal from a query removed by a workspace move is ignored too; the moved page reads again and gets the refusal afresh. Deferred: the previous-window comparison of the overview (an equal-length baseline would change its key on every poll and defeat its ten-minute cache, a product call). Not started here and moved to the 1623-03 branch, to keep this change small: the late logout callback guard, a browser history owned outside render, per-call mutation callbacks across workspace moves, scoped announcer cancellation and held-row provenance.
+- **Trade-off:** a refusal from a query removed by a workspace move is ignored too; the moved page reads again and gets the refusal afresh. Deferred: the previous-window comparison of the overview (an equal-length baseline would change its key on every poll and defeat its ten-minute cache, a product call). Handled in D-3477 instead, to keep this change small: the late logout callback guard, a browser history owned outside render, per-call mutation callbacks across workspace moves, scoped announcer cancellation and held-row provenance.
 
 ## D-3477 Console fixes for late answers, page-scoped state and template edges
 - **Date:** 2026-12-17
