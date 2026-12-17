@@ -139,10 +139,12 @@ export function runSpendParams(
 export function runSpendCapped(
   run: { created_at: string; finished_at: string | null },
   spend: { to: string },
+  now: number = Date.now(),
 ): boolean {
   const to = Date.parse(spend.to);
   if (to - Date.parse(run.created_at) < 31 * DAY_MS - 1000) return false;
-  return run.finished_at === null || Date.parse(run.finished_at) > to;
+  // A run aged 30 days gets a cap still ahead of the clock, which covers all it has done so far.
+  return run.finished_at === null ? now >= to : Date.parse(run.finished_at) > to;
 }
 
 type Breakdown = AiSpendBreakdown;
