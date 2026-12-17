@@ -446,6 +446,29 @@ describe('call_operation (REQ-494 part three)', () => {
     });
   });
 
+  it('REQ-494: a credential whose header is named __proto__ is sent, not dropped', async () => {
+    const client = new FakeSideEffectClient().answer({
+      status: 200,
+      body: { id: 'ch_3' },
+      replayed: false,
+    });
+    const step = planned(
+      { ...chargeParams, auth: { authorization: { $connection: 'stripe' } } },
+      { customer: 'c', amount: 1 },
+    );
+    // JSON.parse makes __proto__ an own key, as a parsed connection reference would be.
+    const auth: unknown = JSON.parse('{"__proto__":"k_test"}');
+    await callOperationExecutor({ client, operations }).execute(
+      { ...step, input: { ...step.input, auth } },
+      ctx,
+    );
+    const sent = client.requests[0]?.headers;
+    expect(sent === undefined ? [] : Object.entries(sent)).toEqual([
+      ['x-request-tag', 'relay'],
+      ['__proto__', 'k_test'],
+    ]);
+  });
+
   it('REQ-494: a missing operation, a method that differs from the pin, TRACE and a run with no workspace fail operation_unavailable', async () => {
     const client = new FakeSideEffectClient();
     const exec = callOperationExecutor({ client, operations });
