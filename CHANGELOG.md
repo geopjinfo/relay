@@ -101,6 +101,12 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - With both the org plan's AI spend limit and workspace budgets on, an AI step's hold is the price the plan admitted, never a newer price committed in between (REQ-752, D-3498, #1624).
 - AI spend insights read model prices from the same snapshot as the week's spend, and a week or digest date the calendar lacks, such as February 30, is refused as an invalid argument instead of failing in the database (REQ-599, D-3498, #1624).
 - The security page's audit highlights keep denied events outside sign-in when no area is selected (REQ-600, D-3498, #1624).
+- Prism's circuit breaker no longer lets a late answer from a given-up trial call settle the newer trial, which let a third call through while the second was still out (REQ-421, D-3513, #1626).
+- `prism:eval:cache` prints a given `--threshold` as given rather than rounded to two places, and `prism:eval:routing` picks the length baseline's threshold by the number of cases right, not by an accuracy rounded to four places (REQ-526, REQ-528, D-3513, #1626).
+- The embedder keeps a special token such as `[MASK]` written in a prompt whole, as the model's own tokenizer does, and a semantic cache hit is scored on the vector read with its answer, so a row replaced by a prompt variant meanwhile is no longer served below the threshold (REQ-525, REQ-524, D-3513, #1626).
+- A provider token count larger than the request log holds is treated as no usage and estimated, instead of failing the log write and dropping the call from reports; a stream past its total limit ends as a timeout even when `[DONE]` was already read (REQ-126, REQ-523, D-3513, #1626).
+- Prompt capture purges a body whose log row is gone even while another workspace keeps older log rows, and the request log pages straight off its index (REQ-419, D-3513, #1626).
+- BYOK resolves a model listed under a second allowlist entry for the same provider; a route test or simulator call whose provider sends `usage: null` is estimated instead of failing with 502; and recording a refused provider key no longer holds a fallback answer past the attempt's time (REQ-653, REQ-338, REQ-412, D-3513, #1626).
 
 ## [v2.0.3] - 2026-12-17
 
