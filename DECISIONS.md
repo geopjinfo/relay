@@ -10731,3 +10731,18 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the same split as D-3432: the 20 test proofs by `pnpm proof:update` on the cut commit `4fd3f55e`; the graded gate and `req:coverage --strict` on `99e75959`, the v2.0.3 code one commit before the cut; the ignores-key drill on `4fd3f55e` against the loopback stand-in. All dated 2026-12-17.
 - **Why:** D-3432's reasons still hold, and one recipe per release keeps the published dates and commits comparable.
 - **Trade-off:** as in D-3432, the gate record names a commit one before the tag, and the Stripe row keeps its 2026-12-09 run.
+
+## D-3465 Startup, metrics, export and route fixes from the #1621 backlog
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects in the api entrypoint, the approvals gauge, OTLP export, the org export and import CLIs, and the promotion, re-run and Slack routes (#1621).
+- **Decision:**
+  - `/ready` fails with `database_unavailable` while a deferred single-mode org check is pending (a flag on the drain state), cleared only on a non-refusal answer.
+  - `relay_approvals_pending` reads a new owner's function, `relay_approvals_pending()` (migration 0227), run only by `relay_api`, which returns a count and no rows.
+  - Startup tracks the one-off schedule reconcile for the drain to stop or wait out, and starts no background work once draining.
+  - One `otlpTracesUrl` helper trims trailing slashes for the api and worker; prism-lite keeps its own join because it may not import `@relay/clients`.
+  - `org-export` opens the output directory first and keeps it for the final sync; `org-import` counts kept accounts from its own user inserts.
+  - Promotion preview and publish take 2 MiB + 16 KiB: the names lists come from the definition, so they add at most its size again.
+  - The re-run route documents `Idempotency-Key` from the flag, as the trigger route does.
+  - The Slack route sends its 200 before deciding; the outcome still goes back through `response_url`.
+- **Why:** each fix keeps the documented contract true under a concurrent or slow path that the happy path never hit.
+- **Trade-off:** a Slack press whose decision throws now gets no reply at all instead of a 500 Slack ignored anyway; the drain-during-startup fix has no automated test, as the entrypoint has no harness for a signal mid-startup. Re-checking `If-Match` under the publish lock, stopping sandbox bridge calls, an atomic `secret-put --if-absent` and serialising workspace creation with `secrets-shred` were not started in this batch.
