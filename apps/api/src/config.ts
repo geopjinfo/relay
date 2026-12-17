@@ -12,7 +12,7 @@ import {
   type Environment,
   type RelayProfile,
   type ResolvedFlag,
-  SIGNUP_CAPTCHA_ACTION,
+  type CaptchaAction,
 } from '@relay/contract';
 import type { DatabasePoolConfig, LoginThrottlePolicy } from '@relay/db';
 import type { OidcSettings } from './lib/oidc-client.js';
@@ -167,6 +167,10 @@ export const API_ENV_SCHEMA = z
     RELAY_LOGIN_MAX_ATTEMPTS: int(1, 1_000).default(10),
     RELAY_LOGIN_MAX_FAILURES: int(1, 100).default(5),
     RELAY_LOGIN_LOCK_MINUTES: int(1, 1_440).default(15),
+    // Sign-in tries per client address in 15 minutes (REQ-724, D-3591), with RELAY_RATE_LIMITS on,
+    // and how many come before sign-in asks for the Turnstile check (0 asks every time).
+    RELAY_LOGIN_ADDRESS_MAX_ATTEMPTS: int(1, 100_000).default(50),
+    RELAY_LOGIN_CAPTCHA_AFTER: int(0, 1_000).default(3),
     // Request limits per fixed window (REQ-260, D-302); read only with RELAY_RATE_LIMITS on.
     RELAY_RATE_WINDOW_SECONDS: int(1, 3_600).default(60),
     [RUNTIME_SETTINGS.hook_ip.env]: z.coerce
@@ -552,6 +556,14 @@ export const API_ENV_SCHEMA = z
         message: 'must be at least RETRY_BASE_MS',
       });
     }
+    if (env.RELAY_LOGIN_CAPTCHA_AFTER >= env.RELAY_LOGIN_ADDRESS_MAX_ATTEMPTS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RELAY_LOGIN_CAPTCHA_AFTER'],
+        message:
+          'must be below RELAY_LOGIN_ADDRESS_MAX_ATTEMPTS, or sign-in never asks for the check',
+      });
+    }
     if (env.RELAY_LOGIN_MAX_FAILURES > env.RELAY_LOGIN_MAX_ATTEMPTS) {
       ctx.addIssue({
         code: 'custom',
@@ -613,6 +625,8 @@ export interface ApiConfig {
     readonly sessionIdleSeconds: number;
     readonly sessionAbsoluteSeconds: number;
     readonly loginThrottle: LoginThrottlePolicy;
+    /** Sign-in's per-address checks (D-3591); the cap is null with RELAY_RATE_LIMITS off. */
+    readonly loginAddress: { readonly maxAttempts: number | null; readonly captchaAfter: number };
   };
   /** Request limits (REQ-260); null with RELAY_RATE_LIMITS off, always under graded. */
   readonly rateLimits: RateLimitPolicy | null;
@@ -847,15 +861,15 @@ export const API_SECRET_FILES = [
 ] as const;
 
 /**
- * What siteverify must report back for a sign-up token (REQ-724, D-3590): the `signup` action
+ * What siteverify must report back for a form's token (REQ-724, D-3590): that form's action
  * always, and RELAY_PUBLIC_URL's host whenever it is set.
  */
-export function signupCaptchaChecks(turnstile: NonNullable<ApiConfig['signup']['turnstile']>): {
-  readonly action: string;
-  readonly hostname?: string;
-} {
+export function captchaChecks(
+  turnstile: NonNullable<ApiConfig['signup']['turnstile']>,
+  action: CaptchaAction,
+): { readonly action: CaptchaAction; readonly hostname?: string } {
   return {
-    action: SIGNUP_CAPTCHA_ACTION,
+    action,
     ...(turnstile.hostname === null ? {} : { hostname: turnstile.hostname }),
   };
 }
@@ -1283,6 +1297,12 @@ export function loadApiConfig(
         maxAttempts: e.RELAY_LOGIN_MAX_ATTEMPTS,
         maxFailures: e.RELAY_LOGIN_MAX_FAILURES,
         lockSeconds: e.RELAY_LOGIN_LOCK_MINUTES * 60,
+      },
+      loginAddress: {
+        maxAttempts: flagOn(profile.flags, 'RELAY_RATE_LIMITS')
+          ? e.RELAY_LOGIN_ADDRESS_MAX_ATTEMPTS
+          : null,
+        captchaAfter: e.RELAY_LOGIN_CAPTCHA_AFTER,
       },
     },
     settingsEnv: {
