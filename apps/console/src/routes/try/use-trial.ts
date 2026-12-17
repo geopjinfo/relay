@@ -67,8 +67,9 @@ export function useStartDemoRun(
       onStarted(queued.run_id);
     },
     // A failed start may still have recorded a run, and an empty list has stopped polling.
-    onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: key('runs') });
+    // Not awaited: a busy demo may hold the read, and the refusal should show at once.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: key('runs') });
     },
   });
 }
