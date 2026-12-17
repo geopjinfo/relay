@@ -6,6 +6,11 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
+- The organization audit list and export order events with the same time by their numeric id, so a page boundary between ids such as 9 and 10 no longer skips an event (REQ-767, D-3499, #1624).
+- `relay org-import` refuses a bundle header that declares a table twice, as `verifyOrgBundle` now does, closes its input when it fails early, and holds the org's slug and live redirect locks while it checks them, so an org created meanwhile can't take a restored address (REQ-769, D-3499, #1624).
+- `GET /connections/{name}/usage` also lists published workflows that use the connection in a `call_operation` or first-party step's `auth`, and a connection check that began before a disable and re-enable no longer records a result over the fresh check enabling asks for (REQ-460, D-3499, #1624).
+- An integration version diff no longer reports reordered security alternatives or schemes as a breaking `auth_changed` (REQ-495, D-3499, #1624).
+- A bulk action created with no eligible statuses is done at once instead of holding the workspace's one active slot (REQ-232, D-3499, #1624).
 - The member removal dialog counts an approval as stalled when the other people its policy names can't decide it: a viewer on the workflow, a member capped to viewer by a project grant, or, with `RELAY_NO_SELF_APPROVAL`, the person who started the run (REQ-733, D-3497, #1624).
 - The console's Undo for a member removal now runs out 15 minutes after the removal was sent, so it is never offered after the api stops accepting it (REQ-733, D-3497, #1624).
 - With `DATABASE_HOLD_CAP_MS` set, a transaction whose COMMIT would wait on a deferred constraint check past the cap now rolls back instead of committing late (REQ-746, D-3497, #1624).

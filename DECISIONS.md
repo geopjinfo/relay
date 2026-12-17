@@ -11044,3 +11044,20 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Deferred: comment `node_id` alignment. `workflow_comments.node_id` and review comments carry a `CHECK` of 1 to 200 characters and an index, so lifting the API cap needs a migration and a decision on a node-id cap for definitions.
 - **Why:** each fix makes a producer and its consumer agree on one limit or rule, at the boundary where a bad value enters.
 - **Trade-off:** a workflow whose condition compares two lookups now shows `unprotected_send` even where no loop makes one stale, and a failed run of one can no longer be recovered past an unknown send outcome; an imported spec with an API key in one of the four new reserved headers now lists it as unsupported; a long step id still can't take comments until the deferred change lands.
+
+## D-3499 Org audit order, org import checks, connection usage and checks, auth diffs and empty bulk actions
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects in `packages/db` repositories: the org audit read sorted ties by the text id alias, the org import collapsed a duplicated table declaration, left its input open on an early failure and checked restored org redirects without the slug locks, connection usage missed `call_operation` and first-party auth references, a connection check spanning a disable and re-enable could record, a reordered security list read as an auth change, and a bulk action with no eligible statuses stayed queued.
+- **Decision:**
+  - `orgRows` aliases `relay_org_audit_page(...) AS p` and orders by `p.occurred_at, p.id`, the bigint the cursor compares; the record keeps the text id. No migration.
+  - `BundleTablesSchema` in `org-export-repository.ts` refuses a repeated table name and is shared by the export check and the import header.
+  - `importOrgBundle` calls `return()` on its line generator when the load fails, so the caller's iterator closes; a failure to close is dropped in favour of the import error.
+  - After the org row lands, the import takes `relay_lock_slug('org', NULL, slug)` for the org's slug and each live org redirect, sorted, before `relay_check_slug_free` and the redirect check; these are transaction-scoped advisory locks taken after the D-037 row locks, as rename takes them after the org row.
+  - `usedBy` matches `{"$connection": name}` in an `http_request`'s `headers` or in `auth` on `call_operation` and the first-party step types (`FIRST_PARTY_ORIGINS`), keeping the serving-version filter, one row per workflow and the limit.
+  - `current()` returns `generation`, the row's `updated_at` as text (every version, disable and enable moves it), and `recordCheck` also requires `updated_at = generation`; no new column.
+  - `securityKey` in `@relay/engine` keys security alternatives as a set of scheme sets; `diffSides` and the differ compare with it. Unknown (absent), unsupported (`null`) and open (`[]`) auth still differ.
+  - `create` with `eligible: []` takes the same zero-total `done` update as an empty match.
+  - Not reproduced: `usersReused` is already counted from the import's own `ON CONFLICT DO NOTHING` user inserts, and the integration list reads no spec body (`integration_versions` stores none, 0064).
+  - Deferred: selecting ranged audit seals by event time needs new seal columns written by the sealer and a rule for seals written before them; the token and grant lease starting before the token call needs the claim to hand a deadline to the call across the worker, a timing design change.
+- **Why:** each fix makes the repository agree with the rule its caller or sibling path already states, without a schema change.
+- **Trade-off:** any later write that moves a connection's `updated_at` also discards a check in flight, which then reports `recorded: false` and can be run again. The import holds slug locks until it commits, so a create or rename of the same slug waits for it.
