@@ -20,7 +20,7 @@ const USER = { id: 'u_1', email: 'one@example.test' };
 const NOW = 1_800_000_000_000;
 
 /** One user's TOTP rows in memory: a pending set-up and what `enable` stored. */
-function memoryTotp(pending: StoredTotp) {
+function memoryTotp(pending: StoredTotp, replaced = false) {
   const enabled: StoredTotp[] = [];
   const totp: TotpRepository = {
     state: () => Promise.resolve({ totp: null, lastStep: 0, passwordHash: 'h' }),
@@ -28,6 +28,7 @@ function memoryTotp(pending: StoredTotp) {
     pending: (): Promise<PendingTotp> =>
       Promise.resolve({ totp: pending, expiresAt: new Date(NOW + 600_000), expired: false }),
     abandon: () => Promise.resolve(true),
+    take: () => Promise.resolve(!replaced),
     sweep: () => Promise.resolve(0),
     enable: (_userId, stored) => {
       enabled.push(stored);
@@ -75,5 +76,28 @@ describe('TOTP enrolment across a KEK rotation', () => {
     // Once the previous KEK is dropped the stored secret still opens.
     const afterRetire = createTotpVault(createLocalKekSealer(NEW_KEK, []));
     expect(stored === undefined ? null : afterRetire.open(USER.id, stored)).toEqual(secret);
+  });
+});
+
+describe('TOTP enrolment racing a new set-up', () => {
+  it('REQ-725: a confirm whose set-up was replaced after its code was checked turns nothing on', async () => {
+    const secret = Buffer.alloc(20, 7);
+    const sealer = createLocalKekSealer(NEW_KEK, []);
+    const { uow, enabled } = memoryTotp(createTotpVault(sealer).seal(USER.id, secret), true);
+    const service = createTotpEnrolmentService({
+      uow,
+      vault: createTotpVault(sealer),
+      hasher: { verify: () => Promise.resolve(true) },
+      tenancy: 'multi',
+      now: () => NOW,
+    });
+
+    const res = await service.confirm(
+      USER,
+      totpAt(secret, Math.floor(NOW / 1000 / TOTP_STEP_SECONDS)),
+    );
+
+    expect(res).toMatchObject({ ok: false, error: { code: 'totp_code_invalid' } });
+    expect(enabled).toEqual([]);
   });
 });

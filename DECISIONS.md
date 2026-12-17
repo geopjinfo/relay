@@ -10807,3 +10807,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - The MCP client counts a size-cap failure on the GET stream against the pending request; dropped GET streams and its 405 stay untracked. On the GET stream the cap counts each SSE message (bytes up to a blank line), since the stream lives for the whole operation; a POST answer is still counted whole.
 - **Why:** each was a real misread: a shutdown that waited out its deadline, a usage total missing a charged batch, a send recorded as never made, or a valid answer refused.
 - **Trade-off:** SMTP stays code-based: a failure nodemailer gives with no command is still read as a refusal before sending, since its pre-connect checks report that way. An oversized message on the MCP GET stream that isn't the pending reply now also names `response_too_large`. A GET stream that never sends a blank line is counted as one message, so it still fails at the cap.
+
+## D-3495 Backlog fixes to shipped migrations (#1624)
+- **Date:** 2026-12-17
+- **Context:** twelve defects in shipped migrations 0002 to 0151. Shipped migration files are never edited, so every SQL change goes in one new migration, 0227.
+- **Decision:**
+  - The project tree guard (0052) fires AFTER INSERT OR UPDATE OF parent_id instead of BEFORE, with the function unchanged: a BEFORE row trigger can't see its own row or the rows later in a multirow INSERT, so two projects naming each other stored a loop. The swap is the migration's last statement, so its ACCESS EXCLUSIVE lock on `projects` isn't held across the `run_events` index build.
+  - `run_events_workspace_position (workspace_id, xact_id, id)` serves the workspace replay read (0024); `run_events_position` stays for the relay. The migration refuses an invalid or misshapen prebuilt index, as 0212 does.
+  - `relay_copy_recovery_prefix` (0084) matches JavaScript's `\s` set explicitly, since PostgreSQL's `\s` is ASCII under a libc or C locale; nothing else in the function changes.
+  - A JSON `null` eval answer is stored as jsonb `null`; only an error case stores SQL NULL, so 0094's output CHECK needs no change.
+  - TOTP confirm deletes the pending set-up only while it still holds the secret the code was checked against and hasn't lapsed, before turning that secret on; the loser of two confirms now gets 400 rather than 409, which the route test already allowed.
+  - RUNBOOK "Indexes on a large table" prebuilds only the listed indexes (0002 has no IF NOT EXISTS), adds 0026 beside 0023 (its index needs the column it adds) and lists 0227's index.
+  - Not changed: 0039/0040's session-wide `SET lock_timeout` and 0133's validating CHECK swap would need a shipped migration rewritten; the unbounded node id and enum field keys (0111, 0125, 0126) need a key redesign; late step checkpoints into a closed usage day (0137) need a billing correction rule; and refusing a schedule fire for a workspace archived mid-fire (0151) needs one ordering between the archive write and the run insert under the 0157 lock order.
+- **Why:** each fix is the smallest one that closes the hole without editing a shipped file, and the deferred ones each need a design or product decision first.
+- **Trade-off:** the AFTER guard takes the workspace's tree lock after the row write rather than before it, and the new index adds a write to every run event.
