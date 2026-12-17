@@ -5939,6 +5939,8 @@ Part one (D-2177) is crypto-shred; part two (D-2178) is per-org KEKs and one org
 - `secrets-rewrap --org <id>` moves only that org's keys to its current KEK; without `--org` each org's keys go to its own KEK and the rest to the install's. TOTP secrets stay under the install KEK.
 - Email and Teams deliveries of a workspace whose key is shredded fail without leaving Relay, as webhook deliveries do (D-3454).
 - A step whose secret, connection (workspace or org) or routed AI run key needs a shredded key fails permanently, `secret_unavailable` or `ai_run_key_missing` for the run key, instead of escaping to the worker's poison path (D-3473).
+
+- After a shred, a connection check of an unknown or disabled connection is still 404 or `connection_check_refused`, and a consent callback for a missing, disabled or newer-version connection still redirects with `consent_version_changed`; a shred while a consent's code exchange is at the provider stores no grant and redirects with `consent_unavailable` (D-3467).
 - Without an org's KEK, that org's keys don't unwrap (503 `secrets_unavailable`) and every other org's still do, so dropping the KEK shreds the org in backups taken once its keys were all under that KEK; a backup from before then still opens under the install KEK until it ages out.
 ### REQ-764 SSRF guard in multi mode (v3 Must, T6)
 - The worker reads `RELAY_TENANCY` (`single` by default, or `multi`) until REQ-701 moves it into the flag registry; any other value stops the worker.

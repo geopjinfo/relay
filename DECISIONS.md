@@ -10974,3 +10974,19 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Not changed: a later example failing (such as `plan_limit_reached`) still discards the response for examples already committed, since reporting them needs a response shape decision; subject erasure advancing past a fully held batch, the schedule retry delay against a re-fired occurrence, the provider key rotation audit snapshot, and the two plan-gate cache admission races were left for a later change to keep this one small.
 - **Why:** each fix is the smallest that restores the documented behaviour, reusing the lock modes and logging patterns the neighbouring code already uses.
 - **Trade-off:** a run being read or acknowledged is skipped by an erasure for that moment and reported as held; the backlog count reads up to 50,001 rows at the largest batch.
+
+## D-3467 Backlog fixes in builder drafts, bulk actions, child runs, the change feed, connections and invites (#1621)
+- **Date:** 2026-12-17
+- **Context:** minor defects found in api services: a draft's node ids parsed all or nothing, a replayed bulk claim reused the last attempt's item, `stop()` missed direct bulk ticks, a child call's deadline used the transaction's start time, requested orphan cancels filled the batch, change feed counts were lost with the cursor, connection refusals came after a key read that throws on a shredded key, consent stored a grant after a shred, and an invite skipped the seat check when no anchor workspace was found.
+- **Decision:**
+  - Draft node ids are read node by node; a node without a string id is skipped.
+  - The bulk claim callback clears the held item at the start of every invocation; every `tick()`, timer or direct, joins `inFlight`, which keeps no tick's value.
+  - A per-workspace loop may name a `halt`, called alongside the wait in its `stop()`; the bulk loop's halt is the processor's `stop()`, so multi-mode shutdown ends a tick after its current item.
+  - `lockWaitingChild` compares `deadline_at` with `clock_timestamp()`, as deliveries already do.
+  - `orphanedChildren` leaves out runs with `cancel_requested_at` set; their worker ends them at its next checkpoint.
+  - The change feed reports each consumer's committed count from the last position this process committed, even when a later batch is held elsewhere or fails.
+  - Connection check reads the key only for a found, enabled connection; consent decides missing, disabled and newer-version before the key read, and its final transaction locks the workspace key (key then connection, as PUT) so a shred during the exchange refuses with `consent_unavailable` while a KEK rewrap passes.
+  - An org invite with plan limits on and no anchor workspace answers `forbidden` (admins only): the anchor read finds none mostly when the admin was demoted after `adminOf`.
+  - Deferred: a cancel accepted for a leased run that then hits the reclaim cap (the SAD does not say whether `cancelled` or `failed` wins); a check result started before a disable and re-enable (needs a lifecycle revision on connections, a schema change). Not started for the diff budget: client error budget anchors, workspace invites at the member limit, archived workspace grants on invite accept, one snapshot for approval votes and answers, and for the builder workflow and layout.
+- **Why:** each fix follows a sibling path that already behaves correctly (wall-clock deadlines, the single-mode bulk stop, PUT's lock order).
+- **Trade-off:** an org with no workspace row at all also gets 403 on invite rather than a 500, since the two cases can't be told apart without another read; consent's final write now waits on the workspace key lock behind a concurrent PUT or rewrap; a requested orphan whose worker never checkpoints again is left to lease expiry and the reclaim cap rather than re-requested each pass.

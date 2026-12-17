@@ -175,16 +175,18 @@ export function createConnectionConsentService(deps: {
       if (base === null) return refused('consent_unavailable', 'no public URL');
 
       // Read in one short transaction; nothing is opened or sent while it is open.
+      // The refusals come before the key read, which throws for a shredded key.
       const read = await deps.uow.transaction(async ({ connections, secrets, grants }) => {
         const found = await consentable(connections, flow.name);
-        return ok({ found, key: await secrets.readKey(), startedAt: await grants.now() });
+        if (!found.ok) return ok({ refusal: found.error.message });
+        if (found.value.version !== flow.version)
+          return ok({ refusal: 'the connection has a newer version' });
+        const key = await secrets.readKey();
+        return ok({ current: found.value, key, startedAt: await grants.now() });
       });
       if (!read.ok) return refused('consent_unavailable', read.error.message);
-      const { found, key, startedAt } = read.value;
-      if (!found.ok) return refused('consent_version_changed', found.error.message);
-      const current = found.value;
-      if (current.version !== flow.version)
-        return refused('consent_version_changed', 'the connection has a newer version');
+      if ('refusal' in read.value) return refused('consent_version_changed', read.value.refusal);
+      const { current, key, startedAt } = read.value;
       if (key === null) throw new Error(`workspace ${ws()} has a connection but no key`);
 
       let dataKey: Buffer | null = null;
@@ -224,7 +226,11 @@ export function createConnectionConsentService(deps: {
         if (clientId === undefined || tokenUrl === undefined)
           throw new Error(`connection ${flow.name} has no client_id or token_url`);
         return await deps.uow
-          .transaction(async ({ connections, grants, audit }) => {
+          .transaction(async ({ connections, secrets, grants, audit }) => {
+            // Key then connection, as a PUT locks them: a shred during the exchange throws here,
+            // and a KEK rewrap keeps the same data key, so it lets the grant through.
+            if ((await secrets.lockKey()) === null)
+              throw new Error(`workspace ${ws()} lost its key during the exchange`);
             // The version is checked again under the row lock a PUT takes, so a PUT while the person
             // was at the provider wins, and one racing this write (a type change that drops the
             // grant) either runs first and is seen here, or waits and drops what this stores.

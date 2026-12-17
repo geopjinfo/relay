@@ -296,11 +296,12 @@ export function createConnectionService(deps: {
       if (probe === undefined) throw new Error('connection checks are not wired');
       const refused = (message: string) => fail('connection_check_refused', message);
       // Read in one short transaction; nothing opens or sends while it is open.
-      const read = await deps.uow.transaction(async ({ connections, secrets }) => ({
-        ok: true as const,
-        current: await connections.current(name),
-        key: await secrets.readKey(),
-      }));
+      const read = await deps.uow.transaction(async ({ connections, secrets }) => {
+        const found = await connections.current(name);
+        // A refusal needs no key, and the key read throws once the org's key is shredded.
+        const live = found !== null && found.status !== 'disabled';
+        return { ok: true as const, current: found, key: live ? await secrets.readKey() : null };
+      });
       const current = read.current;
       if (current === null) return notFound(name);
       if (current.status === 'disabled') return refused(`connection ${name} is disabled`);

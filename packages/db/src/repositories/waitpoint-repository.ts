@@ -363,7 +363,8 @@ export function createWaitpointRepository(
         .where('step_seq', '=', stepSeq)
         .where('kind', '=', 'child_run')
         .where('status', '=', 'pending')
-        .where('deadline_at', '>', sql<Date>`now()`)
+        // The wall clock, not the transaction's start: the parent's lock may have kept it waiting.
+        .where('deadline_at', '>', sql<Date>`clock_timestamp()`)
         .forUpdate()
         .executeTakeFirst();
       return row === undefined ? null : { nodeId: row.node_id, request: row.request };

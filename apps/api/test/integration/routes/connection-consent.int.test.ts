@@ -136,6 +136,23 @@ async function signedIn(email: string, role: 'owner' | 'admin') {
   };
 }
 
+/** Tombstones the workspace key as a shred does; the returned function puts it back. */
+async function shredKey(): Promise<() => Promise<void>> {
+  const ws = DEFAULT_SCOPE.workspaceId;
+  const saved = await h.tdb.pool.query<{ wrapped_key: Buffer }>(
+    `UPDATE workspace_keys k SET wrapped_key = '', shredded_at = now()
+       FROM workspace_keys old WHERE k.workspace_id = $1 AND old.workspace_id = k.workspace_id
+     RETURNING old.wrapped_key`,
+    [ws],
+  );
+  return async () => {
+    await h.tdb.pool.query(
+      `UPDATE workspace_keys SET wrapped_key = $2, shredded_at = NULL WHERE workspace_id = $1`,
+      [ws, saved.rows[0]?.wrapped_key],
+    );
+  };
+}
+
 beforeAll(async () => {
   h = await startApi({
     env: ENV,
@@ -461,5 +478,45 @@ describe('OAuth2 consent (REQ-466 part two)', () => {
       payload: JSON.stringify({ url: 'https://graph.example.test/me' }),
     });
     expect(res.statusCode).toBe(422);
+  });
+
+  it('REQ-763: a shred while the exchange is at the provider stores no grant', async () => {
+    await put('SHREDDING');
+    const flow = await start('SHREDDING');
+    const held: { restore?: () => Promise<void> } = {};
+    duringExchange = async () => {
+      held.restore = await shredKey();
+    };
+    try {
+      const res = await callback(
+        flow.cookie,
+        `code=c&state=${flow.url.searchParams.get('state') ?? ''}`,
+      );
+      expect(res.headers.location).toContain('consent=consent_unavailable');
+      expect(await grantRow('SHREDDING')).toBeUndefined();
+    } finally {
+      await held.restore?.();
+    }
+  });
+
+  it('REQ-763: after a shred, a callback for a disabled connection still says the connection changed', async () => {
+    await put('PAUSED_SHRED');
+    const flow = await start('PAUSED_SHRED');
+    const off = await h.app.inject({
+      method: 'POST',
+      url: '/connections/PAUSED_SHRED/disable',
+      headers: AUTH,
+    });
+    expect(off.statusCode).toBe(200);
+    const restore = await shredKey();
+    try {
+      const res = await callback(
+        flow.cookie,
+        `code=c&state=${flow.url.searchParams.get('state') ?? ''}`,
+      );
+      expect(res.headers.location).toContain('consent=consent_version_changed');
+    } finally {
+      await restore();
+    }
   });
 });

@@ -33,6 +33,12 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Console calls that wait on the api's slower work no longer give up before the api does: a route test in AI setup, an own-key compile with both repair rounds, and an OpenAPI import from a URL, which also rereads the integration after a timeout in case it was saved (REQ-426, REQ-653, REQ-493, D-3475, #1623).
 - The operator's grant history pages past the newest 50 grants with Load older grants (REQ-781, D-3475, #1623).
 - An add-on provider key entered in a tab that refuses to store it is the key the add-ons use, not an older stored one (REQ-653, D-3475, #1623).
+- A builder draft with a node that has no id yet keeps the saved layout of its other nodes instead of showing none (REQ-314, D-3467, #1621).
+- A bulk action no longer charges a run an attempt for a claim that failed on a retried transaction, and in multi mode shutdown stops a workspace's bulk tick after the item in flight instead of working out its batch (REQ-232, D-3467, #1621).
+- A `call_workflow` step whose deadline passes while its parent's lock is held starts no child, and orphaned children whose cancel is already requested no longer keep newer orphans from being cancelled (REQ-285, D-3467, #1621).
+- `relay_change_feed_events_total` now counts batches a pass committed before another process took the cursor or a later batch failed (REQ-235, D-3467, #1621).
+- After an org key shred, checking an unknown or disabled connection answers 404 or `connection_check_refused` instead of 503, a consent callback for a changed connection says so, and a shred during a consent's code exchange stores no grant (REQ-763, D-3467, #1621).
+- With plan limits on, an org invite that can't find a workspace to read the plan in is refused as admins-only (403) instead of skipping the seat check (REQ-752, D-3467, #1621).
 - An api replica whose Redis accepts the connection but never acknowledges the feed subscription no longer hangs its shutdown or holds more memory each tick; each tick gives up after the command timeout, and stopping cancels the wait (REQ-587a, D-3503, #1625).
 - OpenAI-compatible embeddings: a base URL ending in a bare `?` or `#` is refused at start, a reply with two vectors for one text is refused instead of keeping the last, and a 2xx whose body breaks off mid-read is still counted toward usage (REQ-475, REQ-754, D-3503, #1625).
 - A structured-output schema with `anyOf` at its root now goes out with `strict: false` (REQ-428, D-3503, #1625).

@@ -408,4 +408,39 @@ describe('child-run router (REQ-285)', () => {
     expect((await waitpointOf(live)).status).toBe('received');
     expect((await waitpointOf(expired)).status).toBe('pending');
   });
+
+  it('REQ-285: an orphan whose cancel is already requested never takes a slot in the cancel batch', async () => {
+    const first = await parked();
+    await router().pass();
+    const [held] = await childOf(first);
+    if (held === undefined) throw new Error('no child');
+    await h.db
+      .updateTable('jobs')
+      .set({ run_at: sql<Date>`now()` })
+      .where('run_id', '=', held.id)
+      .execute();
+    // A worker holds this child, so cancelling it can only ask.
+    await w().claim(held.id);
+    const res = await h.app.inject({ method: 'POST', url: `/runs/${first}/cancel`, headers: AUTH });
+    expect(res.statusCode, res.body).toBeLessThan(300);
+    await router().pass();
+    const asked = await h.db
+      .selectFrom('runs')
+      .select(['status', 'cancel_requested_at'])
+      .where('id', '=', held.id)
+      .executeTakeFirstOrThrow();
+    expect(asked.status).toBe('running');
+    expect(asked.cancel_requested_at).not.toBeNull();
+
+    const second = await parked();
+    await router().pass();
+    const [next] = await childOf(second);
+    if (next === undefined) throw new Error('no child');
+    await h.db
+      .updateTable('waitpoints')
+      .set({ status: 'timed_out', settled_at: new Date() })
+      .where('run_id', '=', second)
+      .execute();
+    expect(await createChildRunRepository(h.db).orphanedChildren(1)).toEqual([next.id]);
+  });
 });
