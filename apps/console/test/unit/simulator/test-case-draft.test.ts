@@ -78,7 +78,18 @@ describe('test case from a simulation (REQ-337)', () => {
 
   it('REQ-337: a pinned send never ran, so the case leaves it out of sends', () => {
     const events: SimulationEvent[] = [
-      { ...step('notify', 'succeeded', 1), pinned: true },
+      {
+        type: 'step',
+        seq: 1,
+        node_id: 'notify',
+        node_type: 'x',
+        attempt: 1,
+        status: 'succeeded',
+        input: {},
+        pinned: true,
+        sent: [],
+        at_ms: 1,
+      },
       step('reply', 'succeeded', 2),
       { type: 'end', status: 'succeeded', steps_executed: 2, at_ms: 3 },
     ];

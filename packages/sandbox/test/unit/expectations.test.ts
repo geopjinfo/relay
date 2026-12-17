@@ -130,7 +130,19 @@ describe('test case expectations (REQ-337)', () => {
   });
 
   it('REQ-337: a pinned step was never tried, so it is not a send', () => {
-    const pinned: SimulationEvent = { ...step('post', 'succeeded', { id: 1 }), pinned: true };
+    const pinned: SimulationEvent = {
+      type: 'step',
+      seq: 1,
+      node_id: 'post',
+      node_type: 'http_request',
+      attempt: 1,
+      status: 'succeeded',
+      input: {},
+      output: { id: 1 },
+      pinned: true,
+      sent: [],
+      at_ms: 0,
+    };
     const events = [pinned, step('tell', 'failed'), end('failed')];
     const sending = new Set(['post', 'tell']);
     expect(expectationMismatches(events, { sends: ['tell'] }, sending)).toEqual([]);
