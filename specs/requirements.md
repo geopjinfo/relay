@@ -3987,7 +3987,7 @@ Part three:
 - The call goes through the SSRF guard with no allowlist, so a check reaches only public addresses; it has a 5 s budget, follows no redirect and reads at most 64 KiB of the body, which is never returned, logged or kept.
 - A 2xx records `ok`; anything else records `failing` with `last_error` set to `HTTP <status>`, the transport's code (`upstream_timeout`, `upstream_network`, `destination_blocked`, ...) or `credentials_unreadable`. Both set `last_checked_at`. A check that finishes after a new version was stored, or after a disable, records nothing on the connection and says `recorded: false`.
 - Every check that gets past the refusals writes one audit row, `connection_checked`, with the version, the origin, the outcome, the response status and the error code; never the credential, the url's path or the body. A refused check sends nothing and writes no row. A check url with user info is a 400.
-- `GET /connections/{name}/usage` lists the published workflows whose serving version names the connection in an `http_request` header, by id, at most 200, with `truncated` when there are more.
+- `GET /connections/{name}/usage` lists the published workflows whose serving version names the connection in an `http_request` header or in a `call_operation` or first-party step's `auth`, by id, at most 200, with `truncated` when there are more.
 
 Part four (the org scope):
 
