@@ -6,7 +6,8 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { PLAY_INTERVAL_MS } from '../../src/components/playback-bar.js';
-import { json, type Recorded, type Responder } from '../support/fake-api.js';
+import { apiError, json, type Recorded, type Responder } from '../support/fake-api.js';
+import { queryKeys } from '../../src/hooks/query-keys.js';
 import { workflowFor } from '../support/fixtures.js';
 import { renderSignedIn } from '../support/render.js';
 
@@ -656,6 +657,38 @@ describe('builder test playback, pins and samples', () => {
     await waitFor(() => {
       expect(calledWith(calls, 'DELETE', `/workflows/${WF}/pins/classify`)).toHaveLength(1);
     });
+    expect(within(panel).queryByRole('region', { name: 'Pinned outputs' })).toBeNull();
+  });
+
+  it('REQ-335: an unpin whose reply was lost ends once a good read shows the pin gone', async () => {
+    let serverPinned = true;
+    const pinSummary = summary({
+      id: 'smp_pin',
+      kind: 'pin',
+      node_id: 'classify',
+      name: 'classify',
+    });
+    const { panel, calls, user, queryClient } = await openBuilder({
+      routes: {
+        [`GET /workflows/${WF}/samples`]: () =>
+          json(200, { samples: serverPinned ? [pinSummary] : [] }),
+        [`GET /workflows/${WF}/samples/smp_pin`]: () =>
+          json(200, { ...pinSummary, data: { category: 'question' } }),
+        // The delete lands, but its reply doesn't make it back.
+        [`DELETE /workflows/${WF}/pins/classify`]: () => {
+          serverPinned = false;
+          return apiError(400, 'bad_request', 'Reply lost');
+        },
+      },
+    });
+    const pins = await within(panel).findByRole('region', { name: 'Pinned outputs' });
+    await user.click(within(pins).getByRole('button', { name: 'Unpin classify' }));
+    await within(panel).findByRole('alert');
+    const deletes = calledWith(calls, 'DELETE', `/workflows/${WF}/pins/classify`).length;
+    expect(deletes).toBeGreaterThan(0);
+    await act(() => queryClient.refetchQueries({ queryKey: queryKeys.testData(WF) }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calledWith(calls, 'DELETE', `/workflows/${WF}/pins/classify`)).toHaveLength(deletes);
     expect(within(panel).queryByRole('region', { name: 'Pinned outputs' })).toBeNull();
   });
 

@@ -342,6 +342,14 @@ export function TestPanel(props: {
   const { dataUpdatedAt } = stored.query;
   useEffect(() => {
     if (pinStore === null) return;
+    // A delete whose reply was lost may have landed: a good read without the pin settles it.
+    if (stored.query.isSuccess) {
+      for (const [node, data] of unsynced.current) {
+        if (data === null && !writing.current.has(node) && !Object.hasOwn(storedPins ?? {}, node)) {
+          unsynced.current.delete(node);
+        }
+      }
+    }
     for (const node of unsynced.current.keys()) void writePin(pinStore, node);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new read retries
   }, [dataUpdatedAt]);
