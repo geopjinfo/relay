@@ -6,6 +6,10 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
+- The member removal dialog counts an approval as stalled when the other people its policy names can't decide it: a viewer on the workflow, a member capped to viewer by a project grant, or, with `RELAY_NO_SELF_APPROVAL`, the person who started the run (REQ-733, D-3497, #1624).
+- The console's Undo for a member removal now runs out 15 minutes after the removal was sent, so it is never offered after the api stops accepting it (REQ-733, D-3497, #1624).
+- With `DATABASE_HOLD_CAP_MS` set, a transaction whose COMMIT would wait on a deferred constraint check past the cap now rolls back instead of committing late (REQ-746, D-3497, #1624).
+- Two migrate runs at once after a libc change rebuild the indexes once instead of the second failing on a lock timeout; a database host that doesn't resolve counts as a database failure; the weak-login warning checks the user and password pg actually uses when the URL also carries them as query parameters; and query traces no longer name `now` or a column as the table of a statement with `extract(... FROM ...)` (REQ-475, REQ-072, REQ-276, REQ-274, D-3497, #1624).
 - A provider connection call that meets a bare 404 from a gateway or proxy without the route now reports the gateway as unavailable instead of "Connection not found"; only the gateway's own `not_found` means the connection or key is missing (REQ-411, D-3463, #1621).
 - Org SSO sign-in sends the browser back to the sign-in page with `sso_unavailable` when the domain lookup fails, instead of answering with a JSON error (REQ-736, D-3463, #1621).
 - The decisions log and its CSV export keep microseconds in the `from` and `to` bounds, so two bounds within one millisecond no longer make an empty range (REQ-371, D-3463, #1621).
