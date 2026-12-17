@@ -82,6 +82,9 @@ describe('error catalogue (REQ-308)', () => {
       'connection_disabled',
       'connection_token_failed',
       'connection_consent_required',
+      'ai_model_not_allowed',
+      'destination_blocked',
+      'email_unavailable',
     ];
     for (const code of later) {
       const safe = RUN_ERRORS[code]?.safe ?? '';

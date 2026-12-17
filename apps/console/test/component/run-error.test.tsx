@@ -83,6 +83,9 @@ describe('run error hero (REQ-308)', () => {
     const hero = screen.getByRole('note', { name: 'Run error' });
     expect(hero).toHaveTextContent('This run stopped after 100 steps');
     expect(hero).not.toHaveTextContent('after 1000 steps');
+    // Raising the workflow's cap can't help here, so the advice must not send the author there.
+    expect(hero).not.toHaveTextContent('raise the most steps');
+    expect(hero).toHaveTextContent('ceiling');
   });
 
   it('REQ-308: a step cap links to the workflow, and a rejection offers nothing to fix', () => {

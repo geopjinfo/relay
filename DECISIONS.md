@@ -11053,8 +11053,8 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Rollback and its undo say the version's definition is published again; the rollback reply carries no version number to name the new one.
   - A linked comparison's versions join the pickers even when not on a loaded history page; one that doesn't exist shows the diff route's error rather than a silent default.
   - Template id and name are read-only while the preview request is out.
-  - `explainRunError` reads own keys only. `stepCapPlain` takes `steps_executed` and the workflow cap, and names the worker ceiling when the run stopped below the cap.
-  - Budget, plan-limit, secret and connection refusals say "this attempt" and that an earlier attempt may have spent or sent; `child_run_timed_out` says the cancel was asked for.
+  - `explainRunError` reads own keys only. `stepCapPlain` takes `steps_executed` and the workflow cap, and names the worker ceiling when the run stopped below the cap; `stepCapNext` picks the advice by the same test, pointing at the ceiling rather than the workflow's cap.
+  - Budget, plan-limit, model-allowlist, blocked-destination, email-transport, secret and connection refusals say "this attempt" and that an earlier attempt may have spent or sent; `child_run_timed_out` says the cancel was asked for.
   - A poll that rewrites the playback line during Play stamps `spokenAt`, so the next tick waits the full gap. The poll itself still speaks at once, as an existing REQ-354 test pins.
   - After Keep, the draft layout's labels fill `names` in every undo state for steps with no entry; a cleared name (`''`) stays cleared.
 - **Why:** each message or action now claims only what the client knows at that moment.

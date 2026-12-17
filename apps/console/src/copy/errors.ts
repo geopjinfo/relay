@@ -81,7 +81,7 @@ export const RUN_ERRORS: Readonly<Record<string, ErrorEntry>> = {
   },
   ai_model_not_allowed: {
     title: "This AI step asks for a model the worker doesn't allow.",
-    safe: 'The step stopped before calling the model, so nothing was spent.',
+    safe: NO_NEW_SPEND,
     next: 'Ask an operator to put the model back on the allowlist, or re-run: a new run uses the current model choices.',
     action: 'step',
   },
@@ -135,7 +135,7 @@ export const RUN_ERRORS: Readonly<Record<string, ErrorEntry>> = {
   },
   destination_blocked: {
     title: 'A step tried to call an address that this Relay is not allowed to reach.',
-    safe: 'Nothing was sent.',
+    safe: NOT_SENT_NOW,
     next: 'Use an allowed address, or ask an admin to allow this one.',
     action: 'workflow',
   },
@@ -215,7 +215,7 @@ export const RUN_ERRORS: Readonly<Record<string, ErrorEntry>> = {
   },
   email_unavailable: {
     title: 'The worker that ran this email step has no email transport set up.',
-    safe: 'Nothing was sent.',
+    safe: NOT_SENT_NOW,
     next: 'Ask an operator to set up email on every worker, then re-run.',
     action: 'none',
   },
@@ -355,4 +355,10 @@ export function stepCapPlain(stepsRun: number, workflowCap: number): string {
     return `This run stopped after ${String(stepsRun)} steps, the most this workflow allows. It may be stuck in a loop.`;
   // The worker's own ceiling bit first, so raising the workflow's cap would not help.
   return `This run stopped after ${String(stepsRun)} steps, the most a run may take on this Relay's workers, below the workflow's own cap of ${String(workflowCap)}. It may be stuck in a loop. Raising the workflow's cap won't let it run longer.`;
+}
+
+/** The step cap's advice, chosen by the same test as stepCapPlain so the two never disagree. */
+export function stepCapNext(stepsRun: number, workflowCap: number): string {
+  if (stepsRun >= workflowCap) return RUN_ERRORS.max_steps_exceeded?.next ?? UNKNOWN.next;
+  return "Look for steps that keep repeating. If the work really needs more steps, ask an operator about the workers' step ceiling.";
 }

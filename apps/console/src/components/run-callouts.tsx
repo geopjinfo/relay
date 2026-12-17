@@ -4,7 +4,7 @@ import type { Decision } from '../api/endpoints.js';
 import { useView, type View } from '../app/view.js';
 import { useApproval, useInboxDecision } from '../hooks/use-approval-inbox.js';
 import type { DecisionOutcome } from '../hooks/use-approvals.js';
-import { explainRunError, stepCapPlain } from '../copy/errors.js';
+import { explainRunError, stepCapNext, stepCapPlain } from '../copy/errors.js';
 import { Button, dangerOutlineClass } from './button.js';
 import { DecisionDialog, type DecisionRequest } from './decision-dialog.js';
 import { Callout as Note } from './callout.js';
@@ -218,7 +218,11 @@ function RunErrorHero(props: {
         <p className="m-0">{stepCapPlain(props.run.steps_executed, props.run.max_steps)}</p>
       )}
       <p className="m-0">{entry.safe}</p>
-      <p className="m-0">{entry.next}</p>
+      <p className="m-0">
+        {error.code === 'max_steps_exceeded'
+          ? stepCapNext(props.run.steps_executed, props.run.max_steps)
+          : entry.next}
+      </p>
       {action !== null && <p className="m-0">{action}</p>}
       <details>
         <summary>Technical details</summary>
