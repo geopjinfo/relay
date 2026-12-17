@@ -705,6 +705,34 @@ it('REQ-434: the System health landing shows the provisioned workspace identity 
   );
 });
 
+it('REQ-434: the System health landing names the selected workspace by its own ID', async () => {
+  const workspaces = [
+    { id: 'ws_prod', slug: 'prod', name: 'Prod', role: 'owner', archived: false },
+  ];
+  const org = {
+    id: 'org_1',
+    slug: 'acme',
+    name: 'Acme',
+    role: 'owner',
+    personal: false,
+    workspaces,
+  };
+  renderSignedIn({
+    hash: '#/settings/admin',
+    routes: {
+      'GET /me/orgs': () =>
+        json(200, {
+          orgs: [org],
+          last_used: { org_id: 'org_1', workspace_id: 'ws_prod' },
+          can_create_org: true,
+        }),
+    },
+  });
+  const overview = within(await screen.findByRole('region', { name: 'System health' }));
+  expect(await overview.findByText('ws_prod')).toBeInTheDocument();
+  expect(overview.queryByText('ws_default')).not.toBeInTheDocument();
+});
+
 it('REQ-434: Limits sits in one panel of rows, with boot settings in their own panel', async () => {
   renderSignedIn({
     hash: '#/settings/admin/limits',
