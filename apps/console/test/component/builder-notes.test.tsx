@@ -93,6 +93,18 @@ describe('notes on the builder canvas (REQ-326 part four)', () => {
     expect(added?.y).toBeLessThan(0);
   });
 
+  it('REQ-326: leaving a note ends its typing, so undo takes back only the later words', async () => {
+    const { user } = await openBuilder();
+    const text = within(notesPanel()).getByRole('textbox', { name: 'Note 1' });
+    await user.click(text);
+    await user.keyboard('{End} A');
+    await user.tab();
+    await user.click(text);
+    await user.keyboard('{End} B');
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(text).toHaveValue('Owned by support A');
+  });
+
   it('REQ-326: the tools row Note and the N key add a note with focus in its words', async () => {
     const { canvas, calls, user } = await openBuilder();
     // Beside Tidy up, as the preview's tools row has it (D-3208).

@@ -1749,9 +1749,10 @@ export function BuilderEditor(props: {
           onWrite={(id, text) => {
             changeNotes(
               (prev) => prev.map((n) => (n.id === id ? { ...n, text } : n)),
-              `note\u0000${id}`,
+              `note\u0000${id}\u0000${String(typingRound)}`,
             );
           }}
+          onLeave={endTyping}
           onAdd={() =>
             addNote('Added a note above the steps. Write it here; move it on the canvas.')
           }

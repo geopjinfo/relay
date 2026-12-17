@@ -8,6 +8,8 @@ export interface NotesPanelProps {
   readonly notes: readonly Note[];
   /** The notes after a change to one note's words. */
   readonly onWrite: (id: string, text: string) => void;
+  /** A note's words lost focus: the next edit to them is its own undo step. */
+  readonly onLeave: () => void;
   /** Adds a note and returns its id, for focus to go to its text. */
   readonly onAdd: () => string;
   readonly onDelete: (id: string) => void;
@@ -65,6 +67,7 @@ export function NotesPanel(props: NotesPanelProps): JSX.Element {
                     if (grows > 0 && grows > room) return;
                     props.onWrite(note.id, text);
                   }}
+                  onBlur={props.onLeave}
                 />
                 <div className="flex flex-wrap gap-1">
                   <Button
