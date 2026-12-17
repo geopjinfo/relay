@@ -82,9 +82,10 @@ export function createQueryClient(workspace: string | null = null): QueryClient 
   const quiet = (mutation: CachedMutation): void => {
     quietIfMoved(scope, started, ended, mutation);
   };
-  // A refusal until two-step is on puts the guide in front of the page (REQ-799).
-  const noticeTwoStep = (error: unknown): void => {
-    if (needsAccountTotp(error)) requireTwoStep(client);
+  // A refusal until two-step is on puts the guide in front of the page (REQ-799), unless the
+  // call was taken out of the cache meanwhile: its answer may belong to an account that left.
+  const noticeTwoStep = (error: unknown, taken: boolean): void => {
+    if (!taken && needsAccountTotp(error)) requireTwoStep(client);
   };
   const mutations = new MutationCache({
     onMutate: (_variables, mutation) => {
@@ -94,7 +95,7 @@ export function createQueryClient(workspace: string | null = null): QueryClient 
       quiet(mutation);
     },
     onError: (error, _variables, _result, mutation) => {
-      noticeTwoStep(error);
+      noticeTwoStep(error, ended.has(mutation));
       quiet(mutation);
     },
     onSettled: (_data, _error, _variables, _result, mutation) => {
@@ -107,7 +108,11 @@ export function createQueryClient(workspace: string | null = null): QueryClient 
       ended.add(event.mutation);
   });
   const client: QueryClient = new QueryClient({
-    queryCache: new QueryCache({ onError: noticeTwoStep }),
+    queryCache: new QueryCache({
+      onError: (error, query) => {
+        noticeTwoStep(error, client.getQueryCache().get(query.queryHash) !== query);
+      },
+    }),
     mutationCache: mutations,
     defaultOptions: {
       queries: {
