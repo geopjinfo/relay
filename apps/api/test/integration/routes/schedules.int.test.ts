@@ -206,6 +206,21 @@ describe('schedules (REQ-233)', () => {
     ).rejects.toThrow(/runs_schedule_occurrence_key/);
   });
 
+  it('REQ-233: a duplicate fire of one occurrence writes no queued event for a run that never exists', async () => {
+    await publish('wf_s_dup_event', { overlap: 'allow' });
+    const due = await dueAgo('wf_s_dup_event', 0);
+    expect(await fireAll()).toEqual(['fired']);
+    const events = () =>
+      sql<{ run_id: string }>`SELECT run_id FROM run_events
+        WHERE workflow_id = 'wf_s_dup_event' AND to_status = 'queued'`.execute(prod.db);
+    const [fired] = await runsOf('wf_s_dup_event');
+    expect((await events()).rows).toEqual([{ run_id: fired?.id }]);
+    await sql`UPDATE schedules SET next_fire_at = ${due}
+               WHERE workflow_id = 'wf_s_dup_event'`.execute(prod.db);
+    expect(await fireAll()).toEqual(['duplicate']);
+    expect((await events()).rows).toEqual([{ run_id: fired?.id }]);
+  });
+
   it('REQ-233: a failed fire holds back its occurrence, never one the row has moved on to', async () => {
     await publish('wf_s_hold', { overlap: 'allow' });
     // Sub-millisecond, as a row written by SQL can be: the claim reads it cut to the millisecond.
