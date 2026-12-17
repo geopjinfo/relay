@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
-import { OTLP_ENV_SHAPE, otlpExportConfig, otlpIssues } from '../../src/telemetry/otlp-env.js';
+import {
+  OTLP_ENV_SHAPE,
+  otlpExportConfig,
+  otlpIssues,
+  otlpTracesUrl,
+} from '../../src/telemetry/otlp-env.js';
 
 const SCHEMA = z.object(OTLP_ENV_SHAPE);
 
@@ -129,5 +134,16 @@ describe('OTLP export env (REQ-274)', () => {
       OTEL_RESOURCE_ATTRIBUTES: 'deployment.environment.name=staging,service.namespace=relay',
     });
     expect(res.ok).toBe(true);
+  });
+});
+
+describe('OTLP traces URL (REQ-274)', () => {
+  it.each([
+    ['http://collector:4318', 'http://collector:4318/v1/traces'],
+    ['http://collector:4318/', 'http://collector:4318/v1/traces'],
+    ['https://gw.example/collector', 'https://gw.example/collector/v1/traces'],
+    ['https://gw.example/collector/', 'https://gw.example/collector/v1/traces'],
+  ])('REQ-274: %s exports to %s, keeping the path prefix without a double slash', (base, url) => {
+    expect(otlpTracesUrl(base)).toBe(url);
   });
 });

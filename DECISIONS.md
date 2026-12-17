@@ -10822,3 +10822,18 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Not changed: 0039/0040's session-wide `SET lock_timeout` and 0133's validating CHECK swap would need a shipped migration rewritten; the unbounded node id and enum field keys (0111, 0125, 0126) need a key redesign; late step checkpoints into a closed usage day (0137) need a billing correction rule; and refusing a schedule fire for a workspace archived mid-fire (0151) needs one ordering between the archive write and the run insert under the 0157 lock order.
 - **Why:** each fix is the smallest one that closes the hole without editing a shipped file, and the deferred ones each need a design or product decision first.
 - **Trade-off:** the AFTER guard takes the workspace's tree lock after the row write rather than before it, and the new index adds a write to every run event.
+
+## D-3465 Startup, metrics, export and route fixes from the #1621 backlog
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects in the api entrypoint, the approvals gauge, OTLP export, the org export and import CLIs, and the promotion, re-run and Slack routes (#1621).
+- **Decision:**
+  - `/ready` fails with `database_unavailable` while a deferred single-mode org check is pending (a flag on the drain state), cleared only on a non-refusal answer.
+  - `relay_approvals_pending` reads a new owner's function, `relay_approvals_pending()` (migration 0228), run only by `relay_api`, which returns a count and no rows.
+  - Startup tracks the one-off schedule reconcile for the drain to stop or wait out, and starts no background work once draining.
+  - One `otlpTracesUrl` helper trims trailing slashes for the api and worker; prism-lite may not import `@relay/clients`, so it has a small copy of the same trim.
+  - `org-export` opens the output directory first and keeps it for the final sync; `org-import` counts kept accounts from its own user inserts.
+  - Promotion preview and publish take 2 MiB + 16 KiB: the names lists come from the definition, so they add at most its size again.
+  - The re-run route documents `Idempotency-Key` from the flag, as the trigger route does.
+  - The Slack route sends its 200 before deciding; the outcome still goes back through `response_url`. Presses in flight are tracked and the server's close waits for them, so a drain cancels no reply and closes no pool under an open decision. A failed decision logs `slack press failed`, a failed reply `slack reply failed`.
+- **Why:** each fix keeps the documented contract true under a concurrent or slow path that the happy path never hit.
+- **Trade-off:** a Slack press whose decision throws now gets no reply at all instead of a 500 Slack ignored anyway; the drain-during-startup fix has no automated test, as the entrypoint has no harness for a signal mid-startup and moving that code out would mean injecting about ten jobs. The org-export test for a write-only (0311) `--out` directory skips when run as root, since root can read any directory. Re-checking `If-Match` under the publish lock, stopping sandbox bridge calls, an atomic `secret-put --if-absent` and serialising workspace creation with `secrets-shred` were not started in this batch.

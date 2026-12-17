@@ -151,6 +151,7 @@ export {
   otelTarget,
   otlpExportConfig,
   otlpIssues,
+  otlpTracesUrl,
   type OtelSampler,
   type OtlpEnv,
   type OtlpExport,

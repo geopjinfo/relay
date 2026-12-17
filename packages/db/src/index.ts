@@ -184,6 +184,7 @@ export {
   type NewApproval,
   type PendingGate,
   pendingApprovalCount,
+  pendingApprovalTotal,
 } from './repositories/approval-repository.js';
 export {
   createWaitpointRepository,

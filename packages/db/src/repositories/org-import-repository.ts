@@ -173,8 +173,8 @@ async function loadRows(
   plan: TablePlan,
   rows: readonly string[],
   orgId: string,
-): Promise<void> {
-  if (rows.length === 0) return;
+): Promise<number> {
+  if (rows.length === 0) return 0;
   const name = q(plan.table.name);
   await checkConfined(db, plan.table, `[${rows.join(',')}]`, orgId);
   const select = plan.insert.map((c) => {
@@ -243,17 +243,18 @@ async function loadRows(
         [plan.table.name, row, plan.identity, res.rows[0]?.id],
       );
     }
-    return;
+    return rows.length;
   }
   const order =
     plan.identity !== null && plan.wholeTable ? `r.${q(plan.identity)}` : 'r.ordinality';
-  await db.query(
+  const res = await db.query(
     `INSERT INTO ${name} (${cols})
      SELECT ${select.join(', ')}
        FROM jsonb_populate_recordset(NULL::${name}, $1::jsonb) WITH ORDINALITY AS r
       ORDER BY ${order}${users}`,
     [`[${rows.join(',')}]`],
   );
+  return res.rowCount ?? 0;
 }
 
 /**
@@ -572,9 +573,11 @@ export async function importOrgBundle(
       await client.query('DELETE FROM organizations WHERE id = $1', [orgId]);
     }
 
-    const usersBefore = await client.query<{ n: number }>('SELECT count(*)::int AS n FROM users');
     let rows = 0;
     let usersInBundle = 0;
+    // Counted from this import's own inserts: an install-wide count would take in users other
+    // orgs create meanwhile.
+    let usersInserted = 0;
     let plan: TablePlan | null = null;
     let pending: string[] = [];
     const seen = new Map<string, number>();
@@ -582,7 +585,8 @@ export async function importOrgBundle(
       if (plan !== null && pending.length > 0) {
         // A replace keeps the install's own record (its audit trail), so the bundle's is skipped.
         if (!(options.mode === 'replace' && ORG_IMPORT_REPLACE_KEEPS.includes(plan.table.name))) {
-          await loadRows(client, plan, pending, orgId);
+          const inserted = await loadRows(client, plan, pending, orgId);
+          if (plan.table.name === 'users') usersInserted += inserted;
         }
       }
       pending = [];
@@ -742,7 +746,6 @@ export async function importOrgBundle(
         ),
       ],
     );
-    const usersAfter = await client.query<{ n: number }>('SELECT count(*)::int AS n FROM users');
     await client.query('COMMIT');
     open = false;
     return {
@@ -750,7 +753,7 @@ export async function importOrgBundle(
       mode: options.mode,
       rows,
       sha256,
-      usersReused: usersInBundle - ((usersAfter.rows[0]?.n ?? 0) - (usersBefore.rows[0]?.n ?? 0)),
+      usersReused: usersInBundle - usersInserted,
     };
   } catch (err) {
     if (err instanceof Error && 'code' in err && err.code === '23505') {

@@ -574,3 +574,12 @@ export function pendingApprovalCount(
     createApprovalRepository(ex, scope).countPending(),
   );
 }
+
+/**
+ * Every workspace's pending gates for the api's gauge (REQ-209), through an owner's function
+ * (migration 0227): the api's role still sees no approval row outside its own workspace.
+ */
+export async function pendingApprovalTotal(db: Kysely<Database>): Promise<number> {
+  const res = await sql<{ n: string }>`SELECT relay_approvals_pending() AS n`.execute(db);
+  return Number(res.rows[0]?.n ?? 0);
+}

@@ -554,6 +554,7 @@ Criteria from SAD §13.1 (cross-cutting concerns). Entries still marked proposal
 ### REQ-069 Readiness endpoint (G, SAD §13.1.6, §17)
 - `GET /ready` returns 200 without auth when Postgres answers `SELECT 1` within a short timeout, and 503 `database_unavailable` in the contract error shape when it doesn't. It carries no other data.
 - `GET /health` stays liveness only and doesn't touch the database (REQ-046).
+- While a single-mode org check deferred at startup (REQ-783) hasn't passed, `GET /ready` answers 503 `database_unavailable` even when Postgres answers.
 - With Postgres stopped, any route that needs the database returns 503 `database_unavailable`, not a 500.
 
 ### REQ-070 Config fails fast at startup (G, SAD §13, §13.1.6)
@@ -724,6 +725,7 @@ v2 builds on a frozen graded core: `RELAY_PROFILE=graded` keeps v1 behaviour, an
 - `relay_runs_ended_total` has one owner, the worker. The api counts the runs it ends itself as `relay_runs_cancelled_by_api_total{via}` (`cancel` for an unleased cancel, `reject` for a reject), and never exposes `relay_runs_ended_total` (D-275).
 - The worker exposes `relay_ai_schema_failures_total{attempt}` (+1 per model reply that fails `output_schema`, `attempt` 1 or 2), `relay_idempotent_replays_total{node_type}` (+1 per send answered from the receiver's idempotency cache) and `relay_lease_lost_total` (+1 per run whose lease was lost, once even when the heartbeat and a checkpoint both see it).
 - The api exposes `relay_approvals_pending`, read from Postgres at scrape time; with the database down the scrape still answers and the gauge is `NaN`.
+- `relay_approvals_pending` counts pending approvals in every workspace, through an owner's function only `relay_api` may run (migration 0228), so the api's role still reads no approval row outside its workspace.
 - Every metric an alert rule or the runbook names is one the code defines.
 
 ### REQ-208 STRIDE threat model (v2 Must, G0)

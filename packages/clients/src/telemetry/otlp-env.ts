@@ -191,6 +191,11 @@ export function otlpIssues(env: OtlpEnv): { path: string; message: string }[] {
   return issues;
 }
 
+/** The traces URL under a base endpoint; trailing slashes go so a path prefix keeps one `/`. */
+export function otlpTracesUrl(endpoint: string): string {
+  return `${endpoint.replace(/\/+$/, '')}/v1/traces`;
+}
+
 /** Call only once otlpIssues is empty. */
 export function otlpExportConfig(env: OtlpEnv): OtlpExport {
   const target = otlpPresetTarget(env);

@@ -586,6 +586,32 @@ describe('org import checks the stream itself (REQ-769)', () => {
     }
   });
 
+  it('REQ-769: a user another org creates during the import is not counted against the kept accounts', async () => {
+    const db = await createTestDatabase();
+    try {
+      const firstUser = lines.findIndex((l) => l.startsWith('{"t":"users",'));
+      const afterUsers = lines.findIndex((l, i) => i > firstUser && !l.startsWith('{"t":"users",'));
+      // Committed from another connection while the import is past its users.
+      async function* racing(): AsyncGenerator<string> {
+        for (const [i, line] of lines.entries()) {
+          if (i === afterUsers) {
+            await db.pool.query(
+              `INSERT INTO users (id, email, display_name) VALUES ('usr_elsewhere', 'elsewhere@example.com', 'Elsewhere')`,
+            );
+          }
+          yield line;
+        }
+      }
+      const result = await importOrgBundle(db.pool, racing(), {
+        mode: 'fresh',
+        actor: 'test-operator',
+      });
+      expect(result.usersReused).toBe(0);
+    } finally {
+      await db.drop();
+    }
+  });
+
   it('REQ-769: a user already here with the same email is kept as it is', async () => {
     const db = await createTestDatabase();
     try {

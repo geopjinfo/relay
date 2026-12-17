@@ -41,6 +41,14 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - A check-first recovery whose lookup template has a no-break space after `{{` now runs instead of failing at confirmation with `invalid recovery prefix or destination` after the preview offered it (REQ-481, D-3495, #1624; migration 0227).
 - Confirming TOTP while a newer set-up was started in another tab no longer turns on the older secret; the confirm is refused and the newer set-up stays waiting (REQ-725, D-3495, #1624).
 - The database now refuses one INSERT that names two projects as each other's parent, and a quiet workspace's event stream replay reads only its own events instead of scanning every workspace's (REQ-451, REQ-235, D-3495, #1624; migration 0227, see RUNBOOK "Indexes on a large table" for the prebuild, which now also says not to prebuild 0002's index and why 0026's can't be).
+- `/ready` now answers 503 until a single-mode org check that was deferred at startup, because the database was unreachable, has passed, so a replica that will refuse to run is never marked ready (REQ-069, REQ-783, D-3465, #1621).
+- `relay_approvals_pending` now counts pending approvals in every workspace, not only `ws_default` (REQ-209, D-3465, #1621; migration 0228).
+- A SIGTERM during startup's schedule reconcile no longer lets the scheduler or the background loops start after the drain has begun (REQ-073, D-3465, #1621).
+- An `OTEL_EXPORTER_OTLP_ENDPOINT` ending in `/` no longer exports to a `//v1/traces` path, in the api, the worker and prism-lite (REQ-274, REQ-425, D-3465, #1621).
+- `org-export` checks it can open the `--out` directory before exporting, and names where the bundle is when a later step fails; `org-import` reports kept accounts from its own inserts, so a user created elsewhere meanwhile can't make the count negative (REQ-769, D-3465, #1621).
+- Promotion preview and publish accept the bundle of any definition that fit the 1 MiB limit at the source, instead of answering 413 once the export envelope pushed it over (REQ-590, D-3465, #1621).
+- The re-run route's API document promises an `Idempotency-Key` replay only when `RELAY_TRIGGER_IDEMPOTENCY` is on (REQ-230, D-3465, #1621).
+- A Slack Approve or Reject press is acknowledged before the decision is made, so a slow database no longer makes Slack show an error for a decision that went through; a drain waits for presses already acknowledged (REQ-461, D-3465, #1621).
 
 ## [v2.0.3] - 2026-12-17
 
