@@ -625,7 +625,9 @@ export function Canvas(props: CanvasProps): JSX.Element {
     setPane((was) => was ?? { width: root.clientWidth, height: root.clientHeight });
   }, []);
   const opening = useMemo(() => {
-    const trigger = laidOut.find((n) => n.id === TRIGGER_ID);
+    // Where the cards draw: a saved place wins over the layout's, as it does on the canvas.
+    const cards = pinnedOver(laidOut, pinned);
+    const trigger = cards.find((n) => n.id === TRIGGER_ID);
     if (!editing || pane === null || trigger === undefined) return { kind: 'fit' } as const;
     const boxOf = (n: StepNode): Rect => ({
       x: n.position.x,
@@ -633,13 +635,13 @@ export function Canvas(props: CanvasProps): JSX.Element {
       width: n.width ?? CARD.width,
       height: n.height ?? CARD.height,
     });
-    const left = Math.min(...laidOut.map((n) => n.position.x));
-    const top = Math.min(...laidOut.map((n) => n.position.y));
-    const right = Math.max(...laidOut.map((n) => boxOf(n).x + boxOf(n).width));
-    const bottom = Math.max(...laidOut.map((n) => boxOf(n).y + boxOf(n).height));
+    const left = Math.min(...cards.map((n) => n.position.x));
+    const top = Math.min(...cards.map((n) => n.position.y));
+    const right = Math.max(...cards.map((n) => boxOf(n).x + boxOf(n).width));
+    const bottom = Math.max(...cards.map((n) => boxOf(n).y + boxOf(n).height));
     const bounds = { x: left, y: top, width: right - left, height: bottom - top };
     return openingView(bounds, boxOf(trigger), pane);
-  }, [editing, pane, laidOut]);
+  }, [editing, pane, laidOut, pinned]);
   // The card the arrow keys are moving. With visible-only drawing React Flow can drop it from the
   // page for a frame while the view catches up; the page takes focus then, with no blur event,
   // and the next presses would go nowhere (#1129). It gets focus back as soon as it is drawn.
