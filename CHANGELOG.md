@@ -128,6 +128,8 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The security page describes an owner or admin without TOTP by the missing factor rather than as signing in only through SSO, and accepting a warning whose earlier acceptance lapsed during the page read now records a new acceptance (REQ-600, REQ-602, D-3469, #1621).
 - Session activity is recorded again on the next request when the database skipped an update as too soon after another api's, so an idle session no longer ends up to a minute early (REQ-586a, D-3469, #1621).
 - Chunking a large knowledge-base document with few breaks no longer slows quadratically with its length (REQ-475, D-3469, #1621).
+- Step settings (REQ-318, REQ-494, D-3481, #1623): a refund amount or a JSON value with a number too large for JSON is refused with a reason instead of being sent as `null` or with lost digits; an enum choice of `""` or a blank string can be picked apart from "Not set"; a body the pinned operation requires shows as required and can't be cleared silently; and a credential header the chooser doesn't show stays visible in the Auth JSON field.
+- Builder restore, comments and presence (REQ-325, REQ-331, REQ-330, D-3481, #1623): restoring an AI step brings back its route; a step comment or resolve is no longer undone by a list read that began earlier or by a slow answer from before the panel reopened, and text typed while a comment sends stays in the box; a take-over reported on a heartbeat that answers late is still said.
 
 ## [v2.0.3] - 2026-12-17
 
