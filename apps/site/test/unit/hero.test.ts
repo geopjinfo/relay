@@ -40,6 +40,7 @@ function host(over: Partial<HeroHost> = {}): HeroHost {
       cb();
       return 1;
     },
+    watchMotion: () => () => undefined,
     ...over,
   };
 }
@@ -322,6 +323,51 @@ describe('hero script (REQ-391)', () => {
     expect(still.querySelector('.marquee')?.classList.contains('playing')).toBe(false);
     still.defaultView?.dispatchEvent(new Event('pointermove'));
     expect(frame).not.toHaveBeenCalled();
+  });
+
+  it('REQ-391: the hero follows Reduce motion as it changes, and a queued parallax frame is dropped', () => {
+    // The live document, since a parsed one has no window to listen on.
+    document.documentElement.innerHTML = page().documentElement.innerHTML;
+    const doc = document;
+    let reduced = true;
+    let changed = (): void => undefined;
+    let queued: (() => void)[] = [];
+    const stop = mountHero(
+      doc,
+      host({
+        reduced: () => reduced,
+        frame: (cb) => queued.push(cb),
+        watchMotion: (cb) => {
+          changed = cb;
+          return () => undefined;
+        },
+      }),
+    );
+    const marquee = doc.querySelector('.marquee');
+    const heroEl = doc.querySelector<HTMLElement>('.hero');
+    const flush = (): void => {
+      const run = queued;
+      queued = [];
+      for (const cb of run) cb();
+    };
+    expect(marquee?.classList.contains('playing')).toBe(false);
+    // Clearing a saved Reduce brings the loop and the parallax back.
+    reduced = false;
+    changed();
+    expect(marquee?.classList.contains('playing')).toBe(true);
+    doc.defaultView?.dispatchEvent(new MouseEvent('pointermove', { clientX: 0, clientY: 0 }));
+    flush();
+    expect(heroEl?.style.getPropertyValue('--px')).toBe('0.5');
+    // Turning it on again stills both, and a frame already queued leaves the offsets cleared.
+    doc.defaultView?.dispatchEvent(new MouseEvent('pointermove', { clientX: 1000, clientY: 800 }));
+    reduced = true;
+    changed();
+    flush();
+    expect(marquee?.classList.contains('playing')).toBe(false);
+    expect(heroEl?.style.getPropertyValue('--px')).toBe('');
+    doc.defaultView?.dispatchEvent(new MouseEvent('pointermove', { clientX: 0, clientY: 0 }));
+    expect(queued).toHaveLength(0);
+    stop();
   });
 
   it('REQ-391: the marquee copy is hidden from assistive tech, so each name is read once', () => {
