@@ -19,7 +19,7 @@ import {
   createKnowledgeBaseRepository,
   createWorkerPresenceRepository,
   DEFAULT_SCOPE,
-  pendingApprovalCount,
+  pendingApprovalTotal,
   roleBypassesRls,
   type RunEvent,
   weakDatabaseCredential,
@@ -283,7 +283,7 @@ if (holdRefusal !== null) {
 }
 const metrics = createApiMetrics({
   pool: () => ({ total: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount }),
-  approvalsPending: () => pendingApprovalCount(db),
+  approvalsPending: () => pendingApprovalTotal(db),
   log: logger,
 });
 const purgeDatabase = purgeDatabaseOf(config);
