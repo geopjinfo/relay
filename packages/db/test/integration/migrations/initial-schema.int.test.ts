@@ -265,6 +265,7 @@ describe('initial migration', () => {
       '0226_audit_seal_month_counts',
       '0227_tree_replay_recovery_fixes',
       '0228_approvals_pending_total',
+      '0229_limit_values_and_member_edit',
     ]);
   });
 

@@ -191,6 +191,33 @@ describe('account tokens', () => {
     expect(byAddress.filter(Boolean)).toHaveLength(1);
   });
 
+  it('REQ-726: a link held for a user makes account deletion wait, and a deleted or disabled user holds no link', async () => {
+    await db.pool.query(`INSERT INTO users (id, email) VALUES ('usr_hold', 'hold@example.com'),
+      ('usr_hold_off', 'holdoff@example.com');
+      UPDATE users SET disabled_at = now() WHERE id = 'usr_hold_off'`);
+    const deleter = await db.pool.connect();
+    try {
+      await createDb(apiPool)
+        .transaction()
+        .execute(async (tx) => {
+          expect(await createAccountTokenRepository(tx).holdUser('usr_hold')).toBe(true);
+          await deleter.query('BEGIN');
+          await deleter.query(`SET LOCAL lock_timeout = '200ms'`);
+          await expect(
+            deleter.query(`SELECT relay_delete_account('usr_hold')`),
+          ).rejects.toMatchObject({ code: '55P03' });
+          await deleter.query('ROLLBACK');
+        });
+      expect((await deleter.query(`SELECT relay_delete_account('usr_hold')`)).rows).toEqual([
+        { relay_delete_account: 'deleted' },
+      ]);
+    } finally {
+      deleter.release();
+    }
+    expect(await tokens.holdUser('usr_hold')).toBe(false);
+    expect(await tokens.holdUser('usr_hold_off')).toBe(false);
+  });
+
   it('REQ-721: the sweep deletes only tokens expired past the grace', async () => {
     const old = randomBytes(32).toString('base64url');
     const recent = randomBytes(32).toString('base64url');
