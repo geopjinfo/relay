@@ -29450,10 +29450,16 @@
           "content": {
             "application/json": {
               "schema": {
-                "default": {},
-                "type": "object",
-                "properties": { "note": { "type": "string", "minLength": 1, "maxLength": 2000 } },
-                "additionalProperties": false
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "note": { "type": "string", "minLength": 1, "maxLength": 2000 }
+                    },
+                    "additionalProperties": false
+                  },
+                  { "type": "null" }
+                ]
               }
             }
           }
@@ -29548,10 +29554,16 @@
           "content": {
             "application/json": {
               "schema": {
-                "default": {},
-                "type": "object",
-                "properties": { "note": { "type": "string", "minLength": 1, "maxLength": 2000 } },
-                "additionalProperties": false
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "note": { "type": "string", "minLength": 1, "maxLength": 2000 }
+                    },
+                    "additionalProperties": false
+                  },
+                  { "type": "null" }
+                ]
               }
             }
           }
