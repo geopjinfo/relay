@@ -838,6 +838,28 @@ describe('testing a route from Admin (REQ-426 part one)', () => {
     expect(out.usage).toEqual({ prompt: 12, completion: 6 });
   });
 
+  it('REQ-338: a provider answer with null usage is estimated like one with none', async () => {
+    const s = await setup({
+      answers: {
+        a: {
+          kind: 'ok',
+          body: {
+            choices: [{ message: { role: 'assistant', content: '{"label":"spam"}' } }],
+            usage: null,
+          },
+          usage: undefined,
+        },
+      },
+    });
+    s.save([{ connection: 'a', model: 'vendor/smart' }]);
+    const out = await tester(s.gateway, runKey()).complete(workspace, 'smart', {
+      messages: [{ role: 'user', content: 'Label this message for me, please.' }],
+      maxTokens: 64,
+      temperature: 0,
+    });
+    expect(out).toMatchObject({ ok: true, usage: { prompt: 12, completion: 6 } });
+  });
+
   it('REQ-338: an over-long finish reason is cut to the wire cap without splitting a pair, so the answer still sends', async () => {
     const reason = `${'r'.repeat(99)}\u{1F600}${'x'.repeat(50)}`;
     const s = await setup({

@@ -71,6 +71,16 @@ describe('REQ-525: WordPiece tokenizer', () => {
     expect(() => encode('a', vocab, 1)).toThrow(RangeError);
   });
 
+  it("REQ-525: keeps a literal special token whole, as the model's own tokenizer does", () => {
+    const withMask = parseVocab(
+      ['[PAD]', '[UNK]', '[CLS]', '[SEP]', '[MASK]', 'a', '[', ']', 'mask'].join('\n'),
+    );
+    expect(encode('[MASK]', withMask, 16)).toEqual([2, 4, 3]);
+    expect(encode('a[MASK]a [SEP]', withMask, 16)).toEqual([2, 5, 4, 5, 3, 3]);
+    // Matched as written only: lowercase is ordinary text.
+    expect(encode('[mask]', withMask, 16)).toEqual([2, 6, 8, 7, 3]);
+  });
+
   it('REQ-525: stops reading a long text once it has enough tokens', () => {
     let lookups = 0;
     const counting = new Map(vocab);
