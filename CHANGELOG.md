@@ -7,7 +7,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ### Fixed
 - The organization audit list and export order events with the same time by their numeric id, so a page boundary between ids such as 9 and 10 no longer skips an event (REQ-767, D-3499, #1624).
-- `relay org-import` refuses a bundle header that declares a table twice, as `verifyOrgBundle` now does, closes its input when it fails early, and holds the org's slug and live redirect locks while it checks them, so an org created meanwhile can't take a restored address (REQ-769, D-3499, #1624).
+- `relay org-import` refuses a bundle header that declares a table twice, as `verifyOrgBundle` now does, and closes its input when it fails early (REQ-769, D-3499, #1624).
 - `GET /connections/{name}/usage` also lists published workflows that use the connection in a `call_operation` or first-party step's `auth`, and a connection check that began before a disable and re-enable no longer records a result over the fresh check enabling asks for (REQ-460, D-3499, #1624).
 - An integration version diff no longer reports reordered security alternatives or schemes as a breaking `auth_changed` (REQ-495, D-3499, #1624).
 - A bulk action created with no eligible statuses is done at once instead of holding the workspace's one active slot (REQ-232, D-3499, #1624).
@@ -113,6 +113,12 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Reading or acknowledging a run holds it against a concurrent erasure, and a retention pass whose audit row fails logs the purged counts and carries on (REQ-267, D-3468, #1621).
 - The builder keeps its editing controls in step with what they act on (REQ-316, REQ-320, REQ-321, REQ-324, REQ-325, REQ-326, REQ-337, REQ-359, REQ-494, REQ-498, REQ-516, REQ-562, D-3480, #1623): an operation parameter whose enum mixes numbers and text gets the typed input instead of a select without the numbers; an empty condition choice stays selected as "Empty value"; Enter that confirms an IME composition, Safari's included, no longer commits a choice rename; copy, paste, undo and redo in Find a step act on its text; the JSON view accepts the empty `entry` of a draft with no steps; Review it waits while a waiting draft is being discarded; a data pick that leaves a field reading only data puts focus on Change the data, from Insert data too.
 - Builder status and checks no longer report stale state (REQ-325, REQ-326, REQ-337, REQ-498, REQ-516, D-3480, #1623): code step input hints only take types from a sample run that matches the draft, a failed sample run is reported only on the code step that asked for it, a layout save error clears once the latest layout saves, a removed loop whose two ways both went is still drawn as a loop, publish saves a draft that only dropped a duplicate step, and a finding the check has not caught up on no longer offers to remove a param unless the step's type is known not to take it or to delete a step that is no longer an AI step.
+- The run wait reason no longer reports a concurrency-key block for a run that was claimed while the reason was read; the job and its key's lease count come from one read (REQ-382, D-3498, #1624).
+- An org import now refuses a bundle whose org address or redirect was taken by an organization created while the import ran, instead of committing both (REQ-769, D-3498, #1624).
+- Granting a workflow role while the member or the workflow is being deleted now answers the usual "not a member" or "no such workflow" refusal instead of a database error (REQ-213, D-3498, #1624).
+- With both the org plan's AI spend limit and workspace budgets on, an AI step's hold is the price the plan admitted, never a newer price committed in between (REQ-752, D-3498, #1624).
+- AI spend insights read model prices from the same snapshot as the week's spend, and a week or digest date the calendar lacks, such as February 30, is refused as an invalid argument instead of failing in the database (REQ-599, D-3498, #1624).
+- The security page's audit highlights keep denied events outside sign-in when no area is selected (REQ-600, D-3498, #1624).
 
 ## [v2.0.3] - 2026-12-17
 

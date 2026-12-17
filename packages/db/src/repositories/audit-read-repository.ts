@@ -279,16 +279,17 @@ export function createAuditReadRepository(
     },
 
     async latest(match, limit) {
-      if (match.areas.length === 0) return [];
+      // No areas matches nothing by area, but the denied branch still stands on its own.
+      if (match.areas.length === 0 && !match.orDenied) return [];
       const rows = await filtered({ from: match.from }, limit)
         .where((eb) => {
+          const denied = eb.and([eb('outcome', '=', 'denied'), eb('area', '!=', 'auth')]);
+          if (match.areas.length === 0) return denied;
           const inAreas =
             match.outcomes.length === 0
               ? eb('area', 'in', match.areas)
               : eb.and([eb('area', 'in', match.areas), eb('outcome', 'in', match.outcomes)]);
-          return match.orDenied
-            ? eb.or([inAreas, eb.and([eb('outcome', '=', 'denied'), eb('area', '!=', 'auth')])])
-            : inAreas;
+          return match.orDenied ? eb.or([inAreas, denied]) : inAreas;
         })
         .execute();
       return rows.map(toRecord);

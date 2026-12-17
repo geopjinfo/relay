@@ -11047,12 +11047,12 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 
 ## D-3499 Org audit order, org import checks, connection usage and checks, auth diffs and empty bulk actions
 - **Date:** 2026-12-17
-- **Context:** a batch of minor defects in `packages/db` repositories: the org audit read sorted ties by the text id alias, the org import collapsed a duplicated table declaration, left its input open on an early failure and checked restored org redirects without the slug locks, connection usage missed `call_operation` and first-party auth references, a connection check spanning a disable and re-enable could record, a reordered security list read as an auth change, and a bulk action with no eligible statuses stayed queued.
+- **Context:** a batch of minor defects in `packages/db` repositories: the org audit read sorted ties by the text id alias, the org import collapsed a duplicated table declaration and left its input open on an early failure, connection usage missed `call_operation` and first-party auth references, a connection check spanning a disable and re-enable could record, a reordered security list read as an auth change, and a bulk action with no eligible statuses stayed queued.
 - **Decision:**
   - `orgRows` aliases `relay_org_audit_page(...) AS p` and orders by `p.occurred_at, p.id`, the bigint the cursor compares; the record keeps the text id. No migration.
   - `BundleTablesSchema` in `org-export-repository.ts` refuses a repeated table name and is shared by the export check and the import header.
   - `importOrgBundle` calls `return()` on its line generator when the load fails, so the caller's iterator closes; a failure to close is dropped in favour of the import error.
-  - After the org row lands, the import takes `relay_lock_slug('org', NULL, slug)` for the org's slug and each live org redirect, sorted, before `relay_check_slug_free` and the redirect check; these are transaction-scoped advisory locks taken after the D-037 row locks, as rename takes them after the org row.
+  - The import's slug locks are D-3498's; a replace-mode test here covers a rename that holds a restored redirect's lock before the import asks for it.
   - `usedBy` matches `{"$connection": name}` in an `http_request`'s `headers` or in `auth` on `call_operation` and the first-party step types (`FIRST_PARTY_ORIGINS`), keeping the serving-version filter, one row per workflow and the limit.
   - `current()` returns `generation`, the row's `updated_at` as text (every version, disable and enable moves it), and `recordCheck` also requires `updated_at = generation`; no new column.
   - `securityKey` in `@relay/engine` keys security alternatives as a set of scheme sets; `diffSides` and the differ compare with it. Unknown (absent), unsupported (`null`) and open (`[]`) auth still differ.
@@ -11060,4 +11060,19 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Not reproduced: `usersReused` is already counted from the import's own `ON CONFLICT DO NOTHING` user inserts, and the integration list reads no spec body (`integration_versions` stores none, 0064).
   - Deferred: selecting ranged audit seals by event time needs new seal columns written by the sealer and a rule for seals written before them; the token and grant lease starting before the token call needs the claim to hand a deadline to the call across the worker, a timing design change.
 - **Why:** each fix makes the repository agree with the rule its caller or sibling path already states, without a schema change.
-- **Trade-off:** any later write that moves a connection's `updated_at` also discards a check in flight, which then reports `recorded: false` and can be run again. The import holds slug locks until it commits, so a create or rename of the same slug waits for it.
+- **Trade-off:** any later write that moves a connection's `updated_at` also discards a check in flight, which then reports `recorded: false` and can be run again.
+
+## D-3498 Repository reads and writes that raced a concurrent commit (#1624)
+- **Date:** 2026-12-17
+- **Context:** several `packages/db` repositories read related facts in separate statements or checked a parent without locking it, so a commit between them gave an answer no single moment had: a wait reason counting leases taken after the run was claimed, an org import passing its address checks beside a new org, a grant failing its foreign key, a plan hold stored at a price the plan never checked, and insight prices for calls the aggregates never saw. Two date checks also let a non-existent calendar day reach Postgres, and the latest audit read dropped its denied branch when no area was given.
+- **Decision:**
+  - `waitReason` reads the job and its key's leased count in one statement, a correlated count on `jobs_concurrency_leased_idx`, still a plain read.
+  - The org import takes `relay_lock_slug('org', NULL, slug)` for the org's slug and each live org redirect, sorted, after its org row is in and before the slug checks; this is the lock `relay_create_org` and renames take, after the org row lock as renames do.
+  - `grant` locks the membership and workflow `FOR KEY SHARE` inside its guarded insert, so a concurrent delete is waited out and then read as a missing parent.
+  - With the plan on, the budget query prices the attempt at the plan's checked price instead of re-reading `ai_prices`.
+  - The insight week returns its prices as a `jsonb_agg` on the total row of the aggregate statement, priced over the same ledger rows; both insight date checks compare the parsed UTC date with the input.
+  - `latest` returns early only when there are no areas and no denied branch; with no areas it reads the denied branch alone.
+  - Not reproduced, already on main: expired child waits are filtered before the router's limit (`endedChildren`), and `mayResend` takes the subject and lower-cased address locks (`admit`) before counting.
+  - Deferred: keeping enum answers over 200 characters in the drift denominator needs a stored stand-in or a wider `ai_enum_daily.value` (0126 caps it at 200) and changes the rollup an existing test pins; one snapshot for audit verification needs a repeatable-read unit of work, which the unit of work does not offer today.
+- **Why:** each fix reads or locks what the answer depends on in one place, using a lock or statement shape a sibling path already uses, with no migration.
+- **Trade-off:** an import now waits for an org creation or rename holding one of its addresses, and an org creation at the import's own slug can deadlock with it, which Postgres resolves by failing one side; a grant waits for an in-flight delete of its member or workflow.

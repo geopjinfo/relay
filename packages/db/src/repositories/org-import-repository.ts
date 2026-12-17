@@ -663,16 +663,16 @@ async function loadBundle(
 
     const landed = await client.query('SELECT 1 FROM organizations WHERE id = $1', [orgId]);
     if (landed.rowCount !== 1) throw new OrgImportError(`bundle has no row for org ${orgId}`);
-    // Hold every address the org will answer to, sorted as a create or rename takes them, so no
-    // other org can claim one between the checks below and the commit.
-    const slugs = await client.query<{ slug: string }>(
-      `SELECT slug FROM organizations WHERE id = $1 AND slug IS NOT NULL
+    // relay_create_org and renames take the same per-address lock, so the checks below see any
+    // org that claimed one of these addresses while the rows loaded. Sorted, as renames take two.
+    const addresses = await client.query<{ slug: string }>(
+      `SELECT slug FROM organizations WHERE id = $1
        UNION
        SELECT old_slug FROM slug_redirects WHERE org_id = $1 AND kind = 'org' AND expires_at > now()
        ORDER BY 1`,
       [orgId],
     );
-    for (const { slug } of slugs.rows) {
+    for (const { slug } of addresses.rows) {
       await client.query(`SELECT relay_lock_slug('org', NULL, $1)`, [slug]);
     }
     // Another org's live redirect may hold the address; that raises like a taken slug.
