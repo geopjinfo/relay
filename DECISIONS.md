@@ -11322,3 +11322,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** v2.0.3 is cut again at `a753fc8c`, with the backlog entries moved from [Unreleased] into the v2.0.3 section (`f8c3cf56`). The proof follows D-3462's split on the new commits: gate and `req:coverage --strict` on `a753fc8c`, the test proofs and the ignores-key drill on `f8c3cf56`. The first cut is never tagged.
 - **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
 - **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
+
+## D-3493 Console fixes for tenant secrets, Slack links, the trial, two-step, webhook edits and the trigger panel
+- **Date:** 2026-12-17
+- **Context:** a batch of minor console defects (#1623): edits lost or misread in tenant secret bindings, copy and actions that sent people down a path the api refuses, and a trial run list and recovery plan that stopped refreshing.
+- **Decision:**
+  - Tenant secret pickers and the tenant field are disabled while a PUT is pending, rather than tracking a draft revision; a pick is read only from the map's own keys.
+  - The Slack dead-code advice is conditional: a linked account's presses already decide, an unlinked one gets a new link.
+  - The trial invalidates its run list on settle, not success; Open the recovered run sends the idempotent confirm first and opens the child it returns; a recovery plan refused for `worker_step_ceiling_unverified`, `source_job_active` or `queue_full` polls every 10 s, other refusals do not.
+  - The two-step guide shows its Done step when a start is refused with `totp_already_enabled`.
+  - A webhook edit drops `event_types` when the set equals the stored one; create and changed sets still send it.
+  - The overview Trigger panel shows no example request for an `on_failure` trigger or a signed webhook, and says what starts or signs them, in the builder's wording.
+  - Not started in this batch: building the trigger panel from the serving definition under live edit, the header's serving version after a failed versions read, and the project filter when the flags read fails.
+- **Why:** each is the smallest change that keeps the screen in step with what the api will accept, with no contract or schema change.
+- **Trade-off:** locking the form means a slow save blocks typing until it answers; the recovery poll adds a read every 10 s only while a passing refusal is shown.
