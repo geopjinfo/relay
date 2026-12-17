@@ -216,6 +216,33 @@ it('REQ-424: refuses startup without the per-workspace capture schema, naming it
   }
 }, 30_000);
 
+it('REQ-423: with external keys on, refuses startup on a key function from before 0030, naming it', async () => {
+  const db = database();
+  await migratePrism({ databaseUrl: db.url });
+  await db.pool.query(`ALTER ROLE prism_gateway LOGIN PASSWORD '${password}'`);
+  const start = (external: boolean) =>
+    createPrismPool(urlAs('prism_gateway'), false, external).then((pool) => pool.end());
+  const current = await db.pool.query<{ def: string }>(
+    `SELECT pg_get_functiondef(to_regprocedure(
+       'prism.mint_external_key(text, text, text, text, text[], integer, bigint)')) AS def`,
+  );
+  const def = current.rows[0]?.def ?? '';
+  expect(def).toContain('[A-Za-z0-9._:/@-]');
+  try {
+    // 0030 differs from 0022 only by the @ in the model part, so this is 0022's function again.
+    await db.pool.query(def.replace('[A-Za-z0-9._:/@-]', '[A-Za-z0-9._:/-]'));
+    try {
+      await expect(start(false)).resolves.toBeUndefined();
+      await expect(start(true)).rejects.toThrow(/0030_external_key_model_versions/);
+    } finally {
+      await db.pool.query(def);
+    }
+    await expect(start(true)).resolves.toBeUndefined();
+  } finally {
+    await db.pool.query('ALTER ROLE prism_gateway NOLOGIN PASSWORD NULL');
+  }
+}, 30_000);
+
 it('REQ-415: needs the routes table only with provider connections on', async () => {
   const db = database();
   await migratePrism({ databaseUrl: db.url });

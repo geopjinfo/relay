@@ -8,6 +8,7 @@ const roleCheck = z.object({
   migrations_ready: z.boolean(),
   provider_grants_ready: z.boolean(),
   external_grants_ready: z.boolean(),
+  external_routes_ready: z.boolean(),
 });
 
 export async function createPrismPool(
@@ -152,7 +153,18 @@ export async function createPrismPool(
           'EXECUTE'
         ),
         false
-      ) ELSE true END AS external_grants_ready
+      ) ELSE true END AS external_grants_ready,
+      -- 0030 widens the mint function's route pattern; without it an @ model route fails as a 500.
+      CASE WHEN $3 THEN coalesce(
+        (
+          SELECT pg_catalog.strpos(p.prosrc, '[A-Za-z0-9._:/@-]') > 0
+          FROM pg_catalog.pg_proc p
+          WHERE p.oid = pg_catalog.to_regprocedure(
+            'prism.mint_external_key(text, text, text, text, text[], integer, bigint)'
+          )
+        ),
+        false
+      ) ELSE true END AS external_routes_ready
     `,
       [PRISM_POOL_MAX, providerConnections, externalKeys],
     );
@@ -177,6 +189,11 @@ export async function createPrismPool(
     if (!check.external_grants_ready) {
       throw new Error(
         'prism_gateway needs migration 0022_external_keys and EXECUTE on its key functions (RUNBOOK)',
+      );
+    }
+    if (!check.external_routes_ready) {
+      throw new Error(
+        'With external keys on, Prism needs migration 0030_external_key_model_versions (RUNBOOK)',
       );
     }
     return pool;
