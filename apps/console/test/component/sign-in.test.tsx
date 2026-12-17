@@ -408,6 +408,30 @@ describe('console sign-in', () => {
     expect(await axeViolations(document.body)).toEqual([]);
   });
 
+  it('REQ-732: signed in as another account, a refused invite says to sign out first and keeps it', async () => {
+    const user = userEvent.setup();
+    const invite = `rly_inv_${'i'.repeat(43)}`;
+    renderSignIn(
+      {
+        ...BOTH,
+        'GET /auth/session': () => json(200, SESSION),
+        [`GET /invites/${invite}`]: () => json(200, INVITE_PREVIEW),
+        [`POST /invites/${invite}/accept`]: () => apiError(403, 'forbidden', 'Wrong address'),
+      },
+      '#/',
+    );
+    await screen.findByRole('button', { name: 'Ops' });
+    act(() => {
+      window.location.hash = `#/invite/${invite}`;
+    });
+    await user.click(await screen.findByRole('button', { name: 'Accept invite' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This invite went to grace@acme.io. You are signed in as another account: sign out from the account menu in Relay, then sign in as grace@acme.io. The invite opens again once you do.',
+    );
+    expect(screen.getByRole('link', { name: 'Relay' })).toHaveAttribute('href', '#/');
+    expect(takePendingInvite()).toBe(invite);
+  });
+
   it("REQ-211: a provider's error on the sign-in route is shown in words", async () => {
     renderSignIn(SIGNED_OUT, '#/sign-in?error=no_account');
     expect(await screen.findByRole('alert')).toHaveTextContent(
