@@ -117,6 +117,11 @@ export function slackInteractionRoutes(deps: {
   return (app) => {
     // Its own plugin, so the form parser applies to this route only.
     void app.register((slack: RelayFastify, _opts, done) => {
+      // The 200 has gone before the decision, so a drain waits for it before the pool closes.
+      const inFlight = new Set<Promise<void>>();
+      slack.addHook('onClose', async () => {
+        await Promise.all(inFlight);
+      });
       slack.addContentTypeParser(
         'application/x-www-form-urlencoded',
         { parseAs: 'string', bodyLimit: BODY_LIMIT },
@@ -210,13 +215,18 @@ export function slackInteractionRoutes(deps: {
               return reason === undefined ? {} : { reason };
             })(),
           };
-          // A lost reply leaves the decision made; the next press says where it ended.
-          deps.controller
-            .press(click, req.log, authTrailFor(req))
-            .then((result) => deps.respond(responseUrl, result))
-            .catch((err: unknown) => {
-              req.log.error({ err }, 'slack press or reply failed');
-            });
+          const pressing = deps.controller.press(click, req.log, authTrailFor(req)).then(
+            (result) =>
+              // A lost reply leaves the decision made; the next press says where it ended.
+              deps.respond(responseUrl, result).catch((err: unknown) => {
+                req.log.error({ err }, 'slack reply failed');
+              }),
+            (err: unknown) => {
+              req.log.error({ err }, 'slack press failed');
+            },
+          );
+          inFlight.add(pressing);
+          void pressing.finally(() => inFlight.delete(pressing));
           return reply;
         },
       );
