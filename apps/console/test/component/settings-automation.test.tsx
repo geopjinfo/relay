@@ -243,6 +243,19 @@ it('REQ-437: Inbound webhooks shows a preview callout and trigger table', async 
   ).toHaveClass('font-mono');
 });
 
+it('REQ-469: Inbound webhooks says a vendor-signed trigger needs the vendor header, not the Relay ones', async () => {
+  renderSignedIn({
+    hash: '#/settings/inbound-webhooks',
+    routes: {
+      'GET /catalog/workflows?limit=50': () => json(200, { workflows: [], next_cursor: null }),
+    },
+  });
+  const callout = await screen.findByText(/Publish a workflow with a webhook trigger/);
+  expect(callout).toHaveTextContent(
+    /signature_scheme names a vendor .* checks that vendor's own signature header instead, and needs neither these headers nor the Relay secret/,
+  );
+});
+
 it.each(['light', 'dark'])(
   'REQ-252: Inbound webhooks copies the serving URL by keyboard in %s',
   async (color) => {

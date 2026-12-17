@@ -122,6 +122,15 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Approvals (REQ-247, REQ-287, D-3489, #1623): a vote short of a gate's required approvals says the vote was recorded and more are needed, on the approvals page, the inbox, the approval card and the run inspector, instead of promising the run resumes or saying All caught up; an approval decided in the inbox shows on its Decided tab; an answer that lands after another approval card was opened no longer moves the person off it.
 - The org audit page hides its rows when a filtered read is refused on a later refresh, so the refusal replaces the table (REQ-735, D-3489, #1623).
 - Importing an OpenAPI spec no longer replaces text typed into the spec box with a file that was still being read, nor fills in a file whose choice was cleared (REQ-493, D-3489, #1623).
+- An integration's What changed page asks for the versions its pickers show, so an import landing meanwhile no longer shows one pair picked and another compared (REQ-495, D-3490, #1623).
+- Inbound webhooks says a GitHub, Stripe, Zendesk or Intercom trigger checks that vendor's own signature header instead of `X-Relay-Secret` and the Standard Webhooks headers (REQ-469, D-3490, #1623).
+- Uploading an integration mark holds Remove mark while the chosen SVGs are read, and a file that can no longer be read says so beside the form (REQ-511, D-3490, #1623).
+- An operator's open support run is no longer read again, and audited again, when a failed read's panel appears; suspend, unsuspend and the limits override can't be cancelled while their request runs, so a refusal still shows (REQ-780, REQ-781, D-3490, #1623).
+- After revoking an API key, focus moves to that key's Audit history link instead of the top of the page (REQ-212, D-3490, #1623).
+- Knowledge base fields hold still while a document upload or a new base is saved, so edits made meanwhile aren't wiped by the reset (REQ-475, D-3490, #1623).
+- An invitation refusal clears once its email or role is edited (REQ-435, D-3490, #1623).
+- Sign-in and access sends admins to the organization owner to claim and verify a domain under Single sign-on (REQ-729, D-3490, #1623).
+- Plan and billing gives the past-due hold's start to the minute in UTC and says when new runs are already refused, no longer claims a charge after an interval switch, and re-enables Upgrade and the Portal when Back from Stripe restores the page (REQ-771, REQ-774, D-3490, #1623).
 
 ## [v2.0.3] - 2026-12-17
 

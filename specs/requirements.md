@@ -6249,6 +6249,7 @@ Part two (D-2219) lets an org in multi mode bring its own SAML IdP in place of a
 - Stripe's return `#/billing?checkout=done|cancelled` opens the page with a line saying the browser is back from Stripe or nothing was charged; after Checkout it re-reads every 5 s, for a minute at most, and says the payment is confirmed only once the plan reads active (D-2098).
 - The browser leaves only for an `https:` URL on `checkout.stripe.com` or `billing.stripe.com` with no port; any other URL the api answers is refused with a message and not followed (D-2098).
 - A 403 says only a signed-in org owner can manage billing; a 404 says billing isn't on; a refusal (a live subscription) shows the api's words.
+- A past-due plan gives the hold's start as date, time and UTC; opened after that moment, it says new runs are already refused, and Update payment method stays in both states. A page restored from the back/forward cache after leaving for Stripe has Upgrade and the Portal enabled again (D-3490).
 
 ## v3 T6 isolation and the leak suite
 
