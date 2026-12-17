@@ -11322,3 +11322,18 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** v2.0.3 is cut again at `a753fc8c`, with the backlog entries moved from [Unreleased] into the v2.0.3 section (`f8c3cf56`). The proof follows D-3462's split on the new commits: gate and `req:coverage --strict` on `a753fc8c`, the test proofs and the ignores-key drill on `f8c3cf56`. The first cut is never tagged.
 - **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
 - **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
+
+## D-3518 Per-stack VPS alerts, scrape-gap tolerant SLO guards and eval script fixes
+- **Date:** 2026-12-17
+- **Context:** one Prometheus on the VPS reads both stacks at a 30 s interval; the noisy-neighbour alert summed all stacks into one scalar and dropped `stack`, and the availability burn alerts' sample-count guards (120 / 720 / 5760) only pass there with a gap-free window. Several example eval scripts also mishandled `--out`, exits and cleanup.
+- **Decision:**
+  - RelayNoisyNeighbour aggregates `by (stack, org_id)`, compares with `on (stack) group_left` against a per-stack total, and takes the queue-wait p95 per stack; an unlabelled single-stack install matches on the empty label as before. The Helm rule (one namespace, no `stack`) is unchanged.
+  - The availability guards ask for any scrape in the older half of the long window (`present_over_time(up[30m] offset 30m)` for 1 h, 3 h for 6 h, 36 h for 3 d) instead of a sample count, so they hold at any scrape interval and tolerate gaps while still suppressing a fresh Prometheus.
+  - Dashboard SLO and burn-rate legends carry `{{stack}}`.
+  - `eval:nl` and `eval:triage` share the existing `--out needs a file name` check; `eval:triage`/`eval:trustdesk` set `process.exitCode` so stdout drains.
+  - The OpenAPI corpus cache writes a fresh `wx` file and renames it into place, so concurrent runs both succeed and a planted symlink is still never followed.
+  - The triage eval rejects approvals from the run's waiting steps (`approval_id`), as the TrustDesk eval does; both evals cancel when the final run read fails.
+  - `prism:eval:cache` and `prism:verify` load with `--conditions=@relay/source`.
+  - The refund example's description says the customer hears back only after an approved refund succeeds.
+- **Why:** the alerts must name and judge the stack that is actually failing, and the hand-run tools should fail loudly or finish correctly rather than silently drop a report or leave a run waiting for approval.
+- **Trade-off:** the coverage guard now accepts half a window of history with gaps, so a burn computed over a sparse window can page; deadlines on each HTTP call and body read in the triage eval are deferred (it needs a shared request budget design across ledger, reset, webhook and cleanup calls). The cold-cache race and the eval scripts' exit paths have no automated test: the race needs two processes and the scripts need a live stack and model.

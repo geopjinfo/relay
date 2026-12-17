@@ -6,6 +6,8 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
+- On the VPS, the noisy-neighbour alert judges each org against its own stack's due work and queue wait and keeps the `stack` label, the availability burn alerts no longer stay silent for hours after a short scrape gap at the 30-second interval, and the overview dashboard names the stack in its SLO and burn-rate legends (REQ-785, REQ-273, D-3518, #1626).
+- `pnpm eval:nl` and `pnpm eval:triage` refuse `--out` without a file name before running, `eval:triage` and `eval:trustdesk` no longer cut off a piped report, `eval:openapi` no longer fails when two runs fill a cold cache at once, `eval:triage` rejects the run's own approval even behind 200 older ones, both support evals cancel a run whose final read failed, and `pnpm prism:eval:cache` and `pnpm prism:verify` run without a prior build (REQ-116, D-3518, #1626).
 - At the org's member limit, an admin can still invite someone who is already in another of the org's workspaces; only an invite that would add a seat is refused (REQ-752, D-3526, #1621).
 - Console error reports are held to 10 in any 60 seconds rather than per fixed minute, so they can't take nearly twice their share of the api's error reporting budget (REQ-474, D-3526, #1621).
 - `GET /approvals/{approvalId}/votes` no longer returns an approver's form answer without the vote it was committed with (REQ-287, D-3526, #1621).
