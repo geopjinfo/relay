@@ -10945,6 +10945,21 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** each fix makes the builder show and write what publish and the runtime actually do, and none changes the definition format, the API or the engine.
 - **Trade-off:** a stale link stays drawn rather than removed, so the author still sees and fixes it; a clamped note can overlap a card saved at the range's edge; the preview's blanking of hidden characters differs from the runtime text by those characters only.
 
+## D-3481 Builder backlog fixes for #1623 (chunk 7)
+- **Date:** 2026-12-17
+- **Context:** issue #1623 lists builder defects in the console: step params JSON would change on the way to the server, enum and body fields that misread "not set", the credentials chooser hiding a stored header, a restore that lost the AI route, step comment writes undone by older reads or answers, and a take-over notice lost to answer ordering.
+- **Decision:**
+  - `parseField` refuses a currency amount that overflows to Infinity, and a JSON field whose numbers JSON would change (Infinity, integers past 2^53), with the same wording as `parseJsonObject`; the walk is copied into `param-form.ts` because that module may import contract types only.
+  - A select's "Not set" entry has its own value (`SELECT_UNSET`), and an exact enum match is read before the blank rule, so `""` and `" "` are choices.
+  - The body field takes `required` from the pinned operation once it loads; the catalog's optional descriptor stays while it loads and when the operation takes no body.
+  - The chooser's picked alternative is held by `StepForm`, and `chooserCovers` checks stored headers against the alternative `shownAlternative` gives for that choice, the one `AuthChooser` draws, not the union of all alternatives; a new step or pin starts on the first alternative.
+  - `restoreStep` puts back `old.ai_routes[id]` for a restored `ai` step through `setRoute`, keeping the draft's other routes.
+  - Step comment writes carry a send order kept per query client; an answer older than one already installed for that thread is dropped and the list is reread; an installed answer first cancels an in-flight list read, and a list with no data yet is read afresh instead. The composer clears only when the box still holds what was sent, and a reply box stays open otherwise.
+  - Presence keeps the newest-answer guard, but an older answer that says `taken_from_you` while the same other holder still has the lock is merged into the shown presence.
+  - Out of scope here: the schedule preview reference time, the idempotency badge before pinned metadata loads, ancestor-truncated path totals and the per-attempt AI call bound in the publish estimate, and Keep dropping a draft-only node label.
+- **Why:** each fix makes the builder show and send what publish and the runtime will see, and none changes the definition format, the API or the engine.
+- **Trade-off:** the picked alternative lives in the form, so reopening the step starts back on the first one (or the one the stored auth fills); a dropped late comment answer, or one that lands on a list still loading, costs one extra list read.
+
 ## D-3482 Console fixes for chart scale, auth choice, schedule preview, badges and the publish estimate (#1623)
 - **Date:** 2026-12-17
 - **Context:** minor console defects: runs-chart gaps and segment minimums outgrew short buckets and its selection followed array indexes, the auth chooser re-inferred the alternative on its own edits, the schedule preview's reference time was fixed at mount, a call_operation step's connection badge showed before its server was read, and the publish estimate reused totals cut short at a loop's back edge.
