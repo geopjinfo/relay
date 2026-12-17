@@ -132,6 +132,13 @@ describe('prism-lite config', () => {
     });
   });
 
+  it('REQ-127: the port is decimal digits, as the image health check reads it, 8090 unset', () => {
+    expect(loadPrismConfig(BASE).http.port).toBe(8_090);
+    expect(loadPrismConfig({ ...BASE, PRISM_PORT: '18091' }).http.port).toBe(18_091);
+    for (const bad of ['8.09e3', '0x1f9a', ' 8090', '8090.0'])
+      expect(() => loadPrismConfig({ ...BASE, PRISM_PORT: bad }), bad).toThrow(ConfigError);
+  });
+
   it('REQ-280: the cache TTL is off by default and capped at 30 days', () => {
     expect(loadPrismConfig({ ...BASE, PRISM_CACHE_TTL_SECONDS: '600' }).gateway.cacheTtlMs).toBe(
       600_000,

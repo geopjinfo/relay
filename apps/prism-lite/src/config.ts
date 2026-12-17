@@ -46,7 +46,13 @@ export const PRISM_ENV_SCHEMA = z.object({
     .refine((v) => /^postgres(ql)?:\/\//.test(v), 'must be a postgres: URL'),
   // Loopback for host runs; compose sets 0.0.0.0 inside the container network.
   PRISM_HOST: z.string().min(1).default('127.0.0.1'),
-  PRISM_PORT: int(1, 65_535).default(8_090),
+  // Decimal digits only: the image's health check builds its URL from the raw value.
+  PRISM_PORT: z
+    .string()
+    .regex(/^\d{1,5}$/, 'must be a decimal port')
+    .transform(Number)
+    .pipe(z.number().int().min(1).max(65_535))
+    .default(8_090),
   PRISM_ALPHA_URL: v1Url.default('http://localhost:9001/v1'),
   PRISM_BETA_URL: v1Url.default('http://localhost:9002/v1'),
   PRISM_UPSTREAM_API_KEY: z.string().min(1).default('mock-key'),
