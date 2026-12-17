@@ -24,7 +24,8 @@ Priority: **M** = Must Have (graded), **G** = Good To Have, **S** = Stretch, **A
 ### REQ-140 Publish checks template references (G, extends REQ-003, `pack/scripts/validate_pack.py`, D-261)
 - A template in a templatable param that names a node not in the workflow (`{{nodes.ghost.output}}`) is a 422 `dangling_reference` at the param's path, as the pack validator rejects it.
 - A template that isn't a path lookup, or whose root isn't `trigger.body` or `nodes.<id>.output`, is a 422 `invalid_template` (D-008).
-- Strings at any depth in object params are checked; keys and non-templatable params aren't, matching run-time resolution (REQ-011). Every seed still publishes.
+- Strings at every level of object params, up to 64 levels, are checked; keys and non-templatable params aren't, matching run-time resolution (REQ-011). Every seed still publishes.
+- Node params nested more than 64 levels (`PARAMS_MAX_DEPTH`, counting the params object) are a 422 `invalid_param_type` at `nodes.N.params`, checked without recursion before any other param check; `POST /workflows/validate` answers the same error with no lint for that definition (D-3506, #1625).
 
 ### REQ-141 Publish warns when one approval would cover two sensitive steps (G, D-081, D-261)
 - A sensitive node reachable after another sensitive node with no approval between them gets the warning `approval_already_used`. The workflow still publishes.
@@ -71,7 +72,8 @@ Priority: **M** = Must Have (graded), **G** = Good To Have, **S** = Stretch, **A
 ### REQ-011 Template resolution (M, PS §4, FAQ)
 - Path lookups into `trigger.body` and `nodes.<id>.output`. No expressions.
 - An unresolvable path fails the step with a clear error.
-- Only catalog `templatable` params are resolved; `amount_usd` stays literal. Strings inside `http_request` `body` and `headers` are resolved at any depth.
+- Only catalog `templatable` params are resolved; `amount_usd` stays literal. Strings inside `http_request` `body` and `headers` are resolved at any depth up to 64 levels.
+- A param nested more than 64 levels (`PARAMS_MAX_DEPTH`, counting the params object) fails the step as `template_unresolved` instead of overflowing the stack, also in a definition published, or a run snapshotted, before publish refused such params (D-3506, #1625).
 - Numbers and booleans render through `String()`: `wf_expense_approval` with `amount_usd: 250` resolves `left` to `"250"` and the approval message to `Expense of $250 ...` (SAD section 6, template rendering).
 - A template is `{{` up to the first `}}` after it, left to right; text after an opener with no closer stays literal. Collecting references at publish, rendering and reading looked-up text for the input guard all scan in time linear in the string, however many unclosed openers it holds.
 
@@ -709,6 +711,7 @@ v2 builds on a frozen graded core: `RELAY_PROFILE=graded` keeps v1 behaviour, an
 ### REQ-202 Unenforced limits are not silent (v2 Must, G0)
 - Publishing a definition that sets `limits.timeout_seconds` gets the warning `limit_not_enforced` at `limits.timeout_seconds`; one that sets `limits.max_ai_tokens` gets it at `limits.max_ai_tokens`. The workflow still publishes.
 - `max_ai_tokens: 0` means the workflow is meant to spend no AI tokens (D-272). An `ai` node in such a workflow gets the warning `ai_token_budget_zero` at that node's path; the three seeds that use 0 have no AI node and get none.
+- An `agent` node, which spends the same budget, gets the same warning at its path, naming it as an Agent node (D-3506, #1625).
 - Every seed still publishes with no errors, and no warning other than `limit_not_enforced`.
 
 ### REQ-204 The graded test-id set is pinned (v2 Must, G0)
@@ -2959,7 +2962,7 @@ Part two, the workflow (`examples/support-triage/trustdesk-workflow.json`, `wf_t
 ### REQ-563 `eval:nl` v2 and published results (v2 Should, G13)
 - `examples/nl-eval/heldout.jsonl` is our own held-out suite: 24 cases in the pack's `nl_eval.jsonl` shape (18 workflows, 6 refusals), none repeating a pack or adversarial description, asking only for catalog node and trigger types. Its SHA-256 was sealed before any prompt work on the v2 suites (D-1444), and `pnpm eval:nl` refuses an edited copy with exit 2.
 - `pnpm eval:nl --suite pack,held_out,adversarial` runs the named suites (all by default); an unknown name or a missing value is exit 2.
-- Each scored suite's report carries `rates`, each as `{hits, of, rate}` with `rate: null` over no cases: schema-valid (the last answer parsed into the answer shape, over every case), referee pass (a workflow case the referee accepted, over workflow cases), structural match (a workflow case that passed every check) and approval dominance (over every case that asks for an approval before a sensitive step; a refusal or failure there is a miss). `--suite=name` works like `--suite name`.
+- Each scored suite's report carries `rates`, each as `{hits, of, rate}` with `rate: null` over no cases: schema-valid (the last answer parsed into the answer shape, over every case), referee pass (a workflow case the referee accepted, over workflow cases), structural match (a workflow case that passed every check with a draft; an accepted refusal is no match) and approval dominance (over every case that asks for an approval before a sensitive step; a refusal or failure there is a miss). `--suite=name` works like `--suite name`.
 - `pnpm eval:nl` records in its report the models the endpoint said answered (`models_returned`), the provider pin it sent (`routing`, from `AI_PROVIDER_ROUTING`, which it now sends like the worker; a pin that isn't a JSON object is exit 2), the compiler prompt hash (`prompt_sha256`) and each suite file's SHA-256 (`suite_sha256`).
 - `pnpm eval:publish --suite nl` publishes three full `eval:nl` reports as one run under REQ-550's rules: three repeats, each with the pack and held-out accuracy and four rates plus the adversarial pass and approval-dominance rates; one prompt hash over the compiler's whole conversation (`promptTemplate`: system prompt, fenced user message and repair message, placeholders in); `held_out_sha256` the sealed hash; `dataset_sha256` the hash of `sha256sum pack/data/nl_eval.jsonl examples/nl-eval/adversarial.jsonl`; every failed case as a miss with its suite and repeats. It refuses (exit 2, nothing written) reports missing a suite, run on an unsealed held-out set, on different case files or prompt versions, on a model, endpoint or pin other than the shell exports, on a prompt or open case files other than the publishing checkout's, or whose case lists don't add up to their totals, pass counts or ratios.
 - Replay on the demo goes through REQ-551 once real recordings exist.
@@ -3810,6 +3813,7 @@ Depends on REQ-341. Decision D-1802. Part two lists workspace templates in the g
   - the trigger secret, credential headers, any value sent under a credential-looking name (auth, token, key, secret, password, session, cookie, signature) in a `headers`, `header`, `query` or `path` group, the value of any URL query parameter named that way and a URL's userinfo become `[Redacted]`, and each becomes a template field to fill in; a `$secret` or `$connection` reference is a name and stays;
   - up to 5 trigger samples become template samples named `Sample N`, every string leaf replaced by a placeholder of the same shape (email, date, URL, text) unless the stripped definition itself spells that string; keys, numbers and booleans stay; each is re-run in the simulator for its `expected_status` and `sends`, and one that can't run is listed in `left_out`;
   - `changes` lists every stripped secret and replaced string by pointer, and `preview_sha256` is the manifest's hash.
+- With no `name` sent, the template takes the workflow's name trimmed, as a sent name is; one still over 200 characters answers 400 `invalid_request` at `name` from the preview and the save alike, so a preview never shows what the save can't store. A whitespace-only name is kept as it is (D-3506, #1625).
 - A workflow with no runnable trigger sample answers 409 `template_needs_sample`. A busy simulator (429) or one that fails unexpectedly answers that error instead of leaving the sample out.
 - `POST /workspace-templates` (`workflows:write`) builds the preview again and stores it only when its hash equals the `preview_sha256` sent (else 409 `template_preview_stale`). A built-in or taken id answers 409 `template_exists`; past 100 per workspace, 409 `template_limit_reached`. The save is audited as `template_saved` with counts only.
 - `GET /workspace-templates`, `GET /workspace-templates/{templateId}` (`workflows:read`) and `DELETE /workspace-templates/{templateId}` (`workflows:write`, audited) list, read and remove them.

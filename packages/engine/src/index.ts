@@ -67,12 +67,8 @@ export {
   THROTTLE_LIMIT_MAX,
   THROTTLE_PERIOD_SECONDS_MAX,
   MAX_CODE_SOURCE_BYTES,
-  operationKey,
-  pinnedOperationOf,
   retrieveKnowledgeBaseOf,
   validateDefinition,
-  type PinnedOperationRef,
-  type PublishOperation,
   WEBHOOK_SIGNATURE_SCHEMES,
   type PublishError,
   type PublishErrorCode,
@@ -85,6 +81,12 @@ export {
   type ValidateOptions,
   type ValidationResult,
 } from './validate/validate-definition.js';
+export {
+  operationKey,
+  pinnedOperationOf,
+  type PinnedOperationRef,
+  type PublishOperation,
+} from './validate/pinned-operation.js';
 export {
   lintDefinition,
   type LintCode,

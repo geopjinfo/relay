@@ -3,6 +3,7 @@ import {
   REDACTED,
   RedactedDefinition,
   TemplateManifest,
+  TemplatePreviewRequest,
   WORKSPACE_TEMPLATE_BYTES,
   WORKSPACE_TEMPLATE_SAMPLES_MAX,
   WORKSPACE_TEMPLATES_MAX,
@@ -77,6 +78,8 @@ export interface WorkspaceTemplateService {
 }
 
 const ENDED = new Set(['succeeded', 'failed', 'cancelled']);
+// workspace_templates.name's CHECK, which a sent name's schema also stops at.
+const TEMPLATE_NAME_MAX = 200;
 
 const escapeToken = (key: string): string => key.replaceAll('~', '~0').replaceAll('/', '~1');
 
@@ -218,11 +221,22 @@ export function createWorkspaceTemplateService(deps: {
     });
     if (!read.ok) return read;
     const source = read.value.definition;
+    // An inherited name gets a sent name's trim and bound, but a blank one is kept as before.
+    const inherited = TemplatePreviewRequest.shape.name.safeParse(source.name);
+    const blank = source.name.trim() === '' && source.name.length <= TEMPLATE_NAME_MAX;
+    const name = req.name ?? (inherited.success ? inherited.data : blank ? source.name : undefined);
+    if (name === undefined) {
+      return fail(
+        'invalid_request',
+        `Workflow ${workflowId}'s name can't name a template; give the template a name`,
+        [{ code: 'invalid_request', path: 'name', message: 'is required for this workflow' }],
+      );
+    }
     const redacted = redactDefinition(source);
     const definition = {
       ...redacted,
       id: req.templateId,
-      name: req.name ?? redacted.name,
+      name,
       nodes: redacted.nodes.map((n, i) => {
         if (n.params === undefined) return n;
         const params = scrubParams(n.params, source.nodes[i]?.params, 'params', false);

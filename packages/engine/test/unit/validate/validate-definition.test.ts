@@ -115,6 +115,26 @@ describe('validateDefinition', () => {
     );
   });
 
+  it('REQ-003: params nested past the depth cap are an error at the node, not a stack overflow', () => {
+    const nest = (levels: number): unknown => {
+      let v: unknown = 'hi {{trigger.body.name}}';
+      for (let i = 0; i < levels; i++) v = { v };
+      return v;
+    };
+    const node = (body: unknown) => ({
+      id: 'n1',
+      type: 'http_request',
+      params: { method: 'POST', url: 'https://x.test/', body },
+      next: null,
+    });
+    const errors = (body: unknown) => {
+      const res = validateDefinition(definition({ nodes: [node(body)] }), catalog);
+      return res.ok ? [] : res.errors.map((e) => [e.code, e.path]);
+    };
+    expect(errors(nest(10))).toEqual([]);
+    expect(errors(nest(5000))).toEqual([['invalid_param_type', 'nodes.0.params']]);
+  });
+
   it('REQ-003: accepts a backward jump, so wf_runaway publishes', () => {
     const runaway = loadSeedWorkflows(readPackJson('seed_workflows.json')).find(
       (s) => s.id === 'wf_runaway',
@@ -353,6 +373,11 @@ describe('validateDefinition', () => {
       issues({ ...daily, timezone: 'Europe/Berlin', overlap: 'allow', catch_up: 'none' }),
     ).toEqual([]);
     expect(issues({ ...daily, cron: '61 9 * * *' })).toEqual([['invalid_cron', 'trigger.cron']]);
+    // The scheduler's own parser decides, so the second Monday of a month publishes.
+    expect(issues({ ...daily, cron: '0 0 * * MON#2' })).toEqual([]);
+    expect(issues({ ...daily, cron: '0 0 * * MON#2' }, {})).toEqual([
+      ['invalid_cron', 'trigger.cron'],
+    ]);
     expect(issues({ ...daily, timezone: 'Mars/Olympus' })).toEqual([
       ['invalid_cron', 'trigger.timezone'],
     ]);

@@ -11281,3 +11281,21 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - `listServingPage` takes `Pick<WorkflowPageQuery, 'limit' | 'after'>`.
 - **Why:** each fix is at the layer that already owns the rule (the cursor helper, the case reader, the lease fence, the throttle statement, the vector check), so no caller changes and no migration is needed. Refusing scheduled eval fires for a suspended org needs a choice of skip or hold for the missed occurrence, which belongs with the other scheduled fires (D-2268).
 - **Trade-off:** the suite response no longer promises the save rule's case id pattern, since it shows what is stored. A worker whose heartbeats fail past the deadline loses the run even if nobody else has claimed it. Deferred: keeping an enabled workspace owner through org-level member removal and demotion needs a migration redefining `relay_remove_org_member`, `relay_update_org_member` and likely the last-owner trigger to ignore disabled owners, more than this change should carry.
+
+## D-3506 Publish refuses what the run refuses, and smaller contract and eval fixes (#1625)
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects where publish, preview or a report said yes to something a later step refuses: review decisions without a body, inherited template names, publish checks for `call_operation`, agents, cron, nested params, template detection and Airtable matches, two `eval:nl` rates and OAuth URL suggestions.
+- **Decision:**
+  - `ReviewDecisionRequest` is nullish like the approval `DecisionRequest`, so no body, `null` and `{}` all decide; a supplied note is still checked.
+  - The template preview takes an inherited workflow name through the request schema's own `name` rule (trimmed, at most 200, the column's bound) and stores the parsed value, so preview and save agree; a failing one is `invalid_request` at `name`, a whitespace-only one is kept as before, and a name sent with the request still overrides it.
+  - Publish refuses a `call_operation` version of 0 or a fraction with `invalid_param_type`; negatives keep the catalog's own error.
+  - `ai_token_budget_zero` covers `agent` nodes too and names the node kind. The console offers no quick fix for the agent case yet.
+  - With schedules on, only `checkCron` (croner, the scheduler's parser) judges a cron; the legacy field check stays for schedules off.
+  - Node params may nest at most `PARAMS_MAX_DEPTH` (64) levels counting the params object: publish checks it without recursion before any param check, and `resolveDeep` fails the step as `template_unresolved` past it. `lintDefinition` returns nothing for such a definition, so validate answers the field error instead of overflowing in lint. It stays its own constant beside `USAGE_JSON_MAX_DEPTH`, which the contract mirrors for usage JSON. Not in `parseDefinition`: stored drafts are parsed on every read, so an old deep draft would stop loading.
+  - `operationKey`, `pinnedOperationOf` and their types move to `validate/pinned-operation.ts` (same `@relay/engine` exports), keeping `validate-definition.ts` under its size ceiling.
+  - Publish checks decide whether a value is templated with the run's template reader, so an unclosed `{{` is literal text and its literal checks apply.
+  - Airtable match literals go through the executor's `matchProblem`; templated values still wait for the run.
+  - Structural match requires a draft (`got === 'workflow'`). An early `secret_copied` or `redaction_placeholder` issue now comes with the answer's own shape issues, so schema validity is read from them; a shape issue whose path holds the copied credential reports an empty path.
+  - OAuth URL suggestions refuse a literal `?` or `#` anywhere in the normalised URL.
+- **Why:** each check now uses the same rule as the step that would otherwise refuse later, at the earliest point the value is known.
+- **Trade-off:** a definition with params nested past 64 levels, or an unclosed `{{` in a field with a literal rule, no longer publishes. An already published definition, or a run snapshot, with params nested 65 to about 2,000 levels ran before and now fails each such step with `template_unresolved`; deeper ones overflowed the stack before too. A policy failure's repair message can list a shape issue beside it.
