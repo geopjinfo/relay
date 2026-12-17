@@ -130,6 +130,11 @@ describe('cancel run', () => {
     await user.click(await screen.findByRole('button', { name: 'Cancel run' }));
     expect(await screen.findByText('The run was cancelled.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cancel run' })).not.toBeInTheDocument();
+    // The page's status follows the api's answer, so it never says running beside the note.
+    await waitFor(() => {
+      expect(gets).toBeGreaterThan(1);
+    });
+    expect(screen.getByText('Run status: cancelled')).toBeInTheDocument();
   });
 
   it('REQ-041: focus moves to the outcome after the button goes away', async () => {
