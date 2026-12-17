@@ -10731,3 +10731,18 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the same split as D-3432: the 20 test proofs by `pnpm proof:update` on the cut commit `4fd3f55e`; the graded gate and `req:coverage --strict` on `99e75959`, the v2.0.3 code one commit before the cut; the ignores-key drill on `4fd3f55e` against the loopback stand-in. All dated 2026-12-17.
 - **Why:** D-3432's reasons still hold, and one recipe per release keeps the published dates and commits comparable.
 - **Trade-off:** as in D-3432, the gate record names a commit one before the tag, and the Stripe row keeps its 2026-12-09 run.
+
+## D-3476 Console fixes for sign-out, live updates and small form edges
+- **Date:** 2026-12-17
+- **Context:** a pass over the console found sign-out skipping two credential guards, late answers from a finished session changing the next one, live-update gaps, and a few formatting and input edges.
+- **Decision:**
+  - Sign-out checks all four credential-issuing writes wherever they started, since sign-out unmounts the page without a navigation for its own guard.
+  - A two-step refusal counts only while its query or mutation is still in the cache; a cleared cache means the answer belongs to the session that left.
+  - Run events refresh `['runs', 'workflow-recent', id]` for the event's workflow; a follow-up after an in-flight read uses the hidden-tab rule; a direct flush cancels the armed batch timer.
+  - The limits editor names null as "Install default" for the two request limits, as the contract defines it.
+  - Budget workflow ids are sent untrimmed; only an empty field means none.
+  - Trigger input is checked with an explicit stack instead of recursion, with no new depth limit, since the api has none for run input.
+  - The overview chart starts at most `count - 1` buckets before its last, so a read that crosses a bucket edge still draws the range's width.
+  - Search parsing keeps the first of a repeated parameter, as v1's `URLSearchParams.get` did.
+- **Why:** each is the smallest change that restores the documented behaviour without a new dependency or API change.
+- **Trade-off:** a refusal from a query removed by a workspace move is ignored too; the moved page reads again and gets the refusal afresh. Deferred: the previous-window comparison of the overview (an equal-length baseline would change its key on every poll and defeat its ten-minute cache, a product call), the late logout callback guard, a browser history owned outside render, per-call mutation callbacks across workspace moves, scoped announcer cancellation and held-row provenance, left for a later pass to keep this change small.

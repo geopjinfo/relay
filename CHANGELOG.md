@@ -5,6 +5,13 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- Signing out now asks first while a member invitation or a template draft is still being issued, as it already did for API keys and webhook secrets, and a two-step refusal that answers after a sign-out no longer makes two-step mandatory for the next account (REQ-211, REQ-799, D-3476, #1623).
+- The workflow page's Recent runs now update on run events, a hidden tab no longer reads again after an event that arrived during a read, and pausing Live stops a refresh that was already queued (REQ-253a, REQ-253b, D-3476, #1623).
+- The operator limits editor shows "Install default", not "No limit", for an empty request limit (REQ-780, D-3476, #1623).
+- An AI budget or run cap keeps its workflow id exactly as picked, spaces included (REQ-438, D-3476, #1623).
+- Pasting deeply nested input on the Try page shows its problem instead of breaking the page; the overview chart keeps 24 columns when a read crosses an hour; and `#/runs?workflowId=a&workflowId=b` filters to `a`, as before (REQ-251, REQ-248, REQ-243, D-3476, #1623).
+
 ## [v2.0.3] - 2026-12-17
 
 ### Changed
