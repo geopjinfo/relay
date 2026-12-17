@@ -12,7 +12,6 @@ import {
   type Environment,
   type RelayProfile,
   type ResolvedFlag,
-  SIGNUP_CAPTCHA_ACTION,
 } from '@relay/contract';
 import type { DatabasePoolConfig, LoginThrottlePolicy } from '@relay/db';
 import type { OidcSettings } from './lib/oidc-client.js';
@@ -787,19 +786,7 @@ export interface DemoSettings {
   readonly purgeDatabase: DatabasePoolConfig | null;
 }
 
-/** The purge login's pool when retention or the trial's sweep needs one; null otherwise. */
-export function purgeDatabaseOf(
-  config: Pick<ApiConfig, 'retention' | 'demo'>,
-): DatabasePoolConfig | null {
-  return config.retention?.purgeDatabase ?? config.demo?.purgeDatabase ?? null;
-}
-
-/** Why the trial's sweep can't run, for an error at start (REQ-486); null when it can or the trial is off. */
-export function demoSweepProblem(config: Pick<ApiConfig, 'demo'>): string | null {
-  return config.demo !== null && config.demo.purgeDatabase === null
-    ? 'the hosted trial is on but DATABASE_PURGE_URL is not set: expired visitors and their runs will not be cleared (RUNBOOK, Hosted trial)'
-    : null;
-}
+export { demoSweepProblem, purgeDatabaseOf } from './lib/purge-config.js';
 
 export class ConfigError extends Error {
   override readonly name = 'ConfigError';
@@ -846,19 +833,7 @@ export const API_SECRET_FILES = [
   'RELAY_REDIS_URL',
 ] as const;
 
-/**
- * What siteverify must report back for a sign-up token (REQ-724, D-3590): the `signup` action
- * always, and RELAY_PUBLIC_URL's host whenever it is set.
- */
-export function signupCaptchaChecks(turnstile: NonNullable<ApiConfig['signup']['turnstile']>): {
-  readonly action: string;
-  readonly hostname?: string;
-} {
-  return {
-    action: SIGNUP_CAPTCHA_ACTION,
-    ...(turnstile.hostname === null ? {} : { hostname: turnstile.hostname }),
-  };
-}
+export { signupCaptchaChecks } from './lib/signup-captcha.js';
 
 /** Parses the api's env once at startup; a bad value throws naming the variable (REQ-070). */
 export function loadApiConfig(

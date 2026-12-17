@@ -17,7 +17,6 @@ export {
   WORKSPACE_HEADER,
   LoginRequest,
   SESSION_COOKIE,
-  SessionUser,
   SessionView,
   type SignInError,
 } from './auth.js';
