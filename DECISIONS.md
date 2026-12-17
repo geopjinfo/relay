@@ -11044,3 +11044,19 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Deferred: comment `node_id` alignment. `workflow_comments.node_id` and review comments carry a `CHECK` of 1 to 200 characters and an index, so lifting the API cap needs a migration and a decision on a node-id cap for definitions.
 - **Why:** each fix makes a producer and its consumer agree on one limit or rule, at the boundary where a bad value enters.
 - **Trade-off:** a workflow whose condition compares two lookups now shows `unprotected_send` even where no loop makes one stale, and a failed run of one can no longer be recovered past an unknown send outcome; an imported spec with an API key in one of the four new reserved headers now lists it as unsupported; a long step id still can't take comments until the deferred change lands.
+
+## D-3486 Console cache keys, polling and save ordering (#1623)
+- **Date:** 2026-12-17
+- **Context:** console hooks had small cache and polling defects: the examples list shared a key with a workflow named `examples`, account writes lost their effects across a workspace switch, two polls ignored the Live pause, checkout polling counted only successful reads, an absent eval schedule was never recorded as seen, Load examples had no leave guard, saved org values could be overwritten by an older read, and the switcher could label an org with no live workspace.
+- **Decision:**
+  - `queryKeys.examples()` is `['workflows', null, 'examples']`: still under the workflows prefix, never equal to a workflow id key.
+  - Account rename and delete carry `INSTALL_WIDE`, since the session and sign-out belong to the person, not the workspace.
+  - The AI health and approval SLA queries use `pollInterval`, `focusRefetch` and `POLLED`, like `usePendingApprovals`.
+  - Checkout polling counts `dataUpdateCount + errorUpdateCount` against its twelve reads.
+  - A read of no eval schedule records `null` as the last run seen.
+  - Load examples has the `EXAMPLES_LOAD` mutation key, a page guard and a sign-out check; the key stays pending until `loaded` has the answer.
+  - Org rename, access policy and two-step saves cancel the key's reads before `setQueryData`; the rename invalidates `myOrgs`; the conflict reread uses `throwOnError`.
+  - `currentSpace` falls back to the first org with a live workspace before the no-workspace fallback.
+  - Not started, for the diff budget: the approval inbox's frozen rows after Load more, the run page's current version on revisit, cancelling the detail read before a publish or rollback result, a content fingerprint in the test-run basis, refreshing the gallery after Save as template, and re-reading the session after a self-membership change.
+- **Why:** each fix reuses the pattern a sibling hook already follows (pause-aware polling, credential leave guards, cancel before a saved write).
+- **Trade-off:** a failing AI health or SLA read now backs off to four times its interval, as other polls do, and an account write started in one workspace still invalidates the account read in the workspace the tab moved to.

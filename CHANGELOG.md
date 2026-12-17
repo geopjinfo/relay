@@ -6,6 +6,10 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
+- Leaving, reloading or signing out while examples load now asks first, so a one-time webhook secret is not lost, and a workflow whose id is `examples` no longer breaks its page (REQ-346, D-3486, #1623).
+- An account rename or deletion that answers after a workspace switch still updates the user menu or signs out (REQ-726, D-3486, #1623).
+- Pausing live updates now also stops the AI provider health and approval deadline refreshes; checkout polling stops after a minute even when billing reads keep failing; an eval schedule made elsewhere reloads the run list on its first fire (REQ-421, REQ-247, REQ-774, REQ-500, D-3486, #1623).
+- Saving an org rename, access policy or two-step setting is no longer undone by an older read, a rename updates the workspace switcher, a failed reread after a version race shows the error, and the switcher shows an org with a live workspace when the last used one has none (REQ-449, REQ-729, REQ-725, REQ-731, D-3486, #1623).
 - The member removal dialog counts an approval as stalled when the other people its policy names can't decide it: a viewer on the workflow, a member capped to viewer by a project grant, or, with `RELAY_NO_SELF_APPROVAL`, the person who started the run (REQ-733, D-3497, #1624).
 - The console's Undo for a member removal now runs out 15 minutes after the removal was sent, so it is never offered after the api stops accepting it (REQ-733, D-3497, #1624).
 - With `DATABASE_HOLD_CAP_MS` set, a transaction whose COMMIT would wait on a deferred constraint check past the cap now rolls back instead of committing late (REQ-746, D-3497, #1624).
