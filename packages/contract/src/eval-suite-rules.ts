@@ -11,6 +11,8 @@ export const EVAL_SUITE_LIMITS = Object.freeze({
   outputSchemaBytes: 16 * 1024,
   caseInputBytes: 8 * 1024,
   bodyBytes: 1024 * 1024,
+  /** eval_results.case_id's CHECK; a run refuses a stored version holding a longer id. */
+  caseIdChars: 64,
   /** Runs queued or running per workspace; the api's start and the schedule fire both hold it. */
   activeRuns: 3,
 });
