@@ -45,11 +45,16 @@ export function fromCustom(prompt: string, tag: string): PromptParts {
 
 /** Why `fromCustom` can't carry this prompt over whole, or null: it would drop data or fail to parse. */
 export function customProblem(prompt: string, tag: string): string | null {
-  const paths = new Set(
-    templateParts(prompt).flatMap((p) =>
-      p.kind === 'ref' && p.ref.kind !== 'not_data' && isInputPath(p.ref.path) ? [p.ref.path] : [],
-    ),
+  const refs = templateParts(prompt).flatMap((p) =>
+    p.kind === 'ref' && p.ref.kind !== 'not_data' ? [p.ref.path] : [],
   );
+  // The engine reads paths an input can't hold; converting would quietly stop passing that data.
+  const unfenced = refs.find((path) => !isInputPath(path));
+  if (unfenced !== undefined) {
+    const shown = unfenced.length > 60 ? `${unfenced.slice(0, 60)}…` : unfenced;
+    return `This prompt reads ${shown}, which the composer can’t add as an input.`;
+  }
+  const paths = new Set(refs);
   if (paths.size > COMPOSER_LIMITS.inputs) {
     return `This prompt reads ${String(paths.size)} pieces of data, and the composer holds ${String(COMPOSER_LIMITS.inputs)} inputs at most.`;
   }

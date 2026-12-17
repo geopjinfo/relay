@@ -10745,7 +10745,6 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Regrouping drops a group with no live member (`withLiveMembers`); the deleted step's membership stays in `groupOf` for undo.
   - A new note's place is clamped to the layout's ±1,000,000 coordinate bound, kept as a console constant since the console imports only contract types.
   - The approval preview reads the whole example value (`exampleAt`) and renders it as the engine does (`exampleText`), blanking only hidden and reordering characters; picker rows keep the short sample.
-  - "Use the composer" checks `customProblem` first: more than 50 distinct inputs, or instructions `instructionsProblem` refuses, keep the prompt and show the reason.
-  - Not started (diff budget): the auth chooser switching back to the first alternative while the second's fields are being filled.
+  - "Use the composer" checks `customProblem` first: a data reference `isInputPath` refuses, more than 50 distinct inputs, or instructions `instructionsProblem` refuses, keep the prompt and show the reason.
 - **Why:** each fix makes the builder show and write what publish and the runtime actually do, and none changes the definition format, the API or the engine.
 - **Trade-off:** a stale link stays drawn rather than removed, so the author still sees and fixes it; a clamped note can overlap a card saved at the range's edge; the preview's blanking of hidden characters differs from the runtime text by those characters only.
