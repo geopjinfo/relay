@@ -158,8 +158,10 @@ const breakdown: AiSpendBreakdown = {
     },
   ],
 };
-const SPLIT_MONTH = `GET /stats/ai-spend/breakdown?from=${MONTH_START}`;
-const SPLIT_WEEK = `GET /stats/ai-spend/breakdown?from=${from(7 * 86_400_000)}`;
+// The split reads up to the roll-up's own end, so a call booked between the two reads is in neither.
+const UNTIL = `to=${encodeURIComponent(span.to)}`;
+const SPLIT_MONTH = `GET /stats/ai-spend/breakdown?from=${MONTH_START}&${UNTIL}`;
+const SPLIT_WEEK = `GET /stats/ai-spend/breakdown?from=${from(7 * 86_400_000)}&${UNTIL}`;
 const ON: Record<string, Responder> = {
   'GET /ops/flags': () => flags('production', true),
   [SPLIT_MONTH]: () => json(200, breakdown),
