@@ -285,6 +285,8 @@ function SpaceEyebrow({ page }: { page: AdminPageId }): JSX.Element {
 function WorkspaceId(): JSX.Element {
   const orgs = useMyOrgs();
   const active = useActiveWorkspace();
+  // Until the list answers, the seeded ID could name a workspace other than the selected one.
+  if (orgs.isPending) return <span className="text-fg-subtle">…</span>;
   const here = orgs.data ? currentSpace(orgs.data, active) : null;
   return <>{here?.workspace?.id ?? 'ws_default'}</>;
 }
