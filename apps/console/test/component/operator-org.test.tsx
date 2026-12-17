@@ -347,7 +347,11 @@ describe('operator support reads (REQ-781)', () => {
   it('REQ-781: a run read that fails before the lists arrive is not read again when its panel shows', async () => {
     const RUN_PATH = `${SUPPORT}workspaces/ws_1/runs/run_1`;
     const later = (body: unknown) =>
-      new Promise<Response>((resolve) => setTimeout(() => resolve(json(200, body)), 50));
+      new Promise<Response>((resolve) =>
+        setTimeout(() => {
+          resolve(json(200, body));
+        }, 50),
+      );
     const view = open(
       {
         [`GET ${SUPPORT}workflows`]: () => later(WORKFLOWS),
