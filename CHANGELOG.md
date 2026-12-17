@@ -6,6 +6,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
+- An OAuth2 consent callback from someone removed from the workspace now returns the browser to the console's Integrations page with a message and clears the consent cookie, instead of showing a JSON 404 (REQ-466, D-3519, #1648).
 - At the org's member limit, an admin can still invite someone who is already in another of the org's workspaces; only an invite that would add a seat is refused (REQ-752, D-3526, #1621).
 - Console error reports are held to 10 in any 60 seconds rather than per fixed minute, so they can't take nearly twice their share of the api's error reporting budget (REQ-474, D-3526, #1621).
 - `GET /approvals/{approvalId}/votes` no longer returns an approver's form answer without the vote it was committed with (REQ-287, D-3526, #1621).

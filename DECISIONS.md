@@ -11490,3 +11490,13 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Not reproduced: `PRISM_SWEEP_MS` and `PRISM_ATTEMPT_TIMEOUT_MS` are already bounded to 2147483647 (`MAX_TIMER_MS`).
 - **Why:** each fix keeps the existing failover, replay and grant shapes and changes only the value or step that was wrong.
 - **Trade-off:** a provider that ends a stream with `data: [DONE]` and no blank line now fails the stream; existing semantic cache rows stop matching once and refill under the new model name; a step key over 200 characters loses replay instead of being refused.
+
+## D-3519 A consent callback refused for membership redirects; old fallback policies get a runbook query
+- **Date:** 2026-12-17
+- **Context:** #1648. The OAuth2 consent callback acts in the workspace its flow cookie names (D-3435), and the auth hook refuses a user removed from it before the route runs, so the provider's browser redirect landed on a JSON 404 (403 in single mode) with the flow cookie still set. Separately, migration 0220 added its fallback-voters check `NOT VALID`, so an approval policy saved before it with too few fallback voters stays in force.
+- **Decision:**
+  - The auth hook's not-a-member refusal on the consent callback route answers the callback's own 302 to `{RELAY_PUBLIC_URL}/console/#/integrations?consent=consent_state_mismatch` with the cleared flow cookie and `no-store`; every other route keeps 404 or 403. The connection name is left out, as the refused user has no access to it.
+  - No migration for 0220: the runbook's Approvals section gains a read-only query listing each gate whose newest policy fails the 0220 rule, and tells the operator to re-save each one with backup approvers, an expiry or a lower count.
+  - Not reproduced: the retry policy save already locks the workflow row `FOR UPDATE` in the save's transaction before appending a version (`retry-policy-repository.ts:104-111`), the same lock the approval policy save takes.
+- **Why:** `consent_state_mismatch` is a marker the console already shows ("start again"), so no console change is needed, and the redirect matches the callback's promise that every outcome returns to the console. Validating 0220's check would fail the migration on any install holding such a row, and only a person can choose the policy's new fallback.
+- **Trade-off:** a removed member sees the generic "start again" message rather than a membership-specific one. Policies listed by the query stay in force until someone re-saves them, and runs pinned to the old version keep it.
