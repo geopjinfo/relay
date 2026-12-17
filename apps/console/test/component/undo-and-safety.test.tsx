@@ -196,7 +196,7 @@ describe('cancel run', () => {
     await user.click(await screen.findByRole('button', { name: 'Cancel run' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Cancel run run_1?' });
     await waitFor(() => {
-      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+      expect(dialog.contains(document.activeElement)).toBe(true);
     });
     state.cancelled = true;
     const note = await screen.findByText(
