@@ -160,7 +160,7 @@ export function useEvalRunActions(suite: string) {
     ]);
   };
   const start = useMutation({
-    mutationFn: () => startEvalRun(client, suite),
+    mutationFn: (version: number) => startEvalRun(client, suite, version),
     onSuccess: () => changed(),
   });
   const cancel = useMutation({
