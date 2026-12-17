@@ -88,7 +88,7 @@ it.each(['local', 'oidc'] as const)(
       );
       await user.click(screen.getByRole('button', { name: 'Dismiss token' }));
     } else {
-      expect(screen.getByText('Teammate invitations require OIDC sign-in.')).toBeVisible();
+      expect(screen.getByText('Teammate invitations require OIDC or SAML sign-in.')).toBeVisible();
     }
     progress = { ...progress, paused: true, version: 3 };
     await user.click(screen.getByRole('button', { name: 'Skip setup for now' }));
@@ -179,6 +179,21 @@ it('REQ-431, REQ-435: an invitation that answers after the page was hidden never
     expect(screen.getByRole('button', { name: 'Create invitation' })).toBeEnabled();
   });
   expect(screen.queryByDisplayValue(token)).toBeNull();
+});
+
+it('REQ-431, REQ-435: with SAML on and OIDC off, the invite step still offers invitations', async () => {
+  const progress = { step: 'invite', paused: false, version: 2, workflow_id: null };
+  renderSignedIn({
+    hash: '#/settings/admin',
+    routes: {
+      'GET /auth/methods': () => json(200, { local: true, oidc: false, saml: true }),
+      'GET /auth/session': () => json(200, { ...TEST_SESSION, method: 'local' }),
+      'GET /ops/flags': () => json(200, { profile: 'production', flags: [flag(true)] }),
+      [`GET ${path}`]: () => json(200, { name: 'Operations', progress }),
+    },
+  });
+  expect(await screen.findByLabelText('Invite email')).toBeVisible();
+  expect(screen.queryByText(/Teammate invitations require/)).toBeNull();
 });
 
 it('REQ-431: a step strip marks where setup is, and each step slides in from the next one', async () => {

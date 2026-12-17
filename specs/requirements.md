@@ -3640,7 +3640,7 @@ Depends on REQ-430 and REQ-435. Decision D-930.
 
 - On a fresh production install with the setup flag enabled, the first signed-in workspace owner gets a guided setup. The flag is off by default and the wizard never shows under graded.
 - The owner can save a workspace name and confirm the existing local or OIDC sign-in method without changing its configuration.
-- When OIDC is configured, the owner can invite teammates through REQ-435. The owner can continue without inviting anyone with either sign-in method.
+- When OIDC or SAML (REQ-737) is configured, the owner can invite teammates through REQ-435. The owner can continue without inviting anyone with either sign-in method.
 - The owner can pick a showcase or blank workflow to finish setup.
 - The owner can skip setup and resume from the last saved step. Completion suppresses the first-run prompt for the workspace.
 - The wizard shows a four-step strip (Workspace name, Check sign-in, Invite teammates, Choose a workflow) as an ordered list with the current step marked; done steps are filled and the current one fills as it opens. Each step slides 16 px in from the right. Reduced motion shows both at once.

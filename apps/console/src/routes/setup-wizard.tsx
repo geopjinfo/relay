@@ -74,6 +74,8 @@ export function EnabledSetup({
         method={session.method}
         local={methods.local}
         oidc={methods.oidc}
+        // Invitations need a sign-in that verifies the invitee's email: OIDC or SAML.
+        invites={methods.oidc || methods.saml === true}
         pending={change.isPending}
         error={change.error}
         back={back}
@@ -119,6 +121,7 @@ function Wizard({
   method,
   local,
   oidc,
+  invites,
   pending,
   error,
   back,
@@ -129,6 +132,7 @@ function Wizard({
   method: SessionView['method'];
   local: boolean;
   oidc: boolean;
+  invites: boolean;
   pending: boolean;
   error: Error | null;
   back: boolean;
@@ -171,10 +175,12 @@ function Wizard({
         {error !== null && <ErrorBanner error={error} />}
         {/* The invite form is its own form, so it sits outside the step's. */}
         {step === 'invite' &&
-          (oidc ? (
+          (invites ? (
             <SetupInvite disabled={pending} onBusy={setIssuing} />
           ) : (
-            <p className="m-0 text-sm text-fg-muted">Teammate invitations require OIDC sign-in.</p>
+            <p className="m-0 text-sm text-fg-muted">
+              Teammate invitations require OIDC or SAML sign-in.
+            </p>
           ))}
         <form aria-labelledby={`${ids}-title`} className="grid gap-3.5" onSubmit={next}>
           {step === 'name' && (
