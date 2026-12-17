@@ -28,7 +28,7 @@ import {
   type TestMode,
   type TestSettings,
 } from './simulation.js';
-import { caseFromRun, sendingNodes, TEST_CASE_NAME } from './test-case-draft.js';
+import { baselineProblem, caseFromRun, sendingNodes, TEST_CASE_NAME } from './test-case-draft.js';
 import { useStoredTestData, useTestCalls } from './use-test-data.js';
 import { FIELD_CODE } from '../components/field.js';
 
@@ -210,7 +210,10 @@ export function TestPanel(props: {
   const nameId = useId();
   const [caseName, setCaseName] = useState('');
   const [savingCase, setSavingCase] = useState(false);
-  const [savedCase, setSavedCase] = useState<string | null>(null);
+  // Tied to the request the case was built from, so a newer result never shows its note.
+  const [savedCase, setSavedCase] = useState<{ name: string; request: SimulateRequest } | null>(
+    null,
+  );
   const caseNameId = useId();
   const catalog = useCatalog();
   const [busy, setBusy] = useState(false);
@@ -400,6 +403,11 @@ export function TestPanel(props: {
     const ran = result.request;
     const name = caseName;
     setSavedCase(null);
+    const incomplete = baselineProblem(result.events);
+    if (incomplete !== null) {
+      setProblem({ message: incomplete });
+      return;
+    }
     if (!TEST_CASE_NAME.test(name)) {
       setProblem({
         message: 'Name the test case with up to 100 letters, digits, _ or -, no spaces.',
@@ -417,7 +425,7 @@ export function TestPanel(props: {
       try {
         await calls.createTestCase(storeId, name, file);
         setCaseName('');
-        setSavedCase(name);
+        setSavedCase({ name, request: ran });
       } catch (error) {
         if (error instanceof ApiError && error.code === 'payload_too_large') {
           setProblem({
@@ -746,14 +754,16 @@ export function TestPanel(props: {
                 Save as a test case
               </Button>
               <span aria-live="polite" className="text-xs">
-                {savedCase !== null && props.workflowId !== undefined && (
-                  <>
-                    {`Saved test case ${savedCase}. It expects this end, path and sends. `}
-                    <a href={hrefFor({ name: 'workflow_tests', workflowId: props.workflowId })}>
-                      Open the Tests page
-                    </a>
-                  </>
-                )}
+                {savedCase !== null &&
+                  savedCase.request === result.request &&
+                  props.workflowId !== undefined && (
+                    <>
+                      {`Saved test case ${savedCase.name}. It expects this end, path and sends. `}
+                      <a href={hrefFor({ name: 'workflow_tests', workflowId: props.workflowId })}>
+                        Open the Tests page
+                      </a>
+                    </>
+                  )}
               </span>
             </div>
           )}

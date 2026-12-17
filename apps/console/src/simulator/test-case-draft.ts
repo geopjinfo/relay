@@ -29,6 +29,17 @@ export function sendingNodes(
 }
 
 /**
+ * Why a result can't be a test case's baseline, or null. A budget stop depends on how fast the
+ * simulator ran, not on the workflow, so the same case could fail on replay with nothing changed.
+ */
+export function baselineProblem(events: readonly SimulationEvent[]): string | null {
+  const end = events.at(-1);
+  return end?.type === 'end' && end.status === 'budget_exceeded'
+    ? 'This simulation stopped at its limit before the workflow finished, so it can’t be saved as a test case. Run it again and save a run that finishes.'
+    : null;
+}
+
+/**
  * The test case a simulation would make (REQ-337): the fixtures it ran with, and an `expect`
  * that pins what it did, its end, the steps that succeeded and the sends it tried. Without the
  * catalog, sends are left out rather than guessed.

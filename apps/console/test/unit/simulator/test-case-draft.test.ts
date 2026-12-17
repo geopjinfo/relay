@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode, SimulateRequest, SimulationEvent } from '@relay/contract';
 import {
+  baselineProblem,
   caseFromRun,
   sendingNodes,
   TEST_CASE_NAME,
@@ -84,6 +85,21 @@ describe('test case from a simulation (REQ-337)', () => {
     expect(caseFromRun({ definition: DEFINITION }, events, null)).toEqual({
       expect: { status: 'succeeded', path: ['classify'] },
     });
+  });
+
+  it('REQ-337: a run the simulator cut short at its budget is no baseline; a finished or stopped one is', () => {
+    const end = (
+      status: 'succeeded' | 'failed' | 'stopped' | 'budget_exceeded',
+    ): SimulationEvent => ({
+      type: 'end',
+      status,
+      steps_executed: 1,
+      at_ms: 1,
+    });
+    expect(baselineProblem([end('budget_exceeded')])).toMatch(/limit/);
+    expect(baselineProblem([end('succeeded')])).toBeNull();
+    expect(baselineProblem([end('failed')])).toBeNull();
+    expect(baselineProblem([end('stopped')])).toBeNull();
   });
 
   it('REQ-337: a case name is a file name, letters, digits, _ or -', () => {
