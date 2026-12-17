@@ -76,8 +76,10 @@ export function CancelRunButton(props: { run: Run; confirm?: boolean }): JSX.Ele
     const closedByPoll = wasOpen.current && !confirmOpen && asking;
     wasOpen.current = confirmOpen;
     const active = document.activeElement;
-    if (closedByPoll && (active === null || active === document.body)) statusRef.current?.focus();
-  }, [asking, confirmOpen]);
+    if (!closedByPoll || (active !== null && active !== document.body)) return;
+    // A run that ended on its own leaves no note to read, so focus goes to the page's content.
+    (message === null ? document.getElementById('main') : statusRef.current)?.focus();
+  }, [asking, confirmOpen, message]);
 
   return (
     <div>
