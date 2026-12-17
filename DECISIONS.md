@@ -11322,3 +11322,19 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** v2.0.3 is cut again at `a753fc8c`, with the backlog entries moved from [Unreleased] into the v2.0.3 section (`f8c3cf56`). The proof follows D-3462's split on the new commits: gate and `req:coverage --strict` on `a753fc8c`, the test proofs and the ignores-key drill on `f8c3cf56`. The first cut is never tagged.
 - **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
 - **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
+
+## D-3517 Eval publishing and eval:real checks, gateway body retry, comment job order
+- **Date:** 2026-12-17
+- **Context:** minor defects in the eval tooling and two examples: float spend sums put an exact $10 over the cap; a vendor-prefixed mock slug, malformed miss repeats and TrustDesk reports whose guard lists contradicted their rates all published; a failed page write left a run file; the page lint threw on an id that is not a path; `eval:real` read reports of skipped steps, ran every NL suite for `nl-pack`, reported a stopped stack after a failed teardown, printed unquoted paths and took `..reports` for a parent; the chat gateway gave up on a 202 whose body broke off; preview comment jobs could finish out of order.
+- **Decision:**
+  - `overBudget` sums each run's `cost_usd` rounded to whole cents and compares with the cap in cents.
+  - The mock-name check applies to the model part of the slug; miss `repeats` must be a nonempty list of integers 1 to 3.
+  - The TrustDesk fold requires `missed` and `false_positive_ids` per split and checks `success_rate` (three places, as the guard eval rounds) and `false_positives` against them.
+  - `publish` removes the run file when the page write throws; the page lint skips the page lookup for an id that fails the id rule, whose problem is already listed.
+  - `eval:real` passes `--suite pack` to `nl-pack`, reads no report for a skipped step, writes `left_running: null` after a failed teardown, quotes only paths with shell-special characters, and treats only `..` or `..<sep>` as leaving the root.
+  - The gateway treats an unreadable 202 body like a lost answer: retried with signing under the same `webhook-id`, one attempt without.
+  - The comment workflow takes a `concurrency` group per head repository and branch with `cancel-in-progress: false`.
+  - Not started: checking NL report case ids against the declared corpus (`examples/evals/nl.ts`), which needs the expected id lists per suite wired into the fold.
+- **Why:** each check refuses at the point the bad value enters, so a published page can't show a result the data doesn't support.
+- **Trade-off:** spend below a cent is rounded per run; a 202 with a complete but non-JSON body is now retried when signed.
+
