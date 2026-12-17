@@ -221,7 +221,10 @@ function resolveWhole(
   return { ok: true, value: hit.value };
 }
 
-/** How deep a node's params may nest, counting the params object; publish refuses deeper ones. */
+/**
+ * How deep a node's params may nest, counting the params object; publish refuses deeper ones.
+ * Its own constant: USAGE_JSON_MAX_DEPTH bounds usage JSON and is mirrored in the contract.
+ */
 export const PARAMS_MAX_DEPTH = 64;
 
 function resolveDeep(
@@ -266,8 +269,8 @@ function resolveDeep(
 
 /**
  * Resolves a node's params against the scope. Only params the catalog marks templatable are
- * scanned; strings inside object params resolve at any depth and keys never do. The first
- * unresolvable template fails the whole step.
+ * scanned; strings inside object params resolve up to PARAMS_MAX_DEPTH levels and keys never do.
+ * The first unresolvable template, or a value nested deeper, fails the whole step.
  */
 export function resolveParams(
   params: Readonly<Record<string, unknown>>,

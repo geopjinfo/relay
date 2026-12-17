@@ -303,7 +303,7 @@ describe('agent node', () => {
     expect(provider.requests).toHaveLength(0);
   });
 
-  it('REQ-286: publish warns at an agent node in a workflow whose max_ai_tokens is 0', () => {
+  it('REQ-202: publish warns at an agent node in a workflow whose max_ai_tokens is 0', () => {
     const zero = definition({}, { limits: { max_steps: 20, max_ai_tokens: 0 } });
     const result = validateDefinition(zero, on.pack, {
       extension: on.extension,
