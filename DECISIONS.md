@@ -11327,12 +11327,12 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Date:** 2026-12-17
 - **Context:** a batch of minor console defects (#1623): edits lost or misread in tenant secret bindings, copy and actions that sent people down a path the api refuses, and a trial run list and recovery plan that stopped refreshing.
 - **Decision:**
-  - Tenant secret pickers and the tenant field are disabled while a PUT is pending, rather than tracking a draft revision; a pick is read only from the map's own keys.
-  - The Slack dead-code advice is conditional: a linked account's presses already decide, an unlinked one gets a new link.
-  - The trial invalidates its run list on settle, not success; Open the recovered run sends the idempotent confirm first and opens the child it returns; a recovery plan refused for `worker_step_ceiling_unverified`, `source_job_active` or `queue_full` polls every 10 s, other refusals do not.
+  - Tenant secret pickers and the tenant field are disabled while a PUT is pending, rather than tracking a draft revision; a pick and a tenant's kept draft are read only from the map's own keys, so a secret or tenant named `constructor` never reads the prototype's.
+  - The Slack and Teams dead-code advice is conditional: a linked account's presses already decide, an unlinked one gets a new link.
+  - The trial invalidates its run list on settle, not success, without awaiting it, so a refused start shows its answer while a busy demo holds the read; Open the recovered run sends the idempotent confirm first and opens the child it returns; a recovery plan refused for `worker_step_ceiling_unverified`, `source_job_active` or `queue_full` polls every 10 s, other refusals do not.
   - The two-step guide shows its Done step when a start is refused with `totp_already_enabled`.
   - A webhook edit drops `event_types` when the set equals the stored one; create and changed sets still send it.
-  - The overview Trigger panel shows no example request for an `on_failure` trigger or a signed webhook, and says what starts or signs them, in the builder's wording.
+  - The overview Trigger panel shows no example request for an `on_failure` trigger or a signed webhook, and says what starts or signs them, in the builder's wording; it is specified under the overview's REQ-250, not the builder's REQ-329.
   - Not started in this batch: building the trigger panel from the serving definition under live edit, the header's serving version after a failed versions read, and the project filter when the flags read fails.
 - **Why:** each is the smallest change that keeps the screen in step with what the api will accept, with no contract or schema change.
 - **Trade-off:** locking the form means a slow save blocks typing until it answers; the recovery poll adds a read every 10 s only while a passing refusal is shown.

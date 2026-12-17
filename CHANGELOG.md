@@ -6,9 +6,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
-- Tenant secret bindings lock their tenant and pickers while a save is pending, so a later pick is no longer silently dropped, and a secret named `constructor` or `toString` no longer reads as already bound (REQ-384, D-3493, #1623).
-- The Slack link page no longer promises a new link for a spent code when the account may already be linked (REQ-461, D-3493, #1623).
-- The hosted trial reads its run list again after a failed start, confirms a recovery before opening an already recovered run so a lost ownership record is repaired, and re-reads a recovery refusal that clears on its own (REQ-486, REQ-585, D-3493, #1623).
+- Tenant secret bindings lock their tenant and pickers while a save is pending, so a later pick is no longer silently dropped, and a secret or tenant named `constructor` or `toString` no longer reads the wrong bindings (REQ-384, D-3493, #1623).
+- The Slack and Teams link pages no longer promise a new link for a spent code when the account may already be linked (REQ-461, REQ-462, D-3493, #1623).
+- The hosted trial reads its run list again after a failed start, confirms a recovery before opening an already recovered run so a lost ownership record is repaired, and re-reads a recovery refusal that clears on its own; a refused start shows its answer at once (REQ-486, REQ-585, D-3493, #1623).
 - The two-step guide ends on Done when two-step was turned on in another tab, instead of repeating the refusal (REQ-799, D-3493, #1623).
 - A webhook edit that keeps its event types leaves them out of the request, so a description-only edit works after a subscribed event's flag is turned off (REQ-467, D-3493, #1623).
 - The workflow overview's Trigger panel says failure routing starts an `on_failure` workflow and names a signed webhook's signature, with no example request the api would refuse (REQ-250, D-3493, #1623).
