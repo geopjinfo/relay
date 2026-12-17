@@ -124,4 +124,36 @@ describe('run version (REQ-374)', () => {
     expect(await screen.findByText('1 change from version 1 to version 2.')).toBeVisible();
     expect(paths(calls)).not.toContain(`GET /workflows/${WF}/diff?from=2&to=draft`);
   });
+
+  it('REQ-374: a linked version older than the loaded history still opens that comparison', async () => {
+    renderSignedIn({
+      hash: `#/workflows/${WF}?from=1&to=3`,
+      routes: {
+        [`GET /workflows/${WF}`]: () => json(200, workflowFor(WF)),
+        [`GET /stats/workflows?workflowId=${WF}`]: () =>
+          json(200, {
+            from: '2026-11-30T12:00:00.000Z',
+            to: '2026-12-01T12:00:00.000Z',
+            workflows: [],
+          }),
+        // The first page stops at version 2; version 1 is behind Load more.
+        [`GET ${VERSIONS}`]: () =>
+          json(200, {
+            ...history(3),
+            published_version: 3,
+            versions: [
+              { version: 3, created_at: '2026-12-01T10:00:00.000Z', serving: true, git: null },
+              { version: 2, created_at: '2026-11-30T10:00:00.000Z', serving: false, git: null },
+            ],
+            next_before: 2,
+          }),
+        [`GET /workflows/${WF}/diff?from=1&to=3`]: () => json(200, diff(1, 3)),
+        [`GET /workflows/${WF}/diff?from=2&to=3`]: () => json(200, diff(2, 3)),
+        [`GET /audit-events?targetType=workflow&targetId=${WF}`]: () =>
+          json(200, { events: [], next_cursor: null }),
+      },
+    });
+    expect(await screen.findByText('1 change from version 1 to version 3.')).toBeVisible();
+    expect(screen.getByRole('combobox', { name: 'From' })).toHaveValue('1');
+  });
 });

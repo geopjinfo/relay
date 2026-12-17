@@ -11219,3 +11219,18 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Deferred: copy feedback when three unrelated toasts are showing needs a choice between hiding one and dropping or delaying the "Couldn't copy" alert; paging within a dense timeline zoom needs a design for the paging control. Not started: Keep dropping a draft-only node label on the next layout autosave.
 - **Why:** each fix is at the place the bad value or event enters, and keeps the existing behaviour for every other input.
 - **Trade-off:** a diff row for a key with a dot now reads `["a.b"]`, which is less plain than the old label but no longer ambiguous; an Undo pressed after its offer was withdrawn now does nothing rather than trying.
+
+## D-3485 Console version actions, template preview, run error copy, playback and Keep names
+- **Date:** 2026-12-17
+- **Context:** a batch of minor console defects: a version confirm could still act on a stale history, rollback text claimed the old number served, a run's comparison link fell back to a default pair past the first history page, template fields stayed editable while a preview loaded, run error copy over-claimed what was spent, sent or cancelled and counted the workflow cap as steps run, a poll during Play could speak 100 ms before the next tick, and Keep's layout save dropped draft-only step names.
+- **Decision:**
+  - The version confirm closes without sending when the history is stale at the moment of confirming, says so in the Versions status line and puts focus on the Versions heading, since its opener is disabled by then.
+  - Rollback and its undo say the version's definition is published again; the rollback reply carries no version number to name the new one.
+  - A linked comparison's versions join the pickers even when not on a loaded history page; one that doesn't exist shows the diff route's error rather than a silent default.
+  - Template id and name are read-only while the preview request is out.
+  - `explainRunError` reads own keys only. `stepCapPlain` takes `steps_executed` and the workflow cap, and names the worker ceiling when the run stopped below the cap; `stepCapNext` picks the advice by the same test, pointing at the ceiling rather than the workflow's cap.
+  - Budget, plan-limit, model-allowlist, blocked-destination, email-transport, secret and connection refusals say "this attempt" and that an earlier attempt may have spent or sent; `child_run_timed_out` says the cancel was asked for.
+  - A poll that rewrites the playback line during Play stamps `spokenAt`, so the next tick waits the full gap. The poll itself still speaks at once, as an existing REQ-354 test pins.
+  - After Keep, the draft layout's labels fill `names` in every undo state recorded since the draft arrived, for steps with no entry; states from before the draft keep their names, and a cleared name (`''`) stays cleared.
+- **Why:** each message or action now claims only what the client knows at that moment.
+- **Trade-off:** a poll can still speak shortly after a tick spoke, because a total change while playing is announced at once; a linked version that never existed shows an error instead of a fallback diff; undoing back past the draft shows such a step unnamed again, and a layout save from there stores it unnamed.
