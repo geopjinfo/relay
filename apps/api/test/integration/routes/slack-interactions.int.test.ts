@@ -283,6 +283,8 @@ describe('/integrations/slack/interactions (production, RELAY_SLACK_APPROVALS on
     const { runId, approvalId } = await pending();
     const res = await press({ slackUser: 'U0ANA', action: 'relay_approve', runId });
     expect(res.statusCode).toBe(200);
+    // The 200 comes before the decision; its reply comes after it.
+    const { reply } = await lastReply();
     expect(await approval(approvalId)).toEqual({
       status: 'approved',
       decided_via: 'slack',
@@ -296,7 +298,6 @@ describe('/integrations/slack/interactions (production, RELAY_SLACK_APPROVALS on
       .where('run_id', '=', runId)
       .executeTakeFirstOrThrow();
     expect(job.state).toBe('ready');
-    const { reply } = await lastReply();
     expect(reply).toEqual({
       kind: 'final',
       text: `Approved by <@U0ANA> for run ${runId} of workflow ${EXPENSE} at step ${GATE}.`,
@@ -336,6 +337,7 @@ describe('/integrations/slack/interactions (production, RELAY_SLACK_APPROVALS on
       runId,
       reason: 'Wrong <amount> & date',
     });
+    const rejected = await lastReply();
     expect(await approval(approvalId)).toEqual({
       status: 'rejected',
       decided_via: 'slack',
@@ -350,7 +352,7 @@ describe('/integrations/slack/interactions (production, RELAY_SLACK_APPROVALS on
       .executeTakeFirstOrThrow();
     expect(run.status).toBe('cancelled');
     // Slack's markup characters are escaped, so the reason can't mention or link anyone.
-    expect((await lastReply()).reply.text).toContain('Reason: Wrong &lt;amount&gt; &amp; date');
+    expect(rejected.reply.text).toContain('Reason: Wrong &lt;amount&gt; &amp; date');
   });
 
   it('REQ-461: a linked viewer is refused privately and the approval stays pending', async () => {
@@ -610,6 +612,7 @@ describe('/integrations/slack/interactions (production, RELAY_SLACK_APPROVALS on
     replies.length = 0;
     const { runId, approvalId } = await pending();
     expect((await signedPress(runId)).statusCode).toBe(200);
+    await lastReply();
     expect(await approval(approvalId)).toMatchObject({
       status: 'approved',
       decided_via: 'slack',
