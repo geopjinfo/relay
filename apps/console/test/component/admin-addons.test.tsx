@@ -132,7 +132,7 @@ it('REQ-798, REQ-562: the compiler card names what each model mode needs to star
   openAddons(bootWith({ RELAY_PROFILE: 'production' }));
   const compiler = await card('NL workflow compiler');
   expect(compiler.getByText(/The production profile and a model/)).toHaveTextContent(
-    'AI_MODEL with AI_API_KEY on the api, or recorded answers with NL_COMPILER_AI=recorded, AI_MODEL and NL_COMPILER_RECORDINGS_FILE.',
+    'AI_MODEL with its API key on the api, or recorded answers with NL_COMPILER_AI=recorded, AI_MODEL and NL_COMPILER_RECORDINGS_FILE.',
   );
   const row = compiler.getByText('NL_COMPILER_RECORDINGS_FILE', { selector: 'li > code' });
   expect(row.closest('li')).toHaveTextContent(/recorded answers/);

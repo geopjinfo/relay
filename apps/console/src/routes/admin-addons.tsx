@@ -74,9 +74,9 @@ const ADDONS: readonly Addon[] = [
     on: nlCompilerEnabled,
     needs: (
       <>
-        The production profile and a model: <code>AI_MODEL</code> with <code>AI_API_KEY</code> on
-        the api, or recorded answers with <code>NL_COMPILER_AI=recorded</code>,{' '}
-        <code>AI_MODEL</code> and <code>NL_COMPILER_RECORDINGS_FILE</code>.
+        The production profile and a model: <code>AI_MODEL</code> with its API key on the api, or
+        recorded answers with <code>NL_COMPILER_AI=recorded</code>, <code>AI_MODEL</code> and{' '}
+        <code>NL_COMPILER_RECORDINGS_FILE</code>.
       </>
     ),
     usedIn: () => (
