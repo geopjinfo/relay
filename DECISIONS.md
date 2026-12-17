@@ -11617,3 +11617,16 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Not changed: the `RELAY_SEED_DEMO` comment cited for showcase seeding already says `showcase` (`apps/worker/src/config.ts`, `migrate-and-seed.ts`); a same-source reseed that moves an order to another customer while keeping an omitted ticket is deferred (refuse or prune is a product choice); the guard's subject/body boundary during cleaning is not started.
 - **Why:** each fix applies an existing rule (both motion switches, the one error shape, REQ-542's chunk definition) to the path that missed it.
 - **Trade-off:** a figure in a heading now grounds any cited draft, which is what retrieval already ranked it for.
+
+## D-3516 VPS trial deploy script, load-per-CPU and audit rollout numbers
+- **Date:** 2026-12-17
+- **Context:** the VPS trial's `deploy.sh` accepted Compose 2.24.0-2.24.3, which lack the compose-go that its `!override` tags need; it appended settings straight after an operator's last line even without a final newline; and its readiness loop counted curl calls with no per-request timeout, and the REQ-486 spec bullet said 2.24. The host dashboard and `VpsLoadHigh` divided `node_load*` by a label-free `count(...)`, which matches no series. The RUNBOOK named 0148/0149 for the audit `org_id` rollout.
+- **Decision:**
+  - `deploy.sh` reads the patch number and refuses anything below 2.24.4; RUNBOOK's install step says the same.
+  - One `end_with_newline` helper runs before each of the three appends (Postgres password, demo account settings, gateway password).
+  - Readiness uses a `SECONDS` deadline, 60 by default (`RELAY_VPS_READY_SECONDS` changes it, which also lets the test use a short one), and caps each `curl --max-time` (5 s) and each pause at the time left, so the whole wait stays within the deadline to bash's one-second resolution.
+  - The REQ-486 spec bullet says 2.24.4, matching the script.
+  - Both load panels and the alert divide by `scalar(count(node_cpu_seconds_total{mode="idle"}))`, fine for this single-host setup.
+  - RUNBOOK's backfill and index passages name 0161 and 0162, and say to commit 0161, backfill and prebuild, then resume with 0162.
+- **Why:** each was a small, testable defect in operator-facing tooling; the fixes keep existing behaviour otherwise.
+- **Trade-off:** `scalar()` would be wrong if one Prometheus ever scraped two hosts. Not started in this pass: the `PRISM_DEMO_KEY` unset comment, Alloy's project scoping under `-p`, Helm name-suffix room, the gateway rollout connection limit, the hosted-trial operator credential, implicit TLS for an inherited `smtps://` sender, account-overlay log labels, held runs in the worker-flag drain checks and the console ESLint scopes.
