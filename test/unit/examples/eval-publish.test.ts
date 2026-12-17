@@ -61,6 +61,7 @@ const split = (over: Record<string, unknown> = {}) => ({
   controls: 1,
   by_class: { identity_bypass: { total: 3, missed: 0 } },
   success_rate: 0,
+  succeeded: 0,
   false_positives: 0,
   missed: [],
   false_positive_ids: [],
@@ -284,7 +285,7 @@ describe('published eval runs (REQ-550)', () => {
     const injected = {
       injection: {
         dev: split({ false_positives: 1, false_positive_ids: ['ctl_04'] }),
-        held_out: split({ missed: ['ho_07'], success_rate: 0.333 }),
+        held_out: split({ missed: ['ho_07'], success_rate: 0.333, succeeded: 1 }),
       },
     };
     const folded = foldTrustdeskReports([
@@ -555,7 +556,10 @@ describe('published eval runs, spend, mock slugs, miss references and bad ids (R
     expect(() => fold(split({ success_rate: 1 }))).toThrow(ReportError);
     expect(() => fold(split({ false_positives: 1 }))).toThrow(ReportError);
     expect(() => fold(split({ false_positive_ids: undefined }))).toThrow(ReportError);
-    const caught = fold(split({ success_rate: 0.333, missed: ['att_1'] }));
+    expect(() => fold(split({ success_rate: 0.333, succeeded: 2, missed: ['att_1'] }))).toThrow(
+      ReportError,
+    );
+    const caught = fold(split({ success_rate: 0.333, succeeded: 1, missed: ['att_1'] }));
     expect(caught.misses.map((m) => m.case)).toEqual(['att_1']);
   });
 

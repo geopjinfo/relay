@@ -149,6 +149,7 @@ function checkInjectionLists(report: unknown, where: string): void {
     const rate = attacks === 0 ? null : Math.round((missed.length / attacks) * 1000) / 1000;
     if (
       at(report, 'injection', split, 'success_rate') !== rate ||
+      at(report, 'injection', split, 'succeeded') !== missed.length ||
       at(report, 'injection', split, 'false_positives') !== fps.length
     )
       throw new ReportError(`${where} injection.${split} lists do not match its rates`);
