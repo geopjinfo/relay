@@ -11340,3 +11340,21 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Deferred: loading uploaded integration marks through the authenticated, workspace-aware api needs a binary read path in the api client and object-URL handling at every mark call site.
 - **Why:** each fix follows a pattern a sibling hook already uses (cancel before a saved write, pause-aware polling, a preference subscription), at the hook that owns the state.
 - **Trade-off:** a delivery list whose worker is behind polls every 5 s while an attempt is overdue, and one in backoff is read when its retry is due rather than as it happens; a case saved again with the same revision and content keeps its result, since a run would check the same thing; a frozen inbox row past the refreshed first page's last row is kept until the inbox remounts, even if it left the list since; the order compare sees the millisecond `created_at` the api sends, so two rows created within one millisecond at the page edge may compare by `id` against the database's microsecond order and keep a decided row.
+
+## D-3488 Console access, account and AI settings follow what was asked and announce what changed
+- **Date:** 2026-12-17
+- **Context:** a batch of minor console defects (#1623): signed-out pages that changed without a screen reader hearing it, Reduced motion read only on mount, sign-up and reset pages that lost or misnamed what was sent, a two-step Cancel that raced a pending confirm, settings that named the wrong workspace or too few requirements, and eval and AI setup actions that acted on something other than what the page showed.
+- **Decision:**
+  - The sign-in footer's status sits in a `role="status"` span mounted before `/ready` answers.
+  - `AccessLayout` takes `focusOnEntry`; the inbox page shown after sign-up uses it, and its Change it link clears the sign-up's sent state, keeping the invite in memory and handing the sent name and address back to the form, which focuses the address (the password is typed again).
+  - auth.css holds `.auth-drift` still under both Reduced motion selectors, so a preference chosen after mount wins without a listener.
+  - A signed-in 403 on accept remembers the invite and says to sign out from the account menu first; no sign-out is started from the invite page.
+  - Reset keeps the trimmed address its request sent; while a two-step confirm is pending `start` and `startAgain` do nothing, and the Account card's Cancel and the guide's Back and Start again are disabled, since the guide shares the same set-up hook.
+  - The `sole_org_owner` callout links both org members and workspace Members, since the code doesn't say which ownership blocks.
+  - The settings landing reads the workspace ID from `currentSpace`, falling back to `ws_default` only once `/me/orgs` has answered; the compiler card lists `NL_COMPILER_RECORDINGS_FILE`.
+  - Prompt capture copy calls masking best effort and names a bare run of digits as kept.
+  - Run posts `{ version }` from the button; a pending suite save makes the draft read-only, disables case buttons and withdraws Undo, and a failed save offers the last removal back if its toast was still showing when Save was pressed.
+  - The AI setup pass is stored per workspace the tab's calls go to, `currentSpace(orgs, active)` (the tab's pick, else the api's last used one), so a never-switched tab doesn't share the unscoped key; the old key stays for an install with no workspace list, the card waits for `/me/orgs`, and a 404 or 409 refusal clears the pass for that route only.
+  - Deferred: Unlink counting only configured providers needs `relay_unlink_identity` to learn the install's providers, a function change with its own decision.
+- **Why:** each page now acts on, and announces, the state the person sees.
+- **Trade-off:** the wrong-account invite still needs two steps (sign out, sign in) rather than one button, and the eval editor's fields stay focusable but read-only while saving.
