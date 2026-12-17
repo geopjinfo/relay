@@ -11049,12 +11049,12 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Date:** 2026-12-17
 - **Context:** a batch of minor defects: two-statement reads under READ COMMITTED could pair data from different commits (gate votes with answers, the builder's layout with its workflow), the org storage cache could miscount across a deadlock retry or a settling scan, a full org refused invites for people it already counted, a failed schedule fire could delay another replica's next occurrence, and the console's error budget ran on its own fixed minute.
 - **Decision:**
-  - `ApprovalPolicyRepository.listDecisions` reads votes and answers in one `UNION ALL` statement, so one snapshot; `listAnswers` is gone, `listVotes` stays for the decision path.
+  - `ApprovalPolicyRepository.listVotesAndAnswers` reads votes and answers in one `UNION ALL` statement, so one snapshot; `listAnswers` is gone, `listVotes` stays for the decision path.
   - The builder's `get` reads `workflow_ui` before the workflow: a commit between them shows as a stale revision whose save is refused, never as the new revision cut to the old nodes.
   - `planAdmitsStorage` reports an admission on every attempt that finds a plan row, 0 bytes when there is no limit or no growth, so a retry replaces the earlier attempt's bytes.
   - The org storage cache bumps the org's generation on every write that finds no cached total, not only while a scan is listed in flight, since a scan leaves that list a few ticks before its check keeps the answer.
   - A workspace invite at the members limit asks `relay_plan_member_counted` for the account with the invite's email, as acceptance does; no migration.
-  - `deferRetry` takes the claimed occurrence and updates only while `next_fire_at` still equals it (at millisecond precision, as the claim read it).
+  - `deferRetry` takes the claimed occurrence and updates only while `next_fire_at` still equals it (at millisecond precision, as the claim read it); an int test drives a throwing fire on Postgres both ways.
   - The console error budget is a sliding 60 s window of send times instead of a fixed minute.
   - Not started, for the diff budget: an org invite whose named workspace was archived before acceptance (needs a new migration redefining `relay_accept_org_invite`), subject erasure past a fully held batch (needs an exclude or cursor on `findBySubject`), and the provider key rotation audit (needs prism-lite to return the rotated key's metadata).
 - **Why:** each fix makes a reader see one state, or a writer touch only what it owns, with the smallest change at the layer that had the gap.
