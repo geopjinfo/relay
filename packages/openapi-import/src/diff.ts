@@ -1,3 +1,4 @@
+import { securityKey } from '@relay/engine';
 import { isObject } from './document.js';
 import type { HttpMethod } from './import.js';
 
@@ -853,7 +854,7 @@ export function createOperationDiffer(
       if (
         before.security !== undefined &&
         after.security !== undefined &&
-        JSON.stringify(before.security) !== JSON.stringify(after.security)
+        securityKey(before.security) !== securityKey(after.security)
       )
         found.push({
           where: 'endpoint',

@@ -11144,6 +11144,23 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** each fix keeps the existing component and reuses a helper the console already had (template parts, the fence parser, the `in=` address flow) instead of a second copy.
 - **Trade-off:** the quorum wording is longer for single-approver gates, which are most of them; the palette foot gains a visible Close button beside the key hints.
 
+## D-3499 Org audit order, org import checks, connection usage and checks, auth diffs and empty bulk actions
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects in `packages/db` repositories: the org audit read sorted ties by the text id alias, the org import collapsed a duplicated table declaration and left its input open on an early failure, connection usage missed `call_operation` and first-party auth references, a connection check spanning a disable and re-enable could record, a reordered security list read as an auth change, and a bulk action with no eligible statuses stayed queued.
+- **Decision:**
+  - `orgRows` aliases `relay_org_audit_page(...) AS p` and orders by `p.occurred_at, p.id`, the bigint the cursor compares; the record keeps the text id. No migration.
+  - `BundleTablesSchema` in `org-export-repository.ts` refuses a repeated table name and is shared by the export check and the import header.
+  - `importOrgBundle` calls `return()` on its line generator when the load fails, so the caller's iterator closes; a failure to close is dropped in favour of the import error.
+  - The import's slug locks are D-3498's; a replace-mode test here covers a rename that holds a restored redirect's lock before the import asks for it.
+  - `usedBy` matches `{"$connection": name}` in an `http_request`'s `headers` or in `auth` on `call_operation` and the first-party step types (`FIRST_PARTY_ORIGINS`), keeping the serving-version filter, one row per workflow and the limit.
+  - `current()` returns `generation`, the row's `updated_at` as text (every version, disable and enable moves it), and `recordCheck` also requires `updated_at = generation`; no new column.
+  - `securityKey` in `@relay/engine` keys security alternatives as a set of scheme sets; `diffSides` and the differ compare with it. Unknown (absent), unsupported (`null`) and open (`[]`) auth still differ.
+  - `create` with `eligible: []` takes the same zero-total `done` update as an empty match.
+  - Not reproduced: `usersReused` is already counted from the import's own `ON CONFLICT DO NOTHING` user inserts, and the integration list reads no spec body (`integration_versions` stores none, 0064).
+  - Deferred: selecting ranged audit seals by event time needs new seal columns written by the sealer and a rule for seals written before them; the token and grant lease starting before the token call needs the claim to hand a deadline to the call across the worker, a timing design change.
+- **Why:** each fix makes the repository agree with the rule its caller or sibling path already states, without a schema change.
+- **Trade-off:** any later write that moves a connection's `updated_at` also discards a check in flight, which then reports `recorded: false` and can be run again.
+
 ## D-3498 Repository reads and writes that raced a concurrent commit (#1624)
 - **Date:** 2026-12-17
 - **Context:** several `packages/db` repositories read related facts in separate statements or checked a parent without locking it, so a commit between them gave an answer no single moment had: a wait reason counting leases taken after the run was claimed, an org import passing its address checks beside a new org, a grant failing its foreign key, a plan hold stored at a price the plan never checked, and insight prices for calls the aggregates never saw. Two date checks also let a non-existent calendar day reach Postgres, and the latest audit read dropped its denied branch when no area was given.

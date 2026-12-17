@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type pg from 'pg';
 import { z } from 'zod';
 import {
+  BundleTablesSchema,
   catalogTables,
   foreignKeys,
   ORG_EXPORT_INCLUDED,
@@ -68,7 +69,7 @@ const HeaderSchema = z.object({
   migration: z.string().min(1),
   org_id: z.string().min(1),
   exported_at: z.string().min(1),
-  tables: z.array(z.object({ name: z.string().min(1), rows: z.number().int().nonnegative() })),
+  tables: BundleTablesSchema,
   audit_heads: z.array(
     z.object({ workspace_id: z.string(), seq: z.number().int(), hash: z.string() }),
   ),
@@ -414,7 +415,22 @@ export async function importOrgBundle(
   lines: AsyncIterable<string>,
   options: { readonly mode: OrgImportMode; readonly actor: string },
 ): Promise<OrgImportResult> {
-  const reader = bundleLines(lines)[Symbol.asyncIterator]();
+  const reader = bundleLines(lines);
+  try {
+    return await loadBundle(pool, reader, options);
+  } catch (err) {
+    // A failure mid-read leaves the source open (a file's readline); the import error is the
+    // one to report, whatever closing it says.
+    await reader.return(undefined).catch(() => undefined);
+    throw err;
+  }
+}
+
+async function loadBundle(
+  pool: pg.Pool,
+  reader: AsyncGenerator<string>,
+  options: { readonly mode: OrgImportMode; readonly actor: string },
+): Promise<OrgImportResult> {
   const first = await reader.next();
   if (first.done === true) throw new OrgImportError('bundle is empty');
   const hash = createHash('sha256');
