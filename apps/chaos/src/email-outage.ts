@@ -5,6 +5,7 @@ import {
   type Server,
   type ServerResponse,
 } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 import type { Logger } from 'pino';
 
 // Hop-by-hop headers belong to the worker's connection, not the one to the mock world.
@@ -68,7 +69,9 @@ export function emailRelay(opts: EmailRelayOptions) {
     }
     const headers = { ...req.headers, host: opts.target.host };
     for (const hop of HOP_HEADERS) Reflect.deleteProperty(headers, hop);
-    const upstream = httpRequest(
+    // MOCK_WORLD_URL may be https; a plaintext call to its TLS port would never be answered.
+    const send = opts.target.protocol === 'https:' ? httpsRequest : httpRequest;
+    const upstream = send(
       {
         host: opts.target.hostname,
         port: opts.target.port,
@@ -83,6 +86,11 @@ export function emailRelay(opts: EmailRelayOptions) {
         delete out.connection;
         delete out['keep-alive'];
         res.writeHead(answer.statusCode ?? 502, out);
+        // pipe never ends res when the source fails, so the worker would wait out its deadline.
+        answer.on('error', (err) => {
+          opts.log.warn({ err }, 'email relay lost the mock world mid-answer');
+          res.destroy();
+        });
         answer.pipe(res);
       },
     );

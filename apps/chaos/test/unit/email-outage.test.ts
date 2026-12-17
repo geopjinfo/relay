@@ -1,4 +1,5 @@
 import { Agent, createServer, request, type IncomingHttpHeaders, type Server } from 'node:http';
+import { createServer as createTcpServer } from 'node:net';
 import { pino } from 'pino';
 import { afterEach, describe, expect, it } from 'vitest';
 import { emailRelay, type EmailRelay } from '../../src/email-outage.js';
@@ -204,5 +205,61 @@ describe('REQ-585: the demo email relay', () => {
     const relay = await relayTo(gone);
     const answer = await post(relay.port);
     expect(answer.status).toBe(502);
+  });
+
+  it('REQ-585: speaks TLS to an https mock world', async () => {
+    // A bare TCP listener records the first byte: 0x16 opens a TLS handshake, "P" a plaintext POST.
+    const first: number[] = [];
+    const tcp = createTcpServer((socket) => {
+      socket.once('data', (b: Buffer) => {
+        first.push(b[0] ?? 0);
+        socket.destroy();
+      });
+    });
+    await new Promise<void>((r) => tcp.listen(0, '127.0.0.1', r));
+    const address = tcp.address();
+    const port = typeof address === 'object' && address !== null ? address.port : 0;
+    try {
+      const relay = await relayTo(new URL(`https://127.0.0.1:${String(port)}`));
+      expect((await post(relay.port)).status).toBe(502);
+      expect(first).toEqual([0x16]);
+    } finally {
+      tcp.close();
+    }
+  });
+
+  it('REQ-585: a mock world that fails mid-answer ends the send instead of leaving it open', async () => {
+    const server = createServer((req, res) => {
+      req.resume();
+      req.on('end', () => {
+        res.writeHead(200, { 'content-type': 'application/json', 'content-length': '100' });
+        res.write('{"deliv');
+        setTimeout(() => res.destroy(), 20);
+      });
+    });
+    servers.push(server);
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const address = server.address();
+    const port = typeof address === 'object' && address !== null ? address.port : 0;
+    const relay = await relayTo(new URL(`http://127.0.0.1:${String(port)}`));
+    const ended = await new Promise<string>((resolve) => {
+      const timer = setTimeout(() => { resolve('still open'); }, 2_000);
+      const req = request(
+        { host: '127.0.0.1', port: relay.port, method: 'POST', path: '/email/send' },
+        (res) => {
+          res.resume();
+          res.on('close', () => {
+            clearTimeout(timer);
+            resolve(res.complete ? 'complete' : 'cut off');
+          });
+        },
+      );
+      req.on('error', () => {
+        clearTimeout(timer);
+        resolve('cut off');
+      });
+      req.end('{}');
+    });
+    expect(ended).toBe('cut off');
   });
 });
