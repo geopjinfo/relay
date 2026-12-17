@@ -10944,3 +10944,18 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - "Use the composer" checks `customProblem` first: a data reference `isInputPath` refuses, more than 50 distinct inputs, or instructions `instructionsProblem` refuses, keep the prompt and show the reason.
 - **Why:** each fix makes the builder show and write what publish and the runtime actually do, and none changes the definition format, the API or the engine.
 - **Trade-off:** a stale link stays drawn rather than removed, so the author still sees and fixes it; a clamped note can overlap a card saved at the range's edge; the preview's blanking of hidden characters differs from the runtime text by those characters only.
+
+## D-3482 Console fixes for chart scale, auth choice, schedule preview, badges and the publish estimate (#1623)
+- **Date:** 2026-12-17
+- **Context:** minor console defects: runs-chart gaps and segment minimums outgrew short buckets and its selection followed array indexes, the auth chooser re-inferred the alternative on its own edits, the schedule preview's reference time was fixed at mount, a call_operation step's connection badge showed before its server was read, and the publish estimate reused totals cut short at a loop's back edge.
+- **Decision:**
+  - Bars keep the old layout when it fits; otherwise gaps shrink first, then the segment minimum, all within the scaled height.
+  - The chart keeps the focused and shown buckets by start time; a tab stop whose bucket left the range moves to the next bucket in it, else the last.
+  - The auth chooser remembers the auth it last wrote and keeps its choice while the step holds it; any other auth is inferred as before.
+  - The schedule preview resets its reference time when the cron or zone changes and on a timer at the first listed time (capped at setTimeout's maximum); `now` stays injectable.
+  - A call_operation step with no pinned servers yet is badged with no declarations, so it reads "May repeat, not known" until a vendor preset is ruled out.
+  - The estimate walks strongly connected components (Tarjan, iterative): a loop counts as one pass through all its steps, then the longest path over the condensed graph.
+  - The AI calls line says a step the worker retries calls again; the 2-per-step figure and the cost line stay per attempt.
+  - Not started (diff budget): keeping a draft-only node label across Keep and the next layout autosave in `use-describe.ts`.
+- **Why:** each change keeps the existing behaviour where it was right and only bounds or holds the case that misled.
+- **Trade-off:** a loop's per-pass counts are now an upper bound and can include a step no single pass reaches; the imported step's badge shows "May repeat, not known" briefly while its operation loads.
