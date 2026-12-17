@@ -11325,12 +11325,12 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 
 ## D-3492 Console fixes for triage, workspaces, webhooks, sign-in, runs and runtime settings
 - **Date:** 2026-12-17
-- **Context:** a batch of minor console defects: missing or wrong copy (guard escalation, storage limit, setup invitations with SAML), forms that kept stale or editable state across overlapping requests (workspace rename and create, project parent, secret fields, code-step Back), an Undo left open past a webhook create, a runs link that silently dropped its filter when the profile read failed, and runtime settings history and attribution that went by list position and the wrong author.
+- **Context:** a batch of minor console defects: missing or wrong copy (guard escalation, storage limit, setup invitations with SAML or multi-tenancy), forms that kept stale or editable state across overlapping requests (workspace rename and create, project parent, secret fields, code-step Back), an Undo left open past a webhook create, a runs link that silently dropped its filter when the profile read failed, and runtime settings history and attribution that went by list position and the wrong author.
 - **Decision:**
   - Workspace Rename reseeds its draft from the current name when opened, Save is disabled and the submit ignored while another workspace change is pending, and a create error is hidden on the page only while its dialog is open.
   - The webhook create submit withdraws an open Undo, as edit and confirm already do; redelivery's confirm text says a disabled endpoint's delivery waits for enable (the api already parks it at `'infinity'`).
-  - The project parent select is controlled and keeps a vanished choice as "Removed project"; submit refuses it rather than letting the browser fall back to Top level.
-  - Setup invitations follow `methods.oidc || methods.saml`; the REQ-431 bullet now names SAML.
+  - The project parent select is controlled and keeps a choice that is no longer valid (deleted, or now under the project or too deep) as "Unavailable project"; submit refuses it as "no longer available" rather than letting the browser fall back to Top level. The REQ-451 bullet records the refusal.
+  - Setup invitations follow the api's own rule: OIDC or SAML on, or a multi-tenant install (`multiTenancyEnabled(boot)`), so only a single-tenant local-only install says invitations are unavailable; the REQ-431 bullet names both.
   - The runs history waits on a profile that has data, not only one still pending, and a failed read shows its error with Try again.
   - Setting history compares `entry.version` with `setting.version`, and a save conflict invalidates that setting's history; the "Changed by" line uses workspace metadata only for a workspace-sourced value.
   - Not reproduced: a failed reread after a 409 org settings save already fails the save (`use-organization.ts`, `throwOnError`), and an Undo after a workspace switch is already refused by `useUndoToast`'s `staysInWorkspace` check.

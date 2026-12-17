@@ -29,8 +29,9 @@ function ParentField(props: {
   const { label, projects, moving, value } = props;
   const [chosen, setChosen] = useState(value);
   const choices = parentChoices(projects, moving?.id ?? null);
-  // A select whose chosen option goes away falls back to its first, Top level, which would move
-  // the project there unasked; keeping the choice lets the submit refuse it instead.
+  // A select whose chosen option goes away (deleted, or now under this project or too deep) falls
+  // back to its first, Top level, which would move the project there unasked; keeping the choice
+  // lets the submit refuse it instead.
   const gone = chosen !== ROOT && !choices.some(({ project }) => project.id === chosen);
   return (
     <select
@@ -43,7 +44,7 @@ function ParentField(props: {
       className={CONTROL}
     >
       <option value={ROOT}>Top level</option>
-      {gone && <option value={chosen}>Removed project</option>}
+      {gone && <option value={chosen}>Unavailable project</option>}
       {choices.map(({ project, level }) => (
         <option key={project.id} value={project.id}>
           {`${' '.repeat(level - 1)}${project.name}`}
@@ -143,7 +144,7 @@ export function ProjectsPage({ writable }: { writable: boolean }): JSX.Element {
       return;
     }
     if (parentGone(projects.data ?? [], null, parent)) {
-      setCreateProblem('That parent project no longer exists. Pick another.');
+      setCreateProblem('That parent project is no longer available. Pick another.');
       return;
     }
     setCreateProblem(null);
@@ -156,7 +157,7 @@ export function ProjectsPage({ writable }: { writable: boolean }): JSX.Element {
     const parent = fieldText(fields, 'parent');
     start();
     if (parentGone(projects.data ?? [], project, parent)) {
-      setNotice(`The parent picked for ${project.name} no longer exists. Pick another.`);
+      setNotice(`The parent picked for ${project.name} is no longer available. Pick another.`);
       return;
     }
     const body = projectChange(project, fieldText(fields, 'name'), parent);

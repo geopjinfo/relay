@@ -243,7 +243,7 @@ describe('REQ-451: Settings > Projects', () => {
     expect(b.getByLabelText('Parent of b')).toHaveValue('prj_e');
     await user.click(b.getByRole('button', { name: 'Save' }));
     expect(
-      await screen.findByText('The parent picked for b no longer exists. Pick another.'),
+      await screen.findByText('The parent picked for b is no longer available. Pick another.'),
     ).toBeInTheDocument();
     expect(calls.filter((c) => c.method === 'PATCH')).toEqual([]);
   });
