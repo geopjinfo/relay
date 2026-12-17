@@ -10731,3 +10731,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the same split as D-3432: the 20 test proofs by `pnpm proof:update` on the cut commit `4fd3f55e`; the graded gate and `req:coverage --strict` on `99e75959`, the v2.0.3 code one commit before the cut; the ignores-key drill on `4fd3f55e` against the loopback stand-in. All dated 2026-12-17.
 - **Why:** D-3432's reasons still hold, and one recipe per release keeps the published dates and commits comparable.
 - **Trade-off:** as in D-3432, the gate record names a commit one before the tag, and the Stripe row keeps its 2026-12-09 run.
+
+## D-3472 Worker timer, URL and shutdown edges (#1622)
+- **Date:** 2026-12-17
+- **Context:** several worker settings and shutdown paths misbehaved at their edges: poll, lease and heartbeat delays past Node's 32-bit timer limit fired at once, a malformed resend or public URL threw past the config error, a bare `?` or `#` on the public URL broke approval links, a failed metrics start skipped the trace flush, a failed audit partition check skipped sealing, and a stop could still open a lease hand-back transaction or claim webhook deliveries. A worker that kept skipping the due-work read also kept its old gauge values.
+- **Decision:**
+  - `WORKER_POLL_MS`, `WORKER_LEASE_MS` and `WORKER_HEARTBEAT_MS` take the same 1..2,147,483,647 bound as `WORKER_DRAIN_MS`; the lease bound also covers the heartbeat's local deadline, which is shorter than the lease.
+  - The resend and public URL refinements use `URL.parse` and refuse a null parse; the public URL also refuses any literal `?` or `#`.
+  - A failed start goes through `exitFailedStart`, which drains, closes, then runs the signal handler's bounded telemetry flush even if cleanup rejected, and exits 1.
+  - The audit partition check has its own try and a 5-minute retry after a failure; sealing runs either way.
+  - The database-failure release checks for shutdown after each backoff wait; the webhook loop checks for stop after retention and before the delivery pass.
+  - The org due sampler clears its gauge on the third skipped read in a row, counted in passes rather than wall time so one skip still keeps the last values.
+  - `HTTP_TIMEOUT_MS` above the timer limit was already refused at startup (`WORKER_ENV_SCHEMA`), so nothing changed there.
+- **Why:** each refusal or check sits where the value or the state is first known, so a bad setting stops the worker before it claims work and a stop ends work without starting more.
+- **Trade-off:** a worker that loses the due-work read three times in a row shows no values until its next read, though its old ones may still have been right; the other worker's read covers that gap.
