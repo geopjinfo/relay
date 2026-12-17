@@ -347,6 +347,13 @@ export function TestPanel(props: {
       for (const [node, data] of unsynced.current) {
         if (data === null && !writing.current.has(node) && !Object.hasOwn(storedPins ?? {}, node)) {
           unsynced.current.delete(node);
+          // The unpin is done, so its page copy goes too: otherwise it would hide the pin if saved again.
+          setEdits((e) => {
+            if (e[node] !== null) return e;
+            const rest = { ...e };
+            Reflect.deleteProperty(rest, node);
+            return rest;
+          });
         }
       }
     }
@@ -367,8 +374,15 @@ export function TestPanel(props: {
     first?: () => Promise<unknown>,
   ): Promise<void> => {
     const mine = ++bodyLoad.current;
-    await first?.();
-    const sample = await calls.getSample(store, id, life.current?.signal);
+    let sample;
+    try {
+      await first?.();
+      sample = await calls.getSample(store, id, life.current?.signal);
+    } catch (error) {
+      // A load already overtaken has nothing left to report.
+      if (bodyLoad.current !== mine) return;
+      throw error;
+    }
     if (bodyLoad.current !== mine) return;
     setSettings((s) => ({ ...s, triggerText: JSON.stringify(sample.data, null, 2) }));
   };
