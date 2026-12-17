@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { UpstreamError, type Embedder } from '@relay/engine';
 import type { KnowledgeBase } from '@relay/db';
+import type { AuditSource } from '../../../src/lib/audit-source.js';
 import {
   createKnowledgeBaseService,
   type KnowledgeBaseRepos,
@@ -13,7 +14,13 @@ const base: KnowledgeBase = {
   createdAt: new Date(),
 };
 
-const source = { actorType: 'api_key', actorId: 'k1' } as const;
+const source: AuditSource = {
+  actorType: 'api_key',
+  actorId: 'k1',
+  channel: 'api',
+  requestId: null,
+  traceId: null,
+};
 
 function service(bookFails: boolean) {
   const reported: unknown[] = [];
