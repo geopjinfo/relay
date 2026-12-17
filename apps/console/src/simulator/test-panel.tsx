@@ -21,6 +21,7 @@ import {
   buildRequest,
   describeEvent,
   emptySettings,
+  LIVE_SIMULATION_NOTICE,
   pinnableOutput,
   SIMULATION_NOTICE,
   type AiSetting,
@@ -232,8 +233,8 @@ export function TestPanel(props: {
   /** True once a result is on screen; false when the run didn't start or failed. */
   const run = async (mode: TestMode): Promise<boolean> => {
     if (busy) return false;
-    const built = buildRequest(definition, { ...settings, pins }, mode);
     const live = realModel && liveOffered && aiSteps(definition).length > 0;
+    const built = buildRequest(definition, { ...settings, pins }, mode, live);
     if (!built.ok) {
       setProblem({ message: built.message });
       return false;
@@ -470,7 +471,10 @@ export function TestPanel(props: {
       <h2 id={titleId} ref={titleRef} tabIndex={-1} className="m-0 text-base">
         Simulation
       </h2>
-      <p className="m-0 text-sm text-fg-muted">{SIMULATION_NOTICE}</p>
+      {/* A result on screen keeps the notice of the mode that made it. */}
+      <p className="m-0 text-sm text-fg-muted">
+        {(result === null ? liveOn : liveResult) ? LIVE_SIMULATION_NOTICE : SIMULATION_NOTICE}
+      </p>
       <label htmlFor={triggerId} className="grid gap-1 text-sm">
         Sample trigger body (JSON)
         <textarea
