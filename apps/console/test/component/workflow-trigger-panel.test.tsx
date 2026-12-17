@@ -24,7 +24,7 @@ describe('the overview Trigger panel (REQ-329)', () => {
   it('REQ-329: a signed webhook names its signature and offers no secret-only request', () => {
     const { unmount } = render(
       <WorkflowTrigger
-        workflow={withTrigger({ type: 'webhook', secret: 'x', signing_secret: 'hooks' })}
+        workflow={withTrigger({ type: 'webhook', secret: '[Redacted]', signing_secret: 'hooks' })}
         origin={ORIGIN}
       />,
     );
@@ -37,7 +37,7 @@ describe('the overview Trigger panel (REQ-329)', () => {
       <WorkflowTrigger
         workflow={withTrigger({
           type: 'webhook',
-          secret: 'x',
+          secret: '[Redacted]',
           signing_secret: 'gh',
           signature_scheme: 'github',
         })}
@@ -52,7 +52,10 @@ describe('the overview Trigger panel (REQ-329)', () => {
 
   it('REQ-329: a secret-only webhook keeps its example request', () => {
     render(
-      <WorkflowTrigger workflow={withTrigger({ type: 'webhook', secret: 'x' })} origin={ORIGIN} />,
+      <WorkflowTrigger
+        workflow={withTrigger({ type: 'webhook', secret: '[Redacted]' })}
+        origin={ORIGIN}
+      />,
     );
     expect(screen.getByText('Example request')).toBeInTheDocument();
   });

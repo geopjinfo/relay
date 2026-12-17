@@ -161,9 +161,9 @@ describe('#/try recovery and email outage (REQ-585)', () => {
     await openRun(user);
     await user.click(await screen.findByRole('button', { name: 'Open the recovered run' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('The demo is busy right now');
-    expect(calls.some((c) => c.method === 'POST' && c.path === `/demo/runs/${RUN_ID}/recover`)).toBe(
-      true,
-    );
+    expect(
+      calls.some((c) => c.method === 'POST' && c.path === `/demo/runs/${RUN_ID}/recover`),
+    ).toBe(true);
     expect(screen.queryByRole('region', { name: 'Run run_child' })).toBeNull();
   });
 
