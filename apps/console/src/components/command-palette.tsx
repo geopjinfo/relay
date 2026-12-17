@@ -220,6 +220,9 @@ function Palette(props: {
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
     // An IME's arrows and Enter pick and confirm its own text, not a command.
     if (e.nativeEvent.isComposing) return;
+    // Safari ends the composition before the confirming Enter's keydown and flags it only by keyCode 229.
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- Safari's only IME signal on this keydown.
+    if (e.nativeEvent.keyCode === 229) return;
     const last = shown.length - 1;
     // Home and End stay the text field's own: they move the caret.
     const move = { ArrowDown: at + 1, ArrowUp: at - 1 }[e.key];

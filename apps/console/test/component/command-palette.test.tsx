@@ -460,6 +460,19 @@ describe('command palette and shortcuts (REQ-254)', () => {
     expect(window.location.hash).toBe('#/workflows');
   });
 
+  it('REQ-254: the Enter that confirms IME text in Safari (keyCode 229) runs nothing', async () => {
+    const user = userEvent.setup();
+    renderSignedIn({ hash: '#/workflows', routes: runsRoute });
+    await pageHeading('Workflows');
+    const dialog = await openPalette(user);
+    await user.keyboard('go to');
+    const search = within(dialog).getByRole('combobox', { name: 'Command' });
+    // Safari ends the composition before this keydown, so only keyCode marks it.
+    fireEvent.keyDown(search, { key: 'Enter', keyCode: 229, isComposing: false });
+    expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/workflows');
+  });
+
   it('REQ-254: the palette has a Close button, also when nothing matches', async () => {
     const user = userEvent.setup();
     renderSignedIn({ hash: '#/workflows', routes: runsRoute });
