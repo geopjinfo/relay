@@ -6,6 +6,7 @@ import {
   pickOperation,
   pinIn,
   pinOf,
+  sameServerOrigin,
   searchOperations,
   type OperationSummary,
 } from './call-operation.js';
@@ -132,12 +133,22 @@ export function OperationPicker(props: {
     pickSeq.current += 1;
     const seq = pickSeq.current;
     const current = (): boolean => alive.current && pickSeq.current === seq;
+    // The old operation's servers say whether its connections still fit; an unreadable one
+    // reads as not fitting, so the author is asked to choose them again.
+    const before =
+      pin === null
+        ? Promise.resolve(null)
+        : fetchOperation(pin).then(
+            (op) => op.servers,
+            () => null,
+          );
     // Its form decides which typed values the new operation keeps, so nothing changes without it.
-    void fetchOperation(next)
-      .then((full) => {
+    void Promise.all([fetchOperation(next), before])
+      .then(([full, servers]) => {
         if (!current()) return;
         const form = operationForm(full.params_schema);
-        props.onPick((params) => pickOperation(params, next, form));
+        const same = sameServerOrigin(servers, full.servers);
+        props.onPick((params) => pickOperation(params, next, form, same));
         setQuery('');
         switchTo(false);
       })
