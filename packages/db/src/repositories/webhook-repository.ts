@@ -295,7 +295,11 @@ export function createWebhookRepository(
           state: 'pending',
           attempts: 0,
           redeliveries: sql<number>`redeliveries + 1`,
-          next_attempt_at: sql<Date>`now()`,
+          // A disabled endpoint's deliveries stay parked; enabling it makes them due.
+          next_attempt_at: sql<Date>`CASE WHEN EXISTS (
+            SELECT 1 FROM webhook_endpoints e
+             WHERE e.workspace_id = ${ws} AND e.id = ${endpointId} AND e.disabled_at IS NOT NULL
+          ) THEN 'infinity'::timestamptz ELSE now() END`,
           lease_owner: null,
           lease_expires_at: null,
           delivered_at: null,
