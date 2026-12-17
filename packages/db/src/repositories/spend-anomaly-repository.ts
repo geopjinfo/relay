@@ -186,8 +186,14 @@ export function createSpendAnomalyRepository(
       // One day's rows only: GROUPING SETS rolls them up per workflow and run, per model and run,
       // and per workflow and model (for the top model), then per subject. Price ids number every
       // model's rows in one sequence, so a workflow takes its top model's newest id.
+      // The day is claimed in the same statement, so a second sweep that read it as unrolled
+      // writes nothing, not even a subject whose ledger rows became visible after the first.
       await sql`
-        WITH r AS (
+        WITH claim AS (
+          INSERT INTO ai_spend_anomaly_days (workspace_id, day) VALUES (${ws}, ${day}::date)
+          ON CONFLICT DO NOTHING
+          RETURNING 1 AS one
+        ), r AS (
           SELECT GROUPING(workflow_id, model_returned, run_id) AS g, workflow_id,
                  model_returned, run_id, sum(cost) AS cost, count(*) AS calls,
                  sum(tokens) AS tokens, count(*) FILTER (WHERE call_no > 1) AS later_calls,
@@ -224,9 +230,7 @@ export function createSpendAnomalyRepository(
                CASE s.kind WHEN 'workflow' THEN top.price_id ELSE s.price_id END,
                coalesce(top.model_returned, s.subject)
         FROM s LEFT JOIN top ON s.kind = 'workflow' AND top.workflow_id = s.subject
-        ON CONFLICT DO NOTHING`.execute(db);
-      await sql`
-        INSERT INTO ai_spend_anomaly_days (workspace_id, day) VALUES (${ws}, ${day}::date)
+        WHERE EXISTS (SELECT 1 FROM claim)
         ON CONFLICT DO NOTHING`.execute(db);
       await sql`
         DELETE FROM ai_spend_daily

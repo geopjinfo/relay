@@ -131,6 +131,12 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - An invitation refusal clears once its email or role is edited (REQ-435, D-3490, #1623).
 - Sign-in and access sends admins to the organization owner to claim and verify a domain under Single sign-on (REQ-729, D-3490, #1623).
 - Plan and billing gives the past-due hold's start to the minute in UTC and says when new runs are already refused, no longer claims a charge after an interval switch, and re-enables Upgrade and the Portal when Back from Stripe restores the page (REQ-771, REQ-774, D-3490, #1623).
+- Saving a test case with a revision above 2147483647 answers 409 `revision_conflict` instead of 500 (REQ-337, D-3501, #1624).
+- Two webhook deliveries failing at once on an endpoint whose failure window ran out no longer deadlock, and retention no longer deletes an old delivery that a redelivery made pending while the purge waited on it (REQ-237, D-3501, #1624).
+- Accepting a security warning while another acceptance of it, already due for review, commits now records the new acceptance instead of answering that the warning is already accepted (REQ-602, D-3501, #1624).
+- A second schedule fire of an occurrence that already has its run no longer writes a `queued` event for a run that never exists (REQ-233, D-3501, #1624).
+- A retry policy version written while a run is being created applies to every attempt of that run or to none, never only to its later attempts (REQ-584, D-3501, #1624).
+- A spend anomaly sweep that rolls up a day another sweep already rolled up adds no rollup rows for it (REQ-598, D-3501, #1624).
 
 ## [v2.0.3] - 2026-12-17
 

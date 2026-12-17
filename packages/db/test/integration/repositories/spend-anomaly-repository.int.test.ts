@@ -326,6 +326,18 @@ describe('rollups and judged days (REQ-598)', () => {
     expect(await count(DAY)).toBe(0);
   });
 
+  it('REQ-598: a day already rolled up gets no rollup for a subject seen after it', async () => {
+    const day = '2026-12-03';
+    await inTx((r) => r.spendAnomalies.rollUp(day));
+    await book({ workflow: 'wf_late', run: 'run_late', cost: 900, at: `${day}T12:00:00Z` });
+    await inTx((r) => r.spendAnomalies.rollUp(day));
+    const late = await db.pool.query(
+      `SELECT 1 FROM ai_spend_daily WHERE day = $1 AND subject = 'wf_late'`,
+      [day],
+    );
+    expect(late.rows).toEqual([]);
+  });
+
   it('REQ-598: marks a day judged once, so later hourly passes skip the read', async () => {
     const day = '2026-12-05';
     await inTx((r) => r.spendAnomalies.rollUp(day));
