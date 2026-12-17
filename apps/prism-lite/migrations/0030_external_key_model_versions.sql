@@ -2,6 +2,7 @@
 -- REQ-423: a provider connection can serve a model named with an @ version (`chat@v1`), so a key's
 -- route may name one too. Only the route pattern changes from 0022's definition; replacing the
 -- function keeps its owner and the EXECUTE grant the gateway login holds.
+SET LOCAL lock_timeout = '5s';
 
 -- The gateway login gets no write on prism.keys: these two functions are its only way to add an
 -- external key or revoke one, so it can't make a key of another origin, change a hash, routes or
