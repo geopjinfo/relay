@@ -86,6 +86,23 @@ describe('OTLP export env (REQ-274)', () => {
     expect(res.issues).toEqual([name]);
   });
 
+  it('REQ-274: a repeated header name in any case keeps its last value', () => {
+    const res = parse({
+      OTEL_EXPORTER_OTLP_HEADERS: 'Authorization=first,authorization=second,Authorization=third',
+    });
+    expect(res.ok && otlpExportConfig(res.data).headers).toEqual({ authorization: 'third' });
+  });
+
+  it('REQ-274: a trailing slash on the endpoint is dropped, so the trace path has one slash', () => {
+    for (const [raw, endpoint] of [
+      ['http://localhost:4318/', 'http://localhost:4318'],
+      ['https://collector.example.com/otlp//', 'https://collector.example.com/otlp'],
+    ]) {
+      const res = parse({ OTEL_EXPORTER_OTLP_ENDPOINT: raw });
+      expect(res.ok && otlpExportConfig(res.data).endpoint).toBe(endpoint);
+    }
+  });
+
   it('REQ-274: an error message never quotes the value, which can hold an API key', () => {
     const res = SCHEMA.safeParse({ OTEL_EXPORTER_OTLP_HEADERS: 'x-api-key=sk-secret-1,broken' });
     expect(res.success).toBe(false);

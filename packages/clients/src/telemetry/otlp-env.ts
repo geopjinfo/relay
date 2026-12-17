@@ -37,6 +37,8 @@ interface PairRules {
   readonly validValue: (value: string) => boolean;
   /** The resource detector splits on every `=` and decodes keys too, so it is stricter. */
   readonly strict: boolean;
+  /** Folds a key before it is stored, so a later duplicate replaces the earlier one in place. */
+  readonly foldKey?: (key: string) => string;
 }
 
 function decode(raw: string): string | null {
@@ -62,7 +64,7 @@ function parsePairs(raw: string, rules: PairRules): Pairs | null {
     const value = decode(entry.slice(eq + 1));
     if (key === null || value === null || key === '') return null;
     if (!rules.validKey(key) || !rules.validValue(value)) return null;
-    out[key] = value;
+    out[rules.foldKey?.(key) ?? key] = value;
   }
   return out;
 }
@@ -87,7 +89,7 @@ export const DEFAULT_OTLP_ENDPOINT = 'http://localhost:4318';
 export const OTLP_ENV_SHAPE = {
   // Unset means the preset's endpoint, or the default above (REQ-474).
   OTEL_EXPORTER_OTLP_ENDPOINT: unsetIfEmpty(z.url()),
-  // Header names are case-insensitive; lower-cased so a later duplicate replaces an earlier one.
+  // Header names are case-insensitive; lower-cased as parsed so a later duplicate wins.
   // Values must be what Node's http client sends (visible ASCII, space, tab): anything else
   // throws inside the exporter on every export, where nothing would report it.
   OTEL_EXPORTER_OTLP_HEADERS: unsetIfEmpty(
@@ -96,10 +98,9 @@ export const OTLP_ENV_SHAPE = {
         validKey: (k) => HEADER_NAME.test(k),
         validValue: (v) => /^[\t\x20-\x7e]*$/.test(v),
         strict: false,
+        foldKey: (k) => k.toLowerCase(),
       },
       'must be name=value pairs separated by commas, with token header names and percent-encoded printable ASCII values',
-    ).transform((pairs) =>
-      Object.fromEntries(Object.entries(pairs).map(([k, v]) => [k.toLowerCase(), v])),
     ),
   ),
   // Per export request; the shutdown flush keeps its own 2 s bound (D-122). Unset leaves the
@@ -195,7 +196,12 @@ export function otlpIssues(env: OtlpEnv): { path: string; message: string }[] {
 export function otlpExportConfig(env: OtlpEnv): OtlpExport {
   const target = otlpPresetTarget(env);
   return {
-    endpoint: target?.endpoint ?? env.OTEL_EXPORTER_OTLP_ENDPOINT ?? DEFAULT_OTLP_ENDPOINT,
+    // The tracers append /v1/traces; a trailing slash would make it //v1/traces.
+    endpoint: (
+      target?.endpoint ??
+      env.OTEL_EXPORTER_OTLP_ENDPOINT ??
+      DEFAULT_OTLP_ENDPOINT
+    ).replace(/\/+$/, ''),
     preset: target?.preset ?? null,
     // A preset's own header goes with any extra ones (a Honeycomb Classic dataset, say).
     headers:
