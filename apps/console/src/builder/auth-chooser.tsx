@@ -75,7 +75,9 @@ export function AuthChooser(props: {
   connectionsLoaded: boolean;
   /** The alternative last picked; the form holds it, so it knows which headers are drawn. */
   choice: number;
-  onChoice: (choice: number) => void;
+  /** The auth the chooser last wrote, as JSON: while the step holds it, the choice stands. */
+  wrote: string | null;
+  onChoice: (choice: number, wrote: string) => void;
   onAuth: (auth: Record<string, unknown> | undefined) => void;
   onLeave: () => void;
 }): JSX.Element {
@@ -83,8 +85,12 @@ export function AuthChooser(props: {
   const options = authOptions(props.operation);
   const alternatives = options.kind === 'choices' ? options.alternatives : [];
   // Alternatives can share a header, so which one shows depends on the choice too.
-  const picked = shownAlternative(alternatives, props.auth, props.choice);
+  const picked = shownAlternative(alternatives, props.auth, props.choice, props.wrote);
   const chosen = alternatives[picked] ?? alternatives[0] ?? [];
+  const write = (next: number, auth: Record<string, unknown> | undefined): void => {
+    props.onChoice(next, JSON.stringify(auth ?? null));
+    props.onAuth(auth);
+  };
   const choose = (next: number): void => {
     // Headers only the other alternatives need are cleared, so the step never signs twice.
     const keep = new Set((alternatives[next] ?? []).map((n) => n.header.toLowerCase()));
@@ -92,8 +98,7 @@ export function AuthChooser(props: {
       .flat()
       .map((n) => n.header)
       .filter((h) => !keep.has(h.toLowerCase()));
-    props.onChoice(next);
-    props.onAuth(withoutHeaders(props.auth, others));
+    write(next, withoutHeaders(props.auth, others));
     props.onLeave();
   };
   return (
@@ -152,7 +157,9 @@ export function AuthChooser(props: {
               auth={props.auth}
               connections={props.connections}
               loaded={props.connectionsLoaded}
-              onAuth={props.onAuth}
+              onAuth={(auth) => {
+                write(picked, auth);
+              }}
               onLeave={props.onLeave}
             />
           ))}

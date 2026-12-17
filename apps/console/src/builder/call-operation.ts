@@ -270,14 +270,18 @@ export function connectionFor(auth: unknown, header: string): string | null {
 }
 
 /**
- * The alternative the credentials chooser draws: the chosen one while the auth fills it, else the
- * first one the auth fills, so an undo or a value set elsewhere appears under its own scheme.
+ * The alternative the credentials chooser draws: the chosen one while the step holds the auth the
+ * chooser last wrote (`wrote`, as JSON) or while the auth fills it, else the first one the auth
+ * fills, so an undo or a value set elsewhere appears under its own scheme.
  */
 export function shownAlternative(
   alternatives: readonly (readonly AuthNeed[])[],
   auth: unknown,
   choice: number,
+  wrote: string | null,
 ): number {
+  // Alternatives can share a header, so a half-filled choice can look like a smaller one.
+  if (wrote !== null && JSON.stringify(auth ?? null) === wrote) return choice;
   const fills = (alt: readonly AuthNeed[] | undefined): boolean =>
     (alt ?? []).every((need) => connectionFor(auth, need.header) !== null);
   const filled = alternatives.findIndex((alt) => fills(alt));

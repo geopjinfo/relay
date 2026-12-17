@@ -79,13 +79,14 @@ function chooserCovers(
   auth: unknown,
   connectionsOn: boolean,
   choice: number,
+  wrote: string | null,
 ): boolean {
   const options = authOptions(operation);
   if (auth === undefined) return true;
   if (options.kind !== 'choices' || !connectionsOn) return false;
   if (typeof auth !== 'object' || auth === null || Array.isArray(auth)) return false;
   // The same alternative the chooser draws, so a header only another one needs is never hidden.
-  const shown = options.alternatives[shownAlternative(options.alternatives, auth, choice)] ?? [];
+  const shown = options.alternatives[shownAlternative(options.alternatives, auth, choice, wrote)] ?? [];
   const headers = new Set(shown.map((n) => n.header.toLowerCase()));
   const seen = new Set<string>();
   // Each header once, holding a connection reference, else the selects can't show it.
@@ -472,10 +473,11 @@ export function StepForm(props: {
   // Production with connections on only; elsewhere the api refuses these params (REQ-465).
   const connections = useConnectionCatalog();
   // Held here, not in the chooser, so the Auth JSON field knows which headers the chooser draws.
-  const [authChoice, setAuthChoice] = useState<{ key: string | null; choice: number }>({
-    key: null,
-    choice: 0,
-  });
+  const [authChoice, setAuthChoice] = useState<{
+    key: string | null;
+    choice: number;
+    wrote: string | null;
+  }>({ key: null, choice: 0, wrote: null });
   const entry =
     catalog.state === 'ready' && catalog.node !== undefined
       ? withHttpRequestExtras(catalog.node, connections.on)
@@ -522,10 +524,12 @@ export function StepForm(props: {
       ? null
       : `${node.id}:auth:${pinned.data.integration}:${pinned.data.id}:${String(pinned.data.version)}`;
   // A new step or pin starts back on the first alternative, as a fresh chooser would.
-  const choice = authChoice.key === chooserKey ? authChoice.choice : 0;
+  const ownChoice = authChoice.key === chooserKey;
+  const choice = ownChoice ? authChoice.choice : 0;
+  const wrote = ownChoice ? authChoice.wrote : null;
   const authDrawn =
     pinned.data !== undefined &&
-    chooserCovers(pinned.data, node.params?.['auth'], connections.on, choice);
+    chooserCovers(pinned.data, node.params?.['auth'], connections.on, choice, wrote);
   const conditionField = (key: string, label?: string): JSX.Element | null => {
     const field = fields.find((f) => f.key === key);
     if (field === undefined) return null;
@@ -614,8 +618,9 @@ export function StepForm(props: {
           key={chooserKey}
           connectionsLoaded={connections.loaded}
           choice={choice}
-          onChoice={(next) => {
-            setAuthChoice({ key: chooserKey, choice: next });
+          wrote={wrote}
+          onChoice={(next, written) => {
+            setAuthChoice({ key: chooserKey, choice: next, wrote: written });
           }}
           operation={pinned.data}
           auth={node.params?.['auth']}

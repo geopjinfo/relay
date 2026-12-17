@@ -26,6 +26,11 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - A test case's `expect.sends` no longer counts a `call_operation` with a `GET`, `HEAD` or `OPTIONS` method as a send (REQ-337, D-3470, #1621).
 - Instantiating a webhook template saved without a secret now generates one and returns it once, and marker text in a template's name no longer fails preview or asks for a value at instantiation (REQ-341, REQ-345, D-3470, #1621).
 - A Slack or Teams press from an unlinked account whose link code can't be stored now gets the "press again" answer instead of an error (REQ-461, REQ-462, D-3470, #1621).
+- The overview's runs chart keeps a bucket split over several statuses to scale, so it no longer draws taller than a bucket with more runs, and a refresh that drops the oldest hour keeps the shown numbers and the tab stop on the same hour (REQ-248, D-3482, #1623).
+- The builder's credentials chooser keeps the alternative you picked while only some of its headers are filled, instead of switching to a smaller one that shares a header (REQ-494, D-3482, #1623).
+- A schedule's "Next times" list moves on as its times pass, and a new cron or zone counts from when it is set rather than from when the trigger panel opened (REQ-329, D-3482, #1623).
+- An imported operation step shows "Sent once" from its connection only after the operation's server is read, so a vendor that may repeat the call is never shown as sent once while it loads (REQ-480, REQ-494, D-3482, #1623).
+- The publish estimate counts the longest way through a loop when a step is first reached inside it, and its AI calls and cost lines say a step the worker retries calls the model, and costs, again (REQ-373, D-3482, #1623).
 - A provider connection call that meets a bare 404 from a gateway or proxy without the route now reports the gateway as unavailable instead of "Connection not found"; only the gateway's own `not_found` means the connection or key is missing (REQ-411, D-3463, #1621).
 - Org SSO sign-in sends the browser back to the sign-in page with `sso_unavailable` when the domain lookup fails, instead of answering with a JSON error (REQ-736, D-3463, #1621).
 - The decisions log and its CSV export keep microseconds in the `from` and `to` bounds, so two bounds within one millisecond no longer make an empty range (REQ-371, D-3463, #1621).
