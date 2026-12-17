@@ -212,6 +212,28 @@ describe('guided two-step set-up (REQ-799)', () => {
     expect(screen.queryByText(/JBSW Y3DP/)).toBeNull();
   });
 
+  it('REQ-799: Back waits while a code is being checked, so no second key can be started', async () => {
+    const user = userEvent.setup();
+    let answer: (r: Response) => void = () => undefined;
+    const view = open(ACCOUNT, {
+      'POST /account/totp/confirm': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    await toConfirm();
+    await user.click(firstBox());
+    await user.keyboard('123456');
+    await user.click(screen.getByRole('button', { name: 'Turn on two-step' }));
+    await screen.findByRole('button', { name: 'Checking...' });
+    expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled();
+    answer(apiError(400, 'totp_code_invalid', 'That code is wrong'));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Back' })).toBeEnabled();
+    });
+    expect(count(view.calls, 'POST', '/account/totp')).toBe(1);
+  });
+
   it('REQ-799: in the core profile a refused page links to the guide and loads once it is on', async () => {
     const user = userEvent.setup();
     let enabled = false;

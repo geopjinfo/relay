@@ -77,6 +77,7 @@ function Guide({
     announce('two-step-guide', `Step ${String(next + 1)} of 4: ${STEPS[next]}`, { now: true });
   };
   const restart = (): void => {
+    if (flow.confirm.isPending) return;
     flow.startAgain();
     go(0);
   };
@@ -152,7 +153,7 @@ function Guide({
               <Button type="submit" variant="primary">
                 It’s added
               </Button>
-              <Button variant="ghost" onClick={restart}>
+              <Button variant="ghost" disabled={flow.confirm.isPending} onClick={restart}>
                 Back
               </Button>
             </div>
@@ -173,7 +174,7 @@ function Guide({
             <CodeBoxes label="Code from the app" value={flow.code} onChange={flow.setCode} />
             <div className={buttons}>
               {flow.lapsed ? (
-                <Button variant="primary" onClick={restart}>
+                <Button variant="primary" disabled={flow.confirm.isPending} onClick={restart}>
                   Start again
                 </Button>
               ) : (
@@ -183,6 +184,7 @@ function Guide({
               )}
               <Button
                 variant="ghost"
+                disabled={flow.confirm.isPending}
                 onClick={() => {
                   flow.setCode('');
                   go(1);

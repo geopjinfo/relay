@@ -48,9 +48,14 @@ export function caseFromRun(
     path: steps.filter((s) => s.status === 'succeeded').map((s) => s.node_id),
   };
   if (sending !== null) {
-    // A refused send fails its step; it was still tried.
+    // A refused send fails its step; it was still tried. A pinned one never ran (the api's rule).
     expect.sends = steps
-      .filter((s) => (s.status === 'succeeded' || s.status === 'failed') && sending.has(s.node_id))
+      .filter(
+        (s) =>
+          (s.status === 'succeeded' || s.status === 'failed') &&
+          s.pinned !== true &&
+          sending.has(s.node_id),
+      )
       .map((s) => s.node_id);
   }
   return { ...fixtures, expect };

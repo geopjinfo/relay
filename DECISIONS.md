@@ -11323,6 +11323,174 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
 - **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
 
+## D-3487 Console write ordering, rereads, motion preference and list state (#1623)
+- **Date:** 2026-12-17
+- **Context:** console hooks still had small ordering and staleness defects: write answers an older read could overwrite, reads that a change or a later visit outdates, motion that ignored a preference changed mid-gesture, and list state lost on a reread or a remount. This also takes the items D-3486 left not started.
+- **Decision:**
+  - The knowledge base document delete, the secret bindings save and the publish/rollback action await `cancelQueries` before `setQueryData`; the retention save checks `stays()` before it cancels.
+  - `useSlugState` ignores both settlements of a check whose signal was aborted.
+  - `useRunVersion` sets `refetchOnMount: 'always'`, so `staleTime: Infinity` holds only within one visit.
+  - Saving a workspace template invalidates `queryKeys.templates()`.
+  - The deliveries list polls with `pollInterval(LIST_POLL_MS)` and `POLLED` only while a pending delivery has a `next_attempt_at`: no sooner than that interval, otherwise when the soonest attempt is due, capped at an hour; one a disabled endpoint holds (null) is not polled.
+  - A member change to the signed-in user rereads the session with `probeSession`; a `token_only` answer (api out of reach) keeps the session as it was. Removing oneself first clears the tab's workspace pick and moves the cache to no workspace, so the probe reads where the api serves next; a `token_only` answer then (404, 403 or 400: no workspace left) ends the session to sign-in.
+  - `CountUp` checks `prefersReducedMotion()` each frame; `useSwipeApprove` reads it through `useSyncExternalStore` on the motion preference; `useRowEntrance` compares the top rows in order.
+  - A budget stop's sentence reads the limits from the sandbox's end message, with the default budget as fallback; a non-approval step is a gate only while its `guard` has no `approval_id`.
+  - The inbox drops a frozen row the refreshed first page no longer lists when that page covers it: it sorts at or before the page's last row in the api's order (`created_at`, `id`; pending oldest first, other filters newest first), or the page has no next cursor; saved views refused by storage stay in a module map by key until the page reloads; the test-run basis stores `caseIdentity` (revision and content).
+  - Not reproduced: the org member Undo deadline already counts from the request's start (`sentAt` in `onMutate`, `apps/console/src/hooks/use-org-settings.ts:317`).
+  - Deferred: loading uploaded integration marks through the authenticated, workspace-aware api needs a binary read path in the api client and object-URL handling at every mark call site.
+- **Why:** each fix follows a pattern a sibling hook already uses (cancel before a saved write, pause-aware polling, a preference subscription), at the hook that owns the state.
+- **Trade-off:** a delivery list whose worker is behind polls every 5 s while an attempt is overdue, and one in backoff is read when its retry is due rather than as it happens; a case saved again with the same revision and content keeps its result, since a run would check the same thing; a frozen inbox row past the refreshed first page's last row is kept until the inbox remounts, even if it left the list since; the order compare sees the millisecond `created_at` the api sends, so two rows created within one millisecond at the page edge may compare by `id` against the database's microsecond order and keep a decided row.
+
+## D-3488 Console access, account and AI settings follow what was asked and announce what changed
+- **Date:** 2026-12-17
+- **Context:** a batch of minor console defects (#1623): signed-out pages that changed without a screen reader hearing it, Reduced motion read only on mount, sign-up and reset pages that lost or misnamed what was sent, a two-step Cancel that raced a pending confirm, settings that named the wrong workspace or too few requirements, and eval and AI setup actions that acted on something other than what the page showed.
+- **Decision:**
+  - The sign-in footer's status sits in a `role="status"` span mounted before `/ready` answers.
+  - `AccessLayout` takes `focusOnEntry`; the inbox page shown after sign-up uses it, and its Change it link clears the sign-up's sent state, keeping the invite in memory and handing the sent name and address back to the form, which focuses the address (the password is typed again).
+  - auth.css holds `.auth-drift` still under both Reduced motion selectors, so a preference chosen after mount wins without a listener.
+  - A signed-in 403 on accept remembers the invite and says to sign out from the account menu first; no sign-out is started from the invite page.
+  - Reset keeps the trimmed address its request sent; while a two-step confirm is pending `start` and `startAgain` do nothing, and the Account card's Cancel and the guide's Back and Start again are disabled, since the guide shares the same set-up hook.
+  - The `sole_org_owner` callout links both org members and workspace Members, since the code doesn't say which ownership blocks.
+  - The settings landing reads the workspace ID from `currentSpace`, falling back to `ws_default` only once `/me/orgs` has answered; the compiler card lists `NL_COMPILER_RECORDINGS_FILE`.
+  - Prompt capture copy calls masking best effort and names a bare run of digits as kept.
+  - Run posts `{ version }` from the button; a pending suite save makes the draft read-only, disables case buttons and withdraws Undo, and a failed save offers the last removal back if its toast was still showing when Save was pressed.
+  - The AI setup pass is stored per workspace the tab's calls go to, `currentSpace(orgs, active)` (the tab's pick, else the api's last used one), so a never-switched tab doesn't share the unscoped key; the old key stays for an install with no workspace list, the card waits for `/me/orgs`, and a 404 or 409 refusal clears the pass for that route only.
+  - Deferred: Unlink counting only configured providers needs `relay_unlink_identity` to learn the install's providers, a function change with its own decision.
+- **Why:** each page now acts on, and announces, the state the person sees.
+- **Trade-off:** the wrong-account invite still needs two steps (sign out, sign in) rather than one button, and the eval editor's fields stay focusable but read-only while saving.
+
+## D-3489 Console AI routes, AI usage windows, quorum votes, audit refusals and spec reads (#1623)
+- **Date:** 2026-12-17
+- **Context:** console pages acted on state that had moved on: the run key and default route took input while saving, a retired unsaved pick was still sent, route step problems stayed on a position after a reorder, a route save closed whichever editor was open, a gated change could not reach eval runs past the first page, the usage split read a later window end than the totals, the month forecast was cached across months, sub-cent gridlines all read $0, a quorum vote read as a finished approval, a late answer on the approval card could move a card opened since, the inbox hid approvals decided here from Decided, a refused org audit refetch kept its rows, and a slow spec file read overwrote typed text.
+- **Decision:**
+  - Replace run key ignores clicks while minting and reads Minting… or Replacing…; the default route select is disabled while it saves.
+  - An unsaved default pick no longer listed falls back to the saved route with a note; a retired saved default still shows.
+  - Reordering or removing route steps clears a step problem; Save checks again.
+  - Edit on another route does nothing while a route save is out, rather than tracking which editor a result belongs to; it carries `aria-disabled` meanwhile.
+  - The gate fields reuse `LoadOlderRuns` and `useLoadOlderRuns` from the eval pages, so focus moves to the base run select when the last page lands.
+  - The usage split sends `to` = the roll-up's `to`; the forecast query key carries the UTC month.
+  - Gridline labels allow as many decimals as the step needs, at most six.
+  - `outcomeText`, the approval card and the run inspector's callout check `response.status === 'pending'` before treating an approve as a decision.
+  - The inbox's sent set filters the Pending tab only.
+  - The org audit table, count and Load more render only without a refusal.
+  - Editing the spec text or clearing the file choice advances the read generation.
+  - The approval card ignores an answer for an approval other than the one open now (a ref read at answer time); a normal completion still opens the next one. The page was only safe because the shell keys its error boundary by route, which remounts it per address; the card no longer depends on that.
+  - Deferred: the integration mark `<img>` loads without `X-Relay-Workspace`, so a tab on a non-default workspace can show the default workspace's mark for a shared name; the fix needs a workspace-addressed mark URL or fetching the SVG through the api client, an api or design choice.
+- **Why:** each fix keys work to the state it was started from, as sibling pages already do.
+- **Trade-off:** Edit stays focusable but inert during a route save, announced only as unavailable; the forecast key follows the browser's UTC month, so a clock far off the server's reads a new month a little early or late.
+
+## D-3490 Console forms keep their answers and say what the server will do (#1623)
+- **Date:** 2026-12-17
+- **Context:** a batch of console defects: screens that asked the api for defaults different from what they showed, guidance that didn't match how the api checks a request, and forms that dropped a request's answer or a later edit.
+- **Decision:**
+  - The integration diff sends the `from` and `to` its pickers show, worked out once from the detail and the address.
+  - The inbound webhooks callout says vendor `signature_scheme` triggers check the vendor's header and need neither `X-Relay-Secret` nor the Standard Webhooks headers.
+  - The mark editor counts reading the chosen files as busy, and a failed read returns a field problem.
+  - `OpenRunSteps` renders the section's own `useSupportRun` result instead of subscribing again.
+  - `FormDialog` takes `busy`: Cancel is disabled and Escape is ignored while it is set; the operator suspend dialogs use it, and the limits editor's Cancel is disabled while a save runs.
+  - A successful API key revoke focuses that row's Audit history link.
+  - Knowledge base upload and create fields go read-only (the file input disabled) while their request runs.
+  - Editing the invite form clears a refusal, never a pending request.
+  - The domain steps on Sign-in and access name the organization owner, the only role Single sign-on lets claim and verify.
+  - Billing shows the hold's cutoff as date, time and UTC, switches to "read-only since" once the page was opened after it, drops the charge claim from the interval switch notice, and resets the redirect on a `pageshow` from the back/forward cache.
+  - Not reproduced: the "No limit" label for the two request limits (`noneLabel` already says "Install default", `apps/console/src/app/operator-limits.ts:97`); Checkout-return polling (failed reads already count toward the 12 polls, `apps/console/src/hooks/use-billing.ts:51`, and a return from Stripe is a full load with an empty cache).
+  - Deferred: paging knowledge base documents past the newest 200 needs a cursor on the documents route and its contract.
+- **Why:** each screen now acts on the values it shows and keeps a request's answer where the person can read it.
+- **Trade-off:** the hold state is judged by the browser's clock when the page opens, not reported by the api, so a skewed clock or a page left open across the cutoff can show the wrong state until reload; read-only fields mean a writer waits for an upload to finish before starting the next draft.
+
+## D-3501 Webhook settle lock order, acceptance and rollup races, schedule replays and retry policy pinning (#1624)
+- **Date:** 2026-12-17
+- **Context:** a batch of minor concurrency and boundary defects in the db repositories: a test case revision past the int range failed to bind, two webhook failures that disabled one endpoint could deadlock, purge could delete a delivery just redelivered, a concurrent acceptance already due for review was kept as covering the warning, a duplicate schedule occurrence wrote a `queued` event, a retry policy version could reach a run only from its second attempt, and two spend sweeps could both write rollups for one day.
+- **Decision:**
+  - `test-case-repository` compares the expected revision as `bigint`, so an out-of-range value misses the row and takes the existing conflict path.
+  - The worker's `succeeded`/`failed` lock the delivery's endpoint (`FOR NO KEY UPDATE`) before the delivery, endpoints before deliveries as the api's `update()` and redeliver take them; this replaces the opposite order D-3463 recorded.
+  - Purge repeats `state <> 'pending'` on the outer `DELETE`, so the row recheck after a lock wait skips a redelivered row.
+  - `accept` runs lapse cleanup again when the conflicting live row's review is at or before `at`, and returns `already_accepted` only for one whose review is still ahead (or has none); three attempts at most.
+  - A scheduled run insert skips an occurrence that already has a run with a `NOT EXISTS`, as child and failure handler inserts do, before the BEFORE INSERT trigger can write the event; the schedule's claim lock serializes fires, and the arbiter stays as the backstop.
+  - `retryPolicies.put` locks the workflow row `FOR UPDATE` before inserting; that conflicts with the key-share lock a run insert takes through its foreign key, and `created_at` is already `clock_timestamp()`, so a run is created either before the version (and never follows it) or after it commits (and follows it from its first attempt). No column records the selection.
+  - `rollUp` claims the day in `ai_spend_anomaly_days` in a CTE of the same statement and writes rollups only when the claim inserted, as the AI drift rollups do.
+  - Not reproduced, already fixed on main: the queue TTL recheck under the job lock (`queueTtlDue`, 29acb2f1a), the child waitpoint deadline on `clock_timestamp()` (602c72e8a), publish's If-Match under the lock (`revision_moved`, 902c7d7f3), the TOTP confirm consuming its pending set-up in the enabling transaction (`take`, 05f27fb23), and shredded keys in the worker resolvers (`keyOrShredded`, 7105511bb).
+- **Why:** each fix reuses a pattern a sibling path already has (the AI drift day claim, the child and handler `NOT EXISTS`, the api's endpoint-first lock order), and none needs a migration.
+- **Trade-off:** every webhook settle now takes the endpoint row lock, so settles for one endpoint serialize for their short transactions; a retry policy write briefly blocks run inserts for its workflow until it commits; a scheduled fire that races a manual insert of the same occurrence still relies on the arbiter, which could leave that event behind, though the scheduler never does this.
+
+## D-3502 Simulation bookings, price order in spend anomalies and seed publishing (#1624)
+- **Date:** 2026-12-17
+- **Context:** a batch of minor ledger and seeding defects: a live sandbox answer with an empty model failed the ledger's check and went unbooked, the anomaly rollup and classifier ordered prices by id rather than effective time, the trial org's pack and showcases committed in two transactions, a fresh seed id was never validated, `newWorkflowId` accepted inputs that made a short or wrapped id, and the worker presence times were a nested Kysely column type.
+- **Decision:**
+  - The simulation booking normalises the returned model with the engine's `boundedName`, falling back to the route, for both the insert and the price lookup, as a run's booking already does.
+  - The rollup takes, per group, the price id whose `ai_prices.effective_from` is latest (id breaking ties); `dailyMetrics` also returns that row's effective time, and the classifier compares effective times within the same top model. No schema change.
+  - `loadSeeds` splits into `prepareSeeds` (parse the definition with its fresh id, then publish validation) and `publishSeeds`; `seedDemoWorkflows` prepares both sets, each with its own validate options, then publishes them in one transaction, still insert-if-absent.
+  - `newWorkflowId` requires an integer time in [0, 2^48) and exactly ten random bytes, else `DomainError('invalid_argument')`.
+  - `worker_presence.started_at`/`seen_at` are `ColumnType<Date, Date | string | undefined, Date | string>`, so inserts may still omit them.
+  - Deferred: counting a simulation's route alias as a fallback needs the gateway's `fallback` flag stored on the ledger (a new column and migration, and a choice for run rows on a gateway route); using each workspace's effective session limits in `relay_expire_org_sessions` (0204) needs the settings precedence, including environment overrides, resolved in SQL or a new function signature.
+- **Why:** each fix brings a path in line with a sibling that already behaved (run bookings, booking's own price order, the single-transaction pack load), with the smallest change.
+- **Trade-off:** the rollup looks up each priced ledger row's `effective_from`, a primary-key read per row on one day's rows; a simulation answered by a model other than its route still counts toward the fallback share until the ledger carries the gateway's flag.
+
+## D-3507 OpenAPI import limits, diff precision and test case sends
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects in the OpenAPI importer, its version diff and the test case checker: path references escaped the operation cap, a later response's nonlocal `$ref` slipped past, a boolean subschema escaped the depth limit, strict Ajv refused `minContains: 0` without `maxContains`, the depth walk rescanned values YAML aliases share, deprecation beside a ref went unreported, large `multipleOf` ratios rounded to whole multiples, pinned steps counted as sends, and objects inside expected arrays compared by key order.
+- **Decision:**
+  - The operation cap counts candidates and path-reference skips together, checked while collecting.
+  - Every response's reference chain and the schemas under its `content` are read for a nonlocal `$ref` (only where `normalizeSchema` would read one, so `default` or `examples` data is not a reference), before the parameters, so an operation skipped for them can't hide one; other problems in a response that isn't the output still don't skip the operation.
+  - The schema depth guard runs before the boolean return.
+  - `minContains: 0` without `maxContains` gets `maxContains: Number.MAX_SAFE_INTEGER`, which keeps `contains` and its annotations for `unevaluatedItems` instead of dropping them.
+  - A parsed YAML spec, the only kind that can share values, gets its own depth walk that keeps each container's height in a `Map` and the walked path in a `Set`, both scoped to the call; JSON and the engine's shared `jsonDepthWithin` keep the plain stack walk, since a per-container memo made a dense 16 MB JSON spec several times slower. The byte count after it still counts every occurrence.
+  - The diff reports `deprecated` at the reference site only when neither the old side nor either target already carries it, so a deprecated def is reported once, under the def.
+  - `multipleOf` between safe integers uses `%`; a decimal ratio's slack is capped at 1e-6.
+  - `expect.sends` leaves out steps with `pinned: true`, in the sandbox checker and the console's saved case alike; an array compares objects inside it by keys and values.
+  - Not reproduced: order-sensitive security comparison (`securityKey` in `packages/engine/src/ports/operation-source.ts` already compares alternatives as sets, D-3499); a read-only `call_operation` in sends (already excluded through `READ_METHODS`, D-3470).
+  - Deferred: comparing a newly listed optional request property with the old object's `additionalProperties`. REQ-495 lists new optional request fields as not breaking, and the comparison would flag almost every such addition to an open object; that needs a product call.
+- **Why:** each fix makes the importer refuse or keep exactly what REQ-493 says, the diff report what changed where it changed, and the checker count only what a run tried.
+- **Trade-off:** the minContains rewrite adds a keyword the spec didn't write, so the first re-import of a spec with such a `contains` in params shows `maxContains` 9007199254740991 as a new, breaking upper bound against the version stored before this change (those operations couldn't compile then, so it is a one-time entry); a decimal `multipleOf` ratio past about 1e9 with float error over a millionth is now reported as a change rather than passed.
+
+## D-3510 Chaos visitor kills, ledger refresh, and CLI export, tail, discover, diff and Git-folder fixes
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects in the chaos demo and the `relay` CLI: a gate that never answered gave visitors a bare error, the order reset's ledger refresh could reuse a read already under way, export could write a bundle import refuses, tail slept past its timeout, discover called a typed map "any object", diff keyed nodes on a plain object, a workflows folder at the repository root gave git an empty pathspec, the merged pull request lookup read one page, a long workflow id broke the preview report, a huge diff overflowed the fence-length spread, and the example comment workflow let two runs for one pull request interleave.
+- **Decision:**
+  - The visitor kill route catches a rejected gate call and answers 502 `gate_failed` in the api's error shape, as for a gate that answers with a failure.
+  - `refresh()` waits out an in-flight ledger read and then starts its own, so the reset's final count is read after the last side effect.
+  - `relay export` refuses past 500 workflows (the bundle schema's own limit, now one constant) with exit 1 and no file, rather than splitting the bundle; it stops reading definitions at the 501st that would go in.
+  - `relay tail` sleeps at most until its deadline, then polls once more before timing out.
+  - `relay discover` prints a schema-valued `additionalProperties` as its type ("every field is string"), or "must match a schema" when it has no type; an empty schema stays "any object".
+  - The diff keys nodes with `Object.fromEntries` and reads only own properties, so `__proto__` and `constructor` ids are ordinary nodes.
+  - `pathspecOf` gives git `.` for the root and `directlyIn` treats a slash-free path as top level there; deploy-changed and preview share both.
+  - The merged pull request lookup reads pages of 100 until a short one, at most 10 pages; a longer list is a lookup failure, which deploys without a link.
+  - The preview report caps the workflow id at the same 2,000 characters as a diff line; it is shown nowhere in the comment.
+  - The longest backtick run is found in a loop instead of a `Math.max` spread.
+  - `relay-preview-comment.yml` gets a concurrency group on the head repository and branch with `cancel-in-progress: false`. GitHub cancels a waiting job whenever another queues, and previews finish out of push order, so a group alone could drop the newest preview (pushes A, B, C finishing A, C, B: B's job cancels C's, then A and B fail the head check). Each job therefore first looks up the pull request's current head and, when it has moved on, posts the newest completed preview run for that commit that kept a report (same head repository and branch), passing its commit to the Action's new `head-sha` input; the head check inside the job then decides. The last job queued always runs, so the newest preview is posted.
+  - Deferred: keeping the lease valid until the gate acts. The gate has no database access by design (REQ-491), so binding a kill to the lease needs a new gate contract.
+- **Why:** each fix keeps the existing contract and changes only the edge that broke it; the export limit and the pagination cap fail loudly rather than write or link something wrong.
+- **Trade-off:** a workspace over 500 workflows exports in named sets; a commit with more than 1,000 associated pull requests deploys without a link; a visitor's kill can still hit a worker that finished the run a moment before; a comment job makes up to three more GitHub API reads, and while the newest head's preview is still running a job for an older push posts nothing (that preview's own job posts it).
+
+## D-3511 CLI case sync and deleted workflows, MCP config and body timeouts, route retirement headroom
+- **Date:** 2026-12-17
+- **Context:** the CLI read any 404 from a workflow's versions, test case or Git link route as a server without that feature, so a workflow deleted mid-command could pass as success; one failing case or output stopped the rest of a sync; a failed recovery read was reported as a confirmed draft. The MCP server let a non-url value escape config validation as a bare `TypeError` and turned a body cut off at the deadline into a non-timeout error. A gateway route saved up to version 1000 could no longer be retired.
+- **Decision:**
+  - After such a 404 the CLI reads `GET /workflows/{id}` again (`workflow-gone.ts`); only a workflow still there means the route is missing, otherwise the workflow's own failure is raised (for `pull`, `diff` and `deploy` it reads as missing, so `pull` fails, `pull --all` skips it and goes on, and `deploy` creates it). This works for any server, not only ones whose 404 text names a missing route.
+  - Case pull and deploy name a case whose file can't be read or written, or whose request is refused or cut off, and go on with the others before exiting 1; `pull --all` likewise goes on after a definition the disk refuses.
+  - Deploy names a `relay/tests/<id>` folder whose plain id is longer than the 100 characters a tests folder takes, instead of skipping it; pull already named such cases. The 100-character rule itself is kept.
+  - A recovery read that fails after a failed publish reports the serving state as unknown; the draft message is kept for a state read back.
+  - The MCP config refinements use `URL.parse`, and a body read that fails after the request deadline is `api_timeout`; malformed JSON stays `api_invalid_response`.
+  - A route save stops at version 999, keeping version 1000 for a retirement; no migration, the table's 1 to 1000 check is unchanged.
+  - Not changed: the half-built-schema message in Prism migration 0012 (it shipped in v2.0.0 and its checksum is pinned; a repair note needs its own change), and `set_run_key`'s takeover guard, since no provisioning path can create an operator key named `run:<workspace>` (pack key ids exclude `:`, and the demo and BYOK ids are fixed).
+- **Why:** each failure is reported where it happens, and a success is only reported when the server confirmed it.
+- **Trade-off:** a 404 on those routes costs one extra read of the workflow, and a route now holds at most 999 live versions. A route some save already took to a live version 1000 before this change still can't be retired (the check rules out 1001); its repair is an operator-run change that widens `prism.workspace_routes`' version check by one so the retirement fits.
+
+## D-3512 Prism-lite upstream parsing, config bounds and key routes (#1626)
+- **Date:** 2026-12-17
+- **Context:** a batch of minor prism-lite defects: built-in upstream replies and streams read looser than the OpenAI and SSE rules, config accepted values the clients or the image could not use, and the key route pattern was narrower than a connection's model names.
+- **Decision:**
+  - The built-in client classifies a refusal from its status and cancels the body unread; a 200 fails over as `unavailable` unless it matches the `Completion` shape provider connections already used (at least one choice with string or null `message.content`, no `error`), now one schema shared by both clients. `interpretCompletion` itself is unchanged.
+  - The SSE reader takes any CRLF, LF or CR ending followed by a blank line as an event end, never reading CR+LF as two lines; the last `event:` field names a block; a partial block at EOF is dropped, so a `[DONE]` without its blank line is "ended without [DONE]".
+  - The Bearer scheme is matched case-insensitively. A step key longer than 200 characters keeps its call phase but is marked not replayable (`replayable: false` on the request), so it never replays rather than truncating into a key another step could share, and its repair call still stays out of the exact-match cache; the log still keeps 200 characters.
+  - Provider URLs are checked on the parsed path with no `?` or `#`, and lose a trailing slash. `PRISM_PORT` must be 1 to 5 decimal digits.
+  - The embedder's model name adds 12 hex of the vocab hash and the token limit, so cached vectors made with other preprocessing never match.
+  - The startup migration check also needs the 0026 `workspace_id` columns and names 0026 in its error.
+  - The key route pattern allows `@` in the model part in the contract, the service, the console form and `prism.mint_external_key`, replaced by migration 0030 with only the pattern changed and `SET LOCAL lock_timeout = '5s'` as in 0028 and 0029. With external keys on, startup checks the mint function's source for the widened pattern and names 0030 if it is missing, rather than failing an `@` mint with a 500.
+  - Not reproduced: `PRISM_SWEEP_MS` and `PRISM_ATTEMPT_TIMEOUT_MS` are already bounded to 2147483647 (`MAX_TIMER_MS`).
+- **Why:** each fix keeps the existing failover, replay and grant shapes and changes only the value or step that was wrong.
+- **Trade-off:** a provider that ends a stream with `data: [DONE]` and no blank line now fails the stream; existing semantic cache rows stop matching once and refill under the new model name; a step key over 200 characters loses replay instead of being refused.
+
 ## D-3590 Sign-up's Turnstile check pins the hostname and a `signup` action
 - **Date:** 2026-12-17
 - **Context:** the verifier could check the hostname siteverify reports, but the api never passed one, and the widget set no action. A Turnstile widget can list several hostnames, and one site key can sit behind more than one form, so a token solved elsewhere on the same widget passed sign-up's check.

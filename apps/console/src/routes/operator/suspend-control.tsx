@@ -87,6 +87,7 @@ export function SuspendControl(props: { org: OperatorOrg }): JSX.Element {
         description="Its manual triggers, webhooks, workflow schedules and re-runs are refused until you unsuspend it, and a due eval schedule queues a run that waits. Runs already going finish. The reason is recorded in its audit log."
         submit="Suspend organization"
         submitDisabled={change.isPending}
+        busy={change.isPending}
         returnFocus
         onCancel={close}
         onSubmit={() => {
@@ -132,6 +133,7 @@ export function SuspendControl(props: { org: OperatorOrg }): JSX.Element {
         description="Its triggers, webhooks and schedules start runs again at once."
         submit="Unsuspend organization"
         submitDisabled={change.isPending}
+        busy={change.isPending}
         returnFocus
         onCancel={close}
         onSubmit={() => {

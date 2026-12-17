@@ -396,6 +396,42 @@ describe('v3 sign-up (REQ-720)', () => {
       screen.getByRole('button', { name: `Resend in ${String(RESEND_COOLDOWN_S)} s` }),
     ).toBeInTheDocument();
   });
+  it('REQ-720, REQ-732: the inbox page takes focus, and Change it reopens the form with the invite', async () => {
+    const user = userEvent.setup();
+    await open(`#/signup?invite=${INVITE}`, {
+      'GET /auth/options': () => json(200, { ...OPTIONS, signup: false }),
+      'POST /signup': () => json(202, { status: 'verification_sent' }),
+    });
+    await user.type(await screen.findByLabelText('Full name'), 'Grace');
+    await user.type(screen.getByLabelText('Work email'), 'grace@acme.io');
+    await user.type(screen.getByLabelText('Password'), 'a long enough phrase');
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(await screen.findByRole('heading', { name: 'Check your inbox' })).toHaveFocus();
+    await user.click(screen.getByRole('link', { name: 'Change it' }));
+    await screen.findByRole('heading', { name: 'Create your Relay account' });
+    expect(screen.getByRole('link', { name: 'Continue with Google' })).toHaveAttribute(
+      'href',
+      `/auth/google/start?intent=signup&terms=2026-12-01&invite=${INVITE}`,
+    );
+  });
+
+  it('REQ-720: Change it brings back the name and address with focus on the address', async () => {
+    const user = userEvent.setup();
+    await open('#/signup', {
+      'GET /auth/options': () => json(200, OPTIONS),
+      'POST /signup': () => json(202, { status: 'verification_sent' }),
+    });
+    await user.type(await screen.findByLabelText('Full name'), 'Grace');
+    await user.type(screen.getByLabelText('Work email'), 'grace@acme.io');
+    await user.type(screen.getByLabelText('Password'), 'a long enough phrase');
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    await user.click(await screen.findByRole('link', { name: 'Change it' }));
+    expect(await screen.findByLabelText('Work email')).toHaveFocus();
+    expect(screen.getByLabelText('Work email')).toHaveValue('grace@acme.io');
+    expect(screen.getByLabelText('Full name')).toHaveValue('Grace');
+  });
 });
 
 describe('v3 provider sign-up (REQ-722)', () => {
@@ -552,6 +588,27 @@ describe('v3 password reset (REQ-723)', () => {
     );
     expect(screen.getByRole('status')).toHaveTextContent('expires in 1 hour');
     expect(view.calls).toHaveLength(1);
+  });
+
+  it('REQ-723: the sent page names the address the link went to, not one typed while it was sending', async () => {
+    const user = userEvent.setup();
+    let answer: (r: Response) => void = () => undefined;
+    await open('#/reset', {
+      'POST /auth/reset': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const field = await screen.findByLabelText('Email');
+    await user.type(field, 'first@example.com');
+    await user.click(screen.getByRole('button', { name: 'Send reset link' }));
+    await user.clear(field);
+    await user.type(field, 'second@example.com');
+    answer(json(202, null));
+    await screen.findByRole('heading', { name: 'Check your email' });
+    expect(screen.getByText(/has an account, a reset link is on its way/)).toHaveTextContent(
+      'If first@example.com has an account',
+    );
   });
 
   it('REQ-723: reset shows a three-step progress with the current step marked', async () => {

@@ -41,6 +41,12 @@ describe('contract input bounds', () => {
     ).toBe(false);
   });
 
+  it('REQ-423: a gateway key route takes a model with an @ version, as a connection serves it', () => {
+    const input = { label: 'l', rpm_limit: 10, monthly_budget_micros: '0' };
+    expect(GatewayKeyInput.safeParse({ ...input, routes: ['conn/chat@v1'] }).success).toBe(true);
+    expect(GatewayKeyInput.safeParse({ ...input, routes: ['conn@x/chat'] }).success).toBe(false);
+  });
+
   it('REQ-267: an erasure subject with an unpaired surrogate is refused; a pair is kept', () => {
     expect(SubjectErasureRequest.safeParse({ subject: 'a\ud800b', confirm: true }).success).toBe(
       false,

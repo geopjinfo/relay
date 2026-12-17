@@ -180,13 +180,15 @@ export function useRunCounts(from: string | null): UseQueryResult<Stats> {
   });
 }
 
-/** The version a run executes and the one serving now (REQ-374); read once per run page. */
+/** The version a run executes and the one serving now (REQ-374); read once per run page visit. */
 export function useRunVersion(runId: string): UseQueryResult<RunVersion> {
   const { client } = useApi();
   return useQuery({
     queryKey: queryKeys.runVersion(runId),
     queryFn: ({ signal }) => getRunVersion(client, runId, signal),
     staleTime: Infinity,
+    // Stale only while the page stays open: a publish elsewhere must show on the next visit.
+    refetchOnMount: 'always',
     retry: false,
   });
 }

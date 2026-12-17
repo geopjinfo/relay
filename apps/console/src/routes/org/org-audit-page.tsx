@@ -194,6 +194,7 @@ export function OrgAuditPage(): JSX.Element {
         title="Events"
         flush
         actions={
+          refusal === null &&
           history.events.length > 0 && (
             <span className="text-sm text-fg-subtle">
               {history.events.length.toLocaleString('en-US')} loaded
@@ -220,7 +221,8 @@ export function OrgAuditPage(): JSX.Element {
             </EmptyState>
           </div>
         )}
-        {history.events.length > 0 && (
+        {/* A refused refetch keeps its last rows in the cache; the refusal replaces them. */}
+        {refusal === null && history.events.length > 0 && (
           <AuditTable
             events={history.events}
             caption="Org audit events, newest first"
@@ -236,7 +238,7 @@ export function OrgAuditPage(): JSX.Element {
             <ErrorBanner error={history.loadMoreError} />
           </div>
         )}
-        {history.hasMore && (
+        {refusal === null && history.hasMore && (
           <div className={`border-t border-border ${PANEL_PAD}`}>
             <Button variant="secondary" onClick={history.loadMore} disabled={history.loadingMore}>
               {history.loadingMore ? 'Loading more...' : 'Load more'}

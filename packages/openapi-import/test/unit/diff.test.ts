@@ -578,6 +578,39 @@ describe('createOperationDiffer keyword coverage', () => {
     // A decimal ratio that floats can't hold exactly, and one too large to say anything.
     expect([await m(0.3, 0.1, 'params'), await m(0.3, 0.1, 'output')]).toEqual([false, true]);
     expect([await m(1e20, 3, 'params'), await m(1e20, 3, 'output')]).toEqual([true, true]);
+    // A half step on a large ratio is not a whole multiple: 1000000001 is no multiple of 2.
+    expect([await m(1000000001, 2, 'params'), await m(1000000001, 2, 'output')]).toEqual([
+      true,
+      true,
+    ]);
+    expect([
+      await m(3, 3000000000000003, 'params'),
+      await m(3, 3000000000000003, 'output'),
+    ]).toEqual([true, false]);
+  });
+
+  it('REQ-495: deprecation added beside an unchanged ref is reported at the reference', async () => {
+    const defs = { before: { Order: { type: 'object' } }, after: { Order: { type: 'object' } } };
+    const ref = { $ref: '#/$defs/Order' };
+    expect(await changes(ref, { ...ref, deprecated: true }, 'output', defs)).toEqual([
+      ['deprecated', false, 'the whole value is now deprecated'],
+    ]);
+    expect(
+      await changes(
+        { type: 'object', properties: { order: ref } },
+        { type: 'object', properties: { order: { ...ref, deprecated: true } } },
+        'params',
+        defs,
+      ),
+    ).toEqual([['deprecated', false, 'order is now deprecated']]);
+    // The def itself deprecated is still reported once, under the def.
+    const deprecatedDef = { ...defs, after: { Order: { type: 'object', deprecated: true } } };
+    expect(await changes(ref, { ...ref, deprecated: true }, 'output', deprecatedDef)).toEqual([
+      ['deprecated', false, 'Order is now deprecated'],
+    ]);
+    expect(
+      await changes({ ...ref, deprecated: true }, { ...ref, deprecated: true }, 'output', defs),
+    ).toEqual([]);
   });
 
   it('REQ-495: a required name with no property schema that is dropped breaks what a step reads', async () => {

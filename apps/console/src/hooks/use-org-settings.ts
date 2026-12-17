@@ -473,10 +473,11 @@ export function useSlugState(
     const timer = window.setTimeout(() => {
       checkSlug(client, kind, slug, orgSlug, abort.signal).then(
         (check) => {
-          setRemote({ slug, taken: check.reason === 'taken' });
+          if (!abort.signal.aborted) setRemote({ slug, taken: check.reason === 'taken' });
         },
         () => {
-          setRemote({ slug, taken: false });
+          // A check cut short by more typing says nothing about this slug.
+          if (!abort.signal.aborted) setRemote({ slug, taken: false });
         },
       );
     }, 300);
