@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { ApiError } from '../api/api-fetch.js';
 import { markFreshSignIn } from '../app/fresh-sign-in.js';
+import { rememberChatLink } from '../app/pending-chat-link.js';
 import { pendingInvite, rememberInvite } from '../app/pending-invite.js';
 import { Button, buttonClass } from '../components/button.js';
 import { ICON, Shield } from '../components/icons.js';
@@ -290,6 +291,7 @@ export function SignInPage(props: {
               href={OIDC_START_PATH}
               onClick={() => {
                 markFreshSignIn(true);
+                rememberChatLink();
               }}
             >
               <Shield {...ICON} />
@@ -297,7 +299,14 @@ export function SignInPage(props: {
             </a>
           )}
           {props.methods.saml === true && (
-            <a className={buttonClass('ghost', 'w-full')} href={SAML_START_PATH}>
+            <a
+              className={buttonClass('ghost', 'w-full')}
+              href={SAML_START_PATH}
+              onClick={() => {
+                markFreshSignIn(true);
+                rememberChatLink();
+              }}
+            >
               <Shield {...ICON} />
               Sign in with SAML
             </a>

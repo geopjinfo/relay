@@ -152,7 +152,9 @@ describe('v3 usage and limits (REQ-755)', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('At the limit, no new workflow can be made.')).toBeInTheDocument();
     expect(
-      screen.getByText("Shown for reference; storage isn't held to the limit yet."),
+      screen.getByText(
+        'At the limit, new samples and knowledge-base documents are refused until some are deleted or the plan grows.',
+      ),
     ).toBeInTheDocument();
   });
 
@@ -499,7 +501,9 @@ describe('v3 org two-step for members (REQ-725, D-3237)', () => {
     const ask = await screen.findByRole('alertdialog', {
       name: 'Stop requiring two-step for members?',
     });
-    expect(within(ask).getByText('Members can sign in with a password alone.')).toBeInTheDocument();
+    expect(ask).toHaveTextContent(
+      "This organization will no longer require two-step for members. Other sign-in rules, such as single sign-on or another organization's two-step rule, still apply.",
+    );
     expect(view.calls.some((c) => c.method === 'PUT')).toBe(false);
     await user.click(within(ask).getByRole('button', { name: 'Turn off' }));
     await waitFor(() => {
@@ -509,6 +513,19 @@ describe('v3 org two-step for members (REQ-725, D-3237)', () => {
     expect(put?.path).toBe('/orgs/acme/two-step');
     expect(body(view.calls, 'PUT')).toEqual({ requireMemberTotp: false });
     expect(await axeViolations(document.body)).toEqual([]);
+  });
+
+  it('REQ-725: with the rule off, an admin reads that only this organization stops asking', async () => {
+    open('access', {
+      ...routes('admin'),
+      'GET /orgs/acme/two-step': () => json(200, { requireMemberTotp: false }),
+    });
+    await pageHeading('Sign-in and access');
+    const card = await screen.findByRole('region', { name: 'Two-step for members' });
+    expect(
+      await within(card).findByText(/This organization doesn’t require two-step for members\./),
+    ).toBeInTheDocument();
+    expect(card).not.toHaveTextContent('password alone');
   });
 
   it('REQ-725: backing out of the confirm leaves two-step on and sends nothing', async () => {
