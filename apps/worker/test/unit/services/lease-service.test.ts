@@ -97,6 +97,17 @@ describe('lease service with concurrency keys', () => {
     ]);
   });
 
+  it('REQ-264: a batch that keeps reclaiming the same run still stops after limit claims', async () => {
+    const version = (leaseVersion: number): ClaimOutcome => ({
+      ...claimed('a'),
+      lease: { runId: 'a', leaseVersion, owner: 'w1', leaseMs: 10_000, reclaimed: true },
+    });
+    const { uow, claimKeyed } = fakeUow([version(1), version(2), version(3), claimed('b')]);
+    const leases = createLeaseService(uow, { ...keyed, concurrencyKeys: true }, { log: silent });
+    expect((await leases.claimMany(2)).map((l) => [l.runId, l.leaseVersion])).toEqual([['a', 2]]);
+    expect(claimKeyed).toHaveBeenCalledTimes(2);
+  });
+
   it('REQ-264: with the flag off the worker claims with claimNext only', async () => {
     const { uow, claimKeyed, claimNext } = fakeUow([]);
     const leases = createLeaseService(uow, keyed, { log: silent });
