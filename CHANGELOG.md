@@ -5,6 +5,12 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Fixed
+- A 401 from a proxy in front of the api no longer signs the console out or forgets its token; only Relay's own `unauthorized` answer does (REQ-038, D-3475, #1623).
+- Console calls that wait on the api's slower work no longer give up before the api does: a route test in AI setup, an own-key compile with both repair rounds, and an OpenAPI import from a URL, which also rereads the integration after a timeout in case it was saved (REQ-426, REQ-653, REQ-493, D-3475, #1623).
+- The operator's grant history pages past the newest 50 grants with Load older grants (REQ-781, D-3475, #1623).
+- An add-on provider key entered in a tab that refuses to store it is the key the add-ons use, not an older stored one (REQ-653, D-3475, #1623).
+
 ## [v2.0.3] - 2026-12-17
 
 ### Changed

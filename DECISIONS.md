@@ -10731,3 +10731,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the same split as D-3432: the 20 test proofs by `pnpm proof:update` on the cut commit `4fd3f55e`; the graded gate and `req:coverage --strict` on `99e75959`, the v2.0.3 code one commit before the cut; the ignores-key drill on `4fd3f55e` against the loopback stand-in. All dated 2026-12-17.
 - **Why:** D-3432's reasons still hold, and one recipe per release keeps the published dates and commits comparable.
 - **Trade-off:** as in D-3432, the gate record names a commit one before the tag, and the Stripe row keeps its 2026-12-09 run.
+
+## D-3475 Console auth, timeouts and paging follow what the api actually sends
+- **Date:** 2026-12-17
+- **Context:** several console calls assumed more than the api promises: any 401 ended the token or cookie session, four calls kept a deadline shorter than the api's own budget, the grant history read one page, and the provider key store read storage after storage had refused the write.
+- **Decision:**
+  - A 401 clears the token or ends the cookie session only when its body is the contract's `unauthorized` error, as `openRunEvents` already required; any other 401 is a plain request error.
+  - Route tests wait 45 s (the api's 35 s gateway budget plus room).
+  - Own-key compile waits 3 x 120 s + 10 s, the largest `RELAY_BYOK_TIMEOUT_MS` for a first answer and two repairs; chat keeps 130 s.
+  - OpenAPI imports wait 40 s (15 s fetch plus 15 s importer thread); a timeout invalidates the integration and the list, since the import may have been stored.
+  - The grant history is an infinite query on `next_cursor` with a Load older grants button.
+  - The provider key store switches to memory-only after a refused write and removes any older stored copy.
+  - Deferred: a workflow id of `.` or `..` can't be addressed by path, since browsers fold `%2E` too, so it needs the api to refuse such ids. Builder presence per visit and per tab needs a visit id in the contract and the presence table.
+- **Why:** the console can't read the api's settings (SAD 5.3), so each deadline is the largest the api can use, and only the contract's own error code says a credential failed.
+- **Trade-off:** a compile that the api has really lost now spins for up to six minutes before the console says so.
