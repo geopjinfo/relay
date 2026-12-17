@@ -120,8 +120,13 @@ export function currentSpace(
       if (workspace) return { org, workspace };
     }
   }
-  const org = orgs.orgs.find((o) => o.id === orgs.last_used?.org_id) ?? orgs.orgs[0];
-  return org ? { org, workspace: org.workspaces.find(live) ?? null } : null;
+  const lead = orgs.orgs.find((o) => o.id === orgs.last_used?.org_id) ?? orgs.orgs[0];
+  // Headerless calls go to a live workspace, so an org with none can't be where they land.
+  for (const org of lead ? [lead, ...orgs.orgs] : []) {
+    const workspace = org.workspaces.find(live);
+    if (workspace) return { org, workspace };
+  }
+  return lead ? { org: lead, workspace: null } : null;
 }
 
 /** The org the console is in, by its slug (REQ-731). */
