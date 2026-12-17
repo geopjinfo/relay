@@ -1247,6 +1247,32 @@ it('REQ-223: a secret file preserves line endings and clears after submission', 
   expect(document.body).not.toHaveTextContent('second');
 });
 
+it('REQ-223: the secret fields stay locked while a save is in flight, and unlock if it fails', async () => {
+  const user = userEvent.setup();
+  let answer: (r: Response) => void = () => undefined;
+  renderSignedIn({
+    hash: '#/settings/secrets',
+    routes: {
+      'GET /secrets': () => json(200, { secrets: [] }),
+      'PUT /secrets/DEPLOY': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    },
+  });
+  await user.click(await screen.findByRole('button', { name: 'Add secret' }));
+  await user.type(await screen.findByLabelText('Secret name'), 'DEPLOY');
+  await user.type(screen.getByLabelText('Secret value'), 'token');
+  await user.click(screen.getByRole('button', { name: 'Save secret version' }));
+  const fields = ['Secret name', 'Secret value', 'Secret file'].map((l) =>
+    screen.getByLabelText(l),
+  );
+  for (const field of fields) expect(field).toBeDisabled();
+  answer(apiError(403, 'forbidden', 'Admin required'));
+  expect(await screen.findByText(/Could not save the secret version/)).toBeInTheDocument();
+  for (const field of fields) expect(field).toBeEnabled();
+});
+
 it.each(['copy', 'dismiss', 'navigate', 'pagehide'] as const)(
   'REQ-252: a blocked clipboard write allows manual signing-secret copy and discards it on %s',
   async (action) => {
