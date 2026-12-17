@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-16 -->
+<!-- doc: vetted 2026-12-17 -->
 <p align="center">
   <img alt="Relay: automate the work that can't go wrong twice" src="docs/assets/banner.svg" width="100%">
 </p>
@@ -137,7 +137,7 @@ It's a pnpm TypeScript monorepo on Postgres 16. The graded core is `apps/api` (F
   <img alt="0 duplicate effects after a live kill -9 drill, 28 of 28 pack smoke checks" src="docs/assets/stats-light.svg" width="50%">
 </picture>
 
-318 of 318 Must Have requirements have a test (`pnpm req:coverage --strict`). The numbers come from the graded gate run on core compose for v2.0.2, in [verification report section 11](docs/verification-report.md#11-published-proof-gate-run-req-484). [Proof](docs/proof.md#claim-readme-stats)
+318 of 318 Must Have requirements have a test (`pnpm req:coverage --strict`). The numbers come from the graded gate run on core compose for v2.0.3, in [verification report section 11](docs/verification-report.md#11-published-proof-gate-run-req-484). [Proof](docs/proof.md#claim-readme-stats)
 
 ## How a run moves
 
@@ -510,8 +510,8 @@ The numbers the [landing page](apps/site/index.html) publishes, each with the da
 |---|---|---|---|---|---|
 | Runs finished a second when every run makes one 200 ms outside call | 50 runs/s sustained, 53.1 runs/s peak | 2026-12-01 | [`3d0098ef`](https://github.com/geopjinfo/relay/commit/3d0098ef) | `RELAY_DEMO_TOKEN=... pnpm load --scenario 5 --url http://127.0.0.1:8080,http://127.0.0.1:8081 --stages 20,35,50,65 --stage-seconds 30 --latency-ms 200` | [E-013](EXPERIMENTS.md#e-013-saturation-with-injected-upstream-latency-where-throughput-stops-growing) |
 | Runs finished a second at 10 workers, same 200 ms outside call | 81 to 85 runs/s peak, 0 duplicates in 19,726 runs | 2026-12-07 | [`77d63678`](https://github.com/geopjinfo/relay/commit/77d63678) | `pnpm bench:scale --streams 0` | [E-024](EXPERIMENTS.md#e-024-scale-benchmark-postgres-against-redis-adapters-at-1-3-and-10-workers-req-588) |
-| Duplicate side effects in the graded gate: smoke test, a live kill -9 and two workers | 0 duplicates in 32 sends | 2026-12-16 | [`4feefdca`](https://github.com/geopjinfo/relay/commit/4feefdca) | `pnpm gate:graded` | [Verification report, section 11](docs/verification-report.md#11-published-proof-gate-run-req-484) |
-| Repeats after kill -9 against a receiver that ignores Idempotency-Key | 10 repeats from 10 kills | 2026-12-16 | [`1413bb94`](https://github.com/geopjinfo/relay/commit/1413bb94) | `STRIPE_DRILL_TARGET=stand-in RELAY_DRILL_ROUNDS=10 pnpm drill:real-api` | [E-025](EXPERIMENTS.md#e-025-duplicates-after-kill--9-against-real-targets-req-483) |
+| Duplicate side effects in the graded gate: smoke test, a live kill -9 and two workers | 0 duplicates in 32 sends | 2026-12-17 | [`99e75959`](https://github.com/geopjinfo/relay/commit/99e75959) | `pnpm gate:graded` | [Verification report, section 11](docs/verification-report.md#11-published-proof-gate-run-req-484) |
+| Repeats after kill -9 against a receiver that ignores Idempotency-Key | 10 repeats from 10 kills | 2026-12-17 | [`4fd3f55e`](https://github.com/geopjinfo/relay/commit/4fd3f55e) | `STRIPE_DRILL_TARGET=stand-in RELAY_DRILL_ROUNDS=10 pnpm drill:real-api` | [E-025](EXPERIMENTS.md#e-025-duplicates-after-kill--9-against-real-targets-req-483) |
 | Repeats after kill -9 against Stripe test mode, which honours Idempotency-Key | 0 repeats from 10 kills | 2026-12-09 | [`72b2e58f`](https://github.com/geopjinfo/relay/commit/72b2e58f) | `STRIPE_TEST_SECRET_KEY=sk_test_... RELAY_DRILL_ROUNDS=10 pnpm drill:real-api` | [E-025](EXPERIMENTS.md#e-025-duplicates-after-kill--9-against-real-targets-req-483) |
 
 What each one doesn't show:

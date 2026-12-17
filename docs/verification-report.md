@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-16 -->
+<!-- doc: vetted 2026-12-17 -->
 # Relay verification report
 
 Results of the pack's verification, in the order [EVALUATION_GUIDE.md](../pack/docs/EVALUATION_GUIDE.md) "What to Include in Your Verification Report" lists them. The REQs each part proves are in [traceability.md section 4](traceability.md#4-reverse-map-what-gets-graded-or-checked-and-which-reqs-it-proves).
@@ -576,11 +576,11 @@ The int files above: 7 files, 77 passed.
 
 ## 11. Published proof gate run (REQ-484)
 
-The duplicate count the landing page and the README publish, recorded for v2.0.2. Main at `4feefdca` in a fresh `git worktree`, started 2026-12-16 01:25 UTC, the full `pnpm gate:graded`: `test:graded` first (1306 files, 12365 tests passed, 1 skipped, 1540 s), then a fresh volume, images built from that commit, core compose under the graded profile with the pack's mock world. Excerpt of the output; the test run, the smoke test's per-check lines and the repeated results block are left out.
+The duplicate count the landing page and the README publish, recorded for v2.0.3. Main at `99e75959` in a clean `git worktree`, started 2026-12-17 06:28 UTC, the full `pnpm gate:graded`: `test:graded` first (1325 files, 12646 tests passed, 1 skipped, 2008 s), then a fresh volume, images built from that commit, core compose under the graded profile with the pack's mock world. Excerpt of the output; the test run, the smoke test's per-check lines and the repeated results block are left out.
 
 ```text
- Test Files  1306 passed (1306)
-      Tests  12365 passed | 1 skipped (12366)
+ Test Files  1325 passed (1325)
+      Tests  12646 passed | 1 skipped (12647)
 
 ==> gate: stack, smoke and duplication check
   28 passed, 0 warnings, 0 failed
@@ -598,7 +598,7 @@ gate drills
 gate:graded passed
 ```
 
-32 sends across the smoke test, the kill drill and the two-worker run, 0 duplicates. The smoke test passed 28 of 28. The schedule drill is skipped under graded by design, and this gate has no kill with a call in flight; section 2 and E-025 cover that window. On the same tree `pnpm req:coverage --strict` reported `Must Have: 318, covered: 318`. The release commit after `4feefdca` changes only CHANGELOG.md, so the gate ran on the commit before it: the published-proof check counts proofs older than the last release date, which the dated release section would otherwise fail on its own gate. The fresh-clone timing was not repeated; the last one is section 12's 168 s on 2026-12-09.
+32 sends across the smoke test, the kill drill and the two-worker run, 0 duplicates. The smoke test passed 28 of 28. The schedule drill is skipped under graded by design, and this gate has no kill with a call in flight; section 2 and E-025 cover that window. On the same tree `pnpm req:coverage --strict` reported `Must Have: 318, covered: 318`. The release commit after `99e75959` changes only CHANGELOG.md, so the gate ran on the commit before it: the published-proof check counts proofs older than the last release date, which the dated release section would otherwise fail on its own gate. The fresh-clone timing was not repeated; the last one is section 12's 168 s on 2026-12-09.
 
 ## 12. Final deliverable run (2026-12-09)
 

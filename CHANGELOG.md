@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-16 -->
+<!-- doc: vetted 2026-12-17 -->
 # Changelog
 
 All notable changes are listed here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [SemVer](https://semver.org/).
@@ -6,6 +6,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ## [v2.0.3] - 2026-12-17
+
+### Changed
+- The published proof is re-recorded for v2.0.3 (REQ-484, REQ-594, D-3462, no issue): the gate's duplicate count (0 in 32 sends) and the Must Have coverage (318 of 318) come from the 2026-12-17 graded gate run on `99e75959` (verification report section 11), the ignores-key drill (10 repeats from 10 kills) from 2026-12-17 on `4fd3f55e` against the stand-in (E-025), and the 20 test proofs from `4fd3f55e`.
 
 ### Fixed
 - Backup, restore and drill scripts (REQ-272, REQ-205, REQ-719, REQ-652, REQ-275, REQ-641, REQ-575, REQ-269, REQ-490, REQ-485, REQ-204, D-3461, #1628): `db:pitr` checks WAL continuity on the timeline recovery follows, so an old timeline's segment can no longer hide a gap after an earlier restore, and the base it takes after a restore stops on a failed checksum write instead of being published; `db:restore` creates the `relay_demo_mock` role before importing a dump; `demo:history` moves a scheduled run's occurrence with its copy instead of failing on the occurrence key; `pnpm load` keeps the settle within `--settle-seconds`; the drills send the demo token, webhook secret or visitor token only over https or to loopback, and the keyed and intake-hold drills only to their own stack's api; the scale and takeover drills read `COMPOSE_FILE` from `.env` and run SQL, scaling and cleanup on one file selection; the takeover drill reports a reclaim with no logged cause as unclassified rather than a lease lapse, fails when worker logs can't be read, times takeover and lease left from the same kill boundary and restores every CPU cap to its own setting; a licence expression keeps its parentheses; and the test-id pin readers accept CRLF files.

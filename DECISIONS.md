@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-16 -->
+<!-- doc: vetted 2026-12-17 -->
 # Decisions
 
 Short entries, newest last. Larger choices get an ADR in `docs/adr/` and a one-line entry here. An entry is never edited after it's accepted. Supersede it with a new one.
@@ -10724,3 +10724,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** each check sits where the behaviour is decided, and a drill cannot import `@relay/engine` without a build, so the rule is restated with a test that every URL it accepts the engine accepts too.
 - **Alternatives:** importing the engine's rule from its build output (rejected: a drill would then need `pnpm build` first); requiring explicit `-f` flags in the SQL helper (rejected: pinning `COMPOSE_FILE` reaches every helper and the cleanup without changing their signatures); clearing `scheduled_for` on copied scheduled runs (rejected: `runs_scheduled_for_check` ties it to the schedule trigger type).
 - **Trade-off:** the gap check assumes 16 MB segments, as `pos` already did. A reclaim whose cause the worker did not log, such as a hand-back whose commit reply was lost, now shows as unclassified instead of being guessed. The two restore design notes in #1628 (a writer outside the stopped services, and phase reporting after an interrupt) are not changed here.
+
+## D-3462 The v2.0.3 published proof follows D-3432
+- **Date:** 2026-12-17
+- **Context:** cutting `[v2.0.3] - 2026-12-17` makes every 2026-12-16 proof stale under REQ-594, the same as the v2.0.2 cut (D-3432).
+- **Decision:** the same split as D-3432: the 20 test proofs by `pnpm proof:update` on the cut commit `4fd3f55e`; the graded gate and `req:coverage --strict` on `99e75959`, the v2.0.3 code one commit before the cut; the ignores-key drill on `4fd3f55e` against the loopback stand-in. All dated 2026-12-17.
+- **Why:** D-3432's reasons still hold, and one recipe per release keeps the published dates and commits comparable.
+- **Trade-off:** as in D-3432, the gate record names a commit one before the tag, and the Stripe row keeps its 2026-12-09 run.
