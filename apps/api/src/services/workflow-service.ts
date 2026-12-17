@@ -1088,10 +1088,14 @@ export function createWorkflowService(deps: {
           wf.publishedVersion === null
             ? null
             : await repos.workflows.getVersion(id, wf.publishedVersion);
+        // The version holds the prompt text the draft's references name, so compare frozen forms.
+        const frozen = serving === null ? null : await freezePrompts(repos, wf.definition);
         return ok({
           workflow: wf,
           draftChanged:
-            serving === null || canonicalJson(serving.definition) !== canonicalJson(wf.definition),
+            serving === null ||
+            frozen?.ok !== true ||
+            canonicalJson(serving.definition) !== canonicalJson(frozen.value),
           versions: list.versions,
           nextBefore: list.nextBefore,
         });
