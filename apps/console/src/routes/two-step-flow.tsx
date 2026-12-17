@@ -114,6 +114,8 @@ export function useTwoStepSetup() {
   };
 
   const startAgain = (): void => {
+    // A code still being checked could turn on this key after a new one is shown.
+    if (confirm.isPending) return;
     setEnrolment(null);
     setLapsed(false);
     setCode('');

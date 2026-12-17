@@ -281,6 +281,30 @@ describe('v3 two-step sign-in on Account (REQ-725)', () => {
     expect(sent(view.calls, 'POST', '/account/totp/confirm')).toEqual({ code: '123456' });
   });
 
+  it('REQ-725: Cancel waits while a code is being checked, so no second key can replace it', async () => {
+    const user = userEvent.setup();
+    let answer: (r: Response) => void = () => undefined;
+    open(ACCOUNT, {
+      'POST /account/totp': () => json(201, ENROLMENT),
+      'POST /account/totp/confirm': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const setup = within(await screen.findByRole('form', { name: 'Set up two-step' }));
+    await user.type(setup.getByLabelText('Current password'), 'my-password-1');
+    await user.click(setup.getByRole('button', { name: 'Set up two-step' }));
+    const confirm = within(await screen.findByRole('form', { name: 'Confirm two-step' }));
+    await user.type(confirm.getByLabelText('Code from the app'), '123456');
+    await user.click(confirm.getByRole('button', { name: 'Turn on two-step' }));
+    await confirm.findByRole('button', { name: 'Checking...' });
+    expect(confirm.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    answer(apiError(400, 'totp_code_invalid', 'The code is not right'));
+    await waitFor(() => {
+      expect(confirm.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    });
+  });
+
   it('REQ-725: a wrong password or code shows why, and a lockout says to wait', async () => {
     const user = userEvent.setup();
     open(ACCOUNT, {
