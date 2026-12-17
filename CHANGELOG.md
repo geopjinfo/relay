@@ -53,6 +53,8 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - An `ai` step's budget hold now counts a token for each character of CJK and other non-ASCII text, so a repair attempt on a dense-script prompt can no longer spend past the budget the hold let it into (REQ-417, D-3473, #1622).
 - A node whose id is `__proto__` now has its output reachable from templates, in the same claim, after a resume and in a sandbox simulation (REQ-062, D-3473, #1622).
 - Worker leases (REQ-466, REQ-283, REQ-264, D-3473, #1622): a step cancelled, or whose wait ran out, while waiting on another worker's OAuth2 token refresh no longer reads again and sends a token or starts a refresh; an eval run handed back at shutdown is no longer held until its lease runs out by a slow earlier heartbeat; and a run reclaimed within the same claim batch is started once, under its newer lease.
+- Email channel run messages show the run's details, the View run button and the channel settings link whenever the worker has `RELAY_PUBLIC_URL`, not only with `RELAY_EMAIL_APPROVALS` on (REQ-464, D-3474, #1622). Approve and Reject links still need the flag.
+- The webhook attempt and endpoint-disabled metrics count an outcome only after it is stored, so a settle that rolls back or a give-back after another worker took the lease is no longer counted; an account email whose retry or failure lands after its lease passed on logs the lease loss instead of the outcome; and `--ai-route` on the demo org no longer republishes a workflow that was moved to draft while it waited for the row (REQ-237, REQ-728, REQ-719, D-3474, #1622).
 
 ## [v2.0.3] - 2026-12-17
 

@@ -124,6 +124,8 @@ export interface WebhookSenderDeps {
   readonly email?: WebhookEmail;
   /** RELAY_EMAIL_APPROVALS (REQ-464): an approval email gets signed Approve and Reject links. */
   readonly approvalLinks?: ApprovalLinks;
+  /** RELAY_PUBLIC_URL without /console: run emails link to the run and the channel settings. */
+  readonly consoleUrl?: string;
   /** This worker's lease owner id. */
   readonly owner: string;
   readonly log: Logger;
@@ -350,7 +352,7 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
     } catch (err) {
       return gateReadFailed(d, err);
     }
-    const consoleUrl = deps.approvalLinks?.publicUrl ?? null;
+    const consoleUrl = deps.consoleUrl ?? deps.approvalLinks?.publicUrl ?? null;
     let facts: RunEmailFacts | null;
     try {
       facts = await runFactsFor(d, consoleUrl, links);
@@ -519,6 +521,12 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
     }
   }
 
+  interface Settled {
+    /** Null when another worker took the lease, so nothing was written. */
+    readonly settled: WebhookAttemptOutcome | null;
+    readonly endpointDisabled: boolean;
+  }
+
   function retryAt(attemptsBefore: number): Date | null {
     const base = RETRY_DELAYS_SECONDS[attemptsBefore];
     if (base === undefined) return null;
@@ -528,40 +536,51 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
 
   async function record(d: ClaimedDelivery, a: Attempt): Promise<void> {
     const log = deps.log.child({ webhook_id: d.endpointId, delivery_id: d.id });
-    await deps.uow.transaction(async ({ webhookSends }) => {
-      if (a.kind === 'release') {
-        await webhookSends.release(d.id, deps.owner, new Date(now() + RELEASE_SECONDS * 1_000));
-        deps.metrics?.webhookAttempt('released');
-        return { ok: true };
-      }
-      if (a.kind === 'sent') {
-        if (await webhookSends.succeeded(d.id, deps.owner, a.status))
-          deps.metrics?.webhookAttempt('succeeded');
-        else log.warn({}, 'webhook delivered, but another worker took the lease meanwhile');
-        return { ok: true };
-      }
-      const next = retryAt(d.attempts);
-      const out = await webhookSends.failed(d.id, deps.owner, {
-        status: a.status,
-        error: a.error,
-        retryAt: next,
-        disableAfterSeconds: DISABLE_AFTER_SECONDS,
-      });
-      if (out.leaseLost) {
+    const next = a.kind === 'failed' ? retryAt(d.attempts) : null;
+    const { settled, endpointDisabled } = await deps.uow.transaction(
+      async ({ webhookSends }): Promise<Settled & { ok: true }> => {
+        if (a.kind === 'release') {
+          const at = new Date(now() + RELEASE_SECONDS * 1_000);
+          const held = await webhookSends.release(d.id, deps.owner, at);
+          return { ok: true, settled: held ? 'released' : null, endpointDisabled: false };
+        }
+        if (a.kind === 'sent') {
+          const held = await webhookSends.succeeded(d.id, deps.owner, a.status);
+          return { ok: true, settled: held ? 'succeeded' : null, endpointDisabled: false };
+        }
+        const out = await webhookSends.failed(d.id, deps.owner, {
+          status: a.status,
+          error: a.error,
+          retryAt: next,
+          disableAfterSeconds: DISABLE_AFTER_SECONDS,
+        });
+        const outcome = next === null ? 'dead' : 'retrying';
+        return {
+          ok: true,
+          settled: out.leaseLost ? null : outcome,
+          endpointDisabled: out.endpointDisabled,
+        };
+      },
+    );
+    // Counted and logged after COMMIT: a settle that rolls back, or a deadlock retry of its
+    // callback, must not count an outcome that was never stored.
+    if (settled === null) {
+      if (a.kind === 'sent')
+        log.warn({}, 'webhook delivered, but another worker took the lease meanwhile');
+      else if (a.kind === 'failed')
         log.warn({}, 'webhook attempt failed after another worker took the lease');
-        return { ok: true };
-      }
-      deps.metrics?.webhookAttempt(next === null ? 'dead' : 'retrying');
-      log.info(
-        { status: a.status, attempts: d.attempts + 1, gave_up: next === null },
-        'webhook attempt failed',
-      );
-      if (out.endpointDisabled) {
-        deps.metrics?.webhookEndpointDisabled();
-        log.warn({}, 'webhook endpoint disabled: every attempt failed for the whole window');
-      }
-      return { ok: true };
-    });
+      return;
+    }
+    deps.metrics?.webhookAttempt(settled);
+    if (a.kind !== 'failed') return;
+    log.info(
+      { status: a.status, attempts: d.attempts + 1, gave_up: next === null },
+      'webhook attempt failed',
+    );
+    if (endpointDisabled) {
+      deps.metrics?.webhookEndpointDisabled();
+      log.warn({}, 'webhook endpoint disabled: every attempt failed for the whole window');
+    }
   }
 
   return {

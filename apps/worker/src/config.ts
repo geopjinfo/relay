@@ -567,6 +567,8 @@ export interface WorkerConfig {
   } | null;
   /** The KEKs, set only when RELAY_SECRETS is on (REQ-223). Never logged. */
   readonly secrets: LocalKeks | null;
+  /** RELAY_PUBLIC_URL without a trailing slash: run emails link into the console with or without approvals. */
+  readonly consoleUrl: string | null;
   /** RELAY_EMAIL_APPROVALS (REQ-464): signs Approve and Reject links into approval emails. */
   readonly approvalLinks: { readonly secret: string; readonly publicUrl: string } | null;
   /** Set only when RELAY_TEAMS_APPROVALS is on (REQ-462). The password is never logged. */
@@ -1039,13 +1041,14 @@ export function loadWorkerConfig(
       allowedDomains: e.RELAY_EMAIL_ALLOWED_DOMAINS,
       channelCredential: e.RELAY_EMAIL_CHANNEL_CREDENTIAL ?? null,
     },
+    // The console route is appended, so a trailing slash or none reads the same.
+    consoleUrl: e.RELAY_PUBLIC_URL?.replace(/\/+$/, '') ?? null,
     approvalLinks:
       flagOn(profile.flags, 'RELAY_EMAIL_APPROVALS') &&
       e.RELAY_APPROVAL_LINK_SECRET !== undefined &&
       e.RELAY_PUBLIC_URL !== undefined
         ? {
             secret: e.RELAY_APPROVAL_LINK_SECRET,
-            // The console route is appended, so a trailing slash or none reads the same.
             publicUrl: e.RELAY_PUBLIC_URL.replace(/\/+$/, ''),
           }
         : null,

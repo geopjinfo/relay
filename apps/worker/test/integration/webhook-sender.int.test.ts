@@ -219,19 +219,53 @@ function sender(
     teams?: { tokens: TeamsBotTokens; shutdown?: AbortSignal };
     post?: (req: WebhookPost) => Promise<{ status: number }>;
     now?: () => number;
+    metrics?: { webhookAttempt(outcome: string): void; webhookEndpointDisabled(): void };
+    /** Every transaction that settles a delivery rolls back after its callback returns. */
+    rollbackSettles?: boolean;
+    consoleUrl?: string;
   } = {},
 ): WebhookSender {
   const kdb = createDb(workerPool);
-  return createWebhookSender({
-    uow: createUnitOfWork(
-      kdb,
-      (ex) => ({
-        webhookSends: createWebhookSendRepository(ex),
-        secretReads: createSecretReader(ex),
+  const uow = createUnitOfWork(
+    kdb,
+    (ex) => ({
+      webhookSends: createWebhookSendRepository(ex),
+      secretReads: createSecretReader(ex),
+    }),
+    // As compose wires it: the sender's pass spans workspaces (REQ-714).
+    { workspaceId: ALL_WORKSPACES },
+  );
+  const rollingBack: typeof uow = {
+    transaction: (fn) =>
+      uow.transaction(async (repos) => {
+        const seen = { settles: false };
+        const w = repos.webhookSends;
+        const out = await fn({
+          ...repos,
+          webhookSends: {
+            ...w,
+            succeeded: (...a: Parameters<WebhookSendRepository['succeeded']>) => (
+              (seen.settles = true),
+              w.succeeded(...a)
+            ),
+            failed: (...a: Parameters<WebhookSendRepository['failed']>) => (
+              (seen.settles = true),
+              w.failed(...a)
+            ),
+            release: (...a: Parameters<WebhookSendRepository['release']>) => (
+              (seen.settles = true),
+              w.release(...a)
+            ),
+          },
+        });
+        if (seen.settles) throw new Error('settle rolled back');
+        return out;
       }),
-      // As compose wires it: the sender's pass spans workspaces (REQ-714).
-      { workspaceId: ALL_WORKSPACES },
-    ),
+  };
+  return createWebhookSender({
+    uow: opts.rollbackSettles === true ? rollingBack : uow,
+    ...(opts.metrics === undefined ? {} : { metrics: opts.metrics }),
+    ...(opts.consoleUrl === undefined ? {} : { consoleUrl: opts.consoleUrl }),
     cipher: opts.cipher ?? createLocalSecretCipher(KEK),
     post:
       opts.post ??
@@ -471,6 +505,49 @@ describe('webhook sender', () => {
     ]);
     expect(received).toHaveLength(0);
     expect(await row(id)).toMatchObject({ state: 'succeeded', attempts: 1, last_status: 200 });
+  });
+
+  it('REQ-464: with a console URL and email approvals off, a run email still links to its run and the channel settings', async () => {
+    const sent: EmailMessage[] = [];
+    const email: WebhookEmail = {
+      transport: {
+        name: 'fake',
+        send: (message) => {
+          sent.push(message);
+          return Promise.resolve({ messageId: 'em_7', status: 200, replayed: false });
+        },
+      },
+      from: 'relay@example.com',
+      credential: 're_test_only',
+      allowedDomains: [],
+      timeoutMs: 2_000,
+      templates: TEMPLATES,
+    };
+    const id = await delivery();
+    await db.pool.query(`UPDATE webhook_deliveries SET payload = $2 WHERE id = $1`, [
+      id,
+      {
+        type: 'run.succeeded',
+        timestamp: '2026-12-05T00:00:00.000Z',
+        data: { run_id: 'run_7', workflow_id: 'wf_pay', to_status: 'succeeded' },
+      },
+    ]);
+    await db.pool.query(
+      `UPDATE webhook_endpoints SET kind = 'email', url = 'mailto:ops@example.com' WHERE id = $1`,
+      [ENDPOINT],
+    );
+    try {
+      expect(await sender({ email, consoleUrl: 'https://relay.example.com' }).pass()).toBe(1);
+    } finally {
+      await db.pool.query(
+        `UPDATE webhook_endpoints SET kind = 'standard', url = $2 WHERE id = $1`,
+        [ENDPOINT, `${base}/hook?token=t`],
+      );
+    }
+    expect(sent[0]?.text).toContain('https://relay.example.com/console/#/runs/run_7');
+    expect(sent[0]?.html).toContain(
+      'https://relay.example.com/console/#/settings/outbound-webhooks',
+    );
   });
 
   it('REQ-728: a failed run email reads its start, duration, attempts as the worker role; a gone run is a failed attempt', async () => {
@@ -1707,6 +1784,85 @@ describe('webhook sender', () => {
       await db.pool.query('DELETE FROM webhook_deliveries WHERE workspace_id = $1', [shredWs]);
       await db.pool.query('DELETE FROM webhook_endpoints WHERE workspace_id = $1', [shredWs]);
     }
+  });
+
+  it('REQ-237: an outcome is counted only once its settle commits, and a lost lease counts no release', async () => {
+    const counted: string[] = [];
+    const metrics = {
+      webhookAttempt: (o: string) => void counted.push(o),
+      webhookEndpointDisabled: () => void counted.push('disabled'),
+    };
+    const sent = await delivery();
+    await expect(sender({ metrics, rollbackSettles: true }).pass()).rejects.toThrow(
+      'settle rolled back',
+    );
+    expect(await row(sent)).toMatchObject({
+      state: 'pending',
+      attempts: 0,
+      lease_owner: 'worker-a',
+    });
+    await db.pool.query('DELETE FROM webhook_deliveries');
+    answer = 500;
+    await delivery();
+    await expect(sender({ metrics, rollbackSettles: true }).pass()).rejects.toThrow(
+      'settle rolled back',
+    );
+    expect(counted).toEqual([]);
+
+    // Shutdown gives back a delivery whose lease another worker took meanwhile: nothing is released.
+    await db.pool.query('DELETE FROM webhook_deliveries');
+    const stolen = await delivery();
+    const abort = new AbortController();
+    const post = async (): Promise<{ status: number }> => {
+      await db.pool.query(`UPDATE webhook_deliveries SET lease_owner = 'worker-b' WHERE id = $1`, [
+        stolen,
+      ]);
+      abort.abort();
+      throw new UpstreamError('upstream_timeout', 'transient', 'aborted');
+    };
+    await sender({ metrics, abort, post }).pass();
+    expect(counted).toEqual([]);
+    expect(await row(stolen)).toMatchObject({ lease_owner: 'worker-b' });
+    await db.pool.query('DELETE FROM webhook_deliveries');
+    await delivery();
+    const held = new AbortController();
+    const give = (): Promise<{ status: number }> => {
+      held.abort();
+      return Promise.reject(new UpstreamError('upstream_timeout', 'transient', 'aborted'));
+    };
+    await sender({ metrics, abort: held, post: give }).pass();
+    expect(counted).toEqual(['released']);
+  });
+
+  it('REQ-237: a committed success, retry, give-up and endpoint disable are each counted once', async () => {
+    const counted: string[] = [];
+    const metrics = {
+      webhookAttempt: (o: string) => void counted.push(o),
+      webhookEndpointDisabled: () => void counted.push('disabled'),
+    };
+    await delivery();
+    await sender({ metrics }).pass();
+    expect(counted).toEqual(['succeeded']);
+
+    answer = 500;
+    await db.pool.query('DELETE FROM webhook_deliveries');
+    await delivery();
+    await sender({ metrics }).pass();
+    expect(counted).toEqual(['succeeded', 'retrying']);
+
+    await db.pool.query('DELETE FROM webhook_deliveries');
+    await delivery({ attempts: RETRY_DELAYS_SECONDS.length });
+    await sender({ metrics }).pass();
+    expect(counted).toEqual(['succeeded', 'retrying', 'dead']);
+
+    await db.pool.query('DELETE FROM webhook_deliveries');
+    await db.pool.query(
+      `UPDATE webhook_endpoints SET failing_since = now() - make_interval(secs => $1)`,
+      [DISABLE_AFTER_SECONDS + 60],
+    );
+    await delivery();
+    await sender({ metrics }).pass();
+    expect(counted).toEqual(['succeeded', 'retrying', 'dead', 'retrying', 'disabled']);
   });
 
   it('REQ-237: a pass that fails still waits for every claimed delivery to settle', async () => {

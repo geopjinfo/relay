@@ -982,6 +982,7 @@ function startWebhooks(
   const sender = createWebhookSender({
     slackApprovals: flagOn(config.flags, 'RELAY_SLACK_APPROVALS'),
     pendingGate,
+    ...(config.consoleUrl === null ? {} : { consoleUrl: config.consoleUrl }),
     ...(config.approvalLinks === null
       ? {}
       : { approvalLinks: approvalLinksFor(config.approvalLinks, pendingGate) }),

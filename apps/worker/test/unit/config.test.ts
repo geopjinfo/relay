@@ -1371,6 +1371,11 @@ describe('email approval links (REQ-464)', () => {
       publicUrl: 'https://relay.example.com',
     });
     expect(loadWorkerConfig({ ...READY, RELAY_EMAIL_APPROVALS: 'false' }).approvalLinks).toBeNull();
+    // Run emails still link into the console with approvals off.
+    expect(loadWorkerConfig({ ...READY, RELAY_EMAIL_APPROVALS: 'false' }).consoleUrl).toBe(
+      'https://relay.example.com',
+    );
+    expect(loadWorkerConfig(BASE).consoleUrl).toBeNull();
     const without = (name: keyof typeof READY) =>
       errorFor(Object.fromEntries(Object.entries(READY).filter(([k]) => k !== name))).variables;
     expect(without('RELAY_APPROVAL_LINK_SECRET')).toEqual(['RELAY_APPROVAL_LINK_SECRET']);

@@ -116,6 +116,28 @@ describe('account email sender', () => {
     expect(calls.join()).not.toContain('a@example.com');
   });
 
+  it('REQ-728: a retry or failure settled after the lease passed on is logged as lease loss, not as recorded', async () => {
+    const lines: string[] = [];
+    const capture = pino({ level: 'info' }, { write: (line: string) => void lines.push(line) });
+    for (const err of [
+      new UpstreamError('upstream_timeout', 'transient', 'timed out'),
+      new UpstreamError('upstream_http', 'permanent', 'rejected'),
+    ]) {
+      const { outbox } = fakeOutbox([email()]);
+      outbox.retryLater = () => Promise.resolve(false);
+      outbox.markFailed = () => Promise.resolve(false);
+      await createAccountEmailSender({
+        ...base,
+        outbox,
+        transport: transport(() => Promise.reject(err)).transport,
+        log: capture,
+      }).pass();
+    }
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain('account email retry not recorded: its lease passed');
+    expect(lines[1]).toContain('account email failure not recorded: its lease passed');
+  });
+
   it('REQ-728: a send that went but failed to record is left to replay, never marked failed', async () => {
     const { outbox, calls } = fakeOutbox([email()]);
     outbox.markSent = () => Promise.reject(new Error('connection terminated'));

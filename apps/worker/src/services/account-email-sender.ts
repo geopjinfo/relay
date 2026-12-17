@@ -108,10 +108,13 @@ export function createAccountEmailSender(deps: AccountEmailSenderDeps): AccountE
     const reason = err instanceof UpstreamError ? `${err.code} (${err.class})` : 'send_failed';
     const wait = ACCOUNT_EMAIL_RETRY_SECONDS[email.attempt - 1];
     if (transient && wait !== undefined) {
-      await deps.outbox.retryLater(email.id, deps.owner, wait, reason);
-      log.warn({ attempt: email.attempt, reason, retry_in_s: wait }, 'account email will retry');
+      if (!(await deps.outbox.retryLater(email.id, deps.owner, wait, reason)))
+        log.warn('account email retry not recorded: its lease passed to another worker');
+      else
+        log.warn({ attempt: email.attempt, reason, retry_in_s: wait }, 'account email will retry');
+    } else if (!(await deps.outbox.markFailed(email.id, deps.owner, reason))) {
+      log.warn('account email failure not recorded: its lease passed to another worker');
     } else {
-      await deps.outbox.markFailed(email.id, deps.owner, reason);
       log.error({ attempt: email.attempt, reason, err_name: errName(err) }, 'account email failed');
     }
   }
