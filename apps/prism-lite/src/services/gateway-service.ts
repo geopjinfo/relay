@@ -1075,11 +1075,11 @@ export function createGatewayService(config: GatewayConfig, deps: GatewayDeps) {
           // An attempt that can't fit the caller's deadline isn't started (REQ-128).
           if (timeoutMs < config.minAttemptMs) break chain;
           // Asked right before the call, so a trial it hands out is always made (REQ-421).
-          const admission =
+          const admitted =
             workspaceId === undefined
               ? undefined
-              : deps.health?.allow(workspaceId, target.provider, timeoutMs);
-          if (admission === 'open') {
+              : deps.health?.admit(workspaceId, target.provider, timeoutMs);
+          if (admitted?.admission === 'open') {
             // The log row names the step it skipped, so the request log finds it by connection,
             // unless an earlier step really failed: then the row keeps the step the error is from.
             if (!failedForReal) {
@@ -1136,7 +1136,7 @@ export function createGatewayService(config: GatewayConfig, deps: GatewayDeps) {
               target.provider,
               healthOutcome(result, timeoutMs < leg.timeoutMs),
               deps.now() - callStarted,
-              admission === 'trial',
+              admitted?.trial ?? false,
             );
           deps.log.info(
             {
