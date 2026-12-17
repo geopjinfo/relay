@@ -51,6 +51,8 @@ export interface FieldData {
   readonly onOpen?: () => void;
   /** Said in the picker when the example values didn't load. */
   readonly notice?: string;
+  /** The whole example value at a path, for a preview that renders it as a run would. */
+  readonly example?: (path: string) => unknown;
 }
 
 /** The longest plain step name the layout sidecar keeps (`WorkflowUiNode.label`). */

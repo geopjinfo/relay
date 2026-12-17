@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { WorkflowUiNote } from '@relay/contract';
 import { buildGraph } from '../../../src/builder/graph-model.js';
 import { layoutGraph } from '../../../src/builder/layout.js';
 import { newNotePlace } from '../../../src/builder/layout-sidecar.js';
@@ -54,6 +55,17 @@ describe('canvas notes (REQ-326 part four)', () => {
     // A card placed by hand higher up moves the note above it.
     const higher = newNotePlace(definition, { classify: { x: 0, y: -500 } }, 0);
     expect(higher.y).toBe(-500 - NOTE_SIZE.h - 48);
+  });
+
+  it('REQ-326: a new note never lands outside the range a saved layout may hold', () => {
+    const { definition } = workflowFor('wf_support_triage');
+    const edge = { classify: { x: -999_999, y: -999_999 } };
+    for (const count of [0, 1, 7]) {
+      const place = newNotePlace(definition, edge, count);
+      expect(WorkflowUiNote.safeParse({ id: 'n', ...place, ...NOTE_SIZE, text: '' }).success).toBe(
+        true,
+      );
+    }
   });
 });
 

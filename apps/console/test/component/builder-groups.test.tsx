@@ -157,6 +157,21 @@ describe('groups on the builder canvas (REQ-326 part four)', () => {
     ).toBeInTheDocument();
   });
 
+  it('REQ-326: moving the last live step out after a delete says the group is gone', async () => {
+    const { canvas, user } = await openBuilder();
+    card(canvas, 'classify').focus();
+    await user.keyboard('{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Delete step' }));
+    await waitFor(() => {
+      expect(groupsPanel()).toHaveTextContent('1 step: route');
+    });
+    card(canvas, 'route').focus();
+    await user.keyboard('{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Remove from group' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Intake had no steps left and is gone.');
+    expect(within(canvas).queryByRole('group', { name: /^Group: Intake/ })).toBeNull();
+  });
+
   it('REQ-326: Ungroup removes the group and its frame; its steps stay', async () => {
     const { canvas, calls, user } = await openBuilder();
     await user.click(within(groupsPanel()).getByRole('button', { name: 'Ungroup Intake' }));

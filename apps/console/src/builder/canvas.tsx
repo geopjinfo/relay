@@ -112,7 +112,10 @@ function insertable(nodes: readonly StepNode[], edges: GraphEdge[]): GraphEdge[]
   // A step added into a collapsed branch would land out of sight, inside the chip.
   const chips = new Set(nodes.filter((n) => n.data.kind === 'collapsed').map((n) => n.id));
   return edges.map((e) =>
-    e.type === 'smoothstep' && !chips.has(e.target) && edgeRefOf(e, (id) => steps.has(id)) !== null
+    e.type === 'smoothstep' &&
+    e.data?.stale !== true &&
+    !chips.has(e.target) &&
+    edgeRefOf(e, (id) => steps.has(id)) !== null
       ? {
           ...e,
           type: 'insert',

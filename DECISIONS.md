@@ -10928,3 +10928,19 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** each fix moves the decision next to the write it guards, under a lock the competing writer also takes, without a new isolation level for the unit of work.
 - **Trade-off:** a budget change waits for a running forecast read; a replayed change costs one more Stripe read; a gate of 33.33 now refuses a 1-in-3 drop it used to pass.
 
+## D-3478 Builder backlog fixes for #1623 (chunk 4)
+- **Date:** 2026-12-17
+- **Context:** issue #1623 lists builder defects in the console: previews, undo history, graph edges, group folding, condition choices and groups, and the composer hand-over.
+- **Decision:**
+  - A typing run remembers the undo and redo stacks it started from and puts them back when it ends at its starting value; any other value still clears Redo and keeps the 100-step cap.
+  - The graph marks a link on a port its step's type lacks as `stale`; the canvas draws it but offers no "+" on it. The trigger label is looked up by own key only.
+  - A succeeded condition whose chosen branch is empty marks its End edge taken, never as the latest edge; a failed condition marks nothing.
+  - A folded group keys its exits by target and branch, so a Yes and a No to one step stay two edges with their own ids and names.
+  - `choicesFor` lists a null enum value as `null` and leaves out any value with a `{{...}}` reference; the picker offers nothing publish would read as a template, and publish is unchanged.
+  - Group discovery returns a lone condition when the backward walk closes a joined loop; addToGroup, switchJoin and removeFromGroup refuse with `duplicate_id` when a member's id is used twice.
+  - Regrouping drops a group with no live member (`withLiveMembers`); the deleted step's membership stays in `groupOf` for undo.
+  - A new note's place is clamped to the layout's ±1,000,000 coordinate bound, kept as a console constant since the console imports only contract types.
+  - The approval preview reads the whole example value (`exampleAt`) and renders it as the engine does (`exampleText`), blanking only hidden and reordering characters; picker rows keep the short sample.
+  - "Use the composer" checks `customProblem` first: a data reference `isInputPath` refuses, more than 50 distinct inputs, or instructions `instructionsProblem` refuses, keep the prompt and show the reason.
+- **Why:** each fix makes the builder show and write what publish and the runtime actually do, and none changes the definition format, the API or the engine.
+- **Trade-off:** a stale link stays drawn rather than removed, so the author still sees and fixes it; a clamped note can overlap a card saved at the range's edge; the preview's blanking of hidden characters differs from the runtime text by those characters only.
