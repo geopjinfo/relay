@@ -1,7 +1,7 @@
 import { useView } from '../app/view.js';
 import { plainStepName } from '../components/plain-names.js';
 import type { WorkflowDefinition } from '@relay/contract';
-import type { CardPosition } from './card-position.js';
+import { withinLayout, type CardPosition } from './card-position.js';
 import { edgeFollowDelta } from './edge-follow.js';
 import {
   useCallback,
@@ -1000,7 +1000,13 @@ export function Canvas(props: CanvasProps): JSX.Element {
   // Where each card being moved is now; handed up once the move lands.
   const moving = useRef(new Map<string, CardPosition>());
   const { onMove } = props;
-  const land = (changes: NodeChange<StepNode>[], keys?: CardMove['keys']): void => {
+  const land = (moves: NodeChange<StepNode>[], keys?: CardMove['keys']): void => {
+    // Held to the sidecar's range before it is drawn, so the canvas and the save agree.
+    const changes = moves.map((c) =>
+      c.type === 'position' && c.position !== undefined
+        ? { ...c, position: withinLayout(c.position) }
+        : c,
+    );
     setState((s) => ({ ...s, nodes: applyNodeChanges(changes, s.nodes) }));
     // A card moved by hand ends the glide, so an arrow-key move right after Tidy doesn't slide.
     if (settling && changes.some((c) => c.type === 'position')) setSettled(settleN);
