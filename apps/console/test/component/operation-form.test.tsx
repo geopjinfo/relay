@@ -353,6 +353,41 @@ describe('imported operation form (REQ-494)', () => {
     });
   });
 
+  it('REQ-494: a header kept from an alternative the chooser does not show stays visible as JSON', async () => {
+    const auth = {
+      Authorization: { $connection: 'stripe_live' },
+      'x-api-key': { $connection: 'stripe_key' },
+    };
+    const { form } = await openStep(withStep({ ...PIN, auth }), {
+      [OPERATION_PATH]: operation(),
+      'GET /ops/flags': FLAGS_ON,
+      'GET /catalog/connections': CONNECTIONS,
+    });
+    await within(form).findByRole('combobox', { name: 'bearerAuth (Authorization header)' });
+    expect(within(form).queryByRole('combobox', { name: 'apiKey (x-api-key header)' })).toBeNull();
+    expect(within(form).getByRole('textbox', { name: 'Auth' })).toHaveValue(
+      JSON.stringify(auth, null, 2),
+    );
+  });
+
+  it('REQ-494: a body the operation requires cannot be cleared without an error', async () => {
+    const { user, form } = await openStep(withStep({ ...PIN, body: { amount: 1 } }), {
+      [OPERATION_PATH]: operation({
+        params_schema: {
+          type: 'object',
+          properties: { body: { type: 'object' } },
+          required: ['body'],
+        },
+        security: [],
+      }),
+    });
+    await within(form).findByText('This operation needs no credentials.');
+    const body = within(form).getByRole('textbox', { name: 'Body' });
+    expect(body).toHaveAttribute('aria-required', 'true');
+    await user.clear(body);
+    expect(within(form).getByText('Body is required.')).toBeVisible();
+  });
+
   it('REQ-494: a credential that is not a connection reference stays visible as JSON', async () => {
     const { form } = await openStep(withStep({ ...PIN, auth: { Authorization: 'Bearer x' } }), {
       [OPERATION_PATH]: operation(),

@@ -245,6 +245,21 @@ export function connectionFor(auth: unknown, header: string): string | null {
 }
 
 /**
+ * The alternative the credentials chooser draws: the chosen one while the auth fills it, else the
+ * first one the auth fills, so an undo or a value set elsewhere appears under its own scheme.
+ */
+export function shownAlternative(
+  alternatives: readonly (readonly AuthNeed[])[],
+  auth: unknown,
+  choice: number,
+): number {
+  const fills = (alt: readonly AuthNeed[] | undefined): boolean =>
+    (alt ?? []).every((need) => connectionFor(auth, need.header) !== null);
+  const filled = alternatives.findIndex((alt) => fills(alt));
+  return filled === -1 || fills(alternatives[choice]) ? choice : filled;
+}
+
+/**
  * `auth` with one header set to a connection ref, or cleared with null. Another spelling of the
  * same header is dropped, since publish refuses two spellings of one credential header.
  */

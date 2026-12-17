@@ -16,6 +16,7 @@ import {
   operationForm,
   pinIn,
   scalarFrom,
+  shownAlternative,
   withGroupValue,
   type AuthOperation,
   type OperationField,
@@ -70,15 +71,17 @@ const OPERATION_PARAMS: ReadonlySet<string> = new Set(['path', 'query', 'header'
 
 /**
  * Whether the credentials chooser shows everything in `auth`: only when it draws selects and
- * every header there is one an alternative needs. Otherwise the plain JSON field stays, so a
- * value set some other way can still be seen and cleared.
+ * every header there is one the alternative it opens on needs. Otherwise the plain JSON field
+ * stays, so a value set some other way, or kept from another alternative, can be seen and cleared.
  */
 function chooserCovers(operation: AuthOperation, auth: unknown, connectionsOn: boolean): boolean {
   const options = authOptions(operation);
   if (auth === undefined) return true;
   if (options.kind !== 'choices' || !connectionsOn) return false;
   if (typeof auth !== 'object' || auth === null || Array.isArray(auth)) return false;
-  const headers = new Set(options.alternatives.flat().map((n) => n.header.toLowerCase()));
+  // A fresh mount opens on the first choice, so a header only another alternative needs is hidden.
+  const shown = options.alternatives[shownAlternative(options.alternatives, auth, 0)] ?? [];
+  const headers = new Set(shown.map((n) => n.header.toLowerCase()));
   const seen = new Set<string>();
   // Each header once, holding a connection reference, else the selects can't show it.
   return Object.entries(auth).every(([k, v]) => {
@@ -620,7 +623,12 @@ export function StepForm(props: {
               onLeave={props.onLeave}
             />
           ) : (
-            fieldFor(f)
+            // The pinned operation says whether its body is required; the catalog can't know.
+            fieldFor(
+              f.key === 'body' && opForm?.body != null
+                ? { ...f, required: opForm.body.required }
+                : f,
+            )
           ),
         )}
       {sentence && props.condition !== undefined && (

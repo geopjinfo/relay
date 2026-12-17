@@ -4,19 +4,13 @@ import { plainText } from '@relay/contract/narrate';
 import {
   authOptions,
   connectionFor,
+  shownAlternative,
   withConnection,
   withoutHeaders,
   type AuthNeed,
 } from './call-operation.js';
 import type { CatalogConnection } from './use-idempotency.js';
 import { FIELD_INPUT } from '../components/field.js';
-
-// Which alternative the step's auth already fills, or -1 when none is filled.
-function filledAlternative(alternatives: readonly (readonly AuthNeed[])[], auth: unknown): number {
-  return alternatives.findIndex((alt) =>
-    alt.every((need) => connectionFor(auth, need.header) !== null),
-  );
-}
 
 function NeedSelect(props: {
   need: AuthNeed;
@@ -86,13 +80,8 @@ export function AuthChooser(props: {
   const options = authOptions(props.operation);
   const alternatives = options.kind === 'choices' ? options.alternatives : [];
   const [choice, setPicked] = useState(0);
-  // The choice stands while the auth fills it; otherwise the alternative the auth fills shows, so
-  // an undo or a value set elsewhere appears under its own scheme. Alternatives can share a header.
-  const filled = filledAlternative(alternatives, props.auth);
-  const choiceFilled = (alternatives[choice] ?? []).every(
-    (need) => connectionFor(props.auth, need.header) !== null,
-  );
-  const picked = filled === -1 || choiceFilled ? choice : filled;
+  // Alternatives can share a header, so which one shows depends on the choice too.
+  const picked = shownAlternative(alternatives, props.auth, choice);
   const chosen = alternatives[picked] ?? alternatives[0] ?? [];
   const choose = (next: number): void => {
     // Headers only the other alternatives need are cleared, so the step never signs twice.
