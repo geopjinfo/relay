@@ -10,7 +10,7 @@ import {
 } from '@relay/sandbox';
 import { diffLines, redactLocal } from './definition-json.js';
 import { EXIT, UsageError, type ExitCode } from './common.js';
-import { gitOutput, previewRoots } from './git-repo.js';
+import { directlyIn, gitOutput, pathspecOf, previewRoots } from './git-repo.js';
 import { ALL_FEATURES, describeEvent, fixtureProblems, packCatalog } from './test-command.js';
 import { layoutPreview, totalsOf, type CaseResult, type FileReport } from './preview-markdown.js';
 
@@ -341,8 +341,8 @@ export async function previewCommand(
   const workflowsRel = relative(roots.root, roots.workflowsDir).split(sep).join('/');
   // Top level only, where `relay pull --all` writes and test cases find their workflow.
   const files = new Map(
-    [...changedPaths(roots.root, commit, workflowsRel)].filter(
-      ([p]) => p.endsWith('.json') && !p.slice(workflowsRel.length + 1).includes('/'),
+    [...changedPaths(roots.root, commit, pathspecOf(workflowsRel))].filter(
+      ([p]) => p.endsWith('.json') && directlyIn(workflowsRel)(p),
     ),
   );
   // A changed test case previews its workflow even when the definition didn't change.

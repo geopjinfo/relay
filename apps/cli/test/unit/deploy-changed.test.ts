@@ -206,6 +206,37 @@ describe('relay deploy-changed', () => {
     }
   });
 
+  it('REQ-506: a workflows folder at the repository root deploys its top-level files', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'relay-506-'));
+    git(root, 'init', '-q', '-b', 'main');
+    mkdirSync(join(root, 'relay'));
+    writeFileSync(
+      join(root, 'relay', 'relay.config.json'),
+      JSON.stringify({ repository: 'https://github.com/acme/flows', workflows: '.' }),
+    );
+    writeFileSync(join(root, 'wf_a.json'), JSON.stringify(definition('wf_a', 'a')));
+    git(root, 'add', '.');
+    git(root, 'commit', '-q', '-m', 'Base');
+    const base = git(root, 'rev-parse', 'HEAD');
+    writeFileSync(join(root, 'wf_b.json'), JSON.stringify(definition('wf_b', 'b')));
+    git(root, 'add', 'wf_b.json');
+    git(root, 'commit', '-q', '-m', 'Add wf_b');
+    for (const [args, ids] of [
+      [['--all'], ['wf_a', 'wf_b']],
+      [['--base', base], ['wf_b']],
+    ] as const) {
+      const api = server();
+      const res = await run(['deploy-changed', ...args], api.fetch, { cwd: root });
+      expect(res.err, args[0]).toEqual([]);
+      expect(res.code, args[0]).toBe(EXIT.ok);
+      expect(
+        writes(api.calls)
+          .filter((c) => c.path.endsWith('/publish'))
+          .map((c) => c.path),
+      ).toEqual(ids.map((id) => `/workflows/${id}/publish`));
+    }
+  });
+
   it('REQ-506: with no base, each file is judged against the commit Relay last deployed it from', async () => {
     const { root, base } = repo();
     write(root, 'wf_a', 'a2');

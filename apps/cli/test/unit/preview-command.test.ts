@@ -317,6 +317,25 @@ describe('relay preview', () => {
     expect(missing.code).toBe(EXIT.usage);
   });
 
+  it('REQ-505: a workflows folder at the repository root previews its top-level files', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'relay-505-'));
+    git(root, 'init', '-q', '-b', 'main');
+    write(root, 'relay/relay.config.json', {
+      repository: 'https://github.com/acme/flows',
+      workflows: '.',
+    });
+    write(root, 'wf_old.json', notify('wf_old', 'bye'));
+    git(root, 'add', '.');
+    git(root, 'commit', '-q', '-m', 'Base');
+    const base = git(root, 'rev-parse', 'HEAD');
+    write(root, 'wf_new.json', notify('wf_new', 'hello'));
+    write(root, 'nested/x.json', '{}');
+    rmSync(join(root, 'wf_old.json'));
+    const { code, out } = await preview(root, base);
+    expect(out).toEqual(['"wf_new.json" added valid', '"wf_old.json" deleted deleted']);
+    expect(code).toBe(EXIT.ok);
+  });
+
   it('REQ-505: no workflow changes say so and exit 0', async () => {
     const { root, base } = repo();
     const { code, md } = await preview(root, base);
