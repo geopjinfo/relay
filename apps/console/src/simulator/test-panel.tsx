@@ -351,12 +351,22 @@ export function TestPanel(props: {
     unsynced.current.set(node, data);
     if (pinStore !== null) void writePin(pinStore, node);
   };
+  // Sample reads can finish out of order: only the newest load, not overtaken by typing, fills the body.
+  const bodyLoad = useRef(0);
+  const fillFromSample = async (
+    id: string,
+    store: string,
+    first?: () => Promise<unknown>,
+  ): Promise<void> => {
+    const mine = ++bodyLoad.current;
+    await first?.();
+    const sample = await calls.getSample(store, id, life.current?.signal);
+    if (bodyLoad.current !== mine) return;
+    setSettings((s) => ({ ...s, triggerText: JSON.stringify(sample.data, null, 2) }));
+  };
   const loadSample = (id: string): void => {
     if (storeId === null || id === '') return;
-    void attempt(async () => {
-      const sample = await calls.getSample(storeId, id, life.current?.signal);
-      setSettings((s) => ({ ...s, triggerText: JSON.stringify(sample.data, null, 2) }));
-    });
+    void attempt(() => fillFromSample(id, storeId));
   };
   const saveSample = (): void => {
     if (storeId === null || saving) return;
@@ -478,6 +488,7 @@ export function TestPanel(props: {
           rows={4}
           value={settings.triggerText}
           onChange={(e) => {
+            bodyLoad.current += 1;
             setSettings((s) => ({ ...s, triggerText: e.target.value }));
             setSavedCount(0);
           }}
@@ -546,9 +557,7 @@ export function TestPanel(props: {
           }}
           onCaptured={(id) => {
             void attempt(async () => {
-              await stored.refresh(life.current?.signal);
-              const sample = await calls.getSample(storeId, id, life.current?.signal);
-              setSettings((s) => ({ ...s, triggerText: JSON.stringify(sample.data, null, 2) }));
+              await fillFromSample(id, storeId, () => stored.refresh(life.current?.signal));
             });
           }}
         />

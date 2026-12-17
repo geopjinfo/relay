@@ -288,6 +288,56 @@ describe('builder test playback, pins and samples', () => {
     });
   });
 
+  it('REQ-335: only the latest sample choice fills the trigger body, and a direct edit outranks a slow read', async () => {
+    let releaseA: () => void = () => undefined;
+    const heldA = new Promise<void>((resolve) => {
+      releaseA = resolve;
+    });
+    let slowB: Promise<void> = Promise.resolve();
+    const detail = (id: string, message: string) =>
+      json(200, { ...summary({ id, kind: 'trigger', name: id }), data: { message } });
+    const { panel, user } = await openBuilder({
+      routes: {
+        [`GET /workflows/${WF}/samples`]: () =>
+          json(200, {
+            samples: [
+              summary({ id: 'smp_a', kind: 'trigger', name: 'A' }),
+              summary({ id: 'smp_b', kind: 'trigger', name: 'B' }),
+            ],
+          }),
+        [`GET /workflows/${WF}/samples/smp_a`]: async () => {
+          await heldA;
+          return detail('smp_a', 'a');
+        },
+        [`GET /workflows/${WF}/samples/smp_b`]: async () => {
+          await slowB;
+          return detail('smp_b', 'b');
+        },
+      },
+    });
+    const pick = await within(panel).findByRole('combobox', { name: 'Use a saved sample' });
+    const body = within(panel).getByRole('textbox', { name: 'Sample trigger body (JSON)' });
+    await user.selectOptions(pick, 'smp_a');
+    await user.selectOptions(pick, 'smp_b');
+    await waitFor(() => {
+      expect(body).toHaveValue(JSON.stringify({ message: 'b' }, null, 2));
+    });
+    releaseA();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(body).toHaveValue(JSON.stringify({ message: 'b' }, null, 2));
+    // A read still in flight when the author types loses to what they typed.
+    let releaseB: () => void = () => undefined;
+    const heldB = new Promise<void>((resolve) => {
+      releaseB = resolve;
+    });
+    slowB = heldB;
+    await user.selectOptions(pick, 'smp_b');
+    fireEvent.change(body, { target: { value: '{"typed":true}' } });
+    releaseB();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(body).toHaveValue('{"typed":true}');
+  });
+
   it('REQ-335: playback in the panel moves one event per 700 ms tick', async () => {
     const { panel, user } = await openBuilder();
     await user.click(within(panel).getByRole('button', { name: 'Run with sample' }));
