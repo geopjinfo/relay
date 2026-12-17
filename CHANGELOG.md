@@ -141,6 +141,12 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Approvals (REQ-247, D-3483, #1623): approve copy in the pane, confirm and card says the run moves on once the required approvals are recorded, so a quorum gate isn't promised to finish on the first vote; two long input keys that cut to the same label no longer share a fact identity.
 - Audit (REQ-257, REQ-735, D-3483, #1623): the event diff reads only the summary's own fields, so a binding named `toString` shows `—` before; org audit target links carry the event's workspace (`in=`), so a workflow or run in another workspace opens there.
 - Command palette (REQ-254, D-3483, #1623): Enter and arrows that confirm IME text, Safari's included, no longer run or move a command; the palette has a Close button, also with no match; choosing Show keyboard shortcuts puts focus on the list's Close button in every browser.
+- The run wait reason no longer reports a concurrency-key block for a run that was claimed while the reason was read; the job and its key's lease count come from one read (REQ-382, D-3498, #1624).
+- An org import now refuses a bundle whose org address or redirect was taken by an organization created while the import ran, instead of committing both (REQ-769, D-3498, #1624).
+- Granting a workflow role while the member or the workflow is being deleted now answers the usual "not a member" or "no such workflow" refusal instead of a database error (REQ-213, D-3498, #1624).
+- With both the org plan's AI spend limit and workspace budgets on, an AI step's hold is the price the plan admitted, never a newer price committed in between (REQ-752, D-3498, #1624).
+- AI spend insights read model prices from the same snapshot as the week's spend, and a week or digest date the calendar lacks, such as February 30, is refused as an invalid argument instead of failing in the database (REQ-599, D-3498, #1624).
+- The security page's audit highlights keep denied events outside sign-in when no area is selected (REQ-600, D-3498, #1624).
 
 ## [v2.0.3] - 2026-12-17
 

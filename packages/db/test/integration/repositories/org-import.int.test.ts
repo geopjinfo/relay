@@ -475,6 +475,69 @@ describe('org import refuses a bundle that reaches outside its org (REQ-769)', (
     }
   });
 
+  it("REQ-769: an org created during the import at the bundle's redirect address is refused", async () => {
+    const db = await createTestDatabase();
+    const creator = await db.pool.connect();
+    try {
+      await db.pool.query(
+        `INSERT INTO users (id, email, display_name) VALUES ('usr_raced', 'raced@example.com', 'Raced')`,
+      );
+      const redirect = withRows(lines, 'slug_redirects', (rows) => [
+        ...rows,
+        {
+          org_id: tenants.a.orgId,
+          kind: 'org',
+          old_slug: 'raced-name',
+          target_workspace: null,
+          expires_at: '2999-01-01T00:00:00+00:00',
+        },
+      ]);
+      // Another org takes the address after the rows load and before the import's checks.
+      async function* racing(): AsyncGenerator<string> {
+        for (const [i, line] of redirect.entries()) {
+          if (i === redirect.length - 1) {
+            await creator.query('BEGIN');
+            await creator.query(
+              `SELECT relay_create_org('usr_raced', 'org_raced', 'Raced', 'raced-name', 'ws_raced')`,
+            );
+          }
+          yield line;
+        }
+      }
+      const importing = importOrgBundle(db.pool, racing(), {
+        mode: 'fresh',
+        actor: 'test-operator',
+      });
+      const state = { settled: false };
+      const outcome = importing.then(
+        () => 'imported',
+        (err: unknown) => (err instanceof OrgImportError ? err.message : String(err)),
+      );
+      void outcome.then(() => {
+        state.settled = true;
+      });
+      // Commit the new org once the import either finished or is waiting on its address.
+      for (let i = 0; i < 200 && !state.settled; i++) {
+        const waiting = await count(
+          db,
+          `SELECT count(*) FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'
+              AND wait_event = 'advisory'`,
+        );
+        if (waiting > 0) break;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      await creator.query('COMMIT');
+      expect(await outcome).toMatch(/another org's address/);
+      expect(
+        await count(db, `SELECT count(*) FROM organizations WHERE id = $1`, [tenants.a.orgId]),
+      ).toBe(0);
+    } finally {
+      creator.release();
+      await db.drop();
+    }
+  });
+
   it('REQ-769: a step mid-dispatch that claims evidence is refused', async () => {
     const other = await createTestDatabase();
     try {
