@@ -6,6 +6,10 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
+- The demo's email relay calls an `https` `MOCK_WORLD_URL` over TLS, and ends the worker's send when the mock world fails mid-answer instead of leaving it open; on shutdown the chaos controller waits up to 8 s for the email relay's, scripted model's and mock GitHub's accepted requests (REQ-585, D-3509, #1626).
+- The demo's order reset carries the counters' totals over even when its COMMIT fails after the mock world was already reset (REQ-585, D-3509, #1626).
+- The demo's mock GitHub replays a stored answer to a keyed retry even when its samples no longer fit the request, reserves a key again when the hourly prune removes its expired row mid-request instead of answering 503, and answers a bodyless GET from its GET sample instead of 400 (REQ-574, REQ-509, D-3509, #1626).
+- The demo's scripted model resolves array indexes such as `{{trigger.body.items.0}}` as the engine does, finds a sample whose own value holds the text between two placeholders, and stops the controller at start when a showcase manifest exists but can't be read (REQ-509, D-3509, #1626).
 - The member removal dialog counts an approval as stalled when the other people its policy names can't decide it: a viewer on the workflow, a member capped to viewer by a project grant, or, with `RELAY_NO_SELF_APPROVAL`, the person who started the run (REQ-733, D-3497, #1624).
 - The console's Undo for a member removal now runs out 15 minutes after the removal was sent, so it is never offered after the api stops accepting it (REQ-733, D-3497, #1624).
 - With `DATABASE_HOLD_CAP_MS` set, a transaction whose COMMIT would wait on a deferred constraint check past the cap now rolls back instead of committing late (REQ-746, D-3497, #1624).

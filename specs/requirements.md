@@ -3873,12 +3873,14 @@ Part three (D-1606) gives the chaos demo an email outage switch:
 - One outage a minute across every visitor: another start within 60 s answers 429 `too_soon` with `Retry-After`. Without a token, or with a lapsed one, 401; without a relay the route answers 404.
 - `GET /chaos/demo/stats` adds `email_down_until` (null while email is up) when the relay runs.
 - Demo workers retry twice, so an email step fails inside one outage instead of waiting it out.
+- The relay calls an `https` `MOCK_WORLD_URL` over TLS. A mock world that fails mid-answer ends the worker's send too, instead of leaving it open until the worker's deadline. On SIGTERM the controller waits up to 8 s for the relay's, the scripted model's and the mock GitHub's accepted requests before it exits.
 
 Part four (D-1607) keeps the refund showcase working on a long-lived demo:
 - The mock world refunds each seeded order once (a second refund answers 409), and `pack/` can't change. With `RELAY_DEMO_ORDER_RESET` on, the chaos controller checks every 3 s (from part seven; it was 30 s) and calls the mock world's `POST /admin/reset` only when a seeded order is refunded (any one, since part six) and no demo run is `queued`, `running` or `waiting_approval`.
 - The check and the reset run inside one transaction holding `LOCK TABLE runs IN SHARE MODE`, so no run or recovered child can be created between them. The lock waits at most 1 s. The ledger is read once more under the lock, so the counters miss no entry, and a reset whose answer is lost counts once the emptied ledger shows it landed.
 - `GET /chaos/demo/stats` adds `orders_resetting`, true while a seeded order is refunded and the reset waits for a quiet moment. The counters keep their totals across a reset, and the demo latency is set again.
 - Never a reset while any demo run is live.
+- A reset that landed carries the counters' totals over before its COMMIT, so a failed COMMIT can't drop them: the mock world's ledger is empty either way.
 
 Part five (D-1608) puts it on the Try page:
 - A failed run on `#/try` shows "Recover this run" with the same plan the console's Recover dialog shows (restart step, carried, runs again, gates asked again, blocked). Recover is offered only for an eligible plan with nothing blocked, and opens the new run. An already recovered run offers to open its child, and focus moves to the opened run. The trial's hourly limit, a busy pool and a refusal are said in words. A trial without recovery shows no Recover section, and Recover waits while the demo resets its orders.
@@ -3904,6 +3906,7 @@ Part one (D-1711), a scripted demo model:
 - With `RELAY_DEMO_MODEL_PORT` set, the chaos controller serves `POST /v1/chat/completions`. It answers an `ai` step of a showcase template (a `templates/*/manifest.json` with a `showcase` block) with the template's own sample answer, chosen by matching the resolved prompt to the step's prompt and the quoted `trigger.body` values to a sample's.
 - A prompt that matches no showcase step, matches no sample, or fits samples with different answers gets a 422, so the step fails. Nothing is guessed. The injection sample has no answer, so the input guard holds it.
 - Demo workers call it as `relay-demo-scripted`. Graded compose and the hosted deploy templates never name it.
+- A placeholder resolves as the engine resolves it, own properties only, array indexes such as `items.0` included. A sample fits when the prompt matches with that sample's own trigger values in place, so a value holding the text between two placeholders still finds its sample. A showcase manifest that exists but can't be read stops the controller, naming the file; only a folder with no manifest is skipped.
 
 Part two (D-1712), the showcases as their templates define them:
 - With `RELAY_SEED_DEMO=showcase` (any profile; it seeds the pack's workflows as `true` does), `migrate` publishes `wf_refund_once` and `wf_triage_guarded` from `templates/`, unchanged except for a fresh random webhook secret in place of the template's redacted one, and validated with the input guard allowed. The rule-based copy from REQ-585 part six is no longer seeded or listed. `true` never seeds them, and only `compose.demo.yaml` sets `showcase`.
@@ -3916,6 +3919,7 @@ Part three (D-1713), the incident showcase on a mock GitHub:
 - A new operator tool, `secret-put --name NAME [--if-absent]`, stores a secret from `RELAY_SECRET_VALUE[_FILE]` with the api's KEK, audited as the system on the cli channel, printing no value. The demo runs it once before the api starts to store `GITHUB_TOKEN`.
 - The demo api and workers turn on `RELAY_SECRETS` with one KEK, the workers' SSRF allowlist names only `mock-github:9213`, and the api lists the incident showcase third. Core compose and the hosted deploy templates never name the mock.
 - The "GitHub refuses the revert" sample gets its own input (`last_pr` 790), since a request can't tell it from "Rollback approved" otherwise.
+- A GET sample with no body expectations answers a GET that sends no body; a nonempty body that isn't JSON is still a 400.
 
 ### REQ-574 Showcase mock worlds that survive a restart (v2 Should, G12)
 Extends REQ-509. Decision D-1717. The pack's mock world stays as provided, so the showcase mock in scope is the one Relay serves itself: the demo's mock GitHub. The refund and triage showcases call the pack's mock world, and the email relay only forwards to it.
@@ -3925,6 +3929,7 @@ Extends REQ-509. Decision D-1717. The pack's mock world stays as provided, so th
 - A restart keeps the ledger: an answer stored before it replays after it, and a request whose insert never committed runs once on its retry.
 - If the ledger can't be written, the mock answers 503 `ledger_unavailable` and answers nothing, so the step's retry runs the call once. A refused request (no sample, no call, bad token, bad JSON, a key over 255 characters) never reaches the ledger.
 - Rows older than 24 hours are pruned at start and every hour. A repeat after that runs again.
+- The stored answer to a keyed repeat replays before the samples are matched, so a sample edited across a restart can't strand a retry whose first try landed; that read writes nothing. A key whose expired row the prune deletes mid-request is reserved again rather than answered 503.
 
 ### REQ-441 Data and retention admin screen (v2 Must, G9, size S)
 
