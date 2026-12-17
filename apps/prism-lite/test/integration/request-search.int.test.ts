@@ -253,6 +253,28 @@ describe('GET /admin/requests', () => {
     expect(seen).toEqual(['r4', 'r3', 'r2', 'r1']);
   });
 
+  it("REQ-419: a workspace's page comes off its index in order, with no sort of the matches", async () => {
+    let captured: { sql: string; args: unknown[] } | undefined;
+    const spy = {
+      query: (sql: string, args: unknown[]) => {
+        captured = { sql, args };
+        return db.pool.query(sql, args);
+      },
+    } as unknown as typeof db.pool;
+    await createRequestRepository(spy).search({ workspaceId: 'ws_default', limit: 50 });
+    if (captured === undefined) throw new Error('search ran no query');
+    const client = await db.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SET LOCAL enable_seqscan = off');
+      const plan = await client.query(`EXPLAIN (FORMAT JSON) ${captured.sql}`, captured.args);
+      expect(JSON.stringify(plan.rows)).not.toContain('"Node Type":"Sort"');
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  });
+
   it('REQ-419: a well-shaped but impossible cursor or time is 400, not 500', async () => {
     const forged = Buffer.from(JSON.stringify(['2026-13-45T25:61:61.000000Z', 'x'])).toString(
       'base64url',
