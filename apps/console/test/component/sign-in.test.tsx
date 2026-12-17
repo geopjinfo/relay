@@ -276,6 +276,16 @@ describe('console sign-in', () => {
     expect(screen.queryByText(/^Status:/)).not.toBeInTheDocument();
   });
 
+  it('REQ-722: the footer status is a live region from the start, so its late answer is announced', async () => {
+    renderSignIn({ ...SIGNED_OUT, 'GET /ready': () => json(200, { status: 'ready' }) });
+    await screen.findByRole('heading', { name: 'Sign in to Relay' });
+    const region = document.querySelector('footer [role="status"]');
+    expect(region).not.toBeNull();
+    await waitFor(() => {
+      expect(region).toHaveTextContent('Status: all systems normal');
+    });
+  });
+
   it('REQ-722: SSO is a quiet ghost option, not the primary button', async () => {
     renderSignIn({
       'GET /auth/methods': () => json(200, { local: true, oidc: true, saml: true }),
