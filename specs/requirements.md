@@ -3279,6 +3279,7 @@ Decision D-1483.
 - The Zoom in, Zoom out and Fit buttons name their keys (`aria-keyshortcuts`), and each card's help text lists every key. After a key or a button, a polite live region says the new zoom ("Zoom 120%"), read again when it repeats.
 - In the builder, clicking a spot on the minimap centres the canvas there at the same zoom; dragging inside it still pans. On a canvas narrower than 30rem the minimap hides, so it never sits over the zoom or the tip.
 - Zooms, fits and map pans take the "base" motion token (160 ms) and are instant when motion is reduced (REQ-348).
+- The zoom is said once the move has finished, however long Fit waits to start; a move overtaken by a newer one, or one that finishes after the canvas is gone, says nothing (D-3479, #1623).
 
 ### REQ-324 JSON developer view (v2 Should, G7b, size S)
 Decision D-1482.
@@ -3379,6 +3380,7 @@ Part three, keeping the layout (D-1636):
 - When a card, a name, a branch name or a placement changes, the builder saves the whole layout with `PUT /workflows/{id}/builder/ui` 800 ms after changes pause, one save at a time, each at the revision the last one returned. Every step's place is stored, with its name and branch names; notes, groups and any other stored field are kept as loaded. A settings edit alone saves nothing, and opening saves nothing.
 - A save refused as `revision_conflict` (another tab saved first) reads the current revision and saves this layout over it once. Any other failure says "The layout didn't save" in the builder's status line, and the next change tries again. Leaving the builder sends a waiting save at once.
 - Under graded, or when the layout fails to load, the builder opens as before with the layout as page state and makes no layout call.
+- A step whose id is over the layout's 200-character key limit is left out of the saved layout, so the rest still saves: it keeps its automatic place, and a name, branch names or group set on it are not kept. A card or note moved past the layout's +/-1,000,000 range stops at its edge (D-3479, #1623).
 
 Part four A, notes (D-1637):
 
@@ -3386,6 +3388,7 @@ Part four A, notes (D-1637):
 - Each note is drawn on the canvas as a card named "Note: " and its first line. It is moved like a step, by dragging or with Enter and the arrow keys, and Tidy leaves it where it is. A note is never a step: runs, checks and publish don't see it.
 - Writing, adding, deleting or moving a note saves the layout like any other layout change. On a `revision_conflict` the save keeps a note another tab added, and a note deleted here stays deleted; where both changed the same note, this page's copy wins.
 - Under graded, or when the layout fails to load, there is no Notes list, since nothing would keep them.
+- A note counts against the notes' text budget at the larger of its characters and its stored JSON bytes / 3, so text that stores larger than it reads, such as control characters, can't overrun the save. An edit that would overrun isn't made, and the Notes list says so in a polite live region (D-3479, #1623).
 
 Part four B, groups (D-1638):
 
@@ -4464,6 +4467,7 @@ Extends REQ-497 and REQ-335. Decision D-1481.
 - "What input holds" lists each key of the step's `input`: a value that is one whole `{{path}}` names the field it reads with its example from the data picker's sources, any other string is marked text, a non-string value is a fixed value, and once a sample run has reached the step each key shows the JSON type the code really got.
 - "Run code with sample" runs the Simulation panel up to this step with the panel's trigger body and settings, as "Test up to here" does. The step's output (in a focusable, escaped JSON view), or why it would fail, shows under the button, with a note when the draft changed since. A run that never reached the step, or one that didn't start or failed, says so there and points to the panel. The button is never disabled while it runs, so focus stays on it.
 - "Use this output as the output schema" sets `output_schema` to a JSON Schema inferred from that output: every object key required and no others allowed, array items merged (integer and number widen to number, keys only some items have are optional), at most 100 keys per object and 6 levels. The schema stays in the generic JSON field to edit, and the change is one undo step.
+- A sample array longer than 100 items gives an untyped `{"type": "array"}`, since its items past the hundredth were never looked at (D-3479, #1623).
 
 ### REQ-503 TypeScript SDK, part one: the typed definition builder (v2 Should, G12, size M)
 
@@ -4747,6 +4751,7 @@ Part four, console (builder only, D-1630):
 - Once the pinned operation loads, `path`, `query` and `header` are drawn as one field per parameter of its `params_schema` (required, enum choices and description shown; templates allowed in text), each stored as the type its check expects, so `25` in an integer field is the number 25 and a template stays text; the typed text stays as typed meanwhile, so `1.05` isn't cut short at `1.0`. Header parameters match whatever the spelling. `body` stays a JSON field, hidden when the operation takes none and the step has none. Until it loads, or when it can't, the plain JSON fields stay.
 - Credentials: for each header the chosen security alternative needs, a select offers only the connections whose type carries that scheme (`GET /catalog/connections` now sends each connection's `type`, still nothing about its origins or credentials), and writes `{"$connection": name}` under that header. With several alternatives a person picks one, and switching clears the headers only the others needed. The form says when the operation needs none, when it needs a scheme no connection can carry, when its version predates recorded auth, and when connections are off. In those cases, and whenever `auth` holds a header no alternative needs, the plain `auth` JSON field stays, so a value set some other way can be seen and cleared. The chooser shows the alternative the step's `auth` already fills.
 - An imported parameter of type `array` takes a JSON list and stores the list; object fields stay object-only. Keep the current operation drops a pick whose operation read is still out (#1617, D-3457).
+- Re-picking keeps `auth` only when the old and new operations' first servers share an origin; when the old operation can't be read, `auth` is dropped and the author chooses the connection again. A kept header value takes the new operation's spelling whatever its old one, and when the old params spell one header two ways, the new spelling's value wins. A security alternative that needs two credentials in one header isn't offered (D-3479, #1623).
 - The narrator reads a step as "Calls METHOD operation on integration version N."
 - The operation reads use the integration key layout (`['integrations', name, 'operations', id, version]`), so invalidating an integration covers its operations. A pinned version never changes once imported, so its read is kept for the session.
 
