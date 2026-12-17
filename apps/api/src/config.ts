@@ -12,6 +12,7 @@ import {
   type Environment,
   type RelayProfile,
   type ResolvedFlag,
+  SIGNUP_CAPTCHA_ACTION,
 } from '@relay/contract';
 import type { DatabasePoolConfig, LoginThrottlePolicy } from '@relay/db';
 import type { OidcSettings } from './lib/oidc-client.js';
@@ -665,6 +666,8 @@ export interface ApiConfig {
       readonly siteKey: string;
       readonly secret: string;
       readonly failOpen: boolean;
+      /** RELAY_PUBLIC_URL's host: siteverify must report the widget ran there. */
+      readonly hostname: string | null;
     } | null;
   };
   /** Set only when RELAY_SLACK_APPROVALS is on (REQ-461). The secret is never logged. */
@@ -842,6 +845,20 @@ export const API_SECRET_FILES = [
   // The URL can carry the Redis password.
   'RELAY_REDIS_URL',
 ] as const;
+
+/**
+ * What siteverify must report back for a sign-up token (REQ-724, D-3590): the `signup` action
+ * always, and RELAY_PUBLIC_URL's host whenever it is set.
+ */
+export function signupCaptchaChecks(turnstile: NonNullable<ApiConfig['signup']['turnstile']>): {
+  readonly action: string;
+  readonly hostname?: string;
+} {
+  return {
+    action: SIGNUP_CAPTCHA_ACTION,
+    ...(turnstile.hostname === null ? {} : { hostname: turnstile.hostname }),
+  };
+}
 
 /** Parses the api's env once at startup; a bad value throws naming the variable (REQ-070). */
 export function loadApiConfig(
@@ -1354,6 +1371,7 @@ export function loadApiConfig(
               siteKey: e.RELAY_TURNSTILE_SITE_KEY,
               secret: e.RELAY_TURNSTILE_SECRET,
               failOpen: e.RELAY_TURNSTILE_FAIL_OPEN,
+              hostname: publicUrl === null ? null : new URL(publicUrl).hostname,
             }
           : null,
     },

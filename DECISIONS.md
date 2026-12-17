@@ -11322,3 +11322,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** v2.0.3 is cut again at `a753fc8c`, with the backlog entries moved from [Unreleased] into the v2.0.3 section (`f8c3cf56`). The proof follows D-3462's split on the new commits: gate and `req:coverage --strict` on `a753fc8c`, the test proofs and the ignores-key drill on `f8c3cf56`. The first cut is never tagged.
 - **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
 - **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
+
+## D-3590 Sign-up's Turnstile check pins the hostname and a `signup` action
+- **Date:** 2026-12-17
+- **Context:** the verifier could check the hostname siteverify reports, but the api never passed one, and the widget set no action. A Turnstile widget can list several hostnames, and one site key can sit behind more than one form, so a token solved elsewhere on the same widget passed sign-up's check.
+- **Decision:** the api passes `RELAY_PUBLIC_URL`'s host as the expected hostname (none when the URL is unset, which only happens where sign-up is off) and the action `signup`, a contract constant the console's widget also renders with. A token whose reported action is missing or different is refused as `action-mismatch`, like `hostname-mismatch`, never as an outage, so fail open can't let it through.
+- **Why:** Cloudflare's guidance is to check `success`, the hostname and the action server-side; the hostname comes from a value the install already sets, so there's no new variable to get wrong.
+- **Trade-off:** an install whose public URL host differs from the host the console is served on would refuse every sign-up; that setup already breaks OAuth callbacks and verify links, so it isn't supported.

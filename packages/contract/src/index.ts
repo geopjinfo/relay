@@ -977,6 +977,7 @@ export {
   PasswordResetRequest,
   ResendVerificationRequest,
   SIGN_IN_PROVIDERS,
+  SIGNUP_CAPTCHA_ACTION,
   SignInOptions,
   SignInProvider,
   SignupAccepted,

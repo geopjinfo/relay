@@ -114,9 +114,10 @@ describe('v3 sign-up (REQ-720)', () => {
   });
 
   it('REQ-724: with a captcha configured, sign-up waits for the check and sends its token', async () => {
-    const rendered: { sitekey: string; callback: (token: string) => void }[] = [];
+    type Opts = { sitekey: string; action: string; callback: (token: string) => void };
+    const rendered: Opts[] = [];
     vi.stubGlobal('turnstile', {
-      render: (_el: HTMLElement, opts: { sitekey: string; callback: (token: string) => void }) => {
+      render: (_el: HTMLElement, opts: Opts) => {
         rendered.push(opts);
         return 'w1';
       },
@@ -137,7 +138,7 @@ describe('v3 sign-up (REQ-720)', () => {
         await screen.findByText('Complete the security check to create your account.'),
       ).toBeInTheDocument();
       expect(view.calls.filter((c) => c.method === 'POST')).toHaveLength(0);
-      expect(rendered.map((r) => r.sitekey)).toEqual(['site-key']);
+      expect(rendered.map((r) => [r.sitekey, r.action])).toEqual([['site-key', 'signup']]);
       act(() => {
         rendered[0]?.callback('captcha-token-1');
       });
