@@ -611,7 +611,13 @@ function checkTrigger(
       );
     }
   }
-  if (type === 'schedule' && config.cron !== undefined && config.cron.trim() !== '') {
+  // With schedules on, checkSchedule reads the cron with the scheduler's own parser instead.
+  if (
+    type === 'schedule' &&
+    options.schedules !== true &&
+    config.cron !== undefined &&
+    config.cron.trim() !== ''
+  ) {
     const fields = config.cron.trim().split(/\s+/);
     if (fields.length !== 5 || !fields.every((f) => CRON_FIELD.test(f))) {
       issues.error(

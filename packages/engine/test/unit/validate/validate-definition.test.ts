@@ -353,6 +353,11 @@ describe('validateDefinition', () => {
       issues({ ...daily, timezone: 'Europe/Berlin', overlap: 'allow', catch_up: 'none' }),
     ).toEqual([]);
     expect(issues({ ...daily, cron: '61 9 * * *' })).toEqual([['invalid_cron', 'trigger.cron']]);
+    // The scheduler's own parser decides, so the second Monday of a month publishes.
+    expect(issues({ ...daily, cron: '0 0 * * MON#2' })).toEqual([]);
+    expect(issues({ ...daily, cron: '0 0 * * MON#2' }, {})).toEqual([
+      ['invalid_cron', 'trigger.cron'],
+    ]);
     expect(issues({ ...daily, timezone: 'Mars/Olympus' })).toEqual([
       ['invalid_cron', 'trigger.timezone'],
     ]);
