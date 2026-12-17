@@ -688,6 +688,28 @@ it('REQ-450: Limits names an organization value and says when a workspace cannot
   expect(open.getByRole('spinbutton')).toBeEnabled();
 });
 
+it('REQ-450: Clear restores inheritance by sending null at the current version', async () => {
+  const user = userEvent.setup();
+  let current = { ...storedLimit, workspace_override: true, org_value: 300, org_version: 2 };
+  const { calls } = renderSignedIn({
+    hash: '#/settings/admin/limits',
+    routes: {
+      [`GET ${runtimePath}`]: () => json(200, [current, ...limits.slice(1)]),
+      [`PUT ${runtimePath}/hook_ip`]: () => {
+        current = { ...current, value: 300, source: 'org', workspace_value: null, version: 5 };
+        return json(200, current);
+      },
+    },
+  });
+  const row = within(await screen.findByRole('article', { name: 'Hooks per client address' }));
+  await user.click(row.getByRole('button', { name: 'Clear workspace value' }));
+  expect(await row.findByText('Organization')).toBeInTheDocument();
+  expect(row.queryByRole('button', { name: 'Clear workspace value' })).not.toBeInTheDocument();
+  expect(calls.filter(({ method }) => method === 'PUT').map(({ body }) => body)).toEqual([
+    JSON.stringify({ version: 4, value: null }),
+  ]);
+});
+
 it('REQ-434: the System health landing shows the provisioned workspace identity without a workspace call (D-3220)', async () => {
   const { calls } = renderSignedIn({ hash: '#/settings/admin' });
   const overview = within(await screen.findByRole('region', { name: 'System health' }));
