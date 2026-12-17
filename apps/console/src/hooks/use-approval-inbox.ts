@@ -66,10 +66,13 @@ export function useApprovalInbox(status: ApprovalStatus | null): ApprovalInbox {
 
   const fresh = first.data?.approvals ?? [];
   const listed = new Set(fresh.map((a) => a.id));
-  // Frozen rows up to the last one the first page still lists are within its range: one it
-  // no longer lists was decided since. Rows past that may just have moved down a page.
-  const reach = frozen?.rows.findLastIndex((a) => listed.has(a.id)) ?? -1;
-  const kept = (frozen?.rows ?? []).filter((a, i) => i > reach || listed.has(a.id));
+  // A frozen row the first page's range covers but no longer lists was decided since; one past
+  // its last row may just have moved down a page. A first page with no next cursor is the list.
+  const last = fresh.at(-1);
+  const covered = (a: Approval): boolean =>
+    first.data?.next_cursor === null ||
+    (last !== undefined && listOrder(status, a, last) <= 0);
+  const kept = (frozen?.rows ?? []).filter((a) => listed.has(a.id) || !covered(a));
   const seen = new Set<string>();
   const rows: Approval[] = [];
   for (const a of [...fresh, ...kept, ...(older.data?.pages.flatMap((p) => p.approvals) ?? [])]) {
@@ -102,6 +105,14 @@ export function useApprovalInbox(status: ApprovalStatus | null): ApprovalInbox {
     },
     updatedAt: first.dataUpdatedAt,
   };
+}
+
+/** The api's list order on (created_at, id): pending oldest first, any other filter newest first. */
+function listOrder(status: ApprovalStatus | null, a: Approval, b: Approval): number {
+  const byKey =
+    Date.parse(a.created_at) - Date.parse(b.created_at) ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return status === 'pending' ? byKey : -byKey;
 }
 
 /**

@@ -14,7 +14,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-const approval = (id: string): Approval => ({
+const approval = (id: string, createdAt = '2026-11-30T11:00:00.000Z'): Approval => ({
   id,
   run_id: `run_${id}`,
   workflow_id: 'wf_expense_approval',
@@ -24,7 +24,7 @@ const approval = (id: string): Approval => ({
   status: 'pending',
   decided_by: null,
   decided_at: null,
-  created_at: '2026-11-30T11:00:00.000Z',
+  created_at: createdAt,
 });
 
 describe('list state a reread or a remount must keep right', () => {
@@ -51,6 +51,40 @@ describe('list state a reread or a remount must keep right', () => {
     await act(() => h.queryClient.refetchQueries());
     await waitFor(() => {
       expect(result.current.approvals.map((a) => a.id)).toEqual(['apr_2', 'apr_3']);
+    });
+  });
+
+  it('REQ-247: a decided approval at the bottom of the frozen page leaves the pending list', async () => {
+    const [a1, a2, a3, a4] = [1, 2, 3, 4].map((n) =>
+      approval(`apr_${n}`, `2026-11-30T11:0${n}:00.000Z`),
+    );
+    let first = { approvals: [a1, a2, a3], next_cursor: 'c1' as string | null };
+    const h = hookHarness({
+      'GET /approvals?status=pending&limit=50': () => json(200, first),
+      'GET /approvals?status=pending&limit=50&cursor=c1': () =>
+        json(200, { approvals: [a4], next_cursor: null }),
+    });
+    const { result } = renderHook(() => useApprovalInbox('pending'), { wrapper: h.wrapper });
+    await waitFor(() => {
+      expect(result.current.approvals).toHaveLength(3);
+    });
+    act(() => {
+      result.current.loadMore();
+    });
+    await waitFor(() => {
+      expect(result.current.approvals).toHaveLength(4);
+    });
+    // The last frozen row is decided: the first page now reaches into the older range.
+    first = { approvals: [a1, a2, a4], next_cursor: 'c2' };
+    await act(() => h.queryClient.refetchQueries());
+    await waitFor(() => {
+      expect(result.current.approvals.map((a) => a.id)).toEqual(['apr_1', 'apr_2', 'apr_4']);
+    });
+    // Every frozen row decided at once.
+    first = { approvals: [a4], next_cursor: null };
+    await act(() => h.queryClient.refetchQueries());
+    await waitFor(() => {
+      expect(result.current.approvals.map((a) => a.id)).toEqual(['apr_4']);
     });
   });
 
