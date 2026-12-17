@@ -10731,3 +10731,15 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the same split as D-3432: the 20 test proofs by `pnpm proof:update` on the cut commit `4fd3f55e`; the graded gate and `req:coverage --strict` on `99e75959`, the v2.0.3 code one commit before the cut; the ignores-key drill on `4fd3f55e` against the loopback stand-in. All dated 2026-12-17.
 - **Why:** D-3432's reasons still hold, and one recipe per release keeps the published dates and commits comparable.
 - **Trade-off:** as in D-3432, the gate record names a commit one before the tag, and the Stripe row keeps its 2026-12-09 run.
+
+## D-3474 Run emails use the console URL on its own, and settle outcomes are counted after commit
+- **Date:** 2026-12-17
+- **Context:** the worker only knew the console URL through the email approval settings, so with `RELAY_PUBLIC_URL` set and `RELAY_EMAIL_APPROVALS` off a run email fell back to the plain template. The webhook sender counted outcomes inside the settle transaction, the account email sender logged a retry or failure without checking the lease fence, and `--ai-route` trusted the publication state it read before taking the row lock.
+- **Decision:**
+  - The worker config carries `consoleUrl` from `RELAY_PUBLIC_URL` on its own; the sender takes it as `consoleUrl` and keeps the signed links behind `approvalLinks`.
+  - The webhook settle transaction returns what it stored; metrics and the failure logs run after it resolves, and `release` reports whether it still held the lease.
+  - `retryLater` and `markFailed` results are checked, and a lost lease is logged as such, as `markSent` already was.
+  - `routeExisting` skips a workflow whose locked row is no longer published at the version it read.
+  - Deferred: stopping a reset email whose link has expired before a late retry. It needs the minted expiry stored on `email_outbox` (a migration) and passed by every enqueue in the api, which is larger than this change.
+- **Why:** each fix reads state that has been committed or locked rather than state that might still change.
+- **Trade-off:** a webhook metric is now missed if the process dies between commit and the counter, which undercounts rather than counting what never happened.
