@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { StreamingUpstream, Upstream, UpstreamCall, UpstreamResult } from '../domain/ports.js';
 import { openStream, statusFailure } from './upstream-stream.js';
 
@@ -31,8 +32,11 @@ async function readBounded(res: Response, max: number): Promise<string | undefin
   return Buffer.concat(chunks).toString('utf8');
 }
 
-const hasChoice = (body: Record<string, unknown>): boolean =>
-  Array.isArray(body.choices) && body.choices.length > 0;
+/** A usable completion, for built-in providers and connections alike; usage may be absent. */
+export const Completion = z.object({
+  error: z.never().optional(),
+  choices: z.array(z.object({ message: z.object({ content: z.string().nullable() }) })).min(1),
+});
 
 const count = (v: unknown): number | undefined =>
   typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : undefined;
@@ -100,9 +104,8 @@ export function createUpstreamClient(config: UpstreamClientConfig): Upstream & S
         };
       }
       const result = interpretCompletion(res.status, text);
-      // A 200 with no choices carries no completion, so it must not pass as an answer. Provider
-      // connections check their own completion shape after interpretCompletion.
-      if (result.kind === 'ok' && !hasChoice(result.body)) {
+      // A 200 with no usable choice carries no completion, so it must not pass as an answer.
+      if (result.kind === 'ok' && !Completion.safeParse(result.body).success) {
         return {
           kind: 'failed',
           failure: 'unavailable',

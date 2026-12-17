@@ -120,6 +120,22 @@ describe('upstream client', () => {
     expect(await client().call(CALL)).toMatchObject({ kind: 'failed', failure: 'unavailable' });
   });
 
+  it.each([
+    ['an empty choice', { choices: [{}] }],
+    ['a null choice', { choices: [null] }],
+    ['a numeric content', { choices: [{ message: { content: 3 } }] }],
+    ['an error beside its choices', { choices: ANSWER, error: { message: 'overloaded' } }],
+  ])('REQ-125: a 200 with %s is no completion and fails over', async (_n, body) => {
+    handler = json(200, body);
+    expect(await client().call(CALL)).toMatchObject({ kind: 'failed', failure: 'unavailable' });
+  });
+
+  it('REQ-125: a tool-call answer with null content and no usage still passes', async () => {
+    const choice = { message: { role: 'assistant', content: null, tool_calls: [] } };
+    handler = json(200, { choices: [choice] });
+    expect(await client().call(CALL)).toMatchObject({ kind: 'ok' });
+  });
+
   it('REQ-125: a refusal is classified by status, whatever its body size or pace', async () => {
     handler = json(429, { pad: 'x'.repeat(2_000) });
     expect(await client().call(CALL)).toMatchObject({ failure: 'rate_limited', status: 429 });
