@@ -180,6 +180,36 @@ describe('cancel run', () => {
     expect(posts(calls)).toEqual(['/runs/run_1/cancel']);
   });
 
+  it('REQ-041: a cancel from elsewhere that closes the confirm leaves focus on the outcome', async () => {
+    const user = userEvent.setup();
+    const state = { cancelled: false };
+    const r = routes(state);
+    r['GET /runs/run_1'] = () =>
+      json(
+        200,
+        state.cancelled
+          ? { ...runOf('wf_slow_fulfillment'), cancel_requested_at: DATE }
+          : runOf('wf_slow_fulfillment'),
+      );
+    renderSignedIn({ hash: '#/runs/run_1', routes: r });
+    await openRun('run_1');
+    await user.click(await screen.findByRole('button', { name: 'Cancel run' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Cancel run run_1?' });
+    await waitFor(() => {
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    });
+    state.cancelled = true;
+    const note = await screen.findByText(
+      'Cancel requested. The run stops at its next checkpoint.',
+      {},
+      { timeout: 5000 },
+    );
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await waitFor(() => {
+      expect(note).toHaveFocus();
+    });
+  }, 10_000);
+
   it('REQ-362, REQ-035: a token tab keeps the one-click cancel', async () => {
     const user = userEvent.setup();
     const state = { cancelled: false };

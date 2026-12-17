@@ -69,6 +69,16 @@ export function CancelRunButton(props: { run: Run; confirm?: boolean }): JSX.Ele
     if (lost) (outcome.kind === 'failed' ? button : statusRef.current)?.focus();
   }, [cancel.isPending, outcome]);
 
+  // A poll that closes the confirm also disables or removes the button it would return focus to.
+  const confirmOpen = asking && showButton && run.cancel_requested_at === null;
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const closedByPoll = wasOpen.current && !confirmOpen && asking;
+    wasOpen.current = confirmOpen;
+    const active = document.activeElement;
+    if (closedByPoll && (active === null || active === document.body)) statusRef.current?.focus();
+  }, [asking, confirmOpen]);
+
   return (
     <div>
       {showButton && (
@@ -92,7 +102,7 @@ export function CancelRunButton(props: { run: Run; confirm?: boolean }): JSX.Ele
         </button>
       )}
       {/* A poll that ends the run or shows someone else's cancel closes the confirm. */}
-      {asking && showButton && run.cancel_requested_at === null && (
+      {confirmOpen && (
         <Suspense fallback={null}>
           <ConfirmDialog
             copy={confirmCopy(run.run_id)}
