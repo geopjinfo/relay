@@ -11322,3 +11322,20 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** v2.0.3 is cut again at `a753fc8c`, with the backlog entries moved from [Unreleased] into the v2.0.3 section (`f8c3cf56`). The proof follows D-3462's split on the new commits: gate and `req:coverage --strict` on `a753fc8c`, the test proofs and the ignores-key drill on `f8c3cf56`. The first cut is never tagged.
 - **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
 - **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
+
+## D-3508 Simulator edge semantics and SDK definition checks
+- **Date:** 2026-12-17
+- **Context:** the simulator differed from a real run at several edges: it ignored `max_response_bytes` on simulated answers, turned an explicit `null` body on a listed non-2xx status into `{}`, kept running a self-pointing node past `stop_after`, gave each executor call a fresh full-budget signal, returned an end event larger than a tiny byte budget, and appended a second end event when the observer threw on the first. In the SDK, `structuredClone` let BigInt, cycles and class instances through as params, exported params interfaces could not be passed to their factories, and the generator stamped its output from a second read of the OpenAPI document.
+- **Decision:**
+  - The simulated client applies `max_response_bytes` to the JSON-serialised fixture body after the status check, as the real client does, and keeps an explicit `null` body on a listed status.
+  - `stop_after` stops unless the step is an agent tool call or an agent turn whose output is `tool_call`; the next node id alone is no longer the signal.
+  - Every executor gets `AbortSignal.timeout` of the budget's remaining time, so retries and later steps share one deadline.
+  - `simulate()` throws `SimulationBudgetError` (a `RangeError`) when `maxBytes` is below the 2,048 bytes kept for the end event.
+  - `end()` reports an observer failure to `onError` and keeps the recorded outcome.
+  - `defineWorkflow` checks params are plain JSON (finite numbers, plain objects and arrays, no cycles; undefined properties are dropped as JSON drops them) before cloning.
+  - Each exported params interface carries a `[param: string]: unknown` index signature.
+  - `generate()` reads the document once and hashes those bytes for the stamp.
+  - Not reproduced: a node named `__proto__` (outputs are a `Map` read through `Object.fromEntries`, pinned by an existing test).
+  - Deferred: a `null` child output in the `children` fixture; it needs the public `POST /sandbox/simulate` schema and its graded OpenAPI shape widened from a JSON object, which a pinned test also states.
+- **Why:** a simulation should fail, stop and time out where the real run would, and the SDK should refuse a definition before sending it rather than after.
+- **Trade-off:** a direct `simulate()` caller with `maxBytes` under 2,048 now gets an error instead of a truncated answer; an SDK caller whose params held a `Date` (sent as its ISO string before) must convert it first.
