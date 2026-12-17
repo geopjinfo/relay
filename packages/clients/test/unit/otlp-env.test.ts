@@ -97,7 +97,7 @@ describe('OTLP export env (REQ-274)', () => {
     for (const [raw, endpoint] of [
       ['http://localhost:4318/', 'http://localhost:4318'],
       ['https://collector.example.com/otlp//', 'https://collector.example.com/otlp'],
-    ]) {
+    ] as const) {
       const res = parse({ OTEL_EXPORTER_OTLP_ENDPOINT: raw });
       expect(res.ok && otlpExportConfig(res.data).endpoint).toBe(endpoint);
     }
