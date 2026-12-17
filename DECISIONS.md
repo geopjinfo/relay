@@ -10731,3 +10731,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the same split as D-3432: the 20 test proofs by `pnpm proof:update` on the cut commit `4fd3f55e`; the graded gate and `req:coverage --strict` on `99e75959`, the v2.0.3 code one commit before the cut; the ignores-key drill on `4fd3f55e` against the loopback stand-in. All dated 2026-12-17.
 - **Why:** D-3432's reasons still hold, and one recipe per release keeps the published dates and commits comparable.
 - **Trade-off:** as in D-3432, the gate record names a commit one before the tag, and the Stripe row keeps its 2026-12-09 run.
+
+## D-3463 Gateway 404s, SSO start failures, decision-log bounds, parked redeliveries and auth docs
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects across the api: a bare gateway 404 read as a missing connection, an org SSO start whose lookup threw answered JSON, decision-log bounds lost their microseconds in a `Date`, a redelivery on a disabled endpoint showed a due time, and the production OpenAPI document gave sign-in routes bearer security and several text bodies `application/json`.
+- **Decision:**
+  - The connection adapter returns `not_found` only for a 404 carrying the gateway's `error.code` `not_found`, as the route and key adapters already do; any other 404 is `unavailable` with `status_404`.
+  - The org SSO start catches a rejected lookup, logs it and redirects with `unavailable`, as the callback already does.
+  - `DecisionLogFilter.from`/`to` are the validated UTC strings, cast with `::timestamptz` in the query, as the audit read does.
+  - Redeliver sets `next_attempt_at` to `'infinity'` when the endpoint is disabled (a read of `webhook_endpoints` in the same `UPDATE`, no new lock), else `now()`; enabling already makes parked rows due.
+  - `docs.ts` names the public sign-in routes in an explicit set rather than an `/auth/*` prefix, so a new auth route still defaults to bearer until someone decides; `/auth/session`, `/auth/logout` and `/sandbox/simulate/live` are session.
+  - `TEXT_RESPONSES` lists the remaining text routes; the graded `openapi.json` is unchanged.
+  - Not reproduced on this branch, already fixed: the gateway admin URL and `RELAY_PUBLIC_URL` query/fragment checks (`hasQueryOrFragment`), the timer caps (`MAX_TIMER_MS`), the Stripe secret list check (`usableSecretList`), all in f104723, and account/org session use counting (eb5c474).
+- **Why:** each fix matches a sibling path that already behaved correctly, so the change is small and the behaviour is consistent.
+- **Trade-off:** a redelivery that races a concurrent disable can still read the endpoint as enabled and get a finite due time; the worker refuses sends to a disabled endpoint, so only the shown time is off until the next enable or disable.
