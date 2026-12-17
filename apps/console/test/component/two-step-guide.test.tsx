@@ -133,6 +133,26 @@ describe('guided two-step set-up (REQ-799)', () => {
     });
   });
 
+  it('REQ-799: two-step turned on in another tab ends the guide on Done with a way out', async () => {
+    let enabled = false;
+    open(ACCOUNT, {
+      'GET /account': () => json(200, { ...ACCOUNT, totp_enabled: enabled }),
+      'POST /account/totp': () => {
+        enabled = true;
+        return apiError(409, 'totp_already_enabled', 'already on');
+      },
+    });
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Current password'), 'my-password-1');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByRole('heading', { name: 'Two-step is on' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Current password')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/');
+    });
+  });
+
   it('REQ-799: a required user gets no Skip; an optional user can skip and leave', async () => {
     open(ACCOUNT);
     await screen.findByLabelText('Current password');
