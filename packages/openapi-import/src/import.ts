@@ -185,12 +185,6 @@ function importDocument(doc: JsonObject): ImportedSpec {
   if (candidates.length + skipped.length === 0) {
     throw new ImportRefusal('no_operations', 'the spec has no operations');
   }
-  if (candidates.length > LIMITS.maxOperations) {
-    throw new ImportRefusal(
-      'too_many_operations',
-      `the spec has ${String(candidates.length)} operations, over ${String(LIMITS.maxOperations)}`,
-    );
-  }
 
   const operations: ImportedOperation[] = [];
   const ids = new Set<string>();
@@ -371,6 +365,8 @@ function collectOperations(paths: Readonly<Record<string, unknown>>): {
   const out: Candidate[] = [];
   const skipped: SkippedOperation[] = [];
   for (const [path, item] of Object.entries(paths)) {
+    // Checked as the lists grow, so a spec of path references can't allocate past the cap either.
+    if (out.length + skipped.length > LIMITS.maxOperations) throw tooManyOperations();
     if (!isObject(item) || !path.startsWith('/')) continue;
     const ref = item['$ref'];
     if (ref !== undefined) {
@@ -391,7 +387,15 @@ function collectOperations(paths: Readonly<Record<string, unknown>>): {
       if (isObject(operation)) out.push({ method, path, operation, shared });
     }
   }
+  if (out.length + skipped.length > LIMITS.maxOperations) throw tooManyOperations();
   return { candidates: out, skipped };
+}
+
+function tooManyOperations(): ImportRefusal {
+  return new ImportRefusal(
+    'too_many_operations',
+    `the spec has over ${String(LIMITS.maxOperations)} operations`,
+  );
 }
 
 type ComponentKind = 'parameters' | 'requestBodies' | 'responses';
@@ -597,6 +601,15 @@ function outputSchema(
 ): Json {
   const responses = operation['responses'];
   if (!isObject(responses)) return {};
+  // Every response's reference is followed, so one past the response read as output can't point
+  // outside the spec unseen; other problems there don't matter, since nothing reads it.
+  for (const value of Object.values(responses)) {
+    try {
+      resolve(doc, 'responses', value);
+    } catch (err) {
+      if (!(err instanceof SchemaProblem)) throw err;
+    }
+  }
   const codes = Object.keys(responses)
     .filter((code) => /^2(\d\d|XX)$/i.test(code))
     .sort((a, b) => a.toUpperCase().localeCompare(b.toUpperCase()));

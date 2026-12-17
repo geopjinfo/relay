@@ -647,6 +647,68 @@ describe('importOpenApi', () => {
     expect(refusal(importOpenApi(`{"openapi":"3.0.0","x":${nested}}`))).toBe('too_deep');
   });
 
+  it('REQ-493: path items given by reference count toward the 2,000 operations', () => {
+    const paths: Record<string, unknown> = { '/a': { get: { responses: {} } } };
+    for (let i = 0; i < 2000; i += 1) paths[`/p${String(i)}`] = { $ref: '#/paths/~1a' };
+    expect(refusal(importOpenApi(spec({ paths })))).toBe('too_many_operations');
+    Reflect.deleteProperty(paths, '/p0');
+    const exact = imported(importOpenApi(spec({ paths })));
+    expect([exact.operations.length, exact.skipped.length]).toEqual([1, 1999]);
+  });
+
+  it('REQ-493: a schema nested past 64 levels is refused whether it ends in an object or a boolean', () => {
+    const chain = (end: Json): Json => {
+      let s = end;
+      for (let i = 0; i < 65; i += 1) s = { not: s };
+      return s;
+    };
+    expect(refusal(importOpenApi(oneOp(chain({}))))).toBe('schema_too_deep');
+    expect(refusal(importOpenApi(oneOp(chain(false))))).toBe('schema_too_deep');
+    let within: Json = false;
+    for (let i = 0; i < 64; i += 1) within = { not: within };
+    expect(imported(importOpenApi(oneOp(within))).operations).toHaveLength(1);
+  });
+
+  it('REQ-493: a nonlocal $ref in any response is refused, not only in the one read as output', () => {
+    const responses = {
+      '200': { description: 'ok', content: { 'application/json': { schema: { type: 'string' } } } },
+      '201': { $ref: 'https://evil.example.com/r' },
+    };
+    const text = spec({ paths: { '/x': { get: { operationId: 'getX', responses } } } });
+    expect(refusal(importOpenApi(text))).toBe('remote_ref');
+    const viaComponent = spec({
+      paths: {
+        '/x': {
+          get: {
+            responses: { ...responses, '201': { $ref: '#/components/responses/Made' } },
+          },
+        },
+      },
+      components: { responses: { Made: { $ref: 'other.yaml#/Made' } } },
+    });
+    expect(refusal(importOpenApi(viaComponent))).toBe('remote_ref');
+  });
+
+  it('REQ-493: contains with minContains 0 and no maxContains keeps its meaning and compiles', () => {
+    const s = imported(
+      importOpenApi(
+        oneOp({ type: 'array', contains: { type: 'string' }, minContains: 0 }).replace(
+          '3.0.3',
+          '3.1.0',
+        ),
+      ),
+    );
+    const o = op(s, 'getX');
+    expect(o.output_schema).toEqual({
+      type: 'array',
+      contains: { type: 'string' },
+      minContains: 0,
+      maxContains: Number.MAX_SAFE_INTEGER,
+    });
+    const check = validator(s, o, 'output');
+    expect([check([]), check([1, 2]), check(['a', 1])]).toEqual([true, true, true]);
+  });
+
   it('REQ-493: refuses Swagger 2.0, non-specs and specs with no operations', () => {
     expect(refusal(importOpenApi(JSON.stringify({ swagger: '2.0', paths: {} })))).toBe(
       'unsupported_version',
