@@ -25,6 +25,6 @@ it('REQ-752: with plan limits on, an invite whose org has no workspace to read t
     org_role: 'member',
     workspaces: [],
   });
-  expect(res).toMatchObject({ ok: false, error: { code: 'internal_error' } });
+  expect(res).toMatchObject({ ok: false, error: { code: 'forbidden' } });
   expect(transaction).not.toHaveBeenCalled();
 });
