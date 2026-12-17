@@ -1607,6 +1607,23 @@ it('REQ-252: outbound webhooks cancels edits, validates endpoint URLs and keeps 
   expect(form.getByLabelText('Endpoint URL')).toHaveValue(WEBHOOK.url);
 });
 
+it('REQ-252: redelivering to a disabled endpoint says the delivery waits for it to be enabled', async () => {
+  const user = userEvent.setup();
+  const off = { ...WEBHOOK, enabled: false, disabled_reason: 'manual' } satisfies Webhook;
+  renderSignedIn({
+    hash: '#/settings/outbound-webhooks',
+    routes: {
+      'GET /webhooks': () => json(200, { webhooks: [off] }),
+      'GET /webhooks/whk_1/deliveries?limit=100': () => json(200, { deliveries: [DELIVERY] }),
+    },
+  });
+  await user.click(await screen.findByRole('button', { name: 'View deliveries' }));
+  await user.click(await screen.findByRole('button', { name: 'Redeliver msg_1' }));
+  expect(within(await screen.findByRole('alertdialog')).getByText(/waits until/)).toHaveTextContent(
+    'This endpoint is disabled, so the delivery waits until it is enabled.',
+  );
+});
+
 it('REQ-252: deliveries filter pending rows, show empty results and explain forbidden reads', async () => {
   const user = userEvent.setup();
   const { calls } = renderSignedIn({

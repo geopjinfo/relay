@@ -497,7 +497,9 @@ function WebhookManagement({
                               ask(
                                 { kind: 'redeliver', id: webhook.id, deliveryId },
                                 'Redeliver event?',
-                                'This queues another delivery attempt. The receiver may have processed the event already.',
+                                webhook.enabled
+                                  ? 'This queues another delivery attempt. The receiver may have processed the event already.'
+                                  : 'This queues another delivery attempt. This endpoint is disabled, so the delivery waits until it is enabled. The receiver may have processed the event already.',
                                 'Redeliver',
                                 button,
                               );
