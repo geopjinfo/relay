@@ -3,6 +3,7 @@ import { ApiError } from '../../api/api-fetch.js';
 import type { OrgAuditQuery } from '../../api/endpoints.js';
 import { AUDIT_EXPORT_LIMIT, isAuditFiltered, type AuditFilter } from '../../app/audit-filter.js';
 import { rangeStart, TIME_RANGES, toTimeRange } from '../../app/run-filter.js';
+import { workspaceAddress } from '../../app/workspace-address.js';
 import { AuditFacets } from '../../components/audit-facets.js';
 import { AuditTable } from '../../components/audit-table.js';
 import { Button, buttonClass } from '../../components/button.js';
@@ -224,6 +225,10 @@ export function OrgAuditPage(): JSX.Element {
             events={history.events}
             caption="Org audit events, newest first"
             workspaceLabel={(event) => names.get(event.workspace_id) ?? event.workspace_id}
+            workspaceAddress={(event) => {
+              const space = org?.workspaces.find((w) => w.id === event.workspace_id);
+              return org === null || space === undefined ? null : workspaceAddress(org, space);
+            }}
           />
         )}
         {history.loadMoreError !== null && (
