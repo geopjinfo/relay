@@ -240,6 +240,20 @@ describe('relay preview', () => {
     ]);
   });
 
+  it('REQ-505: a workflow id past the report bounds still writes a report preview-comment accepts', async () => {
+    const { root, base } = repo();
+    write(root, 'relay/workflows/wf_long.json', notify(`wf_${'x'.repeat(60_000)}`, 'hi'));
+    const dir = mkdtempSync(join(tmpdir(), 'relay-505-report-'));
+    await run(
+      ['preview', '--base', base, '--out', join(dir, 'p.md'), '--report', join(dir, 'p.json')],
+      noServer,
+      { cwd: root },
+    );
+    const parsed = PreviewReport.safeParse(JSON.parse(readFileSync(join(dir, 'p.json'), 'utf8')));
+    expect(parsed.error?.issues).toBeUndefined();
+    expect(parsed.data?.reports.map((r) => r.path)).toEqual(['relay/workflows/wf_long.json']);
+  });
+
   it('REQ-505: a preview too big for one comment still round-trips: the report renders the same text as --out', async () => {
     const wide = (id: string, word: string) => ({
       ...notify(id, word),

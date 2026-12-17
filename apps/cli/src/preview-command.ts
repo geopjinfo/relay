@@ -299,6 +299,8 @@ const capLines = (lines: readonly string[]): readonly string[] =>
 function capped(r: FileReport): FileReport {
   return {
     ...r,
+    // Shown nowhere, but the report carries it, and a schema-valid id has no length limit.
+    id: r.id === null ? null : capLine(r.id),
     problems: capLines(r.problems),
     diff: capLines(r.diff),
     cases: r.cases.map((c) => ({ ...c, lines: capLines(c.lines) })),
