@@ -131,13 +131,14 @@ function cut(text: string): string {
  * key facts. Nested values stay in the full input below. Untrusted text, shown as text only and
  * cut at 80 characters (keys too) so one long entry can't push the decision bar off the screen.
  */
-export function keyFacts(input: unknown): { term: string; value: string }[] {
+export function keyFacts(input: unknown): { id: string; term: string; value: string }[] {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) return [];
-  const out: { term: string; value: string }[] = [];
+  // The full key stays the identity: two long keys can cut to the same label.
+  const out: { id: string; term: string; value: string }[] = [];
   for (const [term, raw] of Object.entries(input)) {
     if (out.length === 4) break;
     if (typeof raw !== 'string' && typeof raw !== 'number' && typeof raw !== 'boolean') continue;
-    out.push({ term: cut(term), value: cut(String(raw)) });
+    out.push({ id: term, term: cut(term), value: cut(String(raw)) });
   }
   return out;
 }
@@ -275,7 +276,7 @@ export function ApprovalDetail(props: {
         </div>
         {facts.length > 0 && (
           <div role="group" aria-label="Key facts">
-            <FactStrip facts={facts.map((f) => ({ term: f.term, value: f.value, mono: true }))} />
+            <FactStrip facts={facts.map((f) => ({ ...f, mono: true }))} />
           </div>
         )}
         {pending && <PolicyLine sla={gate} medianSeconds={median} now={sla?.at ?? now} />}

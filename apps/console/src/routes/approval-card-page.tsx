@@ -85,7 +85,7 @@ function RunFacts(props: { runId: string }): JSX.Element | null {
         <StatusChip status={run.data.status} labelled />
       </li>
       {keyFacts(run.data.input).map((f) => (
-        <li key={f.term} className={FACT}>
+        <li key={f.id} className={FACT}>
           <span className={TERM}>{f.term}</span>
           <span className={`${VALUE} font-mono`}>{f.value}</span>
         </li>
