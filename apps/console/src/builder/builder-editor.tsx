@@ -351,9 +351,17 @@ export function BuilderEditor(props: {
   const setStatus = useCallback((text: string) => {
     setSaid((prev) => ({ text, n: prev.n + 1 }));
   }, []);
-  const saveLayout = useLayoutSave(props.workflowId, props.layout ?? null, (message) => {
-    setStatus(`The layout didn't save: ${message}.`);
-  });
+  const layoutFailed = "The layout didn't save:";
+  const saveLayout = useLayoutSave(
+    props.workflowId,
+    props.layout ?? null,
+    (message) => {
+      setStatus(`${layoutFailed} ${message}.`);
+    },
+    () => {
+      setSaid((prev) => (prev.text.startsWith(layoutFailed) ? { text: '', n: prev.n + 1 } : prev));
+    },
+  );
   // After a panel action the button pressed may be gone; focus goes to the panel's heading.
   const heading = useRef<HTMLHeadingElement>(null);
   const [focusHeading, setFocusHeading] = useState(0);
@@ -432,7 +440,8 @@ export function BuilderEditor(props: {
   // The code editor's "Run with sample" asks the Simulation panel to run up to its step (REQ-498).
   const [simAsk, setSimAsk] = useState<{ node: string; n: number } | null>(null);
   const [simBusy, setSimBusy] = useState(false);
-  const [simAskFailed, setSimAskFailed] = useState(false);
+  // The code step whose own sample run failed, so another step never reports it.
+  const [simAskFailed, setSimAskFailed] = useState<string | null>(null);
   const view = useView();
   const panes = useRef<HTMLDivElement>(null);
   usePageTop(panes);
@@ -931,7 +940,7 @@ export function BuilderEditor(props: {
 
   // Shortcuts work only with focus on the canvas, so they never take a key from a form field.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || takesText(e.target)) return;
     const key = e.key.toLowerCase();
     if (key === 'z') step(e.shiftKey ? redo : undo, e.shiftKey ? 'Redo' : 'Undo');
     else if (key === 'y' && !e.shiftKey) step(redo, 'Redo');
@@ -1362,7 +1371,9 @@ export function BuilderEditor(props: {
             <div
               className="grid gap-3 md:grid-cols-[minmax(0,1fr)_22rem] @6xl:contents"
               onKeyDown={onKeyDown}
+              // A text field inside, such as Find a step, keeps its own clipboard.
               onCopy={(e) => {
+                if (takesText(e.target)) return;
                 const text = copySteps(definition, picked);
                 if (text === null) return;
                 e.preventDefault();
@@ -1377,6 +1388,7 @@ export function BuilderEditor(props: {
                 );
               }}
               onPaste={(e) => {
+                if (takesText(e.target)) return;
                 e.preventDefault();
                 paste(e.clipboardData.getData('text/plain'));
               }}
@@ -1561,10 +1573,10 @@ export function BuilderEditor(props: {
                           last: lastStepEvent(simulation, only.id),
                           stale: simulation !== null && simulation.definition !== definition,
                           ran: simulation !== null,
-                          failed: simAskFailed,
+                          failed: simAskFailed === only.id,
                           busy: simBusy,
                           onRun: () => {
-                            setSimAskFailed(false);
+                            setSimAskFailed(null);
                             setSimAsk((a) => ({ node: only.id, n: (a?.n ?? 0) + 1 }));
                           },
                         },
@@ -1828,13 +1840,14 @@ export function BuilderEditor(props: {
           result={simulation}
           onResult={(next) => {
             setSimulation(next);
-            // A newer result from any button replaces the code editor's failed run.
-            if (next !== null) setSimAskFailed(false);
+            // A newer run from any button replaces the failed one; playback only moves through
+            // the same events.
+            if (next !== null && next.events !== simulation?.events) setSimAskFailed(null);
           }}
           ask={simAsk}
           onBusyChange={setSimBusy}
-          onAskSettled={(ok) => {
-            setSimAskFailed(!ok);
+          onAskSettled={(ok, node) => {
+            setSimAskFailed(ok ? null : node);
           }}
         />
       </div>

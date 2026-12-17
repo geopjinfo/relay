@@ -233,6 +233,18 @@ describe('REQ-494: operation form', () => {
     expect(operationForm(null)).toEqual({ fields: [], body: null });
     expect(operationForm({ properties: { path: 'nope' } })).toEqual({ fields: [], body: null });
   });
+
+  it('REQ-494: an enum with a non-string value keeps every value reachable through JSON input', () => {
+    const form = operationForm({
+      properties: {
+        query: { properties: { limit: { enum: [1, 'auto'] }, mode: { enum: ['a', 'b'] } } },
+      },
+    });
+    expect(form.fields).toEqual([
+      { group: 'query', name: 'limit', required: false, type: 'json', options: [] },
+      { group: 'query', name: 'mode', required: false, type: 'json', options: ['a', 'b'] },
+    ]);
+  });
 });
 
 type Auth = Pick<IntegrationOperation, 'security' | 'auth_schemes'>;

@@ -40,6 +40,7 @@ export function useLayoutSave(
   workflowId: string,
   start: { readonly ui: WorkflowUi; readonly revision: number } | null,
   onFailed: (message: string) => void,
+  onSaved: () => void = () => {},
 ): (build: (stored: WorkflowUi) => WorkflowUi) => void {
   const { client } = useApi();
   const revision = useRef(start?.revision ?? null);
@@ -49,8 +50,10 @@ export function useLayoutSave(
   const busy = useRef(false);
   const alive = useRef(true);
   const failed = useRef(onFailed);
+  const saved = useRef(onSaved);
   useEffect(() => {
     failed.current = onFailed;
+    saved.current = onSaved;
   });
 
   const run = useCallback(async (): Promise<void> => {
@@ -84,6 +87,8 @@ export function useLayoutSave(
             revision.current = again.revision;
             stored.current = again.ui;
           }
+          // Only the latest change saving means the layout on screen is the one kept.
+          if (pending.current === null && alive.current) saved.current();
         } catch (e) {
           if (!alive.current) continue;
           // A layout over the caps fails the same way next time, so only other failures promise a retry.

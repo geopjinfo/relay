@@ -11006,3 +11006,23 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - `inferSchema` leaves an array over 100 items untyped; `indentText` starts at 0 for a caret at 0; `membersOf` appends in place.
 - **Why:** each fix keeps the console inside limits the api already enforces, or makes the canvas behave the way its other paths already do.
 - **Trade-off:** the origin check is conservative: a connection that allows both origins is still dropped and must be chosen again. Long CJK step names can still fill the layout with 1,000 steps; that needs a per-label budget, left for later. The zoom announcement's tests stub `useReactFlow` with promises they settle, so they pin the toolbar's ordering, not React Flow's own timing.
+
+## D-3480 Builder controls follow the draft they act on
+- **Date:** 2026-12-17
+- **Context:** a batch of minor console builder defects where a control acted on, or reported, something other than the current draft: hints typed from an older sample run, a failure shown on the wrong code step, a stale finding offering a destructive fix, shortcuts taken from a text field, and a few select, focus and comparison edge cases.
+- **Decision:**
+  - An operation parameter's select is kept only for an all-string enum; a mixed enum uses the field's typed input, so every value stays reachable.
+  - Code step hints read the sample run's input only while the result matches the draft; the old output stays shown as before.
+  - The failed sample-run flag holds the node that asked, and only a run with new events clears it, so playback does not.
+  - The canvas wrapper's copy, paste, undo and redo shortcuts skip text-taking targets (`takesText`), as `?` already did.
+  - `useLayoutSave` gains an `onSaved` callback, called when the latest pending layout saves; the editor clears only its own layout error.
+  - `draftChanges` keys a repeated step id as its own entry, so dropping one copy is a change to save.
+  - `diffGraph` adds a removed forward way to its reachability map, so a later removed way can close the loop.
+  - The JSON view allows an empty `entry` (End); `id` and `name` stay non-empty.
+  - `unknown_param` fixes are offered only when the step type's catalog schema exists and lacks the key; `ai_token_budget_zero` fixes need an `ai` step.
+  - Discard it on a waiting draft holds both actions until DELETE settles, and restores them on failure.
+  - Commit fields ignore Enter during IME composition, including Safari's composition-ending Enter (keyCode 229); an empty condition choice is labelled "Empty value" and stays selected.
+  - After an Insert data pick, focus goes to the field's input, or to Change the data when the field now reads only data and draws no input.
+  - Not changed: a failed layout read still opens the builder with page-state layout (a distinct error with a retry has to reseed the editor's layout and save revision after edits began, a design change), and data chips in JSON fields still come from the raw text (mapping decoded JSON strings back to source ranges needs its own tokenizer).
+- **Why:** each fix checks the current draft or target at the point of use, the smallest change that stops the stale state from showing.
+- **Trade-off:** a code step loses its typed hints after any edit until it is run again, and an `unknown_param` finding offers nothing until the next check when the catalog declares the key, and nothing at all while the step type has no catalog entry.
