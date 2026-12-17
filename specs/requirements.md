@@ -1018,6 +1018,7 @@ Part two, "Undo with" in the builder (D-1690):
 - A trigger pins the current (newest active) version of each referenced name on the run, in the transaction that inserts it, so a later put or revoke doesn't change what the run sends. A name with no active version refuses the trigger with 422 `secret_missing`. A re-run is a new run and pins again.
 - The worker (which reads the flag and the same KEK) puts the values into the step's input just before the call, at the sites the definition wrote, never into an object a template rendered from trigger data. Stored copies (`resolved_input`, the trace) keep the reference. A pinned version revoked or gone, or no pin, fails the step permanently with `secret_revoked` and sends nothing. A KEK or key service the worker can't reach is a transient `secret_unavailable` that retries with backoff, never `snapshot_mismatch`; bytes that don't authenticate are a permanent `secret_unavailable`. A worker with the flag off retries a step whose run has pins (`secret_unavailable`, transient) rather than sending references as literals.
 - Under `RELAY_PROFILE=graded`, or with the flag off, nothing changes: no routes, no tables read, and an object with a `$secret` key is v1 data, sent as written.
+- A secret value holding an unpaired UTF-16 surrogate is refused with 400, since sealing it as UTF-8 would store U+FFFD in its place; a surrogate pair is kept (D-3505).
 
 ### REQ-223b Rolling-deploy guard (v2 Must, G2, GR)
 - A run records the engine features it needs in `runs.required_features` (migration `0019_engine_features.sql`) when it is queued: `secret_refs` when the trigger pinned secrets (REQ-223), otherwise none.
@@ -1142,6 +1143,7 @@ Part two, "Undo with" in the builder (D-1690):
 - The credential is checked again every 60 s against today's keys, sessions and roles; a revoked key, an ended session or a lost role gets `event: revoked` and the stream ends. A comment line every 15 s keeps proxies from closing it. One api process holds at most `RELAY_EVENTS_MAX_STREAMS` (500) streams, and one caller at most 20; past either a new one is 429 with `Retry-After`, and a database outage at open is 503, never an empty 200. Shutdown ends every stream before the server closes.
 - The stream polls the feed every `RELAY_CHANGE_FEED_POLL_MS`. LISTEN/NOTIFY (REQ-236) wakes workers for new jobs; the stream doesn't need it at a one-second poll.
 - A stream rechecks its credential while it replays, so a credential revoked during a slow replay ends it within the recheck interval, and a replaying client whose live tail buffer passes the replay limit is closed (D-3454).
+- The `workflow_id` filter takes any non-empty workflow id, with no shorter cap than the workflow definition has (D-3505).
 
 ### REQ-236 Worker wake-up on NOTIFY (v2 Should, G3, GR)
 - A transaction that makes a job ready and due now (insert, approval, drain release, any later path) sends one `NOTIFY relay_job_ready` at commit, from a trigger on `jobs`. A job due later, a parked job and a rolled-back change send nothing; several jobs in one transaction send one (D-338).
@@ -1621,6 +1623,7 @@ Decisions D-1699 (design) and D-1760 (SQL and lock sign-off). Behind `RELAY_INTA
 - Erasure, under the same flag, for owners and admins only (never an API key): `POST /runs/{runId}/erase` with `{"confirm": true}` deletes one finished run now, whatever the retention or unread change feed events, and answers 200 `{run_id, erased: true}`. A live run is 409 `run_not_finished`; a run another transaction holds, or with a live re-run, is 503 `database_busy` with `Retry-After: 5`. `POST /data/erasure` with `{"subject": "<3 to 320 characters, no quotes, backslashes or control characters>", "confirm": true}` deletes, one batch (`RELAY_PURGE_BATCH`) per call, the finished runs whose stored data mentions the subject, matched case-insensitively as a substring of the run's input and error, each step's resolved input, output, error and attempts, and each approval's message and comment. It answers `{erased, held, live, more}`; the caller repeats until `more` is false and `held` and `live` are 0. Both delete as the purge role, so both answer 409 `retention_unavailable` without a purge login. Each writes a `data` audit row after the delete: `run_erased` with the run and workflow ids, `subject_erased` with the counts only, never the subject.
 - Under `RELAY_PROFILE=graded`, or with the flag off, nothing changes: no route, no job, no new metric, and the graded OpenAPI document is v1's.
 - A purge pass pages past held runs by `(finished_at, id)`, so a full page of held runs does not hide an expired run behind it, and it reads the workspace's retention again before each batch, stopping if it changed (D-3454).
+- A subject holding an unpaired UTF-16 surrogate is refused with 400, since the database would match U+FFFD in its place; a surrogate pair is kept (D-3505).
 
 ### REQ-596 Prism-lite retention purge (v2 Must, G5)
 - The REQ-267 job purges Prism-lite's terminal reservations 24 hours after settlement, release or expiry and drops rate rows older than 24 hours. A workspace retention setting also purges request logs older than that many days. Prism belongs to the default workspace, including requests without an authenticated key.
@@ -3447,6 +3450,7 @@ Moves are edits (D-1759):
 - "Use input from a past run": the editor reads the run through `GET /runs/{id}` (`runs:read`) and posts its input with `source_run_id`, which must name a run of the same workflow (400 `invalid_request` otherwise); such a sample is always marked as personal data.
 - A workflow holds at most 50 live samples and pins (409 `sample_limit_reached`); a name is 1 to 120 characters; data is a JSON object of at most 256 KiB (400), and the route refuses a body over 320 KiB (413).
 - An unknown workflow is 404, and the graded profile has none of these routes.
+- Sample, pin and capture data nested more than 64 arrays or objects deep is refused with 400, as Postgres jsonb would refuse to store it (D-3505).
 
 ### REQ-333 Simulator (v2 Must, G7b)
 - `POST /sandbox/simulate` exists in every profile (D-S) and uses the platform authentication configured for that profile. An API key needs `workflows:read`. Its body is a definition plus optional fixtures: `trigger.body`, per AI node an `answer` or `malformed_once`, per `http_request` node a `status` and `body`, per approval node `approve` or `reject`, per node a pinned output, and `stop_after`. Unknown keys, a fixture map over 200 entries and a `stop_after` that names no node are 400. An `http` fixture answers only an `http_request` step.
@@ -3575,6 +3579,7 @@ Depends on REQ-340, REQ-341 and REQ-342. Decisions D-1429, D-2724. REQ-344's oth
 - Every sample of each showcase reaches its declared end in the simulator and names the sends it tries, in order (as REQ-344 asks of the catalogue). A showcase that calls a vendor (an order action, or an http_request other than GET) has a sample where the vendor refuses and the run fails.
 - Each showcase's first sample sends nothing before an approval, and no step in it sends twice.
 - A manifest's `requires` must name the flags its definition needs to simulate or publish: `RELAY_AI_INPUT_GUARD` for a guards block, `RELAY_SECRETS` for a `$secret` reference. The template API then offers a showcase only where its flags are on (REQ-341), and each one instantiates as a draft there. Simulations now validate with the same flags publish uses, so a guarded workflow simulates with the guard on and is refused with `invalid_guards` with it off.
+- An `ai_cache` block needs `RELAY_AI_CACHE` and an `ai_routes` block needs `RELAY_PROVIDER_CONNECTIONS` in `requires`, and a template simulates with those options on, so a gallery hides a template whose flags this install has off (D-3505).
 - One table in the contract (`TEMPLATE_FLAGS`) lists each flag a template definition can need, what needs it, and the publish option it turns on (#555, D-2724). The manifest's `requires` check and the options a template's samples simulate with both read it, so a new flag-gated feature is one row, and a row naming an option publish lacks fails to compile.
 - Any object with a `$secret` key in a node's params needs `RELAY_SECRETS`, malformed or not and wherever it sits, so a malformed reference in a body is refused by the simulation with `invalid_secret_ref` rather than sent as written with the flag off (#555).
 - The refund showcase's simulated refund carries exactly its step's key, run id then step sequence, not just a key ending in the step (#555).
@@ -5598,6 +5603,7 @@ Part two, delivery over the api (D-1192):
 - Both routes take the `runs:trigger` action, so an API key needs `runs:write` and a person needs editor; a per-workflow grant doesn't reach them. Each delivery appends an audit row (area `runs`, `event_delivered` or `waitpoint_completed`) with the run, node and event, never the payload.
 - Under graded, or without the extension catalog, neither route exists (404), and the graded `apps/api/openapi.json` is unchanged. The routes and `waitpoint_not_pending` are in `apps/api/openapi.production.json` and the SDK.
 - A wait event delivery completes the waitpoint its scan found, by id, under the run's job lock; one that settled meanwhile is skipped rather than taking another wait of the same run (D-3454).
+- A payload nested more than 64 arrays or objects deep is a 400 on both routes, before any waitpoint settles (D-3505).
 
 ### REQ-285 Sub-workflow node (v2 Could, G6, GR, size L)
 

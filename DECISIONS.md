@@ -10944,3 +10944,19 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - "Use the composer" checks `customProblem` first: a data reference `isInputPath` refuses, more than 50 distinct inputs, or instructions `instructionsProblem` refuses, keep the prompt and show the reason.
 - **Why:** each fix makes the builder show and write what publish and the runtime actually do, and none changes the definition format, the API or the engine.
 - **Trade-off:** a stale link stays drawn rather than removed, so the author still sees and fixes it; a clamped note can overlap a card saved at the range's edge; the preview's blanking of hidden characters differs from the runtime text by those characters only.
+
+## D-3505 Contract input bounds, narration and undo read-back
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects in `@relay/contract`: limits that disagreed with what other schemas accept, refinements that threw or let through input the store then changes or refuses, and two helpers that mishandled unusual keys and values.
+- **Decision:**
+  - `GET /events` drops the 100-character cap on `workflow_id`, so the filter takes every id a definition takes; capping workflow ids at create would break existing workflows.
+  - The gateway key budget's digit regex aborts, so `BigInt` never sees a non-numeric string.
+  - Secret values and erasure subjects refuse unpaired surrogates, through one `LONE_SURROGATE` pattern in `json-object.ts` that the knowledge base and eval suite rules now share.
+  - Sample data and wait payloads refuse nesting past `USAGE_JSON_MAX_DEPTH` (64): Node 26's `JSON.stringify` copes with the depths the byte caps allow, but Postgres jsonb refuses about 32,000 levels with a stack depth error.
+  - `TEMPLATE_FLAGS` gains `ai_cache` (`RELAY_AI_CACHE`) and `ai_routes` (`RELAY_PROVIDER_CONNECTIONS`) rows with their publish options.
+  - `stepIdempotency` returns null for an `http_request` whose method is exactly `GET`, the planner's read rule.
+  - Narration's template pattern excludes `{` inside a ref, as the engine's does, which makes it linear; object and array enum choices are shown as JSON.
+  - `readUndoHandler` builds its results from entries, so a `__proto__` node id or param stays an own key.
+  - Deferred: Slack button values and simulator node ids keep their 200-character caps. Slack limits a button value to 2,000 characters, so it can't take every id, and the graded OpenAPI document pins `stop_after`'s `maxLength`; matching them means capping node ids at publish, a product decision.
+- **Why:** each schema now refuses at validation what storage or a later step would otherwise turn into a 500, a stuck waitpoint or silently changed data.
+- **Trade-off:** a sample or wait payload more than 64 levels deep that Postgres could store is now refused; the webhook delivery filter keeps its own 100-character `workflow_id` cap for now.
