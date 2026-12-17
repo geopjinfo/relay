@@ -221,6 +221,38 @@ describe('approval step settings (REQ-322)', () => {
     });
   });
 
+  it('REQ-322: the preview keeps an example value whole, line breaks and length as the run has them', async () => {
+    const long = `${'x'.repeat(69)}y`;
+    const withExample: Workflow = {
+      ...workflow,
+      definition: {
+        ...workflow.definition,
+        usage: {
+          when_to_use: 'A customer asks for a refund.',
+          examples: [{ name: 'Refund', input: { note: 'first\nsecond', code: long, n: 7 } }],
+        },
+        nodes: workflow.definition.nodes.map((n) =>
+          n.id === 'refund_gate'
+            ? {
+                ...n,
+                params: {
+                  message:
+                    'Note: {{trigger.body.note}} / {{trigger.body.code}} / {{trigger.body.n}}',
+                },
+              }
+            : n,
+        ),
+      },
+    };
+    const { form, user } = await openGate(() => json(200, CLEAN), withExample);
+    await user.click(within(form).getByText('What the approver sees'));
+    await waitFor(() => {
+      expect(
+        within(form).getByRole('region', { name: 'Approval message preview' }).textContent,
+      ).toBe(`Note: first\nsecond / ${long} / 7`);
+    });
+  });
+
   // The refund also takes its action from the AI answer, so the gate hides two values.
   const twoHidden: Workflow = {
     ...workflow,

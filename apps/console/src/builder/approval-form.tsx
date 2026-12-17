@@ -1,6 +1,7 @@
 import { useId, type JSX } from 'react';
 import { Button } from '../components/button.js';
 import { showIn, type Unshown } from './approval-context.js';
+import { exampleText } from './data-sources.js';
 import type { FieldData } from './step-form.js';
 import { templateParts, type TemplatePart } from './template-parts.js';
 
@@ -23,9 +24,13 @@ function refPart(raw: string): RefPart | undefined {
   return part?.kind === 'ref' ? part : undefined;
 }
 
+// A listed field's example, whole as the run renders it; the picker's sample is cut to one row.
 function sampleFor(data: FieldData | undefined, path: string): string | undefined {
   for (const source of data?.sources ?? [])
-    for (const field of source.fields) if (field.path === path) return field.sample;
+    for (const field of source.fields) {
+      if (field.path !== path || field.sample === undefined) continue;
+      return exampleText(data?.example?.(path)) ?? field.sample;
+    }
   return undefined;
 }
 

@@ -201,6 +201,41 @@ export function sampleText(value: unknown): string | undefined {
   return `${flat.slice(0, cut)}…`;
 }
 
+// Hidden and reordering characters, but not line breaks or tabs, which a message keeps.
+// eslint-disable-next-line no-control-regex
+const HIDDEN =
+  /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
+
+/**
+ * An example value as a template renders it into text: a string as it is, other values as JSON,
+ * whole and with its line breaks. Only characters that would hide or reorder text are blanked.
+ */
+export function exampleText(value: unknown): string | undefined {
+  const text =
+    typeof value === 'string'
+      ? value
+      : typeof value === 'number' || typeof value === 'boolean'
+        ? String(value)
+        : (JSON.stringify(value) as string | undefined);
+  return text?.replace(HIDDEN, ' ');
+}
+
+/** The example value at a template path, read from own keys only, or undefined. */
+export function exampleAt(samples: SampleData, path: string): unknown {
+  const [root, second, third, ...rest] = path.split('.');
+  let at: unknown;
+  let field: string[];
+  if (root === 'trigger' && second === 'body') {
+    at = samples.trigger;
+    field = path.split('.').slice(2);
+  } else if (root === 'nodes' && second !== undefined && third === 'output') {
+    at = own(samples.outputs, second);
+    field = rest;
+  } else return undefined;
+  for (const key of field) at = own(at, key);
+  return at;
+}
+
 function own(value: unknown, key: string): unknown {
   return isObject(value) && Object.hasOwn(value, key) ? value[key] : undefined;
 }

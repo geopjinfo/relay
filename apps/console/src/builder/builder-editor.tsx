@@ -81,7 +81,7 @@ import {
   type ConditionGroup,
 } from './condition-group.js';
 import { choicesFor, isNumericOp, numericProblem } from './condition-model.js';
-import { dataSources, refLabel, refState, type SampleData } from './data-sources.js';
+import { dataSources, exampleAt, refLabel, refState, type SampleData } from './data-sources.js';
 import {
   connect,
   deleteSteps,
@@ -719,6 +719,7 @@ export function BuilderEditor(props: {
       onOpen: () => {
         setWantSamples(true);
       },
+      example: (path) => exampleAt(samples, path),
       ...(stored.failed
         ? { notice: "Some example values didn't load. The fields are still right." }
         : {}),
