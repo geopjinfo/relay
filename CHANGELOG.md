@@ -184,6 +184,10 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - "Test this step" in the builder's Simulation panel no longer replays an output from a step the last run reached after the chosen one, a step with the id `__proto__` keeps its Reject, AI answer and pin, and a run with the real model ignores the hidden AI answers and says AI steps can be billed (REQ-335, D-3494, #1623).
 - A simulation that stopped at its budget can no longer be saved as a test case, and a save confirmation stays with the result it saved (REQ-337, D-3494, #1623).
 - The Simulation panel reads saved pins again when one is unpinned or replaced between the list and its read, instead of losing all saved samples and pins (REQ-335, D-3494, #1623).
+- The simulator now fails a fixture answer larger than the step's `max_response_bytes` with `response_too_large`, keeps an explicit `null` body on a status listed in `success_statuses`, and with `stop_after` stops after a step that points back to itself, as a real run would (REQ-333, REQ-572, D-3508, #1625).
+- `simulate()` called directly gives every step only the time left in its budget, refuses a byte budget too small for the end event with `SimulationBudgetError` (exported from `@relay/sandbox`), and keeps a single end event when the `onEvent` observer throws (REQ-333, REQ-338, D-3508, #1625).
+- The SDK's `defineWorkflow` throws `DefinitionError` for params holding a BigInt, a cycle, a class instance or a non-finite number instead of failing when the definition is sent, and a variable typed with an exported params type such as `NotifyParams` can be passed to its factory (REQ-503, D-3508, #1625).
+- `pnpm openapi:update` stamps the generated SDK types with a hash of the same document bytes it generated them from (REQ-228, D-3508, #1625).
 
 ## [v2.0.3] - 2026-12-17
 
