@@ -86,14 +86,23 @@ export function AuthChooser(props: {
   const options = authOptions(props.operation);
   const alternatives = options.kind === 'choices' ? options.alternatives : [];
   const [choice, setPicked] = useState(0);
-  // The choice stands while the auth fills it; otherwise the alternative the auth fills shows, so
-  // an undo or a value set elsewhere appears under its own scheme. Alternatives can share a header.
+  // The auth this chooser last wrote: while the step still holds it, the choice stands even with
+  // its headers half filled. Alternatives can share a header, so a partial fill can look like another.
+  const [wrote, setWrote] = useState<string | null>(null);
+  const key = JSON.stringify(props.auth ?? null);
+  // Otherwise the alternative the auth fills shows, so an undo or a value set elsewhere appears
+  // under its own scheme.
   const filled = filledAlternative(alternatives, props.auth);
   const choiceFilled = (alternatives[choice] ?? []).every(
     (need) => connectionFor(props.auth, need.header) !== null,
   );
-  const picked = filled === -1 || choiceFilled ? choice : filled;
+  const picked = key === wrote || filled === -1 || choiceFilled ? choice : filled;
   const chosen = alternatives[picked] ?? alternatives[0] ?? [];
+  const write = (next: number, auth: Record<string, unknown> | undefined): void => {
+    setPicked(next);
+    setWrote(JSON.stringify(auth ?? null));
+    props.onAuth(auth);
+  };
   const choose = (next: number): void => {
     // Headers only the other alternatives need are cleared, so the step never signs twice.
     const keep = new Set((alternatives[next] ?? []).map((n) => n.header.toLowerCase()));
@@ -101,8 +110,7 @@ export function AuthChooser(props: {
       .flat()
       .map((n) => n.header)
       .filter((h) => !keep.has(h.toLowerCase()));
-    setPicked(next);
-    props.onAuth(withoutHeaders(props.auth, others));
+    write(next, withoutHeaders(props.auth, others));
     props.onLeave();
   };
   return (
@@ -161,7 +169,9 @@ export function AuthChooser(props: {
               auth={props.auth}
               connections={props.connections}
               loaded={props.connectionsLoaded}
-              onAuth={props.onAuth}
+              onAuth={(auth) => {
+                write(picked, auth);
+              }}
               onLeave={props.onLeave}
             />
           ))}
