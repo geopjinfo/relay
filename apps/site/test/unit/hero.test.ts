@@ -152,7 +152,7 @@ describe('hero (REQ-391)', () => {
     // The cursor blinks five times, and only with motion on.
     expect(css).not.toMatch(/\n\.cursor \{[^}]*animation/);
     expect(css).toMatch(
-      /:root:not\(\[data-motion='reduce'\]\) \.cursor \{\s*animation: blink 1\.1s steps\(1\) 5;/,
+      /:root:not\(\[data-motion='reduce'\]\) \.cursor \{\s*animation: blink 1s steps\(1\) 5;/,
     );
     // Every hero and marquee animation sits behind the page's own reduce switch as well.
     for (const sel of ['.hero h1 .w', '.hero-stage .layer', '.run-rows i::before']) {
