@@ -78,6 +78,20 @@ describe('notesRoom (REQ-326 part four)', () => {
   });
 });
 
+describe('notesRoom counts the stored size (REQ-326 part four)', () => {
+  it('REQ-326: text that JSON escapes costs its stored bytes, so a full budget still saves', () => {
+    const control = '\u0001'.repeat(4_000);
+    // Six stored bytes each: two characters of the budget, at three bytes a character.
+    expect(notesRoom([note('a', control)])).toBe(NOTES_TEXT_BUDGET - 8_000);
+    expect(notesRoom([note('a', '一'.repeat(4_000))])).toBe(NOTES_TEXT_BUDGET - 4_000);
+    const notes = Array.from({ length: 20 }, (_, i) => note(`n${String(i)}`, control));
+    expect(notesRoom(notes)).toBe(0);
+    const kept = mergeNotes(notes, [], new Set());
+    expect(kept).toHaveLength(10);
+    expect(layoutTooLarge({ schema: 1, nodes: {}, notes: kept, groups: [] })).toBeNull();
+  });
+});
+
 describe('mergeNotes within the budget (REQ-326 part four)', () => {
   it('REQ-326: notes another tab added join only while the text budget has room', () => {
     const big = (id: string) => note(id, 'x'.repeat(30_000));

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { Button } from '../components/button.js';
-import { NOTE_TEXT_MAX, NOTES_MAX, noteName, notesRoom, type Note } from './notes.js';
+import { NOTE_TEXT_MAX, NOTES_MAX, noteCost, noteName, notesRoom, type Note } from './notes.js';
 
 const SMALL = 'px-2! py-0.5! text-xs';
 
@@ -59,7 +59,11 @@ export function NotesPanel(props: NotesPanelProps): JSX.Element {
                   value={note.text}
                   maxLength={Math.min(NOTE_TEXT_MAX, note.text.length + room)}
                   onChange={(e) => {
-                    props.onWrite(note.id, e.target.value);
+                    const text = e.target.value;
+                    // maxLength counts characters; text that stores larger can still overrun.
+                    const grows = noteCost(text) - noteCost(note.text);
+                    if (grows > 0 && grows > room) return;
+                    props.onWrite(note.id, text);
                   }}
                 />
                 <div className="flex flex-wrap gap-1">
