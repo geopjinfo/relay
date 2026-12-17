@@ -149,4 +149,40 @@ describe('sidebar queue footer', () => {
     });
     expect(healthReads(calls)).toHaveLength(2);
   });
+
+  it('REQ-241, REQ-375: after a long pause the graph drops samples older than its five minutes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let due = 2;
+    renderSignedIn({
+      hash: '#/runs',
+      routes: { 'GET /ops/health': () => json(200, report(due++)) },
+    });
+    const steps = () =>
+      footer()?.querySelectorAll('path')[1]?.getAttribute('d')?.match(/H/g)?.length ?? 0;
+    await waitFor(() => {
+      expect(footer()?.querySelector('[data-queue-depth]')).toHaveTextContent('2');
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(QUEUE_SAMPLE_MS);
+    });
+    await waitFor(() => {
+      expect(steps()).toBe(2);
+    });
+    act(() => {
+      screen.getByRole('button', { name: 'Live updates', pressed: true }).click();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+    });
+    act(() => {
+      screen.getByRole('button', { name: 'Live updates', pressed: false }).click();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(QUEUE_SAMPLE_MS);
+    });
+    await waitFor(() => {
+      expect(footer()?.querySelector('[data-queue-depth]')).toHaveTextContent('4');
+    });
+    expect(steps()).toBe(1);
+  });
 });
