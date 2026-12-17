@@ -395,6 +395,25 @@ describe('v3 sign-up (REQ-720)', () => {
       screen.getByRole('button', { name: `Resend in ${String(RESEND_COOLDOWN_S)} s` }),
     ).toBeInTheDocument();
   });
+  it('REQ-720, REQ-732: the inbox page takes focus, and Change it reopens the form with the invite', async () => {
+    const user = userEvent.setup();
+    await open(`#/signup?invite=${INVITE}`, {
+      'GET /auth/options': () => json(200, { ...OPTIONS, signup: false }),
+      'POST /signup': () => json(202, { status: 'verification_sent' }),
+    });
+    await user.type(await screen.findByLabelText('Full name'), 'Grace');
+    await user.type(screen.getByLabelText('Work email'), 'grace@acme.io');
+    await user.type(screen.getByLabelText('Password'), 'a long enough phrase');
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(await screen.findByRole('heading', { name: 'Check your inbox' })).toHaveFocus();
+    await user.click(screen.getByRole('link', { name: 'Change it' }));
+    await screen.findByRole('heading', { name: 'Create your Relay account' });
+    expect(screen.getByRole('link', { name: 'Continue with Google' })).toHaveAttribute(
+      'href',
+      `/auth/google/start?intent=signup&terms=2026-12-01&invite=${INVITE}`,
+    );
+  });
 });
 
 describe('v3 provider sign-up (REQ-722)', () => {

@@ -61,7 +61,16 @@ function Signup(props: { invite: string | null; error: string | null }): JSX.Ele
   }, [props.invite, props.error]);
   const options = useSignInOptions();
   if (sentTo !== null)
-    return <CheckInboxPage email={sentTo} fromInvite={invite !== null} justSent />;
+    return (
+      <CheckInboxPage
+        email={sentTo}
+        fromInvite={invite !== null}
+        justSent
+        onChangeAddress={() => {
+          setSentTo(null);
+        }}
+      />
+    );
   if (options.isPending) return <Loading />;
   if (options.isError) {
     return (
