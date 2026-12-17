@@ -150,7 +150,7 @@ interface Progress {
   openStep: OpenStep | null;
   /** What earlier attempts of the open row recorded, so a retry appends instead of replacing. */
   openPrior: Prior;
-  readonly outputs: Record<string, { readonly output: unknown }>;
+  readonly outputs: Map<string, { readonly output: unknown }>;
   /** Every succeeded row in step order: an agent node's loop is read from these (REQ-286). */
   readonly history: StepHistoryEntry[];
   /** The run's AI tokens so far: loaded with the run, then kept up to date by this claim. */
@@ -836,7 +836,7 @@ export function createStepService(deps: StepServiceDeps): { readonly runHandler:
       p.currentNodeId = result.next;
       p.openStep = null;
       p.openPrior = NO_PRIOR;
-      p.outputs[planned.node.id] = { output: result.output };
+      p.outputs.set(planned.node.id, { output: result.output });
       p.history.push({
         stepSeq: planned.stepSeq,
         nodeId: planned.node.id,
@@ -1426,9 +1426,9 @@ function stepContext(
 }
 
 /** The latest succeeded output of each node, in step order: what templates see (SAD 6). */
-function outputsOf(steps: readonly StepRecord[]): Record<string, { readonly output: unknown }> {
-  const outputs: Record<string, { readonly output: unknown }> = {};
-  for (const s of steps) if (s.status === 'succeeded') outputs[s.nodeId] = { output: s.output };
+function outputsOf(steps: readonly StepRecord[]): Map<string, { readonly output: unknown }> {
+  const outputs = new Map<string, { readonly output: unknown }>();
+  for (const s of steps) if (s.status === 'succeeded') outputs.set(s.nodeId, { output: s.output });
   return outputs;
 }
 
@@ -1463,7 +1463,8 @@ function holdInput(planned: PlannedStep): Readonly<Record<string, unknown>> {
 }
 
 function scopeOf(p: Progress): TemplateScope {
-  return { trigger: { body: p.run.input }, nodes: { ...p.outputs } };
+  // A Map, then fromEntries' own properties: a node id such as `__proto__` stays a plain key.
+  return { trigger: { body: p.run.input }, nodes: Object.fromEntries(p.outputs) };
 }
 
 function toRunError(error: StepError, nodeId: string | undefined): RunError {
