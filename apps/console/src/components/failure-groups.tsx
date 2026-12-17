@@ -1,5 +1,5 @@
 import type { JSX } from 'react';
-import { MAX_FAILURE_GROUPS, type FailureGroup } from '@relay/contract';
+import type { FailureGroup } from '@relay/contract';
 import { hrefFor } from '../app/router.js';
 import { TIME_RANGES, type TimeRange } from '../app/run-filter.js';
 import { useWorkspaceRole } from '../app/use-signed-in.js';
@@ -109,6 +109,9 @@ function Row(props: {
     </tr>
   );
 }
+
+/** The most groups `GET /stats/failures` returns (`FailureStats.groups`, REQ-238). */
+const MAX_FAILURE_GROUPS = 100;
 
 /** Approvers and viewers can't recover a run; the api still decides for everyone else. */
 function useCanRecover(): boolean {

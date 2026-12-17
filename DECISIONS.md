@@ -10951,7 +10951,7 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:**
   - Model call headings take `useId()` ids, and when call numbers repeat (a retried step restarts at call 1) each heading adds its recorded place; call 2 keeps "(repair)".
   - The AI decision card reads condition params through the builder's `templateParts`, so only a `{{nodes.<id>.output...}}` reference to the step counts; `attemptView` shares the card's fence-aware `parsedModelText`.
-  - The contract exports `MAX_FAILURE_GROUPS` (100) for `FailureStats.groups`; at that count the failures bar says the total covers the groups shown and more may exist.
+  - The failures panel restates the api's 100-group bound (`FailureStats.groups`) as a console constant, since the console imports contract values only from its browser entry points; at that count the bar says the total covers the groups shown and more may exist.
   - `useCancelRun` writes the cancel answer's `status` and `cancel_requested_at` into the run detail cache, so a failed refetch can't leave `running` beside "The run was cancelled."
   - When a poll closes the cancel confirm and focus fell to the body, focus goes to the cancel note (`tabIndex=-1`), not the disabled or removed button.
   - The AI health panel lists drift flags under "No AI step ended in that time." when every step count is 0.
