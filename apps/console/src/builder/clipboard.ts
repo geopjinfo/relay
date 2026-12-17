@@ -193,7 +193,41 @@ export function parseClip(text: string): ParsedClip {
       if (t != null && !ids.has(t)) return bad(`${n.id} links to ${t}, which wasn't copied.`);
     }
   }
+  // Only the first step takes the edge, so a step no link reaches from it would paste orphaned.
+  const head = nodes[0];
+  const loose = head === undefined ? undefined : unreached(nodes, head.id);
+  if (head !== undefined && loose !== undefined) {
+    return bad(`${loose} isn't reached from ${head.id}. Copy the steps between them too.`);
+  }
   return { ok: true, nodes };
+}
+
+function unreached(nodes: readonly NodeDef[], from: string): string | undefined {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const seen = new Set<string>();
+  const queue = [from];
+  for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
+    const n = byId.get(id);
+    if (n === undefined || seen.has(id)) continue;
+    seen.add(id);
+    for (const port of LINKS) {
+      const t = n[port];
+      if (t != null) queue.push(t);
+    }
+  }
+  return nodes.find((n) => !seen.has(n.id))?.id;
+}
+
+/**
+ * Why copied text would not paste back, at copy time, so a selection paste refuses never
+ * reaches the clipboard; null when it would paste.
+ */
+export function copyRefusal(text: string): string | null {
+  if (new TextEncoder().encode(text).length > CLIP_MAX_BYTES) {
+    return 'These steps are more than 1 MiB, more than paste takes. Copy fewer at a time.';
+  }
+  const parsed = parseClip(text);
+  return parsed.ok ? null : `These steps wouldn't paste. ${parsed.message}`;
 }
 
 // References to a pasted step's output move to its copy; one to a step not pasted stays as it is.
