@@ -6,6 +6,12 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
+- The workflow page no longer publishes or rolls back from a confirm left open while the version history failed to read again, and a rollback now says the old version's definition is published again rather than that its number serves (REQ-250, D-3485, #1623).
+- A run's link comparing its version with the serving one opens that comparison even when the older version is beyond the first page of history, instead of showing an unrelated default pair (REQ-374, D-3485, #1623).
+- Save as template keeps the template id and name fixed while the preview loads, so the save sends what was previewed instead of being refused as stale (REQ-345, D-3485, #1623).
+- The run error hero counts the steps a run executed and says when the workers' ceiling, not the workflow's cap, stopped it; budget, plan, secret and connection refusals speak only for the failed attempt; a timed-out child call no longer says the child was cancelled; and an error code such as `constructor` shows the unknown-code explanation (REQ-308, D-3485, #1623).
+- Run playback holds the status line to its two-second gap after a poll updates it during Play (REQ-354, D-3485, #1623).
+- Keeping a described draft no longer drops a step name the draft held but the editor never had, on the layout save that follows (REQ-562, D-3485, #1623).
 - The member removal dialog counts an approval as stalled when the other people its policy names can't decide it: a viewer on the workflow, a member capped to viewer by a project grant, or, with `RELAY_NO_SELF_APPROVAL`, the person who started the run (REQ-733, D-3497, #1624).
 - The console's Undo for a member removal now runs out 15 minutes after the removal was sent, so it is never offered after the api stops accepting it (REQ-733, D-3497, #1624).
 - With `DATABASE_HOLD_CAP_MS` set, a transaction whose COMMIT would wait on a deferred constraint check past the cap now rolls back instead of committing late (REQ-746, D-3497, #1624).

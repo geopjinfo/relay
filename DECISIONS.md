@@ -11044,3 +11044,18 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Deferred: comment `node_id` alignment. `workflow_comments.node_id` and review comments carry a `CHECK` of 1 to 200 characters and an index, so lifting the API cap needs a migration and a decision on a node-id cap for definitions.
 - **Why:** each fix makes a producer and its consumer agree on one limit or rule, at the boundary where a bad value enters.
 - **Trade-off:** a workflow whose condition compares two lookups now shows `unprotected_send` even where no loop makes one stale, and a failed run of one can no longer be recovered past an unknown send outcome; an imported spec with an API key in one of the four new reserved headers now lists it as unsupported; a long step id still can't take comments until the deferred change lands.
+
+## D-3485 Console version actions, template preview, run error copy, playback and Keep names
+- **Date:** 2026-12-17
+- **Context:** a batch of minor console defects: a version confirm could still act on a stale history, rollback text claimed the old number served, a run's comparison link fell back to a default pair past the first history page, template fields stayed editable while a preview loaded, run error copy over-claimed what was spent, sent or cancelled and counted the workflow cap as steps run, a poll during Play could speak 100 ms before the next tick, and Keep's layout save dropped draft-only step names.
+- **Decision:**
+  - The version confirm closes without sending when the history is stale at the moment of confirming.
+  - Rollback and its undo say the version's definition is published again; the rollback reply carries no version number to name the new one.
+  - A linked comparison's versions join the pickers even when not on a loaded history page; one that doesn't exist shows the diff route's error rather than a silent default.
+  - Template id and name are read-only while the preview request is out.
+  - `explainRunError` reads own keys only. `stepCapPlain` takes `steps_executed` and the workflow cap, and names the worker ceiling when the run stopped below the cap.
+  - Budget, plan-limit, secret and connection refusals say "this attempt" and that an earlier attempt may have spent or sent; `child_run_timed_out` says the cancel was asked for.
+  - A poll that rewrites the playback line during Play stamps `spokenAt`, so the next tick waits the full gap. The poll itself still speaks at once, as an existing REQ-354 test pins.
+  - After Keep, the draft layout's labels fill `names` in every undo state for steps with no entry; a cleared name (`''`) stays cleared.
+- **Why:** each message or action now claims only what the client knows at that moment.
+- **Trade-off:** a poll can still speak shortly after a tick spoke, because a total change while playing is announced at once; a linked version that never existed shows an error instead of a fallback diff; filling names across undo states means undoing past Keep keeps those names.

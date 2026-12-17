@@ -1961,6 +1961,8 @@ Depends on REQ-301. Decision D-1508.
 - On the v2 run page a run's error appears once, as the lead callout: the entry's title as a heading, then what is safe, what to do and the one action, with the code and the engine's message under "Technical details".
 - No error, verb or action anywhere offers to retry a step. A failed run is re-run as a new run (REQ-230).
 - A step cap also says, in plain words beside its title, how many steps ran and that this is the most the workflow allows, so it may be stuck in a loop. The engine's reason, naming the cap, stays as sent under Technical details (D-1815).
+- The step cap's count is the steps the run executed. When the workers' step ceiling stopped the run below the workflow's own cap, the line says so and that raising the workflow's cap won't help (D-3485).
+- A refusal that can follow an earlier attempt of the same step (an AI budget or plan limit, a secret or connection failure) speaks only for this attempt: it made no new model call or sent nothing, and an earlier attempt may have spent or sent. A timed-out child call says the called run was asked to cancel and may still be running, not that it stopped (D-3485).
 - Claims of "sent once" appear only as "a service that honours the key acted on it at most once" (ADR-0003). A send that may have landed (a dropped connection, an oversized or malformed answer, a cancel or reclaim mid-send) says so.
 
 ### REQ-309 Theme engine (v2 Should, G7a, size M)
