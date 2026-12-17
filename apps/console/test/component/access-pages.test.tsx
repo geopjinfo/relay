@@ -572,6 +572,27 @@ describe('v3 password reset (REQ-723)', () => {
     expect(view.calls).toHaveLength(1);
   });
 
+  it('REQ-723: the sent page names the address the link went to, not one typed while it was sending', async () => {
+    const user = userEvent.setup();
+    let answer: (r: Response) => void = () => undefined;
+    await open('#/reset', {
+      'POST /auth/reset': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const field = await screen.findByLabelText('Email');
+    await user.type(field, 'first@example.com');
+    await user.click(screen.getByRole('button', { name: 'Send reset link' }));
+    await user.clear(field);
+    await user.type(field, 'second@example.com');
+    answer(json(202, null));
+    await screen.findByRole('heading', { name: 'Check your email' });
+    expect(screen.getByText(/has an account, a reset link is on its way/)).toHaveTextContent(
+      'If first@example.com has an account',
+    );
+  });
+
   it('REQ-723: reset shows a three-step progress with the current step marked', async () => {
     const user = userEvent.setup();
     const view = await open('#/reset', { 'POST /auth/reset': () => json(202, null) });
