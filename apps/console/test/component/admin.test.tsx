@@ -1132,6 +1132,50 @@ it('REQ-444: History loads on first open, lists versions and rolls one back', as
   expect(await axeViolations(document.body)).toEqual([]);
 });
 
+it('REQ-444: after a save conflict the open history is read again, and only the version in place has no rollback', async () => {
+  const user = userEvent.setup();
+  let current = storedLimit;
+  let history = hookIpHistory;
+  const { calls } = renderSignedIn({
+    hash: '#/settings/admin/limits',
+    routes: {
+      [`GET ${runtimePath}`]: () => json(200, [current, ...limits.slice(1)]),
+      [`GET ${runtimePath}/hook_ip/history`]: () => json(200, history),
+      [`PUT ${runtimePath}/hook_ip`]: () => {
+        current = { ...current, value: 520, version: 5 };
+        history = {
+          ...hookIpHistory,
+          entries: [
+            {
+              version: 5,
+              before: 450,
+              after: 520,
+              actor_type: 'user',
+              actor_id: 'usr_operator',
+              at: '2026-12-05T12:30:00.000000Z',
+              rollback_to: null,
+              rollback_before: null,
+            },
+            ...hookIpHistory.entries,
+          ],
+        };
+        return apiError(409, 'revision_conflict', 'Setting changed');
+      },
+    },
+  });
+  const row = within(await screen.findByRole('article', { name: 'Hooks per client address' }));
+  await user.click(row.getByRole('button', { name: 'Show history' }));
+  const panel = within(await row.findByRole('region', { name: 'History' }));
+  expect(panel.queryByRole('button', { name: 'Roll back to version 4' })).toBeNull();
+  await user.clear(row.getByRole('spinbutton'));
+  await user.type(row.getByRole('spinbutton'), '500');
+  await user.click(row.getByRole('button', { name: 'Save' }));
+  expect(await panel.findByText(/^Version 5/)).toBeInTheDocument();
+  expect(calls.filter(({ path }) => path.endsWith('/history'))).toHaveLength(2);
+  expect(panel.getByRole('button', { name: 'Roll back to version 4' })).toBeInTheDocument();
+  expect(panel.queryByRole('button', { name: 'Roll back to version 5' })).toBeNull();
+});
+
 it('REQ-444: Changed by and History name a member by email, yourself as you, and show local time', async () => {
   const user = userEvent.setup();
   const mine = { ...storedLimit, key: 'api_key', changed_by: 'usr_1' };
