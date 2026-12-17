@@ -9,11 +9,11 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - `/ready` now answers 503 until a single-mode org check that was deferred at startup, because the database was unreachable, has passed, so a replica that will refuse to run is never marked ready (REQ-069, REQ-783, D-3465, #1621).
 - `relay_approvals_pending` now counts pending approvals in every workspace, not only `ws_default` (REQ-209, D-3465, #1621; migration 0227).
 - A SIGTERM during startup's schedule reconcile no longer lets the scheduler or the background loops start after the drain has begun (REQ-073, D-3465, #1621).
-- An `OTEL_EXPORTER_OTLP_ENDPOINT` ending in `/` no longer exports to a `//v1/traces` path (REQ-274, D-3465, #1621).
+- An `OTEL_EXPORTER_OTLP_ENDPOINT` ending in `/` no longer exports to a `//v1/traces` path, in the api, the worker and prism-lite (REQ-274, REQ-425, D-3465, #1621).
 - `org-export` checks it can open the `--out` directory before exporting, and names where the bundle is when a later step fails; `org-import` reports kept accounts from its own inserts, so a user created elsewhere meanwhile can't make the count negative (REQ-769, D-3465, #1621).
 - Promotion preview and publish accept the bundle of any definition that fit the 1 MiB limit at the source, instead of answering 413 once the export envelope pushed it over (REQ-590, D-3465, #1621).
 - The re-run route's API document promises an `Idempotency-Key` replay only when `RELAY_TRIGGER_IDEMPOTENCY` is on (REQ-230, D-3465, #1621).
-- A Slack Approve or Reject press is acknowledged before the decision is made, so a slow database no longer makes Slack show an error for a decision that went through (REQ-461, D-3465, #1621).
+- A Slack Approve or Reject press is acknowledged before the decision is made, so a slow database no longer makes Slack show an error for a decision that went through; a drain waits for presses already acknowledged (REQ-461, D-3465, #1621).
 
 ## [v2.0.3] - 2026-12-17
 
