@@ -690,6 +690,22 @@ describe('v3 accept invite (REQ-732)', () => {
     expect(takePendingInvite()).toBe(INVITE);
   });
 
+  it("REQ-038, REQ-732: a proxy's own 401 on accept is said as a failure and stays on the invite", async () => {
+    const user = userEvent.setup();
+    await open(`#/invite/${INVITE}`, {
+      [`GET ${path}`]: () => json(200, PREVIEW),
+      [`POST ${path}/accept`]: () => new Response('<html>401</html>', { status: 401 }),
+    });
+    await user.click(
+      await screen.findByRole('button', { name: 'Already have an account? Sign in' }),
+    );
+    expect(
+      await screen.findByText(/Relay couldn't answer just now \(HTTP 401\)/),
+    ).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/invite');
+    expect(takePendingInvite()).toBeNull();
+  });
+
   it('REQ-732: only already_member reads as already a member; another conflict is said in words', async () => {
     const user = userEvent.setup();
     await open(`#/invite/${INVITE}`, {
