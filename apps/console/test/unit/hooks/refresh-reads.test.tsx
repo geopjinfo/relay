@@ -115,7 +115,8 @@ describe('reads that a change or a new visit outdates', () => {
     const h = hookHarness({
       [`DELETE /workspace/members/${me.user_id}`]: () => new Response(null, { status: 204 }),
       'GET /auth/methods': () => json(200, { local: true, oidc: false }),
-      'GET /auth/session': () => apiError(403, 'forbidden', 'You are not a member of this workspace'),
+      'GET /auth/session': () =>
+        apiError(403, 'forbidden', 'You are not a member of this workspace'),
     });
     const { result } = renderHook(() => useMemberChange(vi.fn()), { wrapper: h.wrapper });
     await act(() => result.current.mutateAsync({ member: me, role: null }));

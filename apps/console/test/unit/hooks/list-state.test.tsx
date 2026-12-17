@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { Approval } from '@relay/contract';
+import type { Approval, ApprovalPage } from '@relay/contract';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useApprovalInbox } from '../../../src/hooks/use-approval-inbox.js';
@@ -55,10 +55,9 @@ describe('list state a reread or a remount must keep right', () => {
   });
 
   it('REQ-247: a decided approval at the bottom of the frozen page leaves the pending list', async () => {
-    const [a1, a2, a3, a4] = [1, 2, 3, 4].map((n) =>
-      approval(`apr_${n}`, `2026-11-30T11:0${n}:00.000Z`),
-    );
-    let first = { approvals: [a1, a2, a3], next_cursor: 'c1' as string | null };
+    const at = (n: string): Approval => approval(`apr_${n}`, `2026-11-30T11:0${n}:00.000Z`);
+    const [a1, a2, a3, a4] = [at('1'), at('2'), at('3'), at('4')];
+    let first: ApprovalPage = { approvals: [a1, a2, a3], next_cursor: 'c1' };
     const h = hookHarness({
       'GET /approvals?status=pending&limit=50': () => json(200, first),
       'GET /approvals?status=pending&limit=50&cursor=c1': () =>
