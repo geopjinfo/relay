@@ -210,7 +210,9 @@ export async function exchange(
     accept: req.binary === true ? '*/*' : 'application/json',
   };
   for (const [k, v] of Object.entries(req.headers)) headers[k.toLowerCase()] = v;
-  if (req.json !== undefined || req.rawJson !== undefined) {
+  // A JSON body keeps a JSON media type the definition named (merge-patch+json, say); any other
+  // type is replaced, since the body is JSON whatever the header says.
+  if ((req.json !== undefined || req.rawJson !== undefined) && !isJson(headers['content-type'])) {
     headers['content-type'] = 'application/json';
   }
   if (req.form !== undefined) headers['content-type'] = 'application/x-www-form-urlencoded';
@@ -232,8 +234,13 @@ export async function exchange(
     const resHeaders = flatHeaders(res.headers);
     const declared = Number(resHeaders['content-length']);
     let bytes: Buffer | undefined;
-    // A HEAD's content-length is the size of a GET's body; none of it comes back.
-    if (req.method !== 'HEAD' && Number.isFinite(declared) && declared > opts.maxResponseBytes) {
+    // A HEAD's or a 304's content-length is the size of a 200's body; none of it comes back.
+    if (
+      req.method !== 'HEAD' &&
+      status !== 304 &&
+      Number.isFinite(declared) &&
+      declared > opts.maxResponseBytes
+    ) {
       discard(res.body);
     } else {
       bytes = await readCapped(res.body, opts.maxResponseBytes);
