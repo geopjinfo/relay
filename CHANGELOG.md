@@ -10,7 +10,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Org SSO sign-in sends the browser back to the sign-in page with `sso_unavailable` when the domain lookup fails, instead of answering with a JSON error (REQ-736, D-3463, #1621).
 - The decisions log and its CSV export keep microseconds in the `from` and `to` bounds, so two bounds within one millisecond no longer make an empty range (REQ-371, D-3463, #1621).
 - Redelivering a webhook delivery on a disabled endpoint keeps it parked, with `next_attempt_at` null, until the endpoint is enabled (REQ-237, D-3463, #1621).
-- The production OpenAPI document marks the sign-in routes as public, `/auth/session`, `/auth/logout` and `POST /sandbox/simulate/live` as session-cookie routes, and gives the organization audit and decisions exports, template and live simulation, template thumbnails, integration marks and SAML metadata their real media types (REQ-228, REQ-338, D-3463, #1621).
+- The production OpenAPI document marks the sign-in routes as public, `/auth/session`, `/auth/logout` and `POST /sandbox/simulate/live` as session-cookie routes, and gives the organization audit and decisions exports, template and live simulation, template thumbnails, and integration marks their real media types (REQ-228, REQ-338, D-3463, #1621).
 
 ## [v2.0.3] - 2026-12-17
 
