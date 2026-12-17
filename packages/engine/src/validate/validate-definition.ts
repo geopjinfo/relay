@@ -21,6 +21,7 @@ import {
   AIRTABLE_MATCH_MAX,
   AIRTABLE_RECORD_ID,
   badMatchName,
+  matchProblem,
 } from '../executors/airtable-find-update.js';
 import { badName, findLimit, isFirstPartyNodeType } from '../executors/first-party.js';
 import { NOTION_ID, propertiesShapeProblem } from '../executors/notion-create-page.js';
@@ -1200,6 +1201,12 @@ function checkAirtableMatch(node: NodeDef, base: string, issues: IssueList): voi
         `${base}.params.match.${name}`,
         'a match value is text, a number, true/false or a template',
       );
+    else if (!(typeof value === 'string' && isTemplated(value))) {
+      // A literal never changes before the run, so the run's own rule applies now.
+      const problem = matchProblem({ [name]: value });
+      if (problem !== null)
+        issues.error('invalid_param_type', `${base}.params.match.${name}`, problem);
+    }
   }
   const limit = node.params?.['limit'];
   if (
