@@ -9,6 +9,8 @@ import { stepPrint } from './drafted-steps.js';
 
 /** The layout's step names keep within the sidecar's 120 characters. */
 const LABEL_MAX = 120;
+/** The sidecar's longest node key (REQ-313); a definition's step ids have no such cap. */
+const NODE_KEY_MAX = 200;
 
 /** What the builder keeps of a stored layout (REQ-326 part three, D-1636). */
 export interface LayoutSeed {
@@ -93,8 +95,9 @@ export function uiFor(
   const nodes: Record<string, WorkflowUiNode> = {};
   for (const step of definition.nodes) {
     const id = step.id;
-    // A second card for a used id has a card id of its own; the first one owns the entry.
-    if (Object.hasOwn(nodes, id)) continue;
+    // A second card for a used id has a card id of its own; the first one owns the entry. An id
+    // too long to key the sidecar keeps the automatic place rather than failing the whole save.
+    if (Object.hasOwn(nodes, id) || id.length > NODE_KEY_MAX) continue;
     const stored = Object.hasOwn(base.nodes, id) ? base.nodes[id] : undefined;
     // Name, branch names and group come from the editor; a cleared one must not survive.
     const kept = Object.fromEntries(

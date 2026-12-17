@@ -8,6 +8,7 @@ import {
 import {
   CLIP_MAX_BYTES,
   CLIP_MAX_NODES,
+  copyRefusal,
   copySteps,
   CREDENTIAL_HEADER,
   parseClip,
@@ -140,6 +141,34 @@ describe('builder copy and paste', () => {
       expect(parsed.ok, text.slice(0, 60)).toBe(false);
       if (!parsed.ok) expect(parsed.message).toMatch(why);
     }
+  });
+
+  it('REQ-316: paste refuses a clip whose steps are not all reached from its first', () => {
+    const parsed = parseClip(
+      envelope([
+        { id: 'a', type: 'notify', next: null },
+        { id: 'c', type: 'notify', next: null },
+      ]),
+    );
+    expect(parsed).toMatchObject({ ok: false });
+    if (!parsed.ok) expect(parsed.message).toMatch(/c isn't reached from a/);
+  });
+
+  it('REQ-316: copy reports a selection paste would refuse, and passes one it takes', () => {
+    // issue_refund sits between refund_gate and notify_customer, so the two come apart.
+    expect(copyRefusal(copySteps(triage, ['refund_gate', 'notify_customer']) ?? '')).toMatch(
+      /isn't reached from/,
+    );
+    const big: WorkflowDefinition = {
+      ...triage,
+      nodes: triage.nodes.map((n) =>
+        n.id === 'classify'
+          ? { ...n, params: { ...n.params, code: 'x'.repeat(CLIP_MAX_BYTES) } }
+          : n,
+      ),
+    };
+    expect(copyRefusal(copySteps(big, ['classify']) ?? '')).toMatch(/more than 1 MiB/);
+    expect(copyRefusal(copySteps(triage, ['refund_gate', 'issue_refund']) ?? '')).toBeNull();
   });
 
   it('REQ-316: what paste accepts, the contract accepts', () => {

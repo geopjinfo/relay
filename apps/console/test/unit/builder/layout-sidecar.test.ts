@@ -111,6 +111,18 @@ describe('the builder layout sidecar (REQ-326 part three)', () => {
   });
 });
 
+describe('step ids the sidecar cannot key (REQ-326 part three)', () => {
+  it('REQ-326: a step id over 200 characters is left out, so the rest of the layout still saves', () => {
+    const long = 'x'.repeat(201);
+    const def = { ...definition, nodes: [...definition.nodes, { id: long, type: 'notify' }] };
+    const seed = seedFromUi(EMPTY_UI, layoutGraph(buildGraph(def)));
+    const ui = uiFor(EMPTY_UI, def, { ...seed, names: { route: 'Route it' } }, laid);
+    expect(WorkflowUi.safeParse(ui).success).toBe(true);
+    expect(Object.hasOwn(ui.nodes, long)).toBe(false);
+    expect(ui.nodes['route']?.label).toBe('Route it');
+  });
+});
+
 describe('layoutTooLarge (REQ-326 part three)', () => {
   const ui = (nodes: number, text = ''): WorkflowUi => ({
     schema: 1,

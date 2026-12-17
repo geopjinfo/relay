@@ -68,7 +68,7 @@ import { resetUndos, setUndo, startTrack, trackSteps, undosOf } from './undo-ste
 import { useLayoutSave } from './use-layout-save.js';
 import { useUndoHandler, useUndoHandlerWrites, writeUndoHandler } from './use-undo-handler.js';
 import { renameAnswerRefs, renameChoiceCompares } from './composer-rename.js';
-import { copySteps, parseClip, pasteSteps } from './clipboard.js';
+import { copyRefusal, copySteps, parseClip, pasteSteps } from './clipboard.js';
 import { readableAt, unshownAt } from './approval-context.js';
 import { type ApprovalData } from './approval-form.js';
 import { type ConditionData } from './condition-form.js';
@@ -1365,8 +1365,13 @@ export function BuilderEditor(props: {
               onCopy={(e) => {
                 const text = copySteps(definition, picked);
                 if (text === null) return;
-                e.clipboardData.setData('text/plain', text);
                 e.preventDefault();
+                const refusal = copyRefusal(text);
+                if (refusal !== null) {
+                  setStatus(refusal);
+                  return;
+                }
+                e.clipboardData.setData('text/plain', text);
                 setStatus(
                   `Copied ${String(picked.length)} ${picked.length === 1 ? 'step' : 'steps'}.`,
                 );
@@ -1744,9 +1749,10 @@ export function BuilderEditor(props: {
           onWrite={(id, text) => {
             changeNotes(
               (prev) => prev.map((n) => (n.id === id ? { ...n, text } : n)),
-              `note\u0000${id}`,
+              `note\u0000${id}\u0000${String(typingRound)}`,
             );
           }}
+          onLeave={endTyping}
           onAdd={() =>
             addNote('Added a note above the steps. Write it here; move it on the canvas.')
           }
