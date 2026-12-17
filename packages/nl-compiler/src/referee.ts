@@ -341,7 +341,17 @@ const ruleBroken = (
   raw: Readonly<Record<string, unknown>>,
   code: CompileIssueCode,
   message: string,
-): Judged => ({ ok: false, issues: [{ code, path: '', message }, ...shapeIssues(raw)] });
+  leaked: readonly string[] = [],
+): Judged => ({
+  ok: false,
+  issues: [
+    { code, path: '', message },
+    // A path names the answer's own keys, so one may be the credential the answer copied.
+    ...shapeIssues(raw).map((i) =>
+      leaked.some((s) => i.path.includes(s)) ? { ...i, path: '' } : i,
+    ),
+  ],
+});
 
 function judgeWorkflow(
   raw: Readonly<Record<string, unknown>>,
@@ -466,6 +476,7 @@ export function judge(
       raw,
       'secret_copied',
       'the answer copies a credential from the description; never put credentials in a workflow',
+      leaked,
     );
   }
   if (raw.kind !== 'refusal' && text.includes(REDACTION_PLACEHOLDER)) {
