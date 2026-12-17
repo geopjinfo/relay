@@ -7,6 +7,8 @@ import {
   type BulkProcessorRepos,
 } from '../../../src/services/bulk-action-service.js';
 import type { CancelService } from '../../../src/services/cancel-service.js';
+import { perWorkspaceLoops } from '../../../src/tenancy/background-loops.js';
+import { perWorkspace } from '../../../src/tenancy/per-workspace.js';
 import { fail, ok } from '../../../src/services/result.js';
 import type { TriggerService } from '../../../src/services/trigger-service.js';
 
@@ -237,6 +239,35 @@ describe('bulk processor (REQ-232)', () => {
     await stopping;
     expect(finished.has('a')).toBe(true);
     expect(await ticking).toBe(1);
+    expect(finished.has('b')).toBe(false);
+  });
+
+  it('REQ-232: in multi mode, stopping the bulk loop ends its tick after the item in flight', async () => {
+    const latch: { open?: (v: undefined) => void } = {};
+    const gate = new Promise<undefined>((resolve) => {
+      latch.open = resolve;
+    });
+    const { processor, finished } = setup({ a: 'wait', b: 'ok', c: 'ok' }, 10, { gate });
+    const log = pino({ level: 'silent' });
+    const [spec] = perWorkspaceLoops(
+      { bulkProcessor: processor },
+      { limitsSweeper: null, retentionJob: null, limitsEveryMs: null, retentionEveryMs: null, log },
+    );
+    if (spec === undefined) throw new Error('no bulk loop');
+    const loop = perWorkspace({
+      ...spec,
+      firstMs: 0,
+      workspaces: () => Promise.resolve(['ws_a']),
+      log,
+    });
+    loop.start();
+    // The first pass starts at once; item a then waits on the gate inside it.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(finished.size).toBe(0);
+    const stopping = loop.stop();
+    latch.open?.(undefined);
+    await stopping;
+    expect(finished.has('a')).toBe(true);
     expect(finished.has('b')).toBe(false);
   });
 });

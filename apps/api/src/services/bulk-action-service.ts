@@ -228,7 +228,7 @@ export function createBulkProcessor(opts: BulkProcessorOptions): BulkProcessor {
   let running = false;
   let stopping = false;
   let timer: NodeJS.Timeout | undefined;
-  let inFlight: Promise<unknown> = Promise.resolve();
+  let inFlight: Promise<void> = Promise.resolve();
 
   /**
    * Records a refused or failed item after its transaction rolled back. Null when the item
@@ -337,7 +337,8 @@ export function createBulkProcessor(opts: BulkProcessorOptions): BulkProcessor {
   /** Every tick, timer or direct, joins inFlight so stop() waits for its item; its caller still sees any error. */
   function tick(): Promise<number> {
     const pass = runTick();
-    inFlight = Promise.all([inFlight, pass.catch(() => undefined)]);
+    // Values dropped, so the chain holds no array per tick from one tick to the next.
+    inFlight = Promise.all([inFlight, pass.catch(() => undefined)]).then(() => undefined);
     return pass;
   }
 
