@@ -8,6 +8,8 @@ export const WORKSPACE_TEMPLATES_MAX = 100;
 export const WORKSPACE_TEMPLATE_BYTES = 256 * 1024;
 /** How many of a workflow's trigger samples a preview turns into template samples. */
 export const WORKSPACE_TEMPLATE_SAMPLES_MAX = 5;
+/** A saved template's name, as its column holds it; a workflow's own name has no such bound. */
+export const WORKSPACE_TEMPLATE_NAME_MAX = 200;
 
 const TemplateId = z
   .string()
@@ -28,7 +30,7 @@ export type TemplateChange = z.infer<typeof TemplateChange>;
 
 export const TemplatePreviewRequest = z.strictObject({
   template_id: TemplateId,
-  name: z.string().trim().min(1).max(200).optional(),
+  name: z.string().trim().min(1).max(WORKSPACE_TEMPLATE_NAME_MAX).optional(),
 });
 export type TemplatePreviewRequest = z.infer<typeof TemplatePreviewRequest>;
 
@@ -45,7 +47,7 @@ export type TemplatePreview = z.infer<typeof TemplatePreview>;
 export const SaveWorkspaceTemplateRequest = z.strictObject({
   workflow_id: z.string().min(1).max(255),
   template_id: TemplateId,
-  name: z.string().trim().min(1).max(200).optional(),
+  name: z.string().trim().min(1).max(WORKSPACE_TEMPLATE_NAME_MAX).optional(),
   preview_sha256: z.string().regex(/^[0-9a-f]{64}$/),
 });
 export type SaveWorkspaceTemplateRequest = z.infer<typeof SaveWorkspaceTemplateRequest>;

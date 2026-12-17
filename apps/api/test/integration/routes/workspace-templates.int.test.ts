@@ -302,6 +302,26 @@ describe('workspace templates (REQ-345)', () => {
     expect(errorCode(res.body)).toBe('template_needs_sample');
   }, 20_000);
 
+  it('REQ-345: a workflow name too long for a template is refused at preview unless a name is given', async () => {
+    await workflowWithSample('wf_tpl_long');
+    const wf = Workflow.parse(JSON.parse((await call(prod, 'GET', '/workflows/wf_tpl_long')).body));
+    const put = await call(prod, 'PUT', '/workflows/wf_tpl_long', {
+      ...wf.definition,
+      name: 'n'.repeat(201),
+    });
+    expect(put.statusCode, put.body).toBe(200);
+    const res = await call(prod, 'POST', '/workflows/wf_tpl_long/template-preview', {
+      template_id: 'long_name',
+    });
+    expect(res.statusCode, res.body).toBe(400);
+    expect(errorCode(res.body)).toBe('invalid_request');
+    const named = await call(prod, 'POST', '/workflows/wf_tpl_long/template-preview', {
+      template_id: 'long_name',
+      name: 'Short',
+    });
+    expect(named.statusCode, named.body).toBe(200);
+  }, 20_000);
+
   it('REQ-345: a workspace keeps at most 100 templates, and deleting one frees a place', async () => {
     await workflowWithSample('wf_tpl_cap');
     const { preview: p } = await preview('wf_tpl_cap', 'gold_cap');

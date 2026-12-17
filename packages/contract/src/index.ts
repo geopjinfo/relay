@@ -658,6 +658,7 @@ export {
   TemplatePreview,
   TemplatePreviewRequest,
   WORKSPACE_TEMPLATE_BYTES,
+  WORKSPACE_TEMPLATE_NAME_MAX,
   WORKSPACE_TEMPLATE_SAMPLES_MAX,
   WORKSPACE_TEMPLATES_MAX,
   WorkspaceTemplate,

@@ -3,6 +3,7 @@ import {
   REDACTED,
   TemplateManifest,
   WORKSPACE_TEMPLATE_BYTES,
+  WORKSPACE_TEMPLATE_NAME_MAX,
   WORKSPACE_TEMPLATE_SAMPLES_MAX,
   WORKSPACE_TEMPLATES_MAX,
   flagsNeeded,
@@ -200,11 +201,20 @@ export function createWorkspaceTemplateService(deps: {
     });
     if (!read.ok) return read;
     const source = read.value.definition;
+    const name = req.name ?? source.name;
+    // A workflow's name has no upper bound, so an inherited one could pass here and fail the save.
+    if (name.length > WORKSPACE_TEMPLATE_NAME_MAX) {
+      return fail(
+        'invalid_request',
+        `Workflow ${workflowId}'s name is over ${String(WORKSPACE_TEMPLATE_NAME_MAX)} characters; give the template a name`,
+        [{ code: 'invalid_request', path: 'name', message: 'is required for this workflow' }],
+      );
+    }
     const redacted = redactDefinition(source);
     const definition = {
       ...redacted,
       id: req.templateId,
-      name: req.name ?? redacted.name,
+      name,
       nodes: redacted.nodes.map((n, i) => {
         if (n.params === undefined) return n;
         const params = scrubParams(n.params, source.nodes[i]?.params, 'params', false);
