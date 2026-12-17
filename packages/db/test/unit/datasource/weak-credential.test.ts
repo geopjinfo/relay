@@ -26,4 +26,17 @@ describe('weakDatabaseCredential', () => {
       weakDatabaseCredential('postgres://app:relay@db/relay?password=x9Kq2-long-random'),
     ).toBeNull();
   });
+
+  it('REQ-276: a repeated query parameter counts by its last value, as pg reads it', () => {
+    expect(
+      weakDatabaseCredential(
+        'postgres://app:x9Kq2-long-random@db/relay?password=x9Kq2-long&password=relay',
+      ),
+    ).toBe('a default password');
+    expect(
+      weakDatabaseCredential(
+        'postgres://app:x9Kq2-long-random@db/relay?user=x9Kq2-long-random&user=app',
+      ),
+    ).toBeNull();
+  });
 });
