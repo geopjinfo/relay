@@ -11044,3 +11044,21 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Deferred: comment `node_id` alignment. `workflow_comments.node_id` and review comments carry a `CHECK` of 1 to 200 characters and an index, so lifting the API cap needs a migration and a decision on a node-id cap for definitions.
 - **Why:** each fix makes a producer and its consumer agree on one limit or rule, at the boundary where a bad value enters.
 - **Trade-off:** a workflow whose condition compares two lookups now shows `unprotected_send` even where no loop makes one stale, and a failed run of one can no longer be recovered past an unknown send outcome; an imported spec with an API key in one of the four new reserved headers now lists it as unsupported; a long step id still can't take comments until the deferred change lands.
+
+## D-3469 Health clock bounds, readiness drain, unstorable samples and secrets, knowledge-base storage and booking, posture wording, session touches
+- **Date:** 2026-12-17
+- **Context:** a pass over the health, readiness, sample, knowledge-base, secret, security-posture and session services found small correctness gaps (#1621).
+- **Decision:**
+  - The clock check subtracts half the snapshot window before comparing skew with its thresholds and reports it as `details.uncertainty_ms`; `skew_ms` stays the measured value. `started_at` uses a wall-clock read taken with the uptime; `checked_at` stays the snapshot midpoint.
+  - Readiness rechecks the drain flag after the ping settles.
+  - Sample data (create, update, pin, capture) reuses the eval-suite storability check (`holdsUnstorable`, now exported): NUL or an unpaired surrogate in any string or key is a 400. NUL is included because jsonb refuses it the same way.
+  - Secret values reject unpaired surrogates in the contract (`hasLoneSurrogate`), before any transaction; NUL stays allowed since the cipher round-trips it.
+  - `chunkText` searches for a break only in the `floor..end` window; priorities and surrogate handling are unchanged.
+  - Deleting a knowledge base drops the cached storage total after commit, through the same `countingStorage`/`storageOrgToDrop` path as deleting a document.
+  - A failed embedding books its spent tokens in the catch; a booking failure there goes to `onEmbedFailure` wrapped with its cause and the caller still gets `embedding_upstream_failed`. After a successful embedding a booking failure still throws.
+  - `admin_without_mfa` names the missing Relay TOTP instead of claiming SSO-only sign-in.
+  - Accepting a risk takes its timestamp after the posture read (and checks `review_at` against both reads).
+  - A session touch that the database skipped (`false`) drops the in-memory stamp if it is still that call's.
+  - Not changed: TOTP confirm already checks the pending set-up's identity and expiry in the enabling transaction (`take`, 05f27fb23). Deferred: sizing a sample replacement against a locked or versioned row (needs a lock-order change around the storage scan and a repeat admission), and measuring stored rather than raw growth (a conservative estimate would refuse re-saving a compressible sample at a spent limit, which D-2322 allows; needs a product call).
+- **Why:** each fix makes an answer match the state it describes (health, readiness, posture, storage) or turns a storage error into the validation error it should be, without a schema or API shape change.
+- **Trade-off:** a slow health snapshot can now hide up to half its duration of real skew; a session whose touch was skipped issues one no-op update per request until the database window passes; the knowledge-base booking failure after a failed embedding is logged, not returned.
