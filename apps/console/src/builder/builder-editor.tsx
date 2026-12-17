@@ -931,7 +931,7 @@ export function BuilderEditor(props: {
 
   // Shortcuts work only with focus on the canvas, so they never take a key from a form field.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || takesText(e.target)) return;
     const key = e.key.toLowerCase();
     if (key === 'z') step(e.shiftKey ? redo : undo, e.shiftKey ? 'Redo' : 'Undo');
     else if (key === 'y' && !e.shiftKey) step(redo, 'Redo');
@@ -1362,7 +1362,9 @@ export function BuilderEditor(props: {
             <div
               className="grid gap-3 md:grid-cols-[minmax(0,1fr)_22rem] @6xl:contents"
               onKeyDown={onKeyDown}
+              // A text field inside, such as Find a step, keeps its own clipboard.
               onCopy={(e) => {
+                if (takesText(e.target)) return;
                 const text = copySteps(definition, picked);
                 if (text === null) return;
                 e.clipboardData.setData('text/plain', text);
@@ -1372,6 +1374,7 @@ export function BuilderEditor(props: {
                 );
               }}
               onPaste={(e) => {
+                if (takesText(e.target)) return;
                 e.preventDefault();
                 paste(e.clipboardData.getData('text/plain'));
               }}
