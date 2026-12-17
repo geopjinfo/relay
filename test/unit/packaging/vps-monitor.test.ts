@@ -876,7 +876,7 @@ describe('REQ-800: monitor.sh', () => {
     // The template only gains the setting when it's on, so port 465 keeps its own default.
     const start = read(`${DIR}/alertmanager-start.sh`);
     expect(read(`${DIR}/alertmanager.yml`)).toMatch(/^ {2}smtp_force_implicit_tls: true$/m);
-    expect(start).toContain("/^ *smtp_force_implicit_tls/d");
+    expect(start).toContain('/^ *smtp_force_implicit_tls/d');
     expect(read(`${DIR}/compose.yaml`)).toContain(
       'ALERT_SMTP_IMPLICIT_TLS: ${ALERT_SMTP_IMPLICIT_TLS:-false}',
     );
