@@ -113,6 +113,23 @@ describe('connections contract (REQ-460)', () => {
     }
   });
 
+  it('REQ-465: no connection names a header the HTTP client refuses or consumes', () => {
+    const origins = ['https://api.example.test'];
+    for (const header of ['Upgrade', 'keep-alive', 'Expect', 'Connection']) {
+      for (const bad of [
+        { type: 'api_key', config: { header }, secrets: { key: 'k' }, allowed_origins: origins },
+        {
+          type: 'hmac',
+          config: { header, algorithm: 'sha256', encoding: 'hex' },
+          secrets: { secret: 's' },
+          allowed_origins: origins,
+        },
+      ]) {
+        expect(PutConnectionRequest.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+      }
+    }
+  });
+
   it('REQ-460: a header credential is printable Latin-1 with no outer space, so what is sent is what was stored', () => {
     const put = (token: string) =>
       PutConnectionRequest.safeParse({

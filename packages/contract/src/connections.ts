@@ -38,18 +38,24 @@ export type ConnectionStatus = z.infer<typeof ConnectionStatus>;
 export const CONNECTION_ORIGINS_MAX = 20;
 export const CONNECTION_SECRET_MAX = 8_192;
 
+const RESERVED_HEADERS = new Set([
+  'host',
+  'content-length',
+  'content-type',
+  'idempotency-key',
+  'transfer-encoding',
+  'connection',
+  'keep-alive',
+  'upgrade',
+  'expect',
+]);
 const HeaderName = z
   .string()
   .regex(/^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/, 'must be an HTTP header name')
   // A connection must never set what the transport or the idempotency contract owns. The client
   // sets Content-Type for a JSON body, so a credential there would be overwritten (REQ-465).
-  .refine(
-    (h) =>
-      !['host', 'content-length', 'content-type', 'idempotency-key', 'transfer-encoding'].includes(
-        h.toLowerCase(),
-      ),
-    'is reserved',
-  );
+  // Undici refuses Upgrade, Keep-Alive and Expect outright and consumes Connection.
+  .refine((h) => !RESERVED_HEADERS.has(h.toLowerCase()), 'is reserved');
 // A lone surrogate can't be UTF-8 encoded, so no call could send the credential as stored.
 const Credential = z
   .string()
