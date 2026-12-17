@@ -64,9 +64,9 @@ describe('two-step refusals across a session end', () => {
     refuseWrite(totp());
     await Promise.allSettled([read, write]);
     expect(isTwoStepRequired(client)).toBe(false);
-    await client.query({ queryKey: ['now'], queryFn: () => Promise.reject(totp()) }).catch(
-      () => undefined,
-    );
+    await client
+      .query({ queryKey: ['now'], queryFn: () => Promise.reject(totp()) })
+      .catch(() => undefined);
     expect(isTwoStepRequired(client)).toBe(true);
   });
 });

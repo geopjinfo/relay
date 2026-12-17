@@ -297,10 +297,14 @@ it('REQ-211: signing out asks first while an invitation or a template draft is b
   const { calls, queryClient } = renderSignedIn({ hash: '#/workflows' });
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   try {
-    for (const mutationKey of [MEMBER_INVITATION.mutationKey, TEMPLATE_DRAFT_CREATION.mutationKey]) {
-      const pending = queryClient
-        .getMutationCache()
-        .build(queryClient, { mutationKey, mutationFn: () => new Promise<never>(() => undefined) });
+    for (const mutationKey of [
+      MEMBER_INVITATION.mutationKey,
+      TEMPLATE_DRAFT_CREATION.mutationKey,
+    ]) {
+      const pending = queryClient.getMutationCache().build(queryClient, {
+        mutationKey,
+        mutationFn: () => new Promise<unknown>(() => undefined),
+      });
       void pending.execute(undefined);
       await user.click(await screen.findByRole('button', { name: 'Ops' }));
       await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
