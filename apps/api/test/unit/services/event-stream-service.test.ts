@@ -233,6 +233,20 @@ describe('event stream service', () => {
     expect(new Set(s.ids()).size).toBe(s.ids().length);
   });
 
+  it('REQ-235: a limit that is not a page multiple caps the replay; a caught-up client gets no reset', async () => {
+    for (const [pending, maxReplay, reset] of [
+      [901, 750, true],
+      [500, 500, false],
+    ] as const) {
+      const f = feed(Array.from({ length: pending + 1 }, (_, i) => event(i + 1, i + 1)));
+      const s = sink();
+      await open(build(f, { maxReplay }), s, { from: { xactId: '1', eventId: '1' } });
+      expect(s.ids()).toHaveLength(Math.min(pending, maxReplay));
+      expect(s.chunks.some((c) => c.startsWith('event: reset'))).toBe(reset);
+      await streams?.closeAll();
+    }
+  });
+
   it('REQ-235: a client that leaves during replay gets no timers, and its slot comes back', async () => {
     vi.useFakeTimers();
     const f = feed(Array.from({ length: 1_200 }, (_, i) => event(i + 1, i + 1)));

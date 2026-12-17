@@ -10959,3 +10959,18 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Not reproduced: the undo restoring an org role after a workspace-only rejoin and removal is already refused since 0222 (`rejoined_at`).
 - **Why:** each fix makes the code match the path that really decides: the decision route's role and self-approval checks, the database's undo window, the cap's contract, and pg's own credential and error handling.
 - **Trade-off:** the impact query walks project ancestors per named person per gate (bounded by five levels and the few people a policy names); a capped transaction pays one more round trip for `SET CONSTRAINTS`; the console's window can end up to one request's latency early.
+
+## D-3468 Example removal by slug, live-edit retry policies, erasure and replay counts
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects across the api: example removal refused every multi-mode example, a retry policy could not reach a step only the serving version runs, run reads and acknowledgements could interleave with an erasure, a purge batch's failed audit row aborted the retention pass, subject erasure counted vanished runs as held, a `true` property schema refused eval cases, event replay overshot a limit that is not a page multiple, and the retention health count stopped at or below its own warning threshold.
+- **Decision:**
+  - Migration 0231 redefines `relay_remove_example` from 0114 with two changes: the `example_` check reads the workflow's slug, which is the id in single mode and the loader's name in multi mode, and a tenant's secret bindings (0116, which cascade with the workflow) count as configuration, since multi mode is where both an example and its bindings can now meet; the row lock, lock order and grants are unchanged.
+  - A retry policy write accepts a step that calls out in the draft or, when a version serves, in that version's definition.
+  - `GET /runs/{runId}` and acknowledge load the run with `FOR KEY SHARE`, as the re-run preview does, so an erasure skips the run (held, or 503 `database_busy` for a single-run erase), since `relay_purge_lock` takes `SKIP LOCKED`.
+  - The retention pass catches a failed audit write after its batch commits and logs the workspace, threshold and counts, as explicit erasure does; the count and Prism cleanup go on.
+  - Subject erasure counts as held only selected runs still present in its second scan.
+  - Event replay asks each page for at most the remaining allowance plus one, and says `reset` only when that one extra event exists.
+  - The retention health count reaches `batch * 10 + 1` when that is over 10,000, and `backlog_capped` uses the same limit.
+  - Not changed: a later example failing (such as `plan_limit_reached`) still discards the response for examples already committed, since reporting them needs a response shape decision; subject erasure advancing past a fully held batch, the schedule retry delay against a re-fired occurrence, the provider key rotation audit snapshot, and the two plan-gate cache admission races were left for a later change to keep this one small.
+- **Why:** each fix is the smallest that restores the documented behaviour, reusing the lock modes and logging patterns the neighbouring code already uses.
+- **Trade-off:** a run being read or acknowledged is skipped by an erasure for that moment and reported as held; the backlog count reads up to 50,001 rows at the largest batch.

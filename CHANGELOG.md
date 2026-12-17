@@ -79,6 +79,13 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Builder editing (REQ-316, REQ-318, REQ-518, D-3478, #1623): a typing run that ends where it began keeps Redo and the oldest Undo step, and a group whose last live step leaves is dropped and named even when a deleted member is kept for undo.
 - Condition builder (REQ-320, D-3478, #1623): a `null` enum value is offered as `null`, an enum value holding `{{...}}` is no longer offered (it would fail publish as a template), a closed loop of conditions no longer reads as an AND or OR group, and group commands refuse a step whose id is used twice instead of rewiring both copies.
 - Approval and Ask AI steps (REQ-321, REQ-322, D-3478, #1623): the approval message preview shows example values whole, with line breaks and past 60 characters, as the run renders them; "Use the composer" keeps a hand-written prompt and says why when it reads data an input can't hold, more than 50 pieces of data, or its instructions couldn't be kept.
+- `DELETE /examples` removes untouched example workflows in multi mode too, where their ids are server-picked, and keeps one that holds a tenant's secret bindings (REQ-346, D-3468, #1621).
+- With `RELAY_LIVE_EDIT`, a retry policy can be set on a step the draft dropped but the published version still runs (REQ-584, D-3468, #1621).
+- Subject erasure no longer counts a run that someone else deleted meanwhile as held (REQ-267, D-3468, #1621).
+- An eval suite case may expect a field the output schema declares as `true` (REQ-283, D-3468, #1621).
+- The event stream replays at most its limit when the limit is not a multiple of 500, and no longer says `reset` to a client that has just caught up (REQ-235, D-3468, #1621).
+- The `retention` health check warns about a backlog over ten purge batches when `RELAY_PURGE_BATCH` is over 1,000 (REQ-375, D-3468, #1621).
+- Reading or acknowledging a run holds it against a concurrent erasure, and a retention pass whose audit row fails logs the purged counts and carries on (REQ-267, D-3468, #1621).
 
 ## [v2.0.3] - 2026-12-17
 
