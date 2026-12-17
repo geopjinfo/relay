@@ -85,6 +85,27 @@ export function withLayout(
   return record(history, next, typing, { sameAsTypingBase: sameDraft });
 }
 
+/**
+ * Names a committed layout holds for steps the editor never named, put in every state undo can
+ * reach, so the next layout save doesn't drop them. A name cleared here (`''`) stays cleared.
+ */
+export function withStoredNames(
+  history: History<Draft>,
+  labels: Readonly<Record<string, string>>,
+): History<Draft> {
+  const fill = (d: Draft): Draft => {
+    const missing = Object.entries(labels).filter(([id]) => !Object.hasOwn(d.names, id));
+    return missing.length === 0
+      ? d
+      : { ...d, names: { ...d.names, ...Object.fromEntries(missing) } };
+  };
+  return {
+    past: history.past.map(fill),
+    present: fill(history.present),
+    future: history.future.map(fill),
+  };
+}
+
 /** The groups that still frame a live step; a deleted step's kept membership doesn't count. */
 export function withLiveMembers(
   groups: readonly Group[],

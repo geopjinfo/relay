@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkflowDefinition } from '@relay/contract';
-import { regrouped, withDefinition, type Draft } from '../../../src/builder/draft.js';
+import {
+  regrouped,
+  withDefinition,
+  withStoredNames,
+  type Draft,
+} from '../../../src/builder/draft.js';
 import { startHistory, undo } from '../../../src/builder/history.js';
 import { workflowFor } from '../../support/fixtures.js';
 
@@ -164,5 +169,21 @@ describe('a typing run is judged against where it started (REQ-518, #1306)', () 
     const both = withDefinition(away, triage, JSON_RUN);
     expect(both.present.names).toEqual({ classify: 'Sort' });
     expect(undo(both).present.names).toEqual({ route: 'Old', classify: 'Sort' });
+  });
+
+  it('REQ-562: names a kept draft stored fill only steps the editor never named, back through undo', () => {
+    const history = withDefinition(
+      startHistory<Draft>({
+        definition: triage,
+        pinned: {},
+        notes: [],
+        ...LAYOUT,
+        names: { route: '' },
+      }),
+      without(triage, 'notify_support'),
+    );
+    const next = withStoredNames(history, { classify: 'Sort it', route: 'Old route name' });
+    expect(next.present.names).toEqual({ route: '', classify: 'Sort it' });
+    expect(undo(next).present.names).toEqual({ route: '', classify: 'Sort it' });
   });
 });
