@@ -728,8 +728,18 @@ describe('plan AI spend limit in the worker (REQ-752)', () => {
         `SELECT pg_advisory_xact_lock(hashtextextended('relay.ai_plan_holds:org_default', 0))`,
       );
       const waiting = askLimit();
-      // Long enough for the check to reach the lock; the result proves which limit it read.
-      await new Promise((r) => setTimeout(r, 300));
+      // Change the limit only once the check waits on the lock, past its first read.
+      let queued = 0;
+      for (let i = 0; i < 400 && queued === 0; i += 1) {
+        await new Promise((r) => setTimeout(r, 25));
+        const res = await db.pool.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM pg_locks
+            WHERE locktype = 'advisory' AND NOT granted
+              AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+        );
+        queued = res.rows[0]?.n ?? 0;
+      }
+      expect(queued).toBe(1);
       await planLimit(5_000);
       await holder.query('COMMIT');
       expect(await waiting).toEqual([{ readable: true, plan_limit: '5000' }]);

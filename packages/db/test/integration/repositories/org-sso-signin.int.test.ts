@@ -213,6 +213,28 @@ describe('org SSO sign-in and the plan (REQ-752)', () => {
     );
     expect(await signIn.join('usr_pf_new', 'org_pf', 'full.test')).toBe('joined');
   });
+
+  it('REQ-752: a members limit spelled with a fractional zero is that whole number; a fraction still answers full', async () => {
+    await db.pool.query(`
+      INSERT INTO users (id, email) VALUES
+        ('usr_pw_owner', 'owner@whole.test'), ('usr_pw_a', 'a@whole.test'),
+        ('usr_pw_b', 'b@whole.test');
+      INSERT INTO organizations (id, name, slug) VALUES ('org_pw', 'Whole', 'whole-pw');
+      INSERT INTO org_plans (org_id, plan_key, limits) VALUES ('org_pw', 'free', '{"members": 2.0}');
+      INSERT INTO workspaces (id, org_id, name, slug) VALUES ('ws_pw', 'org_pw', 'Whole', 'whole');
+      INSERT INTO org_memberships (user_id, org_id, role) VALUES ('usr_pw_owner', 'org_pw', 'owner');
+      INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ('ws_pw', 'usr_pw_owner', 'owner');
+      INSERT INTO org_sso (org_id, issuer, client_id, client_secret_sealed, client_secret_kek, join_role)
+      VALUES ('org_pw', 'https://idp.whole.test', 'relay', '\\x${SEALED.toString('hex')}', 'kek_a', 'editor');
+      INSERT INTO org_domains (org_id, domain, challenge, verified_at)
+      VALUES ('org_pw', 'whole.test', '${'h'.repeat(32)}', now());
+    `);
+    // One counted of 2.0: room for one more, then full.
+    expect(await signIn.join('usr_pw_a', 'org_pw', 'whole.test')).toBe('joined');
+    expect(await signIn.join('usr_pw_b', 'org_pw', 'whole.test')).toBe('plan_full');
+    await db.pool.query(`UPDATE org_plans SET limits = '{"members": 9.5}' WHERE org_id = 'org_pw'`);
+    expect(await signIn.join('usr_pw_b', 'org_pw', 'whole.test')).toBe('plan_full');
+  });
 });
 
 describe('org SSO enforcement data (REQ-736 part three)', () => {

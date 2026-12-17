@@ -6,7 +6,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
-- A plan limit stored with a fractional zero, such as `1000.0`, now applies as that whole number: a run's code step time, memory and agent turn limits are stamped instead of dropped, and the AI spend limit is enforced instead of failing every AI step as unreadable. A `running_jobs` value past 2^53 - 1 now stops new claims like any other invalid value, and an AI step's plan check uses a limit changed while it waited for the org's hold (REQ-765, REQ-752, REQ-744, D-3496, #1624; migration 0228).
+- A plan limit stored with a fractional zero, such as `1000.0`, now applies as that whole number: a run's code step time, memory and agent turn limits are stamped instead of dropped, and the AI spend limit is enforced instead of failing every AI step as unreadable. An SSO join or new SSO person is no longer refused as over a members limit spelled that way. A `running_jobs` value past 2^53 - 1 now stops new claims like any other invalid value, and an AI step's plan check uses a limit changed while it waited for the org's hold (REQ-765, REQ-752, REQ-744, REQ-736, D-3496, #1624; migration 0228).
 - Taking every workspace from someone who had only a workspace role, on Organization members, now keeps them in the org as a member, instead of removing them with no Undo and answering 404 (REQ-733, D-3496, #1624; migration 0228).
 - A 168-hour support grant no longer fails when its week crosses the start of daylight saving time in the database's time zone (REQ-781, D-3496, #1624; migration 0228).
 - A verify or reset link requested while the account is being deleted is no longer issued and emailed after the deletion succeeds (REQ-726, D-3496, #1624).

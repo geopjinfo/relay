@@ -2,9 +2,10 @@
 -- Plan limits read by value, a member edit that kept someone out of the org, and support grants
 -- measured in hours (D-3496).
 -- A plan value spelled with a fractional zero (1000.0) is the whole number the plan schema
--- allows, but the run stamp (0154, 0170), the AI spend check (0182, 0225) and the running cap
--- (0193) matched its text and dropped it or refused it. Each now reads the JSON number's value:
--- whole and in range is that number, anything else as before. The running cap also gets the
+-- allows, but the run stamp (0154, 0170), the AI spend check (0182, 0225), the running cap
+-- (0193) and the SSO members limit (0225) matched its text and dropped it or refused it. Each
+-- now reads the JSON number's value: whole and in range is that number, anything else as
+-- before. The running cap also gets the
 -- plan schema's upper bound, 2^53 - 1, past which it is 0 like any value the schema refuses.
 -- The AI spend check reads the limit again once it holds the org's hold lock, so a check that
 -- waited there never weighs newer holds against an older limit.
@@ -42,6 +43,7 @@ BEGIN
         END IF;
         RETURN NEW;
       END IF;
+      -- A recovery continues its source run, so it keeps the limits that run started under.
       IF NEW.recovery_of IS NOT NULL THEN
         SELECT r.runtime_limits INTO NEW.runtime_limits FROM runs r
          WHERE r.id = NEW.recovery_of AND r.workspace_id = NEW.workspace_id;
@@ -87,6 +89,7 @@ BEGIN
         RAISE EXCEPTION 'relay_plan_ai_spend: %% is not the transaction''s workspace', p_workspace_id
           USING ERRCODE = '42501';
       END IF;
+      -- The override wins key by key, an explicit null included, as org-plan-repository reads it.
       SELECT w.org_id,
              (p.limits || coalesce(p.limits_override, '{}'::jsonb)) -> 'ai_spend_micros_per_month'
         INTO v_org, v_raw
@@ -112,6 +115,7 @@ BEGIN
           (SELECT coalesce(sum(l.cost_micros), 0)::bigint
              FROM workspaces w JOIN ai_cost_ledger l ON l.workspace_id = w.id
             WHERE w.org_id = v_org AND l.created_at >= v_month AND l.operator_key)
+          -- Calls outside runs are booked only on the operator's key (0180).
           + (SELECT coalesce(sum(o.cost_micros), 0)::bigint
                FROM workspaces w JOIN ai_operator_usage o ON o.workspace_id = w.id
               WHERE w.org_id = v_org AND o.created_at >= v_month),
@@ -141,6 +145,34 @@ BEGIN
                        (p.limits || coalesce(p.limits_override, '{}'::jsonb)) -> 'running_jobs' AS v
                   FROM org_plans p) x
          WHERE x.v IS NOT NULL AND jsonb_typeof(x.v) <> 'null';
+    END
+    $body$
+  $f$, current_schema());
+
+  -- As 0225, with the limit read by value; one that isn't whole and in range still answers full.
+  EXECUTE format($f$
+    CREATE OR REPLACE FUNCTION relay_org_members_full(p_org_id text) RETURNS boolean
+      LANGUAGE plpgsql STABLE SET search_path = pg_catalog, %I, pg_temp
+    AS $body$
+    DECLARE
+      v_raw jsonb;
+      v_limit numeric;
+    BEGIN
+      SELECT (p.limits || coalesce(p.limits_override, '{}'::jsonb)) -> 'members' INTO v_raw
+        FROM org_plans p WHERE p.org_id = p_org_id;
+      IF v_raw IS NULL OR jsonb_typeof(v_raw) = 'null' THEN
+        RETURN false;
+      END IF;
+      v_limit := relay_jsonb_whole(v_raw, 0, 999999999999999999);
+      IF v_limit IS NULL THEN
+        RETURN true;
+      END IF;
+      RETURN (SELECT count(*) FROM (
+                SELECT user_id FROM org_memberships WHERE org_id = p_org_id
+                UNION
+                SELECT m.user_id FROM workspace_memberships m
+                  JOIN workspaces w ON w.id = m.workspace_id
+                 WHERE w.org_id = p_org_id) people) >= v_limit;
     END
     $body$
   $f$, current_schema());
