@@ -58,7 +58,6 @@ import {
   membersOf,
   newGroupId,
   nextGroupLabel,
-  withMembers,
   type Group,
 } from './groups.js';
 import { NOTE_SIZE, NOTES_MAX, newNoteId, noteCardId, notesRoom, type Note } from './notes.js';
@@ -101,7 +100,7 @@ import {
 } from './edits.js';
 import { buildGraph, TRIGGER_ID } from './graph-model.js';
 import { canRedo, canUndo, record, redo, startHistory, undo, type History } from './history.js';
-import { regrouped, withDefinition, withLayout, type Draft } from './draft.js';
+import { regrouped, withDefinition, withLayout, withLiveMembers, type Draft } from './draft.js';
 import { InsertContext } from './insert-edge.js';
 import { useStableHandler } from '../hooks/use-stable-handler.js';
 import { IdempotencyContext, IdempotencyNote } from './idempotency-badge.js';
@@ -411,7 +410,7 @@ export function BuilderEditor(props: {
     // Recorded against the latest draft; the render's copy only words the status line.
     setHistory((h) => withLayout(h, (d) => regrouped(d, assign, added)));
     const all = added === undefined ? groups : [...groups, added];
-    const kept = withMembers(all, { ...groupOf, ...assign });
+    const kept = withLiveMembers(all, { ...groupOf, ...assign }, definition);
     const emptied = all.filter((g) => !kept.includes(g)).map(groupName);
     if (emptied.length === 0) return '';
     return ` ${emptied.join(', ')} had no steps left and ${emptied.length === 1 ? 'is' : 'are'} gone.`;
