@@ -842,4 +842,20 @@ describe('createOperationDiffer on hostile shapes', () => {
     });
     expect(await differ.diff(op('x', {}), withAuth([['oauth']]))).toBeNull();
   });
+
+  it('REQ-495: reordered security alternatives or schemes are no change, while open and unsupported auth still differ', async () => {
+    const differ = createOperationDiffer({ before: {}, after: {} });
+    const withAuth = (security: unknown) => ({ ...op('x', {}), security });
+    expect(
+      await differ.diff(withAuth([['a'], ['b', 'c']]), withAuth([['c', 'b'], ['a']])),
+    ).toBeNull();
+    for (const [before, after] of [
+      [[], null],
+      [[], [[]]],
+      [[['a']], [['a'], ['b']]],
+    ] as const)
+      expect(await differ.diff(withAuth(before), withAuth(after))).toMatchObject({
+        changes: [{ kind: 'auth_changed', breaking: true }],
+      });
+  });
 });

@@ -341,7 +341,7 @@ export {
   retrieveParamsProblem,
 } from './executors/retrieve.js';
 export type { KnowledgePassage, KnowledgeRef, KnowledgeSource } from './ports/knowledge-source.js';
-export { OPERATION_METHODS } from './ports/operation-source.js';
+export { OPERATION_METHODS, securityKey } from './ports/operation-source.js';
 export type {
   OperationMethod,
   OperationRef,
