@@ -86,6 +86,16 @@ describe('run waterfall', () => {
     ]);
   });
 
+  it('REQ-245: a JSON diff keeps a dotted key apart from a nested path, and keeps __proto__', () => {
+    expect(jsonDiff({ 'a.b': 1, a: { b: 2 } }, { 'a.b': 9, a: { b: 2 } })).toEqual([
+      { field: '["a.b"]', before: 1, after: 9, changed: true },
+      { field: 'a.b', before: 2, after: 2, changed: false },
+    ]);
+    expect(jsonDiff(JSON.parse('{"__proto__":1}'), JSON.parse('{"__proto__":2}'))).toEqual([
+      { field: '__proto__', before: 1, after: 2, changed: true },
+    ]);
+  });
+
   it('REQ-245: an attempt compares by what it did; model text is parsed when it is JSON', () => {
     expect(attemptView({ kind: 'http_call', status: 503, replayed: false })).toEqual({
       status: 503,
