@@ -726,6 +726,26 @@ describe('call_operation auth from connections (REQ-494 part three B)', () => {
     );
   });
 
+  it('REQ-494: an hmac signature whose header is named __proto__ is sent, not dropped', async () => {
+    const step = planned(
+      { ...chargeParams, auth: { ['__proto__']: { $connection: 'pay_sign' } } },
+      { customer: 'c', amount: 3 },
+    );
+    const client = new FakeSideEffectClient().answer({
+      status: 201,
+      body: { id: 'ch_1' },
+      replayed: false,
+    });
+    const result = await callOperationExecutor({ client, operations }).execute(step, {
+      ...ctx,
+      signing: { header: '__proto__', algorithm: 'sha256', encoding: 'hex', key: 'k' },
+    });
+    expect(result.kind).toBe('succeeded');
+    expect(Object.getOwnPropertyDescriptor(client.requests[0]?.headers, '__proto__')?.value).toBe(
+      createHmac('sha256', 'k').update('{"amount":3}').digest('hex'),
+    );
+  });
+
   it('REQ-494: the operation origin is the first usable server', () => {
     expect(operationOrigin(charge)).toBe('https://api.example.test');
     expect(operationOrigin({ ...charge, servers: ['/v1'] })).toBeNull();

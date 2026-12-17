@@ -10951,7 +10951,7 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:**
   - The template repository gains `summaries()`, selecting every column but `manifest`; the service's `list` uses it, and the gallery's `manifests` and the detail reads keep the full rows.
   - `windowOf` refuses a defaulted `from` outside year 1 or later with `invalid_request`; ordinary defaults are unchanged.
-  - `exchange` builds its header map with `Object.fromEntries` over a lowercased `Map`, so `__proto__` is an own field and case-only overrides still replace the default; `call_operation`'s header map is built the same way.
+  - `exchange` builds its header map with `Object.fromEntries` over a lowercased `Map`, so `__proto__` is an own field and case-only overrides still replace the default; `call_operation`'s header map is built the same way, and an hmac signature header (in `call_operation` and `http_request`) is set with `defineProperty`.
   - The TOTP and export services take an optional `sweepUow`; the wiring builds both on `bgHooks` in `apps/api/src/wiring/account-sweeps.ts`, and account requests keep the capped units of work.
   - `SecretService.putIfAbsent` checks for an active version right after `lockKey`, before the key is unwrapped, or, when there is no key row yet, after `workspaceDataKey` has created (or waited on) it; a kept version returns `ok: false` inside the transaction so a key rewrap on the way rolls back instead of committing unaudited.
   - `shredOrg` first takes the `organizations` row `FOR UPDATE`, which conflicts with the key-share lock a workspace insert takes on its org; parent row before `workspace_keys`, as elsewhere.
