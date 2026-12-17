@@ -6,6 +6,7 @@ import type {
   TestCaseFile,
 } from '@relay/contract';
 import { useApi } from '../api/api-context.js';
+import { ApiError } from '../api/api-fetch.js';
 import {
   createSample,
   deletePin,
@@ -47,19 +48,28 @@ export function useStoredTestData(workflowId: string | null): {
     refetchOnWindowFocus: false,
     queryFn: async ({ signal }): Promise<StoredTestData> => {
       const id = workflowId ?? '';
-      const { samples } = await listSamples(client, id, signal);
-      const pinned = await Promise.all(
-        samples
-          .filter((s) => s.kind === 'pin' && s.node_id !== null)
-          .map(async (s): Promise<[string, Record<string, unknown>]> => [
-            s.node_id ?? '',
-            (await getSample(client, id, s.id, signal)).data,
-          ]),
-      );
-      return {
-        triggers: samples.filter((s) => s.kind === 'trigger'),
-        pins: Object.fromEntries(pinned),
+      const read = async (): Promise<StoredTestData> => {
+        const { samples } = await listSamples(client, id, signal);
+        const pinned = await Promise.all(
+          samples
+            .filter((s) => s.kind === 'pin' && s.node_id !== null)
+            .map(async (s): Promise<[string, Record<string, unknown>]> => [
+              s.node_id ?? '',
+              (await getSample(client, id, s.id, signal)).data,
+            ]),
+        );
+        return {
+          triggers: samples.filter((s) => s.kind === 'trigger'),
+          pins: Object.fromEntries(pinned),
+        };
       };
+      try {
+        return await read();
+      } catch (error) {
+        // A pin unpinned or replaced after the list came back; a fresh list tells which.
+        if (!(error instanceof ApiError && error.code === 'not_found')) throw error;
+        return await read();
+      }
     },
   });
   return {
