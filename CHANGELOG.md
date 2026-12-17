@@ -5,6 +5,11 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [v2.0.3] - 2026-12-17
+
+### Changed
+- The published proof is re-recorded for v2.0.3 (REQ-484, REQ-594, D-3462, no issue): the gate's duplicate count (0 in 32 sends) and the Must Have coverage (318 of 318) come from the 2026-12-17 graded gate run on `99e75959` (verification report section 11), the ignores-key drill (10 repeats from 10 kills) from 2026-12-17 on `4fd3f55e` against the stand-in (E-025), and the 20 test proofs from `4fd3f55e`.
+
 ### Fixed
 - The member removal dialog counts an approval as stalled when the other people its policy names can't decide it: a viewer on the workflow, a member capped to viewer by a project grant, or, with `RELAY_NO_SELF_APPROVAL`, the person who started the run (REQ-733, D-3497, #1624).
 - The console's Undo for a member removal now runs out 15 minutes after the removal was sent, so it is never offered after the api stops accepting it (REQ-733, D-3497, #1624).
@@ -108,13 +113,6 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Reading or acknowledging a run holds it against a concurrent erasure, and a retention pass whose audit row fails logs the purged counts and carries on (REQ-267, D-3468, #1621).
 - The builder keeps its editing controls in step with what they act on (REQ-316, REQ-320, REQ-321, REQ-324, REQ-325, REQ-326, REQ-337, REQ-359, REQ-494, REQ-498, REQ-516, REQ-562, D-3480, #1623): an operation parameter whose enum mixes numbers and text gets the typed input instead of a select without the numbers; an empty condition choice stays selected as "Empty value"; Enter that confirms an IME composition, Safari's included, no longer commits a choice rename; copy, paste, undo and redo in Find a step act on its text; the JSON view accepts the empty `entry` of a draft with no steps; Review it waits while a waiting draft is being discarded; a data pick that leaves a field reading only data puts focus on Change the data, from Insert data too.
 - Builder status and checks no longer report stale state (REQ-325, REQ-326, REQ-337, REQ-498, REQ-516, D-3480, #1623): code step input hints only take types from a sample run that matches the draft, a failed sample run is reported only on the code step that asked for it, a layout save error clears once the latest layout saves, a removed loop whose two ways both went is still drawn as a loop, publish saves a draft that only dropped a duplicate step, and a finding the check has not caught up on no longer offers to remove a param unless the step's type is known not to take it or to delete a step that is no longer an AI step.
-
-## [v2.0.3] - 2026-12-17
-
-### Changed
-- The published proof is re-recorded for v2.0.3 (REQ-484, REQ-594, D-3462, no issue): the gate's duplicate count (0 in 32 sends) and the Must Have coverage (318 of 318) come from the 2026-12-17 graded gate run on `99e75959` (verification report section 11), the ignores-key drill (10 repeats from 10 kills) from 2026-12-17 on `4fd3f55e` against the stand-in (E-025), and the 20 test proofs from `4fd3f55e`.
-
-### Fixed
 - Backup, restore and drill scripts (REQ-272, REQ-205, REQ-719, REQ-652, REQ-275, REQ-641, REQ-575, REQ-269, REQ-490, REQ-485, REQ-204, D-3461, #1628): `db:pitr` checks WAL continuity on the timeline recovery follows, so an old timeline's segment can no longer hide a gap after an earlier restore, and the base it takes after a restore stops on a failed checksum write instead of being published; `db:restore` creates the `relay_demo_mock` role before importing a dump; `demo:history` moves a scheduled run's occurrence with its copy instead of failing on the occurrence key; `pnpm load` keeps the settle within `--settle-seconds`; the drills send the demo token, webhook secret or visitor token only over https or to loopback, and the keyed and intake-hold drills only to their own stack's api; the scale and takeover drills read `COMPOSE_FILE` from `.env` and run SQL, scaling and cleanup on one file selection; the takeover drill reports a reclaim with no logged cause as unclassified rather than a lease lapse, fails when worker logs can't be read, times takeover and lease left from the same kill boundary and restores every CPU cap to its own setting; a licence expression keeps its parentheses; and the test-id pin readers accept CRLF files.
 - A Slack button, Teams card or approval email from an earlier visit to a gate can no longer decide the run's later visit to the same gate (REQ-461, D-3433, #1604). Buttons and card actions now carry the gate's step, a press or Teams refresh on an older message shows how its own visit ended, and a notice sent after its visit ended has no buttons or links. Slack and Teams messages posted before this release decide nothing; decide those approvals in the console.
 - In multi mode, the approval expiry sweep and the run timeout and queue TTL sweep no longer skip a workspace's due gates or overdue runs after another workspace filled a whole pass (REQ-287, REQ-234, #1604). Each keeps its page cursor per workspace.
