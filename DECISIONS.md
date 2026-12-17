@@ -11124,3 +11124,22 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Out of scope here (api files, a separate follow-up): the api's `unprotectedSends` lint, risk score and re-run/recovery previews still call `stepIdempotency` on a `call_operation` without its server, so a connection's `honoured` still counts on a preset vendor there.
 - **Why:** each change keeps the existing behaviour where it was right and only bounds or holds the case that misled.
 - **Trade-off:** a loop's per-pass counts are now an upper bound and can include a step no single pass reaches; the imported step's badge shows "May repeat, not known" briefly while its operation loads; until the api follow-up lands, publish lint and the risk score can credit a send the builder badges as unknown.
+
+## D-3483 Console run, approval, audit and palette fixes (#1623, chunk 9)
+- **Date:** 2026-12-17
+- **Context:** small console defects in the run inspector's AI views, run cancel, the failures and AI health panels, approval copy and facts, the audit diff and org audit links, and the command palette.
+- **Decision:**
+  - Model call headings take `useId()` ids, and when call numbers repeat (a retried step restarts at call 1) each heading adds its recorded place; call 2 keeps "(repair)".
+  - The AI decision card reads condition params through the builder's `templateParts`, so only a `{{nodes.<id>.output...}}` reference to the step counts; `attemptView` shares the card's fence-aware `parsedModelText`.
+  - The failures panel restates the api's 100-group bound (`FailureStats.groups`) as a console constant, since the console imports contract values only from its browser entry points; at that count the bar says the total covers the groups shown and more may exist.
+  - `useCancelRun` writes the cancel answer's `status` and `cancel_requested_at` into the run detail cache, so a failed refetch can't leave `running` beside "The run was cancelled." A 200 also sets `finished_at` and `duration_ms` from the client clock, so the summary's duration stops instead of counting "so far".
+  - When a poll closes the cancel confirm and focus fell to the body, focus goes to the cancel note (`tabIndex=-1`), not the disabled or removed button; a run that ended on its own leaves no note, so focus goes to `#main` instead of an empty status line.
+  - The AI health panel lists drift flags under "No AI step ended in that time." when every step count is 0.
+  - `keyFacts` returns the full key as `id` and cuts only the label; `FactStrip` keys by `id` when given.
+  - Approve copy in the pane line, `DecisionDialog` and the approval card says the run moves on once the required approvals are recorded; the pane can't see the policy's quorum, so it says so for every gate. Reject copy is unchanged.
+  - `summaryDiff` reads `before` and `after` with `Object.hasOwn`.
+  - `AuditTable` takes an optional `workspaceAddress`; the org audit page passes the event's `org/workspace` address, and target links add `in=` through the new `hrefInWorkspace`, so the existing workspace-link prompt offers the switch. Workspace-scoped tables are unchanged.
+  - The palette input ignores keys while `isComposing` and on keyCode 229 (Safari's confirming Enter, as the builder palette does); the palette foot has a `Dialog.Close`; the shortcut list focuses its Close button on mount.
+  - Not started for the diff budget: the code boxes' paste into a box that already holds a digit, and `fields.ts` calendar validation of years below 100.
+- **Why:** each fix keeps the existing component and reuses a helper the console already had (template parts, the fence parser, the `in=` address flow) instead of a second copy.
+- **Trade-off:** the quorum wording is longer for single-approver gates, which are most of them; the palette foot gains a visible Close button beside the key hints.

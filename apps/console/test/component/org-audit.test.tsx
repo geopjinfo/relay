@@ -99,6 +99,23 @@ describe('org audit page (REQ-735)', () => {
     expect(nav.getByRole('link', { name: 'Audit' })).toHaveAttribute('aria-current', 'page');
   });
 
+  it('REQ-735: a target link carries its event’s workspace, so it opens there', async () => {
+    const run = event({ id: '13', workspace_id: 'ws_2', target_type: 'run', target_id: 'run_9' });
+    open({ 'GET /org/audit-events': () => json(200, list([newer, run, older])) });
+    await workspaceSelect();
+    const table = await screen.findByRole('table', { name: 'Org audit events, newest first' });
+    // The last event's workspace isn't in the org list, so its link stays plain.
+    expect(
+      within(table)
+        .getAllByRole('link')
+        .map((a) => a.getAttribute('href')),
+    ).toEqual([
+      '#/workflows/wf_expense?in=acme/stg',
+      '#/runs/run_9?in=acme/stg',
+      '#/workflows/wf_expense',
+    ]);
+  });
+
   it('REQ-735: the workspace filter sends workspaceId and offers only active workspaces', async () => {
     const user = userEvent.setup();
     const view = open({

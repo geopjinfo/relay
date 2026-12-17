@@ -107,6 +107,25 @@ describe('run waterfall', () => {
     expect(attemptView({ ...call, raw_text: 'not json' })['output']).toBe('not json');
   });
 
+  it('REQ-245: a fenced JSON reply compares as the same value as the bare one, as the engine reads it', () => {
+    const call = {
+      kind: 'ai_call' as const,
+      call: 1 as const,
+      prompt_version: 'p',
+      model_requested: 'm',
+      model_returned: 'm',
+      messages: [],
+      validation_errors: [],
+      tokens: { prompt: 1, completion: 1 },
+      finish_reason: 'stop',
+    };
+    const fenced = attemptView({ ...call, raw_text: '```json\n{"tier":"gold"}\n```' });
+    expect(fenced['output']).toEqual({ tier: 'gold' });
+    expect(attemptView({ ...call, raw_text: '```json\nnope\n```' })['output']).toBe(
+      '```json\nnope\n```',
+    );
+  });
+
   it('REQ-245: a running step that a faster server clock started after now still shows', () => {
     const now = Date.parse(at(5));
     const ahead = [{ started_at: at(7), finished_at: null }];

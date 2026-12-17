@@ -178,7 +178,9 @@ describe('approvals inbox', () => {
     const pane = await screen.findByRole('complementary', { name: 'Approval apr_1' });
     await user.click(within(pane).getByRole('button', { name: 'Approve' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Approve apr_1?' });
-    expect(dialog).toHaveAccessibleDescription(/continues past this gate/);
+    expect(dialog).toHaveAccessibleDescription(
+      /once the required approvals are recorded, the run continues past this gate/i,
+    );
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
     await user.type(
       within(dialog).getByRole('textbox', { name: 'Comment (optional)' }),
