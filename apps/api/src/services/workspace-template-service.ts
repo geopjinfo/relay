@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   REDACTED,
+  TEMPLATE_NAME_MAX,
   TemplateManifest,
   TemplatePreviewRequest,
   WORKSPACE_TEMPLATE_BYTES,
@@ -201,9 +202,11 @@ export function createWorkspaceTemplateService(deps: {
     });
     if (!read.ok) return read;
     const source = read.value.definition;
-    const name = req.name ?? source.name;
-    // A workflow's name has no upper bound, so an inherited one must pass a sent name's rule.
-    if (!TemplatePreviewRequest.shape.name.safeParse(name).success) {
+    // An inherited name gets a sent name's trim and bound, but a blank one is kept as before.
+    const inherited = TemplatePreviewRequest.shape.name.safeParse(source.name);
+    const blank = source.name.trim() === '' && source.name.length <= TEMPLATE_NAME_MAX;
+    const name = req.name ?? (inherited.success ? inherited.data : blank ? source.name : undefined);
+    if (name === undefined) {
       return fail(
         'invalid_request',
         `Workflow ${workflowId}'s name can't name a template; give the template a name`,
