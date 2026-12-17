@@ -11,14 +11,12 @@ import type { NodeDef } from './edits.js';
 import type { Issue } from './issues.js';
 import { AuthChooser } from './auth-chooser.js';
 import {
-  authOptions,
+  chooserCovers,
   groupValue,
   operationForm,
   pinIn,
   scalarFrom,
-  shownAlternative,
   withGroupValue,
-  type AuthOperation,
   type OperationField,
 } from './call-operation.js';
 import { withHttpRequestChecks, withHttpRequestExtras } from './http-request-params.js';
@@ -69,36 +67,6 @@ const CONDITION_PARAMS: ReadonlySet<string> = new Set(['left', 'op', 'right']);
 // Drawn per property from the pinned operation once it loads (REQ-494).
 const OPERATION_PARAMS: ReadonlySet<string> = new Set(['path', 'query', 'header', 'auth']);
 
-/**
- * Whether the credentials chooser shows everything in `auth`: only when it draws selects and
- * every header there is one the alternative it shows needs. Otherwise the plain JSON field
- * stays, so a value set some other way, or kept from another alternative, can be seen and cleared.
- */
-function chooserCovers(
-  operation: AuthOperation,
-  auth: unknown,
-  connectionsOn: boolean,
-  choice: number,
-  wrote: string | null,
-): boolean {
-  const options = authOptions(operation);
-  if (auth === undefined) return true;
-  if (options.kind !== 'choices' || !connectionsOn) return false;
-  if (typeof auth !== 'object' || auth === null || Array.isArray(auth)) return false;
-  // The same alternative the chooser draws, so a header only another one needs is never hidden.
-  const shown = options.alternatives[shownAlternative(options.alternatives, auth, choice, wrote)] ?? [];
-  const headers = new Set(shown.map((n) => n.header.toLowerCase()));
-  const seen = new Set<string>();
-  // Each header once, holding a connection reference, else the selects can't show it.
-  return Object.entries(auth).every(([k, v]) => {
-    const lower = k.toLowerCase();
-    const fresh = !seen.has(lower);
-    seen.add(lower);
-    const isRef =
-      typeof v === 'object' && v !== null && typeof Reflect.get(v, '$connection') === 'string';
-    return fresh && headers.has(lower) && isRef;
-  });
-}
 const GROUP_LABEL = { path: 'Path', query: 'Query', header: 'Header' } as const;
 
 function operationField(f: OperationField): FormField {
