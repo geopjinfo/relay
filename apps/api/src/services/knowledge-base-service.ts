@@ -152,17 +152,22 @@ export function createKnowledgeBaseService(deps: {
     },
 
     async remove(name, source) {
-      return deps.uow.transaction(async ({ knowledgeBases, audit }): Promise<Result<null>> => {
-        if (!(await knowledgeBases.remove(name))) return notFound(name);
-        await recordAudit(audit, source, {
-          area: 'platform',
-          action: 'knowledge_base_deleted',
-          targetType: 'knowledge_base',
-          targetId: name,
-          summary: { name },
-        });
-        return ok(null);
-      });
+      // Its chunks go with it, so the cached total is dropped once the delete commits.
+      return countingStorage(planStorage, (admitted) =>
+        deps.uow.transaction(async (repos): Promise<Result<null>> => {
+          if (!(await repos.knowledgeBases.remove(name))) return notFound(name);
+          await recordAudit(repos.audit, source, {
+            area: 'platform',
+            action: 'knowledge_base_deleted',
+            targetType: 'knowledge_base',
+            targetId: name,
+            summary: { name },
+          });
+          const orgId = await storageOrgToDrop(repos, planStorage);
+          if (orgId !== undefined) admitted({ orgId, bytes: -1 });
+          return ok(null);
+        }),
+      );
     },
 
     async documents(name) {
