@@ -10734,9 +10734,9 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 
 ## D-3495 Backlog fixes to shipped migrations (#1624)
 - **Date:** 2026-12-17
-- **Context:** twelve findings against shipped migrations 0002 to 0151. Shipped migration files are never edited, so every SQL change goes in one new migration, 0227.
+- **Context:** twelve defects in shipped migrations 0002 to 0151. Shipped migration files are never edited, so every SQL change goes in one new migration, 0227.
 - **Decision:**
-  - The project tree guard (0052) fires AFTER INSERT OR UPDATE OF parent_id instead of BEFORE, with the function unchanged: a BEFORE row trigger can't see its own row or the rows later in a multirow INSERT, so two projects naming each other stored a loop.
+  - The project tree guard (0052) fires AFTER INSERT OR UPDATE OF parent_id instead of BEFORE, with the function unchanged: a BEFORE row trigger can't see its own row or the rows later in a multirow INSERT, so two projects naming each other stored a loop. The swap is the migration's last statement, so its ACCESS EXCLUSIVE lock on `projects` isn't held across the `run_events` index build.
   - `run_events_workspace_position (workspace_id, xact_id, id)` serves the workspace replay read (0024); `run_events_position` stays for the relay. The migration refuses an invalid or misshapen prebuilt index, as 0212 does.
   - `relay_copy_recovery_prefix` (0084) matches JavaScript's `\s` set explicitly, since PostgreSQL's `\s` is ASCII under a libc or C locale; nothing else in the function changes.
   - A JSON `null` eval answer is stored as jsonb `null`; only an error case stores SQL NULL, so 0094's output CHECK needs no change.
