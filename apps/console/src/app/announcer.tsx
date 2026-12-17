@@ -97,5 +97,10 @@ export function useAnnounceChange<T>(
     if (text !== null) announce(key, text);
   }, [announce, key, value]);
   // The provider outlives the page, so a change still waiting would be said over the next one.
-  useEffect(() => () => cancel(key), [cancel, key]);
+  useEffect(
+    () => () => {
+      cancel(key);
+    },
+    [cancel, key],
+  );
 }
