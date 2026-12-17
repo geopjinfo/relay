@@ -200,11 +200,11 @@ export function createSpendAnomalyRepository(
                    AS price_id, max(price_from) AS price_from
           FROM (
             SELECT workflow_id, model_returned, run_id, call_no, price_id,
-                   (SELECT p.effective_from FROM ai_prices p WHERE p.id = price_id) AS price_from,
+                   (SELECT p.effective_from FROM ai_prices p WHERE p.id = c.price_id) AS price_from,
                    model_requested <> model_returned AS fallback,
                    prompt_tokens::bigint + completion_tokens AS tokens,
                    coalesce(cost_micros, 0) AS cost
-            FROM ai_cost_ledger
+            FROM ai_cost_ledger c
             WHERE created_at >= ${day}::date::timestamp AT TIME ZONE 'UTC'
               AND created_at < (${day}::date + 1)::timestamp AT TIME ZONE 'UTC'
               AND workspace_id = ${ws}
