@@ -656,7 +656,10 @@ describe('simulate with an AI input guard (REQ-344)', () => {
 });
 
 describe('simulate keeps the worker semantics at the edges (REQ-333)', () => {
-  const get = (params: Record<string, unknown>, next: string | null = null): WorkflowDefinition => ({
+  const get = (
+    params: Record<string, unknown>,
+    next: string | null = null,
+  ): WorkflowDefinition => ({
     id: 'wf_sim_edges',
     name: 'edges',
     trigger: { type: 'manual' },

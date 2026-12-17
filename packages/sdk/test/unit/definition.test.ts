@@ -231,7 +231,11 @@ describe('definition builder (REQ-503)', () => {
       message: 'hi',
     });
     // @ts-expect-error heders is not an http_request param
-    const typo: HttpRequestParams = { method: 'GET', url: 'https://api.example.test/x', heders: {} };
+    const typo: HttpRequestParams = {
+      method: 'GET',
+      url: 'https://api.example.test/x',
+      heders: {},
+    };
     expect(typo.url).toBe('https://api.example.test/x');
   });
 

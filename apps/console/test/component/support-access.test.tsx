@@ -136,7 +136,11 @@ describe('org support access (REQ-781)', () => {
 
   it('REQ-781: a later grant still leaves the list when the first expiry read returns the same grants', async () => {
     const first = { ...GRANT, expires_at: new Date(Date.now() + 800).toISOString() };
-    const second = { ...GRANT, id: 'sgr_2', expires_at: new Date(Date.now() + 1_800).toISOString() };
+    const second = {
+      ...GRANT,
+      id: 'sgr_2',
+      expires_at: new Date(Date.now() + 1_800).toISOString(),
+    };
     open({ 'GET /support-access': () => json(200, { grants: [first, second] }) });
     await pageHeading('Support access');
     expect(await screen.findAllByRole('button', { name: /^Revoke/ })).toHaveLength(2);
