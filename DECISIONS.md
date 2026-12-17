@@ -10737,6 +10737,7 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Context:** the worker only knew the console URL through the email approval settings, so with `RELAY_PUBLIC_URL` set and `RELAY_EMAIL_APPROVALS` off a run email fell back to the plain template. The webhook sender counted outcomes inside the settle transaction, the account email sender logged a retry or failure without checking the lease fence, and `--ai-route` trusted the publication state it read before taking the row lock.
 - **Decision:**
   - The worker config carries `consoleUrl` from `RELAY_PUBLIC_URL` on its own; the sender takes it as `consoleUrl` and keeps the signed links behind `approvalLinks`.
+  - `.env.example` and the RUNBOOK email-approval section say `RELAY_PUBLIC_URL` on workers is enough by itself for linked run emails.
   - The webhook settle transaction returns what it stored; metrics and the failure logs run after it resolves, and `release` reports whether it still held the lease.
   - `retryLater` and `markFailed` results are checked, and a lost lease is logged as such, as `markSent` already was.
   - `routeExisting` skips a workflow whose locked row is no longer published at the version it read.

@@ -1834,6 +1834,37 @@ describe('webhook sender', () => {
     expect(counted).toEqual(['released']);
   });
 
+  it('REQ-237: a committed success, retry, give-up and endpoint disable are each counted once', async () => {
+    const counted: string[] = [];
+    const metrics = {
+      webhookAttempt: (o: string) => void counted.push(o),
+      webhookEndpointDisabled: () => void counted.push('disabled'),
+    };
+    await delivery();
+    await sender({ metrics }).pass();
+    expect(counted).toEqual(['succeeded']);
+
+    answer = 500;
+    await db.pool.query('DELETE FROM webhook_deliveries');
+    await delivery();
+    await sender({ metrics }).pass();
+    expect(counted).toEqual(['succeeded', 'retrying']);
+
+    await db.pool.query('DELETE FROM webhook_deliveries');
+    await delivery({ attempts: RETRY_DELAYS_SECONDS.length });
+    await sender({ metrics }).pass();
+    expect(counted).toEqual(['succeeded', 'retrying', 'dead']);
+
+    await db.pool.query('DELETE FROM webhook_deliveries');
+    await db.pool.query(
+      `UPDATE webhook_endpoints SET failing_since = now() - make_interval(secs => $1)`,
+      [DISABLE_AFTER_SECONDS + 60],
+    );
+    await delivery();
+    await sender({ metrics }).pass();
+    expect(counted).toEqual(['succeeded', 'retrying', 'dead', 'retrying', 'disabled']);
+  });
+
   it('REQ-237: a pass that fails still waits for every claimed delivery to settle', async () => {
     const broken = await delivery();
     const slow = await delivery();
