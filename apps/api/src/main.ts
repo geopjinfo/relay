@@ -238,6 +238,7 @@ const stopOnOrgCheck = async (outcome: OrgCheckOutcome): Promise<void> => {
   await errors?.flush(2_000);
   process.exit(1);
 };
+const state: DrainState = { draining: false };
 const firstOrgCheck = await checkOrgs().then(
   (refusal): OrgCheckOutcome => ({ refusal }),
   (err: unknown): OrgCheckOutcome => ({ err }),
@@ -247,7 +248,11 @@ if ('err' in firstOrgCheck && isConnectionError(firstOrgCheck.err)) {
     { err: firstOrgCheck.err },
     'org check could not reach the database; it runs again every 5 s until the database answers',
   );
-  deferOrgCheck(checkOrgs, (outcome) => void stopOnOrgCheck(outcome));
+  state.orgCheckPending = true;
+  deferOrgCheck(checkOrgs, (outcome) => {
+    if ('refusal' in outcome && outcome.refusal === null) state.orgCheckPending = false;
+    void stopOnOrgCheck(outcome);
+  });
 } else {
   await stopOnOrgCheck(firstOrgCheck);
 }
@@ -276,7 +281,6 @@ if (holdRefusal !== null) {
   await pool.end();
   process.exit(1);
 }
-const state: DrainState = { draining: false };
 const metrics = createApiMetrics({
   pool: () => ({ total: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount }),
   approvalsPending: () => pendingApprovalCount(db),
