@@ -190,9 +190,16 @@ export function Field(props: {
   // mixed with data, data a step can't read, and JSON stay the field to type in.
   const simple = useView() === 'simple';
   const [typing, setTyping] = useState(false);
-  const parts = data === undefined || field.kind === 'json' ? [] : templateParts(shown.text);
-  const first = parts.length === 1 ? parts[0] : undefined;
-  const lone = first?.kind === 'ref' ? first : null;
+  const loneOf = (text: string) => {
+    const parts = data === undefined || field.kind === 'json' ? [] : templateParts(text);
+    const first = parts.length === 1 ? parts[0] : undefined;
+    return first?.kind === 'ref' ? first : null;
+  };
+  const dataOnly = (text: string): boolean => {
+    const ref = loneOf(text);
+    return simple && !typing && ref !== null && data?.state(ref) === 'ok';
+  };
+  const lone = loneOf(shown.text);
   const asData = simple && !typing && lone !== null && data?.state(lone) === 'ok';
   const common = {
     id,
@@ -386,9 +393,10 @@ export function Field(props: {
             }}
             onPick={(path) => {
               const at = picking ?? { start: shown.text.length, end: shown.text.length };
-              setBack(false);
-              setPicking(null);
               const next = insertRef(shown.text, at.start, at.end, path);
+              // With no input drawn after the pick, focus goes back to the button that opened it.
+              setBack(dataOnly(next.text));
+              setPicking(null);
               replace(next.text, next.caret);
             }}
           />
