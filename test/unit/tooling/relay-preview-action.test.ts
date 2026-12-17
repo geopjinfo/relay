@@ -82,11 +82,15 @@ describe('relay-preview Action (REQ-505)', () => {
     expect(run).not.toContain('${{');
     expect(run).toContain('"repos/$REPO/pulls" -f state=open -f "head=$HEAD_OWNER:$HEAD_BRANCH"');
     expect(run).toContain('if [ -n "$head" ] && [ "$head" != "$RUN_SHA" ]');
-    expect(run).toContain('"repos/$REPO/actions/workflows/$WORKFLOW_ID/runs" -f event=pull_request');
+    expect(run).toContain(
+      '"repos/$REPO/actions/workflows/$WORKFLOW_ID/runs" -f event=pull_request',
+    );
     expect(run).toContain('-f status=completed -f "head_sha=$head"');
     expect(run).toContain('-f name=relay-preview');
     expect(run).toMatch(/run_id="\$newest"\s+sha="\$head"/);
-    expect(field(all[at], 'env', 'WORKFLOW_ID')).toBe('${{ github.event.workflow_run.workflow_id }}');
+    expect(field(all[at], 'env', 'WORKFLOW_ID')).toBe(
+      '${{ github.event.workflow_run.workflow_id }}',
+    );
     const action = all.find((s) => String(field(s, 'uses')).includes('relay-preview@'));
     expect(field(action, 'with', 'head-sha')).toBe('${{ steps.newest.outputs.head-sha }}');
   });
