@@ -46,6 +46,8 @@ export interface SimulationResult {
    * it. Kept with the result, not the panel, so the save form outlasts a remount.
    */
   readonly request: SimulateRequest | null;
+  /** Whether its AI steps called the real model, so its notice says so after a remount too. */
+  readonly live: boolean;
 }
 
 /** "category: refund_request, complaint or question", from the step's output schema enums. */
@@ -218,8 +220,6 @@ export function TestPanel(props: {
   const caseNameId = useId();
   const catalog = useCatalog();
   const [busy, setBusy] = useState(false);
-  // Whether the result on screen came from the real model, so its status says so.
-  const [liveResult, setLiveResult] = useState(false);
   const [problem, setProblem] = useState<{ error: unknown } | { message: string } | null>(null);
   const triggerId = useId();
   const pending = useRef<AbortController | null>(null);
@@ -254,12 +254,11 @@ export function TestPanel(props: {
         ? await calls.simulateLive(built.body, controller.signal)
         : await calls.simulate(built.body, controller.signal);
       setPlaying(false);
-      setLiveResult(live);
       // A one-step run replays the last result, and a live run's answers came from the model,
       // not the body's AI settings, so neither is a run a test case can repeat.
       const request = mode.kind === 'step' || live ? null : built.body;
       setSavedCase(null);
-      onResult({ events, definition, shown: events.length, request });
+      onResult({ events, definition, shown: events.length, request, live });
       return true;
     } catch (error) {
       if (!controller.signal.aborted) setProblem({ error });
@@ -482,7 +481,7 @@ export function TestPanel(props: {
       </h2>
       {/* A result on screen keeps the notice of the mode that made it. */}
       <p className="m-0 text-sm text-fg-muted">
-        {(result === null ? liveOn : liveResult) ? LIVE_SIMULATION_NOTICE : SIMULATION_NOTICE}
+        {(result === null ? liveOn : result.live) ? LIVE_SIMULATION_NOTICE : SIMULATION_NOTICE}
       </p>
       <label htmlFor={triggerId} className="grid gap-1 text-sm">
         Sample trigger body (JSON)
@@ -704,7 +703,7 @@ export function TestPanel(props: {
             : 'Simulating…'
           : result === null
             ? ''
-            : liveResult
+            : result.live
               ? "Simulation finished. AI steps answered from the real model, so it can't be saved as a test case."
               : 'Simulation finished.'}
       </p>

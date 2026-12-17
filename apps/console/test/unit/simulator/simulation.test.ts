@@ -199,10 +199,10 @@ describe('simulation request', () => {
       last,
     });
     // `later` ran after `tell` last time, so its old output is no replay; the author's pin stays.
-    if (r.ok)
-      expect(r.body.pins).toEqual({ classify: { category: 'refund' }, later: { ok: false } });
+    expect(r).toMatchObject({ ok: true });
+    expect(r.ok && r.body.pins).toEqual({ classify: { category: 'refund' }, later: { ok: false } });
     const unpinned = buildRequest(def, settings(), { kind: 'step', node: 'tell', last });
-    if (unpinned.ok) expect(unpinned.body.pins).toEqual({ classify: { category: 'refund' } });
+    expect(unpinned.ok && unpinned.body.pins).toEqual({ classify: { category: 'refund' } });
   });
 
   it('REQ-335: a step with the id __proto__ keeps its reject, AI answer and pin', () => {
