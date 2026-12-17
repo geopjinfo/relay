@@ -7,6 +7,7 @@ import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clearFreshSignIn } from '../../src/app/fresh-sign-in.js';
 import { takePendingInvite } from '../../src/app/pending-invite.js';
+import { AccessCards } from '../../src/routes/access/auth-cards.js';
 import { expiresIn } from '../../src/routes/access/invite-page.js';
 import { RESEND_COOLDOWN_S } from '../../src/routes/access/verify-page.js';
 import { axeViolations } from '../support/axe.js';
@@ -671,6 +672,16 @@ describe('v3 accept invite (REQ-732)', () => {
     expect(await screen.findByRole('heading', { name: 'You joined Acme' })).toHaveFocus();
     expect(view.queryClient.getQueryState(['me', 'orgs'])?.isInvalidated).toBe(true);
     expect(view.calls.map((c) => `${c.method} ${c.path}`)).toContain(`POST ${path}/accept`);
+  });
+
+  it('REQ-732: the invite card takes whole characters for the org initials, and R for none', () => {
+    const { container, rerender } = render(
+      <AccessCards kind="invite" invite={{ org: '🚀 Labs', roles: [] }} />,
+    );
+    const square = () => container.querySelector('.bg-primary');
+    expect(square()).toHaveTextContent(/^🚀L$/u);
+    rerender(<AccessCards kind="invite" invite={{ org: '  ', roles: [] }} />);
+    expect(square()).toHaveTextContent(/^R$/u);
   });
 
   it('REQ-732: accepting while signed out asks to sign in first', async () => {
