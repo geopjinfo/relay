@@ -62,8 +62,11 @@ export function useStartDemoRun(
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: Record<string, unknown>) => startDemoRun(client, workflowId, input),
-    onSuccess: async (queued) => {
+    onSuccess: (queued) => {
       onStarted(queued.run_id);
+    },
+    // A failed start may still have recorded a run, and an empty list has stopped polling.
+    onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: key('runs') });
     },
   });

@@ -356,6 +356,28 @@ describe('#/try (hosted trial)', () => {
     }
   });
 
+  it('REQ-486: a start whose answer is lost reads the run list again, so a recorded run appears', async () => {
+    const user = userEvent.setup();
+    const { calls } = renderTry(
+      {
+        'GET /demo/workflows': () => json(200, WORKFLOWS),
+        'GET /demo/runs': () => json(200, { runs: [] } satisfies DemoRunList),
+        'POST /demo/runs': () => apiError(503, 'unavailable', 'answer lost'),
+      },
+      { stored: true },
+    );
+    const start = await screen.findByRole('button', { name: 'Start Expense approval' });
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === 'GET' && c.path === '/demo/runs')).toBe(true);
+    });
+    const reads = () => calls.filter((c) => c.method === 'GET' && c.path === '/demo/runs').length;
+    const before = reads();
+    await user.click(start);
+    await waitFor(() => {
+      expect(reads()).toBeGreaterThan(before);
+    });
+  });
+
   it('REQ-486: refuses input that is not a JSON object before calling the api', async () => {
     const user = userEvent.setup();
     const { calls } = renderTry(
