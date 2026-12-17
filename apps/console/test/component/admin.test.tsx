@@ -690,9 +690,13 @@ it('REQ-450: Limits names an organization value and says when a workspace cannot
 
 it('REQ-450: Clear restores inheritance by sending null at the current version', async () => {
   const user = userEvent.setup();
-  let current = {
+  let current: Omit<typeof storedLimit, 'workspace_value' | 'org_value' | 'org_version'> & {
+    workspace_value: number | null;
+    org_value: number;
+    org_version: number;
+  } = {
     ...storedLimit,
-    workspace_value: storedLimit.workspace_value as number | null,
+    workspace_value: storedLimit.workspace_value,
     org_value: 300,
     org_version: 2,
   };
