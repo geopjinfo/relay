@@ -200,6 +200,27 @@ describe('operator org detail (REQ-780)', () => {
     expect(sent(view.calls, 'PUT', '/operator/orgs/org_acme/limits')).toEqual({ limits: null });
   });
 
+  it('REQ-780: Cancel waits while an override save is on its way, so its refusal still shows', async () => {
+    const user = userEvent.setup();
+    let answer: (r: Response) => void = () => undefined;
+    open({
+      'PUT /operator/orgs/org_acme/limits': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    await user.click(await screen.findByRole('button', { name: 'Edit override' }));
+    const form = within(screen.getByRole('form', { name: 'Limits override' }));
+    await user.selectOptions(form.getByLabelText('Runs a month: source'), 'set');
+    await user.type(form.getByLabelText('Runs a month: value'), '2000');
+    await user.click(form.getByRole('button', { name: 'Save override' }));
+    await waitFor(() => {
+      expect(form.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    });
+    answer(apiError(409, 'conflict', 'The plan changed'));
+    expect(await form.findByText('The plan changed')).toBeInTheDocument();
+  });
+
   it('REQ-780: an org with no plan has no override to edit', async () => {
     open({
       [ORG]: () =>
