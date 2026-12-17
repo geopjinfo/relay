@@ -181,10 +181,15 @@ function numberProblem(root: unknown, rootPath: string): string | undefined {
       if (Number.isInteger(value) && !Number.isSafeInteger(value))
         return `${path} is an integer too large to keep exactly; send it as a string.`;
     } else if (Array.isArray(value)) {
-      value.forEach((item, i) => stack.push({ value: item, path: `${path}[${String(i)}]` }));
+      // Pushed last to first, so the first bad number in the text is the one named.
+      for (let i = value.length - 1; i >= 0; i--)
+        stack.push({ value: value[i], path: `${path}[${String(i)}]` });
     } else if (isObject(value)) {
-      for (const [k, item] of Object.entries(value))
+      const entries = Object.entries(value);
+      for (let i = entries.length - 1; i >= 0; i--) {
+        const [k, item] = entries[i] ?? ['', undefined];
         stack.push({ value: item, path: `${path}.${k}` });
+      }
     }
   }
   return undefined;

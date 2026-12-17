@@ -262,6 +262,15 @@ describe('generated form model', () => {
       message: 'Body[1][0] is an integer too large to keep exactly; send it as a string.',
     });
     expect(parseField(body, '{"count": 12.5}')).toEqual({ ok: true, value: { count: 12.5 } });
+    // The first bad number in the text is the one named.
+    expect(parseField(body, '{"a": 1e309, "b": [1e309]}')).toEqual({
+      ok: false,
+      message: 'Body.a is too large a number for JSON.',
+    });
+    expect(parseField({ ...body, list: true }, '[1e309, 1e309]')).toEqual({
+      ok: false,
+      message: 'Body[0] is too large a number for JSON.',
+    });
   });
 
   it('REQ-318: lists params the catalog does not, so the panel can say publish refuses them', () => {

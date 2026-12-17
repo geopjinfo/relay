@@ -36,6 +36,11 @@ export function useStepComments(workflowId: string, nodeId: string) {
     newest.set(thread.id, order.seq);
     // A list read that began before the write would otherwise land on top of it.
     await queryClient.cancelQueries({ queryKey: threadKey });
+    if (queryClient.getQueryData(threadKey) === undefined) {
+      // A cancelled first load has nothing to merge into and would sit pending; read afresh.
+      await queryClient.invalidateQueries({ queryKey: threadKey });
+      return;
+    }
     queryClient.setQueryData<StepThreadList>(threadKey, (old) => {
       if (old === undefined) return old;
       const rest = old.threads.filter((t) => t.id !== thread.id);
