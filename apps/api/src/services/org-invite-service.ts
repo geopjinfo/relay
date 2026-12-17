@@ -132,6 +132,9 @@ export function createOrgInviteService(deps: {
         deps.planLimits === undefined
           ? null
           : await deps.orgs.anchorWorkspace(user.id, org.value.orgId);
+      // Without one the seat check can't run: a demotion raced adminOf, or the data is broken.
+      if (deps.planLimits !== undefined && anchor === null)
+        return fail('internal_error', 'The org has no workspace to act in');
       const inTransaction = (
         work: (
           repos: OrgInviteRepositories,
