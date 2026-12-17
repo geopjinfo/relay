@@ -76,6 +76,17 @@ describe('test case from a simulation (REQ-337)', () => {
     });
   });
 
+  it('REQ-337: a pinned send never ran, so the case leaves it out of sends', () => {
+    const events: SimulationEvent[] = [
+      { ...step('notify', 'succeeded', 1), pinned: true },
+      step('reply', 'succeeded', 2),
+      { type: 'end', status: 'succeeded', steps_executed: 2, at_ms: 3 },
+    ];
+    expect(
+      caseFromRun({ definition: DEFINITION }, events, sendingNodes(DEFINITION, CATALOG)).expect,
+    ).toEqual({ status: 'succeeded', path: ['notify', 'reply'], sends: ['reply'] });
+  });
+
   it('REQ-337: without the catalog the case leaves sends out rather than guess', () => {
     const events: SimulationEvent[] = [
       step('classify', 'succeeded', 1),

@@ -129,6 +129,37 @@ describe('test case expectations (REQ-337)', () => {
     ]);
   });
 
+  it('REQ-337: a pinned step was never tried, so it is not a send', () => {
+    const pinned: SimulationEvent = { ...step('post', 'succeeded', { id: 1 }), pinned: true };
+    const events = [pinned, step('tell', 'failed'), end('failed')];
+    const sending = new Set(['post', 'tell']);
+    expect(expectationMismatches(events, { sends: ['tell'] }, sending)).toEqual([]);
+    expect(expectationMismatches(events, { sends: ['post', 'tell'] }, sending)).toEqual([
+      'sends: expected post, tell, got tell',
+    ]);
+    // Its output still counts toward path and outputs.
+    expect(
+      expectationMismatches(events, { path: ['post'], outputs: { post: { id: 1 } } }, sending),
+    ).toEqual([]);
+  });
+
+  it('REQ-337: objects inside an expected array match by keys and values, not key order', () => {
+    const events = [
+      step('ai', 'succeeded', { items: [{ a: 1, b: { c: 2, d: 3 } }], n: [1, 2] }),
+      end('succeeded'),
+    ];
+    const none = new Set<string>();
+    const check = (wanted: Record<string, unknown>) =>
+      expectationMismatches(events, { outputs: { ai: wanted } }, none);
+    expect(check({ items: [{ b: { d: 3, c: 2 }, a: 1 }] })).toEqual([]);
+    // Inside an array, an object must hold exactly the same keys; order and length still count.
+    expect(check({ items: [{ a: 1 }] })).toHaveLength(1);
+    expect(check({ items: [{ a: 1, b: { c: 2, d: 3 }, e: null }] })).toHaveLength(1);
+    expect(check({ n: [2, 1] })).toHaveLength(1);
+    expect(check({ n: [1, 2, 3] })).toHaveLength(1);
+    expect(check({ n: [1, 2] })).toEqual([]);
+  });
+
   it('REQ-337: a long path or output is cut, so one mismatch line stays short', () => {
     const ids = Array.from({ length: 50 }, (_, i) => `node_${String(i)}_${'x'.repeat(190)}`);
     const [line] = expectationMismatches(
