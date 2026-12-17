@@ -216,6 +216,18 @@ describe('code step editor (REQ-498)', () => {
     ).toBeInTheDocument();
   });
 
+  it('REQ-498: an edit after the run stops the hints from typing input with the old values', async () => {
+    const { settings, user, code } = await openCodeStep();
+    await user.click(within(settings).getByRole('button', { name: 'Run code with sample' }));
+    await within(settings).findByRole('group', { name: 'Last sample run' });
+    const hints = within(settings).getByRole('region', { name: 'What input holds' });
+    expect(within(hints).getAllByText(': string')).toHaveLength(2);
+    await user.click(code);
+    await user.keyboard('x');
+    // Only the text template keeps its own type; the order's came from the older run.
+    expect(within(hints).getAllByText(': string')).toHaveLength(1);
+  });
+
   it('REQ-498: a failing step says why, and a run that never reaches it says so', async () => {
     const failed = {
       ...shapeEvent(undefined),
