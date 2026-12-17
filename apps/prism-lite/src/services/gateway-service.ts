@@ -34,6 +34,7 @@ import type { SemanticEntry } from '../domain/cache/semantic.js';
 import type { SemanticCache, SemanticProbe } from './semantic-cache.js';
 import type { CallOutcome, ConnectionHealth } from '../domain/connection-health.js';
 import { missedRequirement } from '../domain/data-controls.js';
+import { tokenCount } from '../domain/upstream.js';
 import { NO_TRACING, type GatewayTracer, type UpstreamSpan } from '../domain/tracing.js';
 import type { ProviderConnections } from './provider-connections.js';
 import { BYOK_KEY_ID, type ByokLeg, type ByokTargets } from './byok-targets.js';
@@ -1399,16 +1400,9 @@ export function createGatewayService(config: GatewayConfig, deps: GatewayDeps) {
       if (shape.finishReason !== null) seen.finishReason = shape.finishReason;
       const u = e.data['usage'];
       if (typeof u === 'object' && u !== null && 'prompt_tokens' in u && 'completion_tokens' in u) {
-        const p = u.prompt_tokens;
-        const c = u.completion_tokens;
-        if (
-          Number.isSafeInteger(p) &&
-          Number.isSafeInteger(c) &&
-          Number(p) >= 0 &&
-          Number(c) >= 0
-        ) {
-          usage = { prompt: Number(p), completion: Number(c) };
-        }
+        const p = tokenCount(u.prompt_tokens);
+        const c = tokenCount(u.completion_tokens);
+        if (p !== undefined && c !== undefined) usage = { prompt: p, completion: c };
       }
     };
     const send = sender(sink);

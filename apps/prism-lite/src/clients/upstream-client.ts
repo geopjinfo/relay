@@ -1,4 +1,5 @@
 import type { StreamingUpstream, Upstream, UpstreamCall, UpstreamResult } from '../domain/ports.js';
+import { tokenCount } from '../domain/upstream.js';
 import { openStream, statusFailure } from './upstream-stream.js';
 
 export interface UpstreamClientConfig {
@@ -31,16 +32,13 @@ async function readBounded(res: Response, max: number): Promise<string | undefin
   return Buffer.concat(chunks).toString('utf8');
 }
 
-const count = (v: unknown): number | undefined =>
-  typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : undefined;
-
 /** Token counts only when both are whole and non-negative; anything else is no usage. */
 function usageOf(
   body: Record<string, unknown>,
 ): { prompt: number; completion: number } | undefined {
   const usage = isRecord(body.usage) ? body.usage : undefined;
-  const prompt = count(usage?.prompt_tokens);
-  const completion = count(usage?.completion_tokens);
+  const prompt = tokenCount(usage?.prompt_tokens);
+  const completion = tokenCount(usage?.completion_tokens);
   return prompt === undefined || completion === undefined ? undefined : { prompt, completion };
 }
 
