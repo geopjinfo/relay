@@ -11630,3 +11630,19 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - RUNBOOK's backfill and index passages name 0161 and 0162, and say to commit 0161, backfill and prebuild, then resume with 0162.
 - **Why:** each was a small, testable defect in operator-facing tooling; the fixes keep existing behaviour otherwise.
 - **Trade-off:** `scalar()` would be wrong if one Prometheus ever scraped two hosts. Not started in this pass: the `PRISM_DEMO_KEY` unset comment, Alloy's project scoping under `-p`, Helm name-suffix room, the gateway rollout connection limit, the hosted-trial operator credential, implicit TLS for an inherited `smtps://` sender, account-overlay log labels, held runs in the worker-flag drain checks and the console ESLint scopes.
+
+## D-3517 Eval publishing and eval:real checks, gateway body retry
+- **Date:** 2026-12-17
+- **Context:** minor defects in the eval tooling and two examples: float spend sums put an exact $10 over the cap; a vendor-prefixed mock slug, malformed miss repeats and TrustDesk reports whose guard lists contradicted their rates all published; a failed page write left a run file; the page lint threw on an id that is not a path; `eval:real` read reports of skipped steps, ran every NL suite for `nl-pack`, reported a stopped stack after a failed teardown, printed unquoted paths and took `..reports` for a parent; the chat gateway gave up on a 202 whose body broke off.
+- **Decision:**
+  - `overBudget` sums each run's `cost_usd` rounded to whole cents and compares with the cap in cents.
+  - The mock-name check applies to the model part of the slug; miss `repeats` must be a nonempty list of integers 1 to 3.
+  - The TrustDesk fold requires `missed` and `false_positive_ids` per split and checks `succeeded`, `success_rate` (three places, as the guard eval rounds) and `false_positives` against them.
+  - `publish` removes the run file when the page write throws; the page lint skips the page lookup for an id that fails the id rule, whose problem is already listed.
+  - `eval:real` passes `--suite pack` to `nl-pack`, reads no report for a skipped step, writes `left_running: null` after a failed teardown, quotes only paths with shell-special characters, and treats only `..` or `..<sep>` as leaving the root.
+  - The gateway treats an unreadable 202 body like a lost answer: retried with signing under the same `webhook-id`, one attempt without.
+  - The order of preview comment jobs per PR branch is covered by D-3510 (branch fix/backlog-1626-02); this entry changes nothing there.
+  - Not started: checking NL report case ids against the declared corpus (`examples/evals/nl.ts`), which needs the expected id lists per suite wired into the fold.
+- **Why:** each check refuses at the point the bad value enters, so a published page can't show a result the data doesn't support.
+- **Trade-off:** spend below a cent is rounded per run; a 202 with a complete but non-JSON body is now retried when signed; a real vendor slug shaped like `<word>-large` or `<word>-small` (e.g. `mistralai/mistral-large`) is refused as a mock name and would need a vendor allowlist if ever pinned.
+
