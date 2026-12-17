@@ -73,7 +73,7 @@ describe('contract input bounds', () => {
     expect(deep.error?.issues[0]?.message).toContain('nested');
   });
 
-  it('REQ-469: ai_cache and ai_routes add the flags publish checks them under', () => {
+  it('REQ-507: ai_cache and ai_routes add the flags publish checks them under', () => {
     const needed = flagsNeeded({
       trigger: { type: 'manual' },
       nodes: [],

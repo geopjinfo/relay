@@ -10,7 +10,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Creating a gateway key with a non-numeric `monthly_budget_micros` answers 400 instead of failing with a server error (REQ-423, D-3505, #1625).
 - A secret value or an erasure subject holding an unpaired surrogate is refused with 400 instead of being stored or matched as U+FFFD (REQ-223, REQ-267, D-3505, #1625).
 - Sample data and wait event payloads nested more than 64 levels deep are refused with 400 instead of failing to store, which left a delivered waitpoint pending (REQ-334, REQ-284, D-3505, #1625).
-- A saved template that uses `ai_cache` or `ai_routes` now requires `RELAY_AI_CACHE` or `RELAY_PROVIDER_CONNECTIONS`, so the gallery hides it when that flag is off instead of listing a template that can't simulate (REQ-507, D-3505, #1625).
+- A saved template that uses `ai_cache` or `ai_routes` now requires `RELAY_AI_CACHE` or `RELAY_PROVIDER_CONNECTIONS`, so the gallery hides it when that flag is off instead of listing a template that can't simulate; one saved before this change is read the same way, rather than failing the whole gallery (REQ-507, D-3505, #1625).
 - The builder no longer shows an idempotency badge on an `http_request` GET, which sends no key (REQ-480, D-3505, #1625).
 - Workflow narration stays fast on text with long runs of opening braces, shows object and array enum choices as JSON, and no longer fails on an enum value like `{"toString":0}` (REQ-327, D-3505, #1625).
 - Reading saved undo actions back keeps one for a node whose id is `__proto__` (REQ-583, D-3505, #1625).

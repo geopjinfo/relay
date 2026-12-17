@@ -10954,6 +10954,7 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Secret values and erasure subjects refuse unpaired surrogates, through one `LONE_SURROGATE` pattern in `json-object.ts` that the knowledge base and eval suite rules now share.
   - Sample data and wait payloads refuse nesting past `USAGE_JSON_MAX_DEPTH` (64): Node 26's `JSON.stringify` copes with the depths the byte caps allow, but Postgres jsonb refuses about 32,000 levels with a stack depth error.
   - `TEMPLATE_FLAGS` gains `ai_cache` (`RELAY_AI_CACHE`) and `ai_routes` (`RELAY_PROVIDER_CONNECTIONS`) rows with their publish options.
+  - A stored workspace template has the flags its definition needs merged into `requires` when read, so a row saved before those rows existed still parses and is hidden while its flag is off; no data migration, since the rule can grow again and a read-time merge covers every later row too.
   - `stepIdempotency` returns null for an `http_request` whose method is exactly `GET`, the planner's read rule.
   - Narration's template pattern excludes `{` inside a ref, as the engine's does, which makes it linear; object and array enum choices are shown as JSON.
   - `readUndoHandler` builds its results from entries, so a `__proto__` node id or param stays an own key.
