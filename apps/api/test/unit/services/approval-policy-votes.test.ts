@@ -60,7 +60,7 @@ describe('approval votes and answers', () => {
       policies: {
         ...realPolicies,
         pinnedFor: () => Promise.resolve(null),
-        listDecisions: () => {
+        listVotesAndAnswers: () => {
           const read = { votes: [...votes], answers: [...answers] };
           commitBetween();
           return Promise.resolve(read);

@@ -88,7 +88,7 @@ export function createOrgStorageTotals(deps: {
       deps.cache.invalidate(orgId);
       failed.delete(orgId);
       inFlight.delete(orgId);
-      // One number per org that ever deleted; never reset, or a read from before could match again.
+      // Bumped on every delete or uncached write; never reset, or an old read could match again.
       generations.set(orgId, genOf(orgId) + 1);
     },
     add(orgId, bytes) {
