@@ -76,18 +76,28 @@ interface FullRow extends SummaryRow {
 const isScalar = (v: unknown): v is string | number | boolean | null =>
   v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
 
-function readCase(v: unknown): EvalCase {
-  if (!isJsonObject(v) || typeof v['id'] !== 'string' || !isJsonObject(v['input'])) {
+/** Reads a stored case; the worker's claim uses it too, so a run never queues on a case it refuses. */
+export function readEvalCase(v: unknown): EvalCase {
+  const id = isJsonObject(v) ? v['id'] : undefined;
+  // eval_results.case_id's CHECK: a longer id could never store a result.
+  if (
+    !isJsonObject(v) ||
+    typeof id !== 'string' ||
+    id.length < 1 ||
+    id.length > 64 ||
+    !isJsonObject(v['input'])
+  ) {
     throw new Error('eval case is not {id, input, expected}');
   }
   const expected = v['expected'];
   if (!isJsonObject(expected)) throw new Error('eval case expected is not an object');
-  const fields: Record<string, string | number | boolean | null> = {};
+  const fields: [string, string | number | boolean | null][] = [];
   for (const [k, value] of Object.entries(expected)) {
     if (!isScalar(value)) throw new Error('eval case expected holds a non-scalar');
-    fields[k] = value;
+    fields.push([k, value]);
   }
-  return { id: v['id'], input: v['input'], expected: fields };
+  // fromEntries defines own properties, so a stored `__proto__` field isn't swallowed.
+  return { id, input: v['input'], expected: Object.fromEntries(fields) };
 }
 
 const toSummary = (r: SummaryRow): EvalSuiteSummary => ({
@@ -107,7 +117,7 @@ function toSuite(r: FullRow): EvalSuite {
     ...toSummary(r),
     prompt: r.prompt,
     outputSchema: r.output_schema,
-    cases: list.map(readCase),
+    cases: list.map(readEvalCase),
   };
 }
 
