@@ -139,7 +139,11 @@ describe('chat controller', () => {
         body: BODY,
         header: headers({ 'idempotency-key': key, 'x-relay-call-phase': 'first' }),
       });
-    expect(seen.map((r) => r.callPhase)).toEqual(['first', undefined]);
+    // The phase still counts elsewhere (a repair stays out of the cache); only replay is off.
+    expect(seen.map((r) => [r.callPhase, r.replayable])).toEqual([
+      ['first', undefined],
+      ['first', false],
+    ]);
   });
 
   it('REQ-126: bounds the correlation headers and drops a malformed traceparent', async () => {

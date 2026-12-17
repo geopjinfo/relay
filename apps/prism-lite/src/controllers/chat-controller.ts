@@ -166,10 +166,9 @@ export function createChatController(gateway: GatewayService) {
         body: { ...forward, messages },
         deadlineMs: positiveInt(input.header('x-prism-timeout-ms')),
         idempotencyKey: stepKey?.slice(0, STEP_KEY_MAX),
+        ...callPhase(input.header('x-relay-call-phase')),
         // Cut to the log's length, two longer keys could share a replayed answer, so they never replay.
-        ...((stepKey?.length ?? 0) <= STEP_KEY_MAX
-          ? callPhase(input.header('x-relay-call-phase'))
-          : {}),
+        ...((stepKey?.length ?? 0) > STEP_KEY_MAX ? { replayable: false } : {}),
         traceId: input.header('x-relay-trace-id')?.slice(0, 64),
         otelTraceId: otelTraceId(input.header('traceparent')),
         cacheAllowed: input.header('x-prism-cache')?.trim().toLowerCase() === 'allow',
