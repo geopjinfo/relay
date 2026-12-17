@@ -11234,3 +11234,19 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - After Keep, the draft layout's labels fill `names` in every undo state recorded since the draft arrived, for steps with no entry; states from before the draft keep their names, and a cleared name (`''`) stays cleared.
 - **Why:** each message or action now claims only what the client knows at that moment.
 - **Trade-off:** a poll can still speak shortly after a tick spoke, because a total change while playing is announced at once; a linked version that never existed shows an error instead of a fallback diff; undoing back past the draft shows such a step unnamed again, and a layout save from there stores it unnamed.
+
+## D-3486 Console cache keys, polling and save ordering (#1623)
+- **Date:** 2026-12-17
+- **Context:** console hooks had small cache and polling defects: the examples list shared a key with a workflow named `examples`, account writes lost their effects across a workspace switch, two polls ignored the Live pause, checkout polling counted only successful reads, an absent eval schedule was never recorded as seen, Load examples had no leave guard, saved org values could be overwritten by an older read, and the switcher could label an org with no live workspace.
+- **Decision:**
+  - `queryKeys.examples()` is `['workflows', null, 'examples']`: still under the workflows prefix, never equal to a workflow id key.
+  - Account rename and delete carry `INSTALL_WIDE`, since the session and sign-out belong to the person, not the workspace.
+  - The AI health and approval SLA queries use `pollInterval`, `focusRefetch` and `POLLED`, like `usePendingApprovals`.
+  - Checkout polling counts `dataUpdateCount + errorUpdateCount` against its twelve reads.
+  - A read of no eval schedule records `null` as the last run seen.
+  - Load examples has the `EXAMPLES_LOAD` mutation key, a page guard and a sign-out check; the key stays pending until `loaded` has the answer.
+  - Org rename, access policy and two-step saves cancel the key's reads before `setQueryData`; the rename invalidates `myOrgs`; the conflict reread uses `throwOnError`.
+  - `currentSpace` falls back to the first org with a live workspace before the no-workspace fallback.
+  - Not started, for the diff budget: the approval inbox's frozen rows after Load more, the run page's current version on revisit, cancelling the detail read before a publish or rollback result, a content fingerprint in the test-run basis, refreshing the gallery after Save as template, and re-reading the session after a self-membership change.
+- **Why:** each fix reuses the pattern a sibling hook already follows (pause-aware polling, credential leave guards, cancel before a saved write).
+- **Trade-off:** a failing AI health or SLA read now backs off to four times its interval, as other polls do, and an account write started in one workspace still invalidates the account read in the workspace the tab moved to.

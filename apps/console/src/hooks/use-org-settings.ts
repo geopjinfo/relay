@@ -120,8 +120,13 @@ export function currentSpace(
       if (workspace) return { org, workspace };
     }
   }
-  const org = orgs.orgs.find((o) => o.id === orgs.last_used?.org_id) ?? orgs.orgs[0];
-  return org ? { org, workspace: org.workspaces.find(live) ?? null } : null;
+  const lead = orgs.orgs.find((o) => o.id === orgs.last_used?.org_id) ?? orgs.orgs[0];
+  // Headerless calls go to a live workspace, so an org with none can't be where they land.
+  for (const org of lead ? [lead, ...orgs.orgs] : []) {
+    const workspace = org.workspaces.find(live);
+    if (workspace) return { org, workspace };
+  }
+  return lead ? { org: lead, workspace: null } : null;
 }
 
 /** The org the console is in, by its slug (REQ-731). */
@@ -166,7 +171,9 @@ export function useAccessPolicy(orgSlug: string | null = null) {
   });
   const save = useMutation({
     mutationFn: (write: AccessPolicyWrite) => putAccessPolicy(client, orgSlug, write),
-    onSuccess: (saved) => {
+    onSuccess: async (saved) => {
+      // A read sent before the save would otherwise land over it with the old value.
+      await cache.cancelQueries({ queryKey: key });
       cache.setQueryData(key, saved);
       // The change is an audit event, so an open audit log shows it. Not awaited: a slow log
       // would hold back the page's Setting saved. line (D-3257).
@@ -189,6 +196,7 @@ export function useOrgTwoStep(orgSlug: string) {
   const save = useMutation({
     mutationFn: (write: OrgTwoStepWrite) => putOrgTwoStep(client, orgSlug, write),
     onSuccess: async (_none, write) => {
+      await cache.cancelQueries({ queryKey: key });
       cache.setQueryData(key, write);
       // An audit event, and it can change whether the owner's own account must keep two-step.
       await Promise.all([
