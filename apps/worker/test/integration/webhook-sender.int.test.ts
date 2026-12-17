@@ -219,19 +219,51 @@ function sender(
     teams?: { tokens: TeamsBotTokens; shutdown?: AbortSignal };
     post?: (req: WebhookPost) => Promise<{ status: number }>;
     now?: () => number;
+    metrics?: { webhookAttempt(outcome: string): void; webhookEndpointDisabled(): void };
+    /** Every transaction that settles a delivery rolls back after its callback returns. */
+    rollbackSettles?: boolean;
   } = {},
 ): WebhookSender {
   const kdb = createDb(workerPool);
-  return createWebhookSender({
-    uow: createUnitOfWork(
-      kdb,
-      (ex) => ({
-        webhookSends: createWebhookSendRepository(ex),
-        secretReads: createSecretReader(ex),
+  const uow = createUnitOfWork(
+    kdb,
+    (ex) => ({
+      webhookSends: createWebhookSendRepository(ex),
+      secretReads: createSecretReader(ex),
+    }),
+    // As compose wires it: the sender's pass spans workspaces (REQ-714).
+    { workspaceId: ALL_WORKSPACES },
+  );
+  const rollingBack: typeof uow = {
+    transaction: (fn) =>
+      uow.transaction(async (repos) => {
+        const seen = { settles: false };
+        const w = repos.webhookSends;
+        const out = await fn({
+          ...repos,
+          webhookSends: {
+            ...w,
+            succeeded: (...a: Parameters<WebhookSendRepository['succeeded']>) => (
+              (seen.settles = true),
+              w.succeeded(...a)
+            ),
+            failed: (...a: Parameters<WebhookSendRepository['failed']>) => (
+              (seen.settles = true),
+              w.failed(...a)
+            ),
+            release: (...a: Parameters<WebhookSendRepository['release']>) => (
+              (seen.settles = true),
+              w.release(...a)
+            ),
+          },
+        });
+        if (seen.settles) throw new Error('settle rolled back');
+        return out;
       }),
-      // As compose wires it: the sender's pass spans workspaces (REQ-714).
-      { workspaceId: ALL_WORKSPACES },
-    ),
+  };
+  return createWebhookSender({
+    uow: opts.rollbackSettles === true ? rollingBack : uow,
+    ...(opts.metrics === undefined ? {} : { metrics: opts.metrics }),
     cipher: opts.cipher ?? createLocalSecretCipher(KEK),
     post:
       opts.post ??
@@ -1707,6 +1739,54 @@ describe('webhook sender', () => {
       await db.pool.query('DELETE FROM webhook_deliveries WHERE workspace_id = $1', [shredWs]);
       await db.pool.query('DELETE FROM webhook_endpoints WHERE workspace_id = $1', [shredWs]);
     }
+  });
+
+  it('REQ-237: an outcome is counted only once its settle commits, and a lost lease counts no release', async () => {
+    const counted: string[] = [];
+    const metrics = {
+      webhookAttempt: (o: string) => void counted.push(o),
+      webhookEndpointDisabled: () => void counted.push('disabled'),
+    };
+    const sent = await delivery();
+    await expect(sender({ metrics, rollbackSettles: true }).pass()).rejects.toThrow(
+      'settle rolled back',
+    );
+    expect(await row(sent)).toMatchObject({
+      state: 'pending',
+      attempts: 0,
+      lease_owner: 'worker-a',
+    });
+    await db.pool.query('DELETE FROM webhook_deliveries');
+    answer = 500;
+    await delivery();
+    await expect(sender({ metrics, rollbackSettles: true }).pass()).rejects.toThrow(
+      'settle rolled back',
+    );
+    expect(counted).toEqual([]);
+
+    // Shutdown gives back a delivery whose lease another worker took meanwhile: nothing is released.
+    await db.pool.query('DELETE FROM webhook_deliveries');
+    const stolen = await delivery();
+    const abort = new AbortController();
+    const post = async (): Promise<{ status: number }> => {
+      await db.pool.query(`UPDATE webhook_deliveries SET lease_owner = 'worker-b' WHERE id = $1`, [
+        stolen,
+      ]);
+      abort.abort();
+      throw new UpstreamError('upstream_timeout', 'transient', 'aborted');
+    };
+    await sender({ metrics, abort, post }).pass();
+    expect(counted).toEqual([]);
+    expect(await row(stolen)).toMatchObject({ lease_owner: 'worker-b' });
+    await db.pool.query('DELETE FROM webhook_deliveries');
+    await delivery();
+    const held = new AbortController();
+    const give = (): Promise<{ status: number }> => {
+      held.abort();
+      return Promise.reject(new UpstreamError('upstream_timeout', 'transient', 'aborted'));
+    };
+    await sender({ metrics, abort: held, post: give }).pass();
+    expect(counted).toEqual(['released']);
   });
 
   it('REQ-237: a pass that fails still waits for every claimed delivery to settle', async () => {

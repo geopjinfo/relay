@@ -60,8 +60,8 @@ export interface WebhookSendRepository {
   /** A 2xx: the delivery is done and the endpoint's failure streak ends. False if the lease was lost. */
   succeeded(id: string, owner: string, status: number): Promise<boolean>;
   failed(id: string, owner: string, attempt: FailedAttempt): Promise<FailureOutcome>;
-  /** Gives the lease back without counting an attempt (nothing was sent). */
-  release(id: string, owner: string, retryAt: Date): Promise<void>;
+  /** Gives the lease back without counting an attempt (nothing was sent). False if the lease was lost. */
+  release(id: string, owner: string, retryAt: Date): Promise<boolean>;
   /** Deletes up to `limit` succeeded or dead deliveries created more than `olderThanSeconds` ago. */
   purge(olderThanSeconds: number, limit: number): Promise<number>;
   /** A run's times, input and the attempt at `nodeId`, for its email; null when there is no such run. */
@@ -213,12 +213,13 @@ export function createWebhookSendRepository(
       return { leaseLost: false, endpointDisabled: disabled.rows.length > 0 };
     },
     async release(id, owner, retryAt) {
-      await db
+      const r = await db
         .updateTable('webhook_deliveries')
         .set({ lease_owner: null, lease_expires_at: null, next_attempt_at: retryAt })
         .where('id', '=', id)
         .where('lease_owner', '=', owner)
-        .execute();
+        .executeTakeFirst();
+      return r.numUpdatedRows > 0n;
     },
     async purge(olderThanSeconds, limit) {
       const res = await sql`
