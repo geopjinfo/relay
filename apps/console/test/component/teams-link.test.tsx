@@ -85,6 +85,15 @@ it('REQ-462: a code refused at confirm (spent meanwhile, or for another account)
   );
 });
 
+it('REQ-462: a spent code never promises a new link to an account that may already be linked', async () => {
+  const user = userEvent.setup();
+  renderSignedIn({ hash: HASH, routes: routes({ 'POST /teams/links': invalid }) });
+  await user.click(await screen.findByRole('button', { name: 'Link this Teams account' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert).not.toHaveTextContent('Teams again, and Relay gives you a new link');
+  expect(alert).toHaveTextContent('If your Teams account is already linked');
+});
+
 it('REQ-462: with Teams approvals off the page says so, and a failed confirm can be sent again', async () => {
   const off = renderSignedIn({
     hash: HASH,

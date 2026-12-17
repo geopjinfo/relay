@@ -45,6 +45,9 @@ type Confirmation = {
   copy: ConfirmCopy;
 };
 
+const sameTypes = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((t) => b.includes(t));
+
 function WebhookStateChip({ webhook }: { webhook: Webhook }): JSX.Element {
   const label = webhook.enabled
     ? 'Enabled'
@@ -560,10 +563,13 @@ function WebhookManagement({
             webhook={editingWebhook}
             busy={pending}
             problem={change.isError && <ErrorBanner error={change.error} />}
-            onSave={({ url, ...rest }) => {
+            onSave={({ url, event_types, ...rest }) => {
               undo.withdraw();
+              // An unchanged set stays out: a type whose flag is now off would refuse the edit.
+              const kept = sameTypes(event_types, editingWebhook.event_types);
+              const changed = kept ? rest : { event_types, ...rest };
               // A chat channel reads back masked, so resending it would replace the real URL.
-              const body = url === editingWebhook.url ? rest : { url, ...rest };
+              const body = url === editingWebhook.url ? changed : { url, ...changed };
               change.mutate({ kind: 'edit', id: editingWebhook.id, body });
             }}
           />

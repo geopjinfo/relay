@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState, type JSX, type ReactNode } from 'react';
+import { ApiError } from '../api/api-fetch.js';
 import { useAnnounce } from '../app/announcer.js';
 import { clearTwoStepSkip } from '../app/two-step-prompt.js';
 import { Button } from '../components/button.js';
@@ -82,15 +83,21 @@ function Guide({
     go(0);
   };
   const buttons = 'flex flex-wrap items-center gap-2';
+  // Turned on in another tab: Continue would only repeat the refusal, so end on Done.
+  const onElsewhere =
+    step === 0 &&
+    flow.startError instanceof ApiError &&
+    flow.startError.code === 'totp_already_enabled';
+  const shown: Step = onElsewhere ? 3 : step;
 
   return (
     <section
       aria-label="Two-step set-up"
       className="mx-auto grid w-full max-w-xl overflow-hidden rounded-control border border-border bg-surface shadow-card"
     >
-      <StepStrip label="Set-up progress" steps={STEPS} at={step} />
-      <div key={step} className="grid gap-4 p-4 sm:p-6">
-        {step === 0 && (
+      <StepStrip label="Set-up progress" steps={STEPS} at={shown} />
+      <div key={shown} className="grid gap-4 p-4 sm:p-6">
+        {shown === 0 && (
           <StepBody
             title="Why two-step"
             focus={moved}
@@ -202,7 +209,7 @@ function Guide({
             )}
           </StepBody>
         )}
-        {step === 3 && (
+        {shown === 3 && (
           <StepBody title="Two-step is on" focus>
             <p className="m-0">Next time you sign in, Relay asks for a code from your app.</p>
             <div>
