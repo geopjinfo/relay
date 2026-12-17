@@ -566,6 +566,45 @@ describe('org import checks the stream itself (REQ-769)', () => {
     }
   });
 
+  it('REQ-769: a header that declares a table twice is refused', async () => {
+    const header = Header.parse(JSON.parse(lines[0] ?? '{}'));
+    const twice = header.tables.find((t) => t.name === 'workspaces');
+    expect(twice).toBeDefined();
+    const doubled = resign([
+      JSON.stringify({ ...header, tables: [...header.tables, twice] }),
+      ...lines.slice(1),
+    ]);
+    await expect(load(target, doubled)).rejects.toThrow(/not a relay-org-export header/);
+  });
+
+  it('REQ-769: the input is closed when the import fails before reading it all', async () => {
+    let closed = false;
+    async function* tracked(all: readonly string[]): AsyncGenerator<string> {
+      try {
+        yield* feed(all);
+      } finally {
+        closed = true;
+      }
+    }
+    await expect(
+      importOrgBundle(target.pool, tracked(['not a header', ...lines.slice(1)]), {
+        mode: 'fresh',
+        actor: 'test-operator',
+      }),
+    ).rejects.toThrow(/not a relay-org-export header/);
+    expect(closed).toBe(true);
+    closed = false;
+    const header = Header.parse(JSON.parse(lines[0] ?? '{}'));
+    const elsewhere = [
+      JSON.stringify({ ...header, migration: '0001_elsewhere' }),
+      ...lines.slice(1),
+    ];
+    await expect(
+      importOrgBundle(target.pool, tracked(elsewhere), { mode: 'fresh', actor: 'test-operator' }),
+    ).rejects.toThrow(/bundle is from migration 0001_elsewhere/);
+    expect(closed).toBe(true);
+  });
+
   it('REQ-769: a row line holding two row objects is refused, not loaded as two rows', async () => {
     const other = await createTestDatabase();
     try {
