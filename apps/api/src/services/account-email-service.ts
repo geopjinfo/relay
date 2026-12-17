@@ -95,6 +95,8 @@ export async function queueFollowUpLink(
   resendPolicy?: ResendPolicy,
 ): Promise<boolean> {
   if (!hasPassword) return queueAccountLink(repos, links, 'verify_email', user, resendPolicy);
+  // User row before token rows, the order account deletion takes them in, or the two deadlock.
+  if (!(await repos.tokens.holdUser(user.id))) return false;
   await repos.tokens.retire('verify_email', user.id);
   return queueAccountLink(repos, links, 'reset_password', user, resendPolicy);
 }
