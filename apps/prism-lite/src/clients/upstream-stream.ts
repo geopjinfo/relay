@@ -190,6 +190,9 @@ export async function openStream(
   live.body = res.body.getReader();
   const reader = new EventReader(live.body, config.max);
   const next = async (): Promise<StreamEvent | 'done'> => {
+    // Events already buffered, [DONE] included, don't outlast the limit: a slow write downstream
+    // can hold the next read past it without any read ever being cut short.
+    if (live.timedOut) throw new StreamFailure('timeout', 'upstream timed out');
     try {
       return await reader.next();
     } catch (err) {

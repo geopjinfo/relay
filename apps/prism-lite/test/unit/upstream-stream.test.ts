@@ -243,6 +243,19 @@ describe('upstream stream', () => {
     await expect(drain(r.rest)).rejects.toMatchObject({ failure: 'timeout' });
   });
 
+  it('REQ-523: past the total limit, events already read and [DONE] end in a timeout, not success', async () => {
+    handler = (_q, _b, res) => {
+      sse(res);
+      res.end(`${chunk('a')}${chunk('b')}data: [DONE]\n\n`);
+    };
+    const r = await client().stream(call({ idleMs: 1_000, maxMs: 150 }));
+    if (r.kind !== 'open') throw new Error(`not open: ${r.message}`);
+    const slow = async () => {
+      for await (const _e of r.rest) await wait(250);
+    };
+    await expect(slow()).rejects.toMatchObject({ failure: 'timeout' });
+  });
+
   it('REQ-523: data that is not a JSON object fails, before or after the first event', async () => {
     handler = (_q, _b, res) => {
       sse(res);
