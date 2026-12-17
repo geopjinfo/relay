@@ -654,7 +654,6 @@ export {
 export { TEMPLATE_FLAGS, TemplateManifest, flagsNeeded } from './template-manifest.js';
 export {
   SaveWorkspaceTemplateRequest,
-  TEMPLATE_NAME_MAX,
   TemplateChange,
   TemplatePreview,
   TemplatePreviewRequest,

@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
   REDACTED,
-  TEMPLATE_NAME_MAX,
   TemplateManifest,
   TemplatePreviewRequest,
   WORKSPACE_TEMPLATE_BYTES,
@@ -77,6 +76,8 @@ export interface WorkspaceTemplateService {
 }
 
 const ENDED = new Set(['succeeded', 'failed', 'cancelled']);
+// workspace_templates.name's CHECK, which a sent name's schema also stops at.
+const TEMPLATE_NAME_MAX = 200;
 
 const escapeToken = (key: string): string => key.replaceAll('~', '~0').replaceAll('/', '~1');
 
