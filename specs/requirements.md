@@ -957,6 +957,7 @@ Part one is local login (D-288), part two OIDC sign-in (D-289), part three the c
 ### REQ-226 Overview stats (v2 Should, G2)
 - `GET /stats` returns, for runs created in `[from, to)`: the total, counts by status and by trigger, the success rate (succeeded over ended, null when none ended), p50 and p95 duration of runs that started and finished (null when none), AI tokens used, approvals pending now, and a series of counts by status per `hour` or `day` bucket (buckets with no run are left out) (D-309).
 - `from` and `to` are optional RFC 3339 UTC times (default: the 24 hours before now); `from` not before `to`, a window over 31 days, an unknown bucket or an unknown parameter is a 400 `invalid_request`.
+- A `to` whose defaulted `from` would fall in year 0 is a 400 `invalid_request`, as an explicit year-0 bound is (D-3471).
 - The queries run in a read-only transaction (`SET LOCAL transaction_read_only = on` before the first one), scoped to the caller's workspace, with no row locks. The route needs `runs:read`.
 
 ### REQ-238 Failure routing, part one: on_failure trigger and dead-letter view (v2 Should, G2)
@@ -3909,6 +3910,7 @@ Part three (D-1713), the incident showcase on a mock GitHub:
 - The chaos controller serves a mock GitHub on `RELAY_DEMO_GITHUB_PORT` (9213 in the demo, 0 by default), reached as `mock-github`. It answers a showcase's `api.github.com` call with that template's own sample status and body, only for a request whose trigger-decided body fields equal a sample's, and only with `Authorization: Bearer <RELAY_DEMO_GITHUB_TOKEN>` (401 otherwise). Any other request gets a 422 (404 for a call no showcase makes), which fails the step.
 - `migrate` also seeds `wf_incident_rollback`, with every `https://api.github.com` URL moved to `http://mock-github:9213` and nothing else changed; its `GITHUB_TOKEN` reference stays a secrets-store reference.
 - A new operator tool, `secret-put --name NAME [--if-absent]`, stores a secret from `RELAY_SECRET_VALUE[_FILE]` with the api's KEK, audited as the system on the cli channel, printing no value. The demo runs it once before the api starts to store `GITHUB_TOKEN`.
+- `--if-absent` checks for an active version inside the write's transaction, after the workspace key lock, so two runs at once store one version (D-3471).
 - The demo api and workers turn on `RELAY_SECRETS` with one KEK, the workers' SSRF allowlist names only `mock-github:9213`, and the api lists the incident showcase third. Core compose and the hosted deploy templates never name the mock.
 - The "GitHub refuses the revert" sample gets its own input (`last_pr` 790), since a request can't tell it from "Rollback approved" otherwise.
 
@@ -5933,6 +5935,7 @@ Part one (D-2177) is crypto-shred; part two (D-2178) is per-org KEKs and one org
 - A shredded key never opens again: the worker's key read and the api's key lock refuse it as a missing key service (api 503 `secrets_unavailable`), and a secret write can't give the workspace a new key. A webhook delivery of a shredded workspace fails on its own without holding back other workspaces' deliveries.
 - The api role can't shred: its update grant covers only the wrap's columns, and a rewrap of a shredded row fails the check. The KEK rewrap tool skips shredded keys.
 - The operator's `secrets-shred --org <id> --confirm <id>` runs it with the owner's database URL, refuses the install's own org, an unknown org and a role row-level security limits, and prints only a count.
+- The shred locks the org row first, so a workspace created in the org while it runs is shredded with the rest, or is created only after the shred commits (D-3471).
 
 - An org can have its own KEK (`RELAY_SECRETS_ORG_KEKS_FILE`, api and worker; off by default): its workspaces' data keys are wrapped under it, new ones and rewraps on write alike, and every other org's stay under the install KEK. The file names each org's current and previous KEKs; a bad entry or a KEK shared with another org or the install stops the process at boot, naming the org and never the key.
 - `secrets-rewrap --org <id>` moves only that org's keys to its current KEK; without `--org` each org's keys go to its own KEK and the rest to the install's. TOTP secrets stay under the install KEK.

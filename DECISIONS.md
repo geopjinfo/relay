@@ -10944,3 +10944,18 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - "Use the composer" checks `customProblem` first: a data reference `isInputPath` refuses, more than 50 distinct inputs, or instructions `instructionsProblem` refuses, keep the prompt and show the reason.
 - **Why:** each fix makes the builder show and write what publish and the runtime actually do, and none changes the definition format, the API or the engine.
 - **Trade-off:** a stale link stays drawn rather than removed, so the author still sees and fixes it; a clamped note can overlap a card saved at the range's edge; the preview's blanking of hidden characters differs from the runtime text by those characters only.
+
+## D-3471 Template list reads, stats defaults, header names, cleanup sweeps, if-absent and shred races
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects: the workspace template list read every stored manifest only to drop it, a stats `to` early on 0001-01-01 defaulted `from` into year 0 and failed in the repository as a 500, outbound requests dropped a header named `__proto__`, the TOTP and export cleanup sweeps ran on the request units of work and their hold cap, `secret-put --if-absent` checked absence before the write's transaction, and `secrets-shred` could miss a workspace created while it ran.
+- **Decision:**
+  - The template repository gains `summaries()`, selecting every column but `manifest`; the service's `list` uses it, and the gallery's `manifests` and the detail reads keep the full rows.
+  - `windowOf` refuses a defaulted `from` outside year 1 or later with `invalid_request`; ordinary defaults are unchanged.
+  - `exchange` builds its header map with `Object.fromEntries` over a lowercased `Map`, so `__proto__` is an own field and case-only overrides still replace the default.
+  - The TOTP and export services take an optional `sweepUow`; the wiring builds both on `bgHooks` in `apps/api/src/wiring/account-sweeps.ts`, and account requests keep the capped units of work.
+  - `SecretService.putIfAbsent` checks for an active version after `workspaceDataKey` has locked (or created) the key row; a kept version returns `ok: false` inside the transaction so a key rewrap on the way rolls back instead of committing unaudited.
+  - `shredOrg` first takes the `organizations` row `FOR UPDATE`, which conflicts with the key-share lock a workspace insert takes on its org; parent row before `workspace_keys`, as elsewhere.
+  - Not reproduced, already fixed: publish's `If-Match` is compared under the workflow row lock (902c7d7f3), and a live simulation call still waiting on a read sends nothing once the simulation has ended (144783b8b).
+  - Deferred: settling a spend day that a long checkpoint spans needs a decision between bounding worker checkpoint transactions and re-rolling a settled day, and the Slack link's workspace needs the link, the console route, its request header and sign-in to carry it, more than this batch's budget.
+- **Why:** each fix is the smallest change that closes the gap on the path that had it, and keeps the request and background split, the lock order and the error contract as they are.
+- **Trade-off:** a workspace created during a shred now waits for the shred to commit and is then created in a shredded org with no key row; org deletion (REQ-726) is what keeps an org from gaining workspaces after its shred. `secret-put --if-absent` now always locks the workspace key row, even when it keeps the secret.

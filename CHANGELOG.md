@@ -75,6 +75,11 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Builder editing (REQ-316, REQ-318, REQ-518, D-3478, #1623): a typing run that ends where it began keeps Redo and the oldest Undo step, and a group whose last live step leaves is dropped and named even when a deleted member is kept for undo.
 - Condition builder (REQ-320, D-3478, #1623): a `null` enum value is offered as `null`, an enum value holding `{{...}}` is no longer offered (it would fail publish as a template), a closed loop of conditions no longer reads as an AND or OR group, and group commands refuse a step whose id is used twice instead of rewiring both copies.
 - Approval and Ask AI steps (REQ-321, REQ-322, D-3478, #1623): the approval message preview shows example values whole, with line breaks and past 60 characters, as the run renders them; "Use the composer" keeps a hand-written prompt and says why when it reads data an input can't hold, more than 50 pieces of data, or its instructions couldn't be kept.
+- `GET /stats` and its sibling stats routes answer 400 `invalid_request` when `to` is so early on 0001-01-01 that the defaulted `from` would fall in year 0, instead of a 500 (REQ-226, D-3471, #1621).
+- Outbound HTTP calls, connection checks included, now send a header named `__proto__` instead of silently dropping it (REQ-460, D-3471, #1621).
+- `secret-put --if-absent` checks for an active version under the workspace key lock, so two runs at once store one version and the other keeps it (REQ-509, D-3471, #1621).
+- `secrets-shred` now also shreds a workspace created in the org while it runs, instead of reporting success without it (REQ-763, D-3471, #1621).
+- The workspace template list reads only template metadata, not every stored manifest, and the lapsed TOTP set-up and data export sweeps run without the request transaction cap (REQ-345, REQ-725, REQ-726, D-3471, #1621).
 
 ## [v2.0.3] - 2026-12-17
 
