@@ -155,6 +155,8 @@ export function checkWording(i: AiInsights, raw: string): WordingCheck {
   if (text === '') return { ok: false, reason: 'empty' };
   if (text.length > MAX_WORDED_CHARS) return { ok: false, reason: 'too_long' };
   const known = names(i);
+  // Links are read from the text as written: taking a name out could split a domain ("evil.com").
+  if (LINK.test(text)) return { ok: false, reason: 'markup' };
   // Names go first, so a workflow id's underscore isn't taken for emphasis or its digits for figures.
   const plain = withoutNames(text, known);
   if (MARKUP.test(plain)) return { ok: false, reason: 'markup' };

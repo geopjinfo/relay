@@ -140,6 +140,18 @@ describe('insight wording check', () => {
     });
   });
 
+  it('REQ-599: a domain is refused even when a workflow id spells part of it', () => {
+    const com = {
+      ...insights,
+      workflows: insights.workflows.map((w) => ({ ...w, workflow_id: 'com' })),
+    };
+    expect(checkWording(com, `${GOOD} See evil.com for details.`)).toEqual({
+      ok: false,
+      reason: 'markup',
+    });
+    expect(checkWording(com, `${GOOD} com ran as usual.`)).toMatchObject({ ok: true });
+  });
+
   it('REQ-599: hands the model formatted facts only, never the raw micros or links', () => {
     const facts = JSON.stringify(wordingFacts(insights));
     expect(facts).toContain('"spend":"$12.35"');
