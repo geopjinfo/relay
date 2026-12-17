@@ -108,7 +108,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - `relay diff` compares a node whose id is `__proto__` or `constructor` like any other node (REQ-502, D-3510, #1626).
 - `relay deploy-changed` and `relay preview` work with `"workflows": "."`, a workflows folder at the repository root (REQ-505, REQ-506, D-3510, #1626).
 - `relay deploy-changed --find-pull-request` reads every page of the commit's pull requests before picking the one that merged it (REQ-506, D-3510, #1626).
-- `relay preview --report` caps a very long workflow id, a preview diff with hundreds of thousands of backtick runs no longer fails to render, and the example comment workflow runs one job at a time per pull request head so an older run can't replace a newer preview (REQ-505, D-3510, #1626).
+- `relay preview --report` caps a very long workflow id, a preview diff with hundreds of thousands of backtick runs no longer fails to render, and the example comment workflow runs one job at a time per pull request head and posts the newest finished preview of the current head, so an older run can't replace a newer preview and a cancelled waiting job can't lose it (REQ-505, D-3510, #1626).
 
 ## [v2.0.3] - 2026-12-17
 
