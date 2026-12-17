@@ -222,6 +222,7 @@ function sender(
     metrics?: { webhookAttempt(outcome: string): void; webhookEndpointDisabled(): void };
     /** Every transaction that settles a delivery rolls back after its callback returns. */
     rollbackSettles?: boolean;
+    consoleUrl?: string;
   } = {},
 ): WebhookSender {
   const kdb = createDb(workerPool);
@@ -264,6 +265,7 @@ function sender(
   return createWebhookSender({
     uow: opts.rollbackSettles === true ? rollingBack : uow,
     ...(opts.metrics === undefined ? {} : { metrics: opts.metrics }),
+    ...(opts.consoleUrl === undefined ? {} : { consoleUrl: opts.consoleUrl }),
     cipher: opts.cipher ?? createLocalSecretCipher(KEK),
     post:
       opts.post ??
@@ -503,6 +505,49 @@ describe('webhook sender', () => {
     ]);
     expect(received).toHaveLength(0);
     expect(await row(id)).toMatchObject({ state: 'succeeded', attempts: 1, last_status: 200 });
+  });
+
+  it('REQ-464: with a console URL and email approvals off, a run email still links to its run and the channel settings', async () => {
+    const sent: EmailMessage[] = [];
+    const email: WebhookEmail = {
+      transport: {
+        name: 'fake',
+        send: (message) => {
+          sent.push(message);
+          return Promise.resolve({ messageId: 'em_7', status: 200, replayed: false });
+        },
+      },
+      from: 'relay@example.com',
+      credential: 're_test_only',
+      allowedDomains: [],
+      timeoutMs: 2_000,
+      templates: TEMPLATES,
+    };
+    const id = await delivery();
+    await db.pool.query(`UPDATE webhook_deliveries SET payload = $2 WHERE id = $1`, [
+      id,
+      {
+        type: 'run.succeeded',
+        timestamp: '2026-12-05T00:00:00.000Z',
+        data: { run_id: 'run_7', workflow_id: 'wf_pay', to_status: 'succeeded' },
+      },
+    ]);
+    await db.pool.query(
+      `UPDATE webhook_endpoints SET kind = 'email', url = 'mailto:ops@example.com' WHERE id = $1`,
+      [ENDPOINT],
+    );
+    try {
+      expect(await sender({ email, consoleUrl: 'https://relay.example.com' }).pass()).toBe(1);
+    } finally {
+      await db.pool.query(
+        `UPDATE webhook_endpoints SET kind = 'standard', url = $2 WHERE id = $1`,
+        [ENDPOINT, `${base}/hook?token=t`],
+      );
+    }
+    expect(sent[0]?.text).toContain('https://relay.example.com/console/#/runs/run_7');
+    expect(sent[0]?.html).toContain(
+      'https://relay.example.com/console/#/settings/outbound-webhooks',
+    );
   });
 
   it('REQ-728: a failed run email reads its start, duration, attempts as the worker role; a gone run is a failed attempt', async () => {

@@ -124,6 +124,8 @@ export interface WebhookSenderDeps {
   readonly email?: WebhookEmail;
   /** RELAY_EMAIL_APPROVALS (REQ-464): an approval email gets signed Approve and Reject links. */
   readonly approvalLinks?: ApprovalLinks;
+  /** RELAY_PUBLIC_URL without /console: run emails link to the run and the channel settings. */
+  readonly consoleUrl?: string;
   /** This worker's lease owner id. */
   readonly owner: string;
   readonly log: Logger;
@@ -350,7 +352,7 @@ export function createWebhookSender(deps: WebhookSenderDeps): WebhookSender {
     } catch (err) {
       return gateReadFailed(d, err);
     }
-    const consoleUrl = deps.approvalLinks?.publicUrl ?? null;
+    const consoleUrl = deps.consoleUrl ?? deps.approvalLinks?.publicUrl ?? null;
     let facts: RunEmailFacts | null;
     try {
       facts = await runFactsFor(d, consoleUrl, links);
