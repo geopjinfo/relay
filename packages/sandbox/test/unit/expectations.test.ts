@@ -87,6 +87,23 @@ describe('test case expectations (REQ-337)', () => {
     ]);
   });
 
+  it('REQ-337: a call_operation that only reads is not a send; a mutating one is', () => {
+    const op = (id: string, method: string) => ({
+      id,
+      type: 'call_operation',
+      params: { integration: 'billing', version: 1, operation: id, method },
+    });
+    const definition = {
+      nodes: [
+        op('lookup', 'GET'),
+        op('peek', 'HEAD'),
+        op('probe', 'OPTIONS'),
+        op('charge', 'POST'),
+      ],
+    };
+    expect([...sendingNodeIds(definition, pack, extension)]).toEqual(['charge']);
+  });
+
   it("REQ-337: outputs match a subset of the node's last succeeded output, arrays whole", () => {
     const events = [
       step('ai', 'succeeded', { category: 'refund', tags: ['a', 'b'], meta: { score: 1, x: 2 } }),
