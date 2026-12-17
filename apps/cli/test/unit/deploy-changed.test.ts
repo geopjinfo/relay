@@ -364,6 +364,39 @@ describe('relay deploy-changed', () => {
     for (const c of writes(api.calls)) expect(c.headers.get('relay-git-pull-request')).toBe(PR);
   });
 
+  it('REQ-506: the pull request lookup reads every page before picking the merge', async () => {
+    const { root, base } = repo();
+    const head = merge(root);
+    const other = (n: number) => ({
+      html_url: `https://github.com/acme/flows/pull/${String(n)}`,
+      merge_commit_sha: 'f'.repeat(40),
+      merged_at: '2026-12-08T00:00:00Z',
+    });
+    const mergedBy = (url: string) => ({
+      html_url: url,
+      merge_commit_sha: head,
+      merged_at: '2026-12-08T00:00:00Z',
+    });
+    const firstPage = Array.from({ length: 100 }, (_, i) => other(i + 100));
+    for (const [first, second, linked] of [
+      [firstPage, [mergedBy(PR)], PR],
+      [[...firstPage.slice(1), mergedBy(PR)], [mergedBy(`${PR}0`)], null],
+    ] as const) {
+      const api = server({
+        [`GET /repos/acme/flows/commits/${head}/pulls`]: (call) =>
+          Response.json(call.path.includes('page=2') ? second : first),
+      });
+      const res = await run(['deploy-changed', '--base', base, '--find-pull-request'], api.fetch, {
+        cwd: root,
+        config: { ...testConfig(), github },
+      });
+      expect(res.code).toBe(EXIT.ok);
+      for (const c of writes(api.calls)) {
+        expect(c.headers.get('relay-git-pull-request')).toBe(linked);
+      }
+    }
+  });
+
   it('REQ-506: a failed or unsafe pull request lookup costs the link, never the deploy', async () => {
     const { root, base } = repo();
     const head = merge(root);
