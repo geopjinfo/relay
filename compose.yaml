@@ -303,7 +303,8 @@ services:
     image: relay-site:local
     ports: ["127.0.0.1:8085:8080"]
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      # DNT keeps the probe out of the page-view count when analytics are on (REQ-403).
+      test: ["CMD", "wget", "-q", "--header", "DNT: 1", "-O", "/dev/null", "http://127.0.0.1:8080/"]
       interval: 5s
       timeout: 3s
       retries: 10
