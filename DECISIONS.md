@@ -10731,3 +10731,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** the same split as D-3432: the 20 test proofs by `pnpm proof:update` on the cut commit `4fd3f55e`; the graded gate and `req:coverage --strict` on `99e75959`, the v2.0.3 code one commit before the cut; the ignores-key drill on `4fd3f55e` against the loopback stand-in. All dated 2026-12-17.
 - **Why:** D-3432's reasons still hold, and one recipe per release keeps the published dates and commits comparable.
 - **Trade-off:** as in D-3432, the gate record names a commit one before the tag, and the Stripe row keeps its 2026-12-09 run.
+
+## D-3496 Plan limits read by value, member edits keep an org row, links hold the user row
+- **Date:** 2026-12-17
+- **Context:** several shipped migrations matched plan numbers by their text (0154, 0170, 0182/0225, 0193), so `1000.0` was dropped or refused and a `running_jobs` past 2^53 - 1 passed; the AI spend check read its limit before waiting for the org's hold lock; a workspace edit with an empty list dropped a workspace-only member out of the org with no removal row (0157, 0222); the support grant window added 7 calendar days, 167 hours across a spring-forward (0169); and a verify or reset link could be issued after account deletion returned (0155).
+- **Decision:**
+  - One new migration (0228) adds `relay_jsonb_whole(v, lo, hi)`, the JSON number's value when whole and in range, and the run stamp, AI spend check and running cap use it; the stamp stores the integer, so `1000.0` is stamped as `1000`.
+  - The running cap is bounded by the plan schema's 2^53 - 1; past it the cap is 0, as D-2024 requires for any schema-invalid value.
+  - The AI spend check reads the limit once to skip the lock for an org without one, then again under the hold lock, and only that second read counts.
+  - A workspace-only member left in no workspace by an edit gets a plain `member` org row instead of being removed; removal stays with the remove route and its undo.
+  - `support_grants_window` bounds `expires_at` by `created_at + interval '168 hours'`, the same absolute hours the api grants.
+  - Link issuance takes `FOR KEY SHARE` on the active user row (`AccountTokenRepository.holdUser`) before the throttle, token and email; deletion's `FOR UPDATE` then waits, or the request sees no user and sends nothing.
+  - Not changed: 0176's in-transaction VALIDATE has already run on every install and scans an empty table on a new one, so a later migration can't change it; the org usage split's per-workspace subqueries (0192, 0225) stay, as regrouping them means redefining the whole usage function for a small saving.
+- **Why:** each fix reads what the plan schema and the api already allow, and the shipped migrations stay untouched.
+- **Trade-off:** the support grant constraint is re-checked under `support_grants`' exclusive lock in the same migration, acceptable for a table of one row per grant; an org with an off-shape AI limit now takes the hold lock before being answered unreadable.
