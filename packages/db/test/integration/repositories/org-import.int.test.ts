@@ -475,6 +475,55 @@ describe('org import refuses a bundle that reaches outside its org (REQ-769)', (
     }
   });
 
+  it('REQ-769: an org that takes a restored redirect while the import runs is seen before commit', async () => {
+    const db = await createTestDatabase();
+    const rival = await db.pool.connect();
+    try {
+      const seeded = await seedTwoTenants(db.pool, { a: 'fresh' });
+      const saved = await bundleOf(db, seeded.a.orgId);
+      await db.pool.query(
+        `INSERT INTO org_suspensions (org_id, reason, suspended_by) VALUES ($1, 'restore', 'test')`,
+        [seeded.a.orgId],
+      );
+      const redirect = withRows(saved, 'slug_redirects', (rows) => [
+        ...rows,
+        {
+          org_id: seeded.a.orgId,
+          kind: 'org',
+          old_slug: 'a-old-name',
+          target_workspace: null,
+          expires_at: '2999-01-01T00:00:00+00:00',
+        },
+      ]);
+      // A rename of org B to that name holds its slug lock, as the api's rename does.
+      await rival.query('BEGIN');
+      await rival.query(`SELECT relay_lock_slug('org', NULL, 'a-old-name')`);
+      const running = load(db, redirect, 'replace').then(
+        () => 'committed',
+        (err: unknown) => (err instanceof Error ? err.message : String(err)),
+      );
+      const state = { settled: false };
+      void running.then(() => (state.settled = true));
+      for (let i = 0; i < 200 && !state.settled; i++) {
+        const waiting = await count(
+          db,
+          `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`,
+        );
+        if (waiting > 0) break;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      await rival.query(`UPDATE organizations SET slug = 'a-old-name' WHERE id = $1`, [
+        seeded.b.orgId,
+      ]);
+      await rival.query('COMMIT');
+      expect(await running).toMatch(/another org's address/);
+    } finally {
+      await rival.query('ROLLBACK').catch(() => undefined);
+      rival.release();
+      await db.drop();
+    }
+  });
+
   it('REQ-769: a step mid-dispatch that claims evidence is refused', async () => {
     const other = await createTestDatabase();
     try {
