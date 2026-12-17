@@ -163,6 +163,11 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Prism-lite refuses at start a provider URL whose query or fragment ends in `/v1` and drops a trailing slash after `/v1`; `PRISM_PORT` must be decimal digits, as the image health check reads it; and a database missing `0026_capture_per_workspace` is named as such rather than as a grants problem (REQ-127, REQ-424, D-3512, #1626).
 - A gateway key route may name a model with an `@` version, such as `chat@v1`, that a provider connection serves, in the console's form too; with external keys on, the gateway refuses to start until Prism migration `0030_external_key_model_versions` has run (REQ-423, D-3512, #1626).
 - Semantic cache rows made with a different embedding vocab or `PRISM_EMBED_MAX_TOKENS` are no longer matched against current vectors (REQ-525, D-3512, #1626).
+- A Slack or Teams link page opened while signed out comes back after a company SSO, SAML, Google or GitHub sign-in instead of landing on the overview (REQ-461, REQ-462, D-3491, #1623).
+- The overview hides Acknowledge from viewers and approvers, its production link to all failed or cancelled runs no longer narrows them to the overview's range, and Recent runs' Started column shows when a run began executing, or a dash before it has (REQ-372, REQ-248, D-3491, #1623).
+- A run page reads the serving version again on each visit, and keeps a called run's status current after the calling run has ended (REQ-374, REQ-285, D-3491, #1623).
+- Organization settings: a provider save and a provider removal can no longer overlap and bring a removed SSO provider back; a support grant that ends while the page is open leaves the list and its revoke dialog; the new organization or workspace dialog clears a refused create once the name or address is edited; the support access and two-step copy no longer promise more than they do (REQ-736, REQ-781, REQ-730, REQ-725, D-3491, #1623).
+- An Appearance choice applied while browser storage is full stays on its select when another tab changes storage (REQ-348, D-3491, #1623).
 
 ## [v2.0.3] - 2026-12-17
 

@@ -4,7 +4,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
 import { axeViolations } from '../support/axe.js';
-import { json, type Recorded, type Responder } from '../support/fake-api.js';
+import { apiError, json, type Recorded, type Responder } from '../support/fake-api.js';
 import { renderConsole, renderSignedIn } from '../support/render.js';
 
 const CODE = 'Q'.repeat(40) + 'a-_';
@@ -118,4 +118,30 @@ it('REQ-462: a token tab gets Page not found and never calls the link routes', a
   const { calls } = renderConsole({ hash: HASH });
   expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeVisible();
   expect(calls.some((c) => c.path.startsWith('/teams/'))).toBe(false);
+});
+
+it('REQ-462: a signed-out person who leaves for SSO from the link page comes back to it', async () => {
+  const user = userEvent.setup();
+  const first = renderConsole({
+    hash: HASH,
+    token: null,
+    routes: {
+      'GET /auth/methods': () => json(200, { local: true, oidc: true }),
+      'GET /auth/session': () => apiError(401, 'unauthorized', 'No active session'),
+    },
+  });
+  const sso = await screen.findByRole('link', { name: 'Sign in with your company SSO' });
+  // jsdom can't leave the page; the provider's round trip is the second render below.
+  const stay = (event: Event): void => {
+    event.preventDefault();
+  };
+  window.addEventListener('click', stay);
+  await user.click(sso);
+  window.removeEventListener('click', stay);
+  first.unmount();
+
+  // The callback lands on the console's root with no hash.
+  renderSignedIn({ hash: '', routes: routes() });
+  expect(await screen.findByRole('heading', { name: 'Link your Teams account' })).toBeVisible();
+  expect(window.location.hash).toBe(HASH);
 });

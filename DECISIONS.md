@@ -11490,3 +11490,18 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Not reproduced: `PRISM_SWEEP_MS` and `PRISM_ATTEMPT_TIMEOUT_MS` are already bounded to 2147483647 (`MAX_TIMER_MS`).
 - **Why:** each fix keeps the existing failover, replay and grant shapes and changes only the value or step that was wrong.
 - **Trade-off:** a provider that ends a stream with `data: [DONE]` and no blank line now fails the stream; existing semantic cache rows stop matching once and refill under the new model name; a step key over 200 characters loses replay instead of being refused.
+
+## D-3491 Console follow-ups: chat links after SSO, provider save and remove, ending grants, run page freshness
+- **Date:** 2026-12-17
+- **Context:** a batch of minor console defects on organization settings, the overview, the run page and sign-in, found against main `608e70f96`.
+- **Decision:**
+  - A Slack or Teams link page left for a provider sign-in is kept in the tab's sessionStorage (`relay.pending-chat-link`, only a `#/link/slack|teams/{code}` hash) and opened once by the signed-in shell; the api's redirects are unchanged.
+  - `useOrgSso` reports a provider save in flight; Remove provider waits for it, and Save provider waits for a removal.
+  - The support access page hides a grant once a timer at its expiry fires, refetches, and drops a revoke dialog for it; the next timer leaves hidden grants out, so it is armed even when the refetch returns the same list. Grants already past at load stay as the api listed them.
+  - The create dialog hides the refused create's error once a field changes, and shows the next failure, a new error object.
+  - Acknowledge shows unless the role is viewer or approver; a session without a role keeps it, and the api still decides.
+  - `useRunVersion` refetches on every mount; run detail polling continues while a called run is not terminal (an exception to REQ-036, recorded under REQ-285), and a run event also refreshes a cached run page that lists that run as a child.
+  - Appearance selects follow only `subscribePreferences`, never raw `storage` events.
+  - Four related items are carried to a later chunk: the runs list's handling of a failed `/flags` read for `retrying`/`slow` links, the history panel's current-version check after a save conflict, workspace attribution of an environment-sourced setting, and a Clear action for one workspace override.
+- **Why:** each fix keeps what the page shows in step with what the api will do, without a contract change.
+- **Trade-off:** the chat link code waits in sessionStorage for one tab's sign-in, as the fresh-sign-in mark does; it is single-use and short-lived. A parent page whose child never ends keeps polling at the run page's interval.
