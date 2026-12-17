@@ -13,15 +13,15 @@ function withTrigger(trigger: Workflow['definition']['trigger']): Workflow {
   return { ...wf, definition: { ...wf.definition, trigger } };
 }
 
-describe('the overview Trigger panel (REQ-329)', () => {
-  it('REQ-329: an on_failure workflow says failure routing starts it and offers no manual request', () => {
+describe('the overview Trigger panel (REQ-250)', () => {
+  it('REQ-250: an on_failure workflow says failure routing starts it and offers no manual request', () => {
     render(<WorkflowTrigger workflow={withTrigger({ type: 'on_failure' })} origin={ORIGIN} />);
     expect(screen.getByText(/Starts when a workflow that names it in/)).toBeInTheDocument();
     expect(screen.queryByText(/Run now or the API/)).toBeNull();
     expect(screen.queryByText('Example request')).toBeNull();
   });
 
-  it('REQ-329: a signed webhook names its signature and offers no secret-only request', () => {
+  it('REQ-250: a signed webhook names its signature and offers no secret-only request', () => {
     const { unmount } = render(
       <WorkflowTrigger
         workflow={withTrigger({ type: 'webhook', secret: '[Redacted]', signing_secret: 'hooks' })}
@@ -50,7 +50,7 @@ describe('the overview Trigger panel (REQ-329)', () => {
     expect(screen.queryByText('Example request')).toBeNull();
   });
 
-  it('REQ-329: a secret-only webhook keeps its example request', () => {
+  it('REQ-250: a secret-only webhook keeps its example request', () => {
     render(
       <WorkflowTrigger
         workflow={withTrigger({ type: 'webhook', secret: '[Redacted]' })}
