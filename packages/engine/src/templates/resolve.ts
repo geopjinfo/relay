@@ -221,13 +221,21 @@ function resolveWhole(
   return { ok: true, value: hit.value };
 }
 
+/** How deep a node's params may nest, counting the params object; publish refuses deeper ones. */
+export const PARAMS_MAX_DEPTH = 64;
+
 function resolveDeep(
   value: unknown,
   scope: TemplateScope,
   param: string,
-  typed = false,
-  redact?: ValueRedactor,
+  typed: boolean,
+  redact: ValueRedactor | undefined,
+  /** This value's level, the params object being 1. */
+  depth: number,
 ): ResolveResult<unknown> {
+  if (typeof value === 'object' && value !== null && depth > PARAMS_MAX_DEPTH) {
+    return fail(`param nests more than ${String(PARAMS_MAX_DEPTH)} levels deep`, param);
+  }
   if (typeof value === 'string') {
     return (
       (typed ? resolveWhole(value, scope, param) : null) ??
@@ -237,7 +245,7 @@ function resolveDeep(
   if (Array.isArray(value)) {
     const items: unknown[] = [];
     for (const item of value) {
-      const r = resolveDeep(item, scope, param, typed, redact);
+      const r = resolveDeep(item, scope, param, typed, redact, depth + 1);
       if (!r.ok) return r;
       items.push(r.value);
     }
@@ -246,7 +254,7 @@ function resolveDeep(
   if (typeof value === 'object' && value !== null) {
     const entries: [string, unknown][] = [];
     for (const [key, item] of Object.entries(value)) {
-      const r = resolveDeep(item, scope, param, typed, redact);
+      const r = resolveDeep(item, scope, param, typed, redact, depth + 1);
       if (!r.ok) return r;
       entries.push([key, r.value]);
     }
@@ -283,7 +291,7 @@ export function resolveParams(
     const r =
       encode !== undefined && typeof value === 'string'
         ? renderTemplate(value, scope, name, encode, redact)
-        : resolveDeep(value, scope, name, typedParams.includes(name), redact);
+        : resolveDeep(value, scope, name, typedParams.includes(name), redact, 2);
     if (!r.ok) return r;
     entries.push([name, r.value]);
   }

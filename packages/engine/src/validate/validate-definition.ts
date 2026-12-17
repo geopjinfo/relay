@@ -57,9 +57,14 @@ import type { NodeDef, WorkflowDefinition } from '../definition/definition.js';
 import { assertNever } from '../assert-never.js';
 import { isJsonObject } from '../json-object.js';
 import { checkCron } from '../schedule/cron.js';
-import { compileInputSchema, compileOutputSchema, errorFieldPath } from '../schema/json-schema.js';
+import {
+  compileInputSchema,
+  compileOutputSchema,
+  errorFieldPath,
+  jsonDepthWithin,
+} from '../schema/json-schema.js';
 import { redactionIssues } from '../templates/redaction.js';
-import { templateReferences } from '../templates/resolve.js';
+import { PARAMS_MAX_DEPTH, templateReferences } from '../templates/resolve.js';
 import {
   FIXED_DESTINATION_TYPES,
   isSecretRef,
@@ -1705,6 +1710,15 @@ export function validateDefinition(
       );
     }
     seenIds.add(node.id);
+    // The param checks below recurse, so a deeper value would overflow the stack instead of failing.
+    if (node.params !== undefined && !jsonDepthWithin(node.params, PARAMS_MAX_DEPTH)) {
+      issues.error(
+        'invalid_param_type',
+        `${base}.params`,
+        `params nest more than ${String(PARAMS_MAX_DEPTH)} levels deep`,
+      );
+      return;
+    }
 
     const found = stepSpec(catalog, options.extension, node.type);
     const spec =
