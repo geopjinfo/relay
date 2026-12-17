@@ -192,6 +192,30 @@ it('REQ-411: refuses startup without the workspace schema and checks enabled pro
   }
 }, 30_000);
 
+it('REQ-424: refuses startup without the per-workspace capture schema, naming its migration', async () => {
+  const db = database();
+  await migratePrism({ databaseUrl: db.url });
+  await db.pool.query(`ALTER ROLE prism_gateway LOGIN PASSWORD '${password}'`);
+  try {
+    for (const table of ['capture_settings', 'request_bodies']) {
+      await db.pool.query(
+        `ALTER TABLE prism.${table} RENAME COLUMN workspace_id TO missing_workspace_id`,
+      );
+      try {
+        await expect(
+          createPrismPool(urlAs('prism_gateway')).then((pool) => pool.end()),
+        ).rejects.toThrow(/0026_capture_per_workspace/);
+      } finally {
+        await db.pool.query(
+          `ALTER TABLE prism.${table} RENAME COLUMN missing_workspace_id TO workspace_id`,
+        );
+      }
+    }
+  } finally {
+    await db.pool.query('ALTER ROLE prism_gateway NOLOGIN PASSWORD NULL');
+  }
+}, 30_000);
+
 it('REQ-415: needs the routes table only with provider connections on', async () => {
   const db = database();
   await migratePrism({ databaseUrl: db.url });

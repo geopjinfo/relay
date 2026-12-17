@@ -94,6 +94,15 @@ export async function createPrismPool(
         )
         -- 0023: the semantic cache's table (REQ-524).
         AND pg_catalog.to_regclass('prism.semantic_cache') IS NOT NULL
+        -- 0026: capture reads and writes name the workspace; checked before its grants are.
+        AND (
+          SELECT count(*) = 2 FROM pg_catalog.pg_attribute
+          WHERE attrelid IN (
+              pg_catalog.to_regclass('prism.capture_settings'),
+              pg_catalog.to_regclass('prism.request_bodies')
+            )
+            AND attname = 'workspace_id' AND attnum > 0 AND NOT attisdropped
+        )
       ) AS migrations_ready,
       CASE WHEN $2 THEN coalesce(
         pg_catalog.has_table_privilege(pg_catalog.to_regclass('prism.provider_connections'), 'SELECT')
@@ -152,7 +161,7 @@ export async function createPrismPool(
     // the migration is what to fix.
     if (!check.migrations_ready) {
       throw new Error(
-        'Prism database needs migrations 0013_provider_connections, 0014_request_workspaces, 0017_provider_keys, 0020_request_replayed, 0021_replay_route_version and 0023_semantic_cache (RUNBOOK)',
+        'Prism database needs migrations 0013_provider_connections, 0014_request_workspaces, 0017_provider_keys, 0020_request_replayed, 0021_replay_route_version, 0023_semantic_cache and 0026_capture_per_workspace (RUNBOOK)',
       );
     }
     if (!check.ready) {
