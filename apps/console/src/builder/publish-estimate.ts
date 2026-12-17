@@ -3,7 +3,7 @@ import { linksOf } from './graph-model.js';
 
 type NodeDef = WorkflowDefinition['nodes'][number];
 
-/** An AI step makes its call and at most one repair call (the catalog's one retry). */
+/** An AI step makes its call and at most one repair call (the catalog's one retry), per attempt. */
 export const AI_CALLS_PER_STEP = 2;
 
 export interface PathEstimate {

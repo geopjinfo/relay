@@ -47,12 +47,14 @@ export function PublishEstimate(props: {
     : e.overCap
       ? `The longest path is longer than the step cap of ${NUMBER.format(cap)}, so a run that takes it fails at the cap.`
       : `Up to ${NUMBER.format(e.steps)} (the cap is ${NUMBER.format(cap)}).`;
+  // The bound is per attempt: a step the worker retries after a failed repair calls again.
+  const retried = ' A step the worker retries calls again.';
   const ai =
     e.aiSteps === 0
       ? 'None.'
       : e.aiCalls === null
-        ? `${count(e.aiSteps, 'AI step', 'AI steps')} a pass, up to ${String(AI_CALLS_PER_STEP)} calls each; a loop repeats them.`
-        : `Up to ${count(e.aiCalls, 'call', 'calls')}: ${count(e.aiSteps, 'AI step', 'AI steps')}, each with one repair.`;
+        ? `${count(e.aiSteps, 'AI step', 'AI steps')} a pass, up to ${String(AI_CALLS_PER_STEP)} calls each; a loop repeats them.${retried}`
+        : `Up to ${count(e.aiCalls, 'call', 'calls')}: ${count(e.aiSteps, 'AI step', 'AI steps')}, each with one repair.${retried}`;
   const approvals =
     e.approvals === 0
       ? 'None.'

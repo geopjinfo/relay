@@ -51,7 +51,8 @@ describe('publish estimate panel (REQ-373)', () => {
     );
     expect(rows).toEqual({
       Steps: 'Up to 10, the step cap: a loop can repeat until the run stops there.',
-      'AI calls': '1 AI step a pass, up to 2 calls each; a loop repeats them.',
+      'AI calls':
+        '1 AI step a pass, up to 2 calls each; a loop repeats them. A step the worker retries calls again.',
       Approvals: '1 approval a pass, each waiting for a person; a loop repeats them.',
       Delays: '1 h 5 min a pass.',
       Caps: '10 steps.',

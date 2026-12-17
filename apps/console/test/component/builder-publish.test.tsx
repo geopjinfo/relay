@@ -326,7 +326,9 @@ describe('builder checks and publish', () => {
         .getAllByRole('term')
         .map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]),
     );
-    expect(rows['AI calls']).toBe('Up to 2 calls: 1 AI step, each with one repair.');
+    expect(rows['AI calls']).toBe(
+      'Up to 2 calls: 1 AI step, each with one repair. A step the worker retries calls again.',
+    );
     expect(rows['Approvals']).toBe('Up to 1 approval, each waiting for a person.');
     expect(rows['Delays']).toBe('None.');
     expect(rows['Steps']).toBe('Up to 5 (the cap is 50).');
