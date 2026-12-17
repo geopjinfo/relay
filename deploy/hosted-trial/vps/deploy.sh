@@ -36,7 +36,6 @@ command -v docker >/dev/null || die "docker is not installed"
 command -v curl >/dev/null || die "curl is needed for the readiness check"
 case "$ENV_FILE" in /*) ;; *) die "RELAY_VPS_ENV must be an absolute path, outside the repository" ;; esac
 
-# !reset and !override in compose.vps.yaml need Compose 2.24 or later.
 version=$(docker compose version --short 2>/dev/null) || die "the docker compose plugin is missing"
 version=${version#v}
 major=${version%%.*}
@@ -48,7 +47,7 @@ patch=${patch%%[!0-9]*}
 case "$major.$minor.${patch:-x}" in
   *[!0-9.]* | .* | *.) die "can't read the docker compose version '$version'" ;;
 esac
-# !override in the VPS overlay needs the compose-go that 2.24.4 shipped.
+# !reset and !override in compose.vps.yaml need the compose-go that Compose 2.24.4 shipped.
 if [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && { [ "$minor" -lt 24 ] ||
   { [ "$minor" -eq 24 ] && [ "$patch" -lt 4 ]; }; }; }; then
   die "docker compose $version is too old; 2.24.4 or later is needed"
@@ -242,17 +241,20 @@ compose() {
 }
 
 ready() {
-  local port=${RELAY_VPS_EDGE_PORT:-18088}
-  # A deadline rather than a count: an edge that accepts and then stalls must not stretch the wait.
-  local deadline=$((SECONDS + 60))
-  while [ "$SECONDS" -lt "$deadline" ]; do
-    if curl -fsS --max-time 5 -o /dev/null "http://127.0.0.1:$port/ready"; then
+  local port=${RELAY_VPS_EDGE_PORT:-18088} window=${RELAY_VPS_READY_SECONDS:-60} deadline left
+  case "$window" in '' | *[!0-9]* | 0*) die "RELAY_VPS_READY_SECONDS must be a whole number of seconds above 0" ;; esac
+  # A deadline rather than a count, with each request and pause capped at the time left, so an
+  # edge that accepts and then stalls can't stretch the wait past it.
+  deadline=$((SECONDS + window))
+  while left=$((deadline - SECONDS)) && [ "$left" -gt 0 ]; do
+    if curl -fsS --max-time $((left < 5 ? left : 5)) -o /dev/null "http://127.0.0.1:$port/ready"; then
       echo "Trial is up: http://127.0.0.1:$port/ready answers 200. Point the proxy here."
       return 0
     fi
-    sleep 2
+    left=$((deadline - SECONDS))
+    [ "$left" -gt 0 ] && sleep $((left < 2 ? left : 2))
   done
-  echo "The edge on 127.0.0.1:$port didn't answer /ready within 60 s; see: deploy.sh logs" >&2
+  echo "The edge on 127.0.0.1:$port didn't answer /ready within $window s; see: deploy.sh logs" >&2
   return 1
 }
 

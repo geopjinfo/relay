@@ -11325,11 +11325,12 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 
 ## D-3516 VPS trial deploy script, load-per-CPU and audit rollout numbers
 - **Date:** 2026-12-17
-- **Context:** the VPS trial's `deploy.sh` accepted Compose 2.24.0-2.24.3, which lack the compose-go that its `!override` tags need; it appended settings straight after an operator's last line even without a final newline; and its readiness loop counted curl calls with no per-request timeout. The host dashboard and `VpsLoadHigh` divided `node_load*` by a label-free `count(...)`, which matches no series. The RUNBOOK named 0148/0149 for the audit `org_id` rollout.
+- **Context:** the VPS trial's `deploy.sh` accepted Compose 2.24.0-2.24.3, which lack the compose-go that its `!override` tags need; it appended settings straight after an operator's last line even without a final newline; and its readiness loop counted curl calls with no per-request timeout, and the REQ-486 spec bullet said 2.24. The host dashboard and `VpsLoadHigh` divided `node_load*` by a label-free `count(...)`, which matches no series. The RUNBOOK named 0148/0149 for the audit `org_id` rollout.
 - **Decision:**
   - `deploy.sh` reads the patch number and refuses anything below 2.24.4; RUNBOOK's install step says the same.
   - One `end_with_newline` helper runs before each of the three appends (Postgres password, demo account settings, gateway password).
-  - Readiness uses a 60-second `SECONDS` deadline and `curl --max-time 5` per request.
+  - Readiness uses a `SECONDS` deadline, 60 by default (`RELAY_VPS_READY_SECONDS` changes it, which also lets the test use a short one), and caps each `curl --max-time` (5 s) and each pause at the time left, so the whole wait stays within the deadline to bash's one-second resolution.
+  - The REQ-486 spec bullet says 2.24.4, matching the script.
   - Both load panels and the alert divide by `scalar(count(node_cpu_seconds_total{mode="idle"}))`, fine for this single-host setup.
   - RUNBOOK's backfill and index passages name 0161 and 0162, and say to commit 0161, backfill and prebuild, then resume with 0162.
 - **Why:** each was a small, testable defect in operator-facing tooling; the fixes keep existing behaviour otherwise.

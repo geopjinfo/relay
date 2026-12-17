@@ -6,7 +6,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
-- The VPS trial's `deploy.sh` now requires Docker Compose 2.24.4 or later, appends generated settings on their own line when the env file lacks a final newline, and bounds each readiness check so a stalled edge cannot outlast the 60-second wait (REQ-486, D-3516, #1626).
+- The VPS trial's `deploy.sh` now requires Docker Compose 2.24.4 or later, appends generated settings on their own line when the env file lacks a final newline, and bounds the readiness check by a deadline (60 s, or `RELAY_VPS_READY_SECONDS`) that caps each request, so a stalled edge cannot outlast the wait (REQ-486, D-3516, #1626).
 - The VPS host dashboard's load-per-CPU panels show data and the `VpsLoadHigh` alert can fire again (REQ-800, D-3516, #1626).
 - The RUNBOOK's audit-trail rollout names the right migrations, 0161 then 0162 (REQ-767, D-3516, #1626).
 - At the org's member limit, an admin can still invite someone who is already in another of the org's workspaces; only an invite that would add a seat is refused (REQ-752, D-3526, #1621).

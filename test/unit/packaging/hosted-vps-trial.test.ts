@@ -613,6 +613,41 @@ describe('REQ-486: deploy.sh', () => {
     fake('curl', 'exit 0');
   });
 
+  it('REQ-486: waits for readiness until a deadline, not a fixed number of tries', () => {
+    const envFile = join(dir, 'ready.env');
+    // Each try stalls a second and the pause between tries is instant, so a 30-try loop would
+    // take 30 s; a 3-second deadline must stop it after about three, each capped at the time left.
+    fake('curl', `echo "$@" >> "${dir}/curl.log"\n/bin/sleep 1\nexit 28`);
+    fake('sleep', 'exit 0');
+    rmSync(join(dir, 'curl.log'), { force: true });
+    const started = Date.now();
+    try {
+      expect(() =>
+        run(['status'], { RELAY_VPS_ENV: envFile, RELAY_VPS_READY_SECONDS: '3' }),
+      ).toThrow(/didn't answer \/ready within 3 s/);
+    } finally {
+      rmSync(join(dir, 'sleep'));
+      fake('curl', 'exit 0');
+    }
+    expect(Date.now() - started).toBeLessThan(15_000);
+    const limits = readFileSync(join(dir, 'curl.log'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => Number(/--max-time (\d+) /.exec(line)?.[1]));
+    expect(limits.length).toBeGreaterThan(0);
+    expect(limits.length).toBeLessThan(10);
+    for (const limit of limits) {
+      expect(limit).toBeGreaterThanOrEqual(1);
+      expect(limit).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('REQ-486: refuses a readiness wait that is not a whole number of seconds', () => {
+    expect(() =>
+      run(['status'], { RELAY_VPS_ENV: join(dir, 'ready.env'), RELAY_VPS_READY_SECONDS: '1m' }),
+    ).toThrow(/RELAY_VPS_READY_SECONDS must be a whole number/);
+  });
+
   it('REQ-486: keeps the secrets file outside the repository', () => {
     expect(() => run(['status'], { RELAY_VPS_ENV: 'trial.env' })).toThrow(/absolute path/);
   });
