@@ -154,7 +154,6 @@ export {
   type WorkspaceTemplateInsert,
   type WorkspaceTemplateRepository,
   type WorkspaceTemplateRow,
-  type WorkspaceTemplateSummaryRow,
 } from './repositories/workspace-template-repository.js';
 export {
   createWorkflowReviewRepository,

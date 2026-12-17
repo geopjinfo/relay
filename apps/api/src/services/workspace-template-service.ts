@@ -16,7 +16,6 @@ import type {
   WorkflowRepository,
   WorkspaceTemplateRepository,
   WorkspaceTemplateRow,
-  WorkspaceTemplateSummaryRow,
 } from '@relay/db';
 import { anonymise, stringsIn } from '../lib/anonymise.js';
 import type { AuditSource } from '../lib/audit-source.js';
@@ -42,7 +41,7 @@ export interface PreviewView {
 }
 
 /** A saved template as the list shows it; its manifest is read only by `get`. */
-export type WorkspaceTemplateSummaryView = WorkspaceTemplateSummaryRow;
+export type WorkspaceTemplateSummaryView = Omit<WorkspaceTemplateRow, 'manifest'>;
 
 export interface WorkspaceTemplateView extends Omit<WorkspaceTemplateRow, 'manifest'> {
   readonly manifest: TemplateManifest;
