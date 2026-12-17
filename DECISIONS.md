@@ -10944,3 +10944,18 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - "Use the composer" checks `customProblem` first: a data reference `isInputPath` refuses, more than 50 distinct inputs, or instructions `instructionsProblem` refuses, keep the prompt and show the reason.
 - **Why:** each fix makes the builder show and write what publish and the runtime actually do, and none changes the definition format, the API or the engine.
 - **Trade-off:** a stale link stays drawn rather than removed, so the author still sees and fixes it; a clamped note can overlap a card saved at the range's edge; the preview's blanking of hidden characters differs from the runtime text by those characters only.
+
+## D-3498 Repository reads and writes that raced a concurrent commit (#1624)
+- **Date:** 2026-12-17
+- **Context:** several `packages/db` repositories read related facts in separate statements or checked a parent without locking it, so a commit between them gave an answer no single moment had: a wait reason counting leases taken after the run was claimed, an org import passing its address checks beside a new org, a grant failing its foreign key, a plan hold stored at a price the plan never checked, and insight prices for calls the aggregates never saw. Two date checks also let a non-existent calendar day reach Postgres, and the latest audit read dropped its denied branch when no area was given.
+- **Decision:**
+  - `waitReason` reads the job and its key's leased count in one statement, a correlated count on `jobs_concurrency_leased_idx`, still a plain read.
+  - The org import takes `relay_lock_slug('org', NULL, slug)` for the org's slug and each live org redirect, sorted, after its org row is in and before the slug checks; this is the lock `relay_create_org` and renames take, after the org row lock as renames do.
+  - `grant` locks the membership and workflow `FOR KEY SHARE` inside its guarded insert, so a concurrent delete is waited out and then read as a missing parent.
+  - With the plan on, the budget query prices the attempt at the plan's checked price instead of re-reading `ai_prices`.
+  - The insight week returns its prices as a `jsonb_agg` on the total row of the aggregate statement, priced over the same ledger rows; both insight date checks compare the parsed UTC date with the input.
+  - `latest` returns early only when there are no areas and no denied branch; with no areas it reads the denied branch alone.
+  - Not reproduced, already on main: expired child waits are filtered before the router's limit (`endedChildren`), and `mayResend` takes the subject and lower-cased address locks (`admit`) before counting.
+  - Deferred: keeping enum answers over 200 characters in the drift denominator needs a stored stand-in or a wider `ai_enum_daily.value` (0126 caps it at 200) and changes the rollup an existing test pins; one snapshot for audit verification needs a repeatable-read unit of work, which the unit of work does not offer today.
+- **Why:** each fix reads or locks what the answer depends on in one place, using a lock or statement shape a sibling path already uses, with no migration.
+- **Trade-off:** an import now waits for an org creation or rename holding one of its addresses, and an org creation at the import's own slug can deadlock with it, which Postgres resolves by failing one side; a grant waits for an in-flight delete of its member or workflow.
