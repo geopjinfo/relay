@@ -72,15 +72,22 @@ export function createSecretService(deps: {
   ): Promise<Result<PutOutcome>> {
     try {
       const res = await deps.uow.transaction(async ({ secrets, audit }) => {
+        // Checked after a lock so a writer that got there first is seen. Not ok, so a key
+        // rewrap on the way rolls back with it rather than going unaudited.
+        const keptVersion = async () =>
+          (await secrets.versions(name)).find((v) => v.status === 'active')?.version;
+        // With a key row, its lock is enough: a kept secret then needs no usable key.
+        const locked = ifAbsent ? await secrets.lockKey() : null;
+        if (locked !== null) {
+          const kept = await keptVersion();
+          if (kept !== undefined) return { ok: false as const, kept };
+        }
         const { key, keyChange } = await dataKey(secrets);
         let added: SecretVersionView;
         try {
-          // After the key lock, so a writer that got there first is seen. Not ok, so a key
-          // rewrap on the way rolls back with it rather than going unaudited.
-          const active = ifAbsent
-            ? (await secrets.versions(name)).find((v) => v.status === 'active')
-            : undefined;
-          if (active !== undefined) return { ok: false as const, kept: active.version };
+          // With no key row yet, the first writer's insert is what this one waited on.
+          const kept = ifAbsent && locked === null ? await keptVersion() : undefined;
+          if (kept !== undefined) return { ok: false as const, kept };
           const version = await secrets.nextVersion(name);
           const sealed = cipher.seal(key, { workspaceId: ws(), name, version }, value);
           added = await secrets.addVersion(name, version, sealed);
