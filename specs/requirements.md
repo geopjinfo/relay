@@ -1817,7 +1817,7 @@ Decisions D-1262 onward. The console's System health page is REQ-433's, which re
 
 - Under `RELAY_PROFILE=production` the api serves `GET /ops/health`; under graded it is 404 and the graded OpenAPI document is unchanged. It needs a new action, `health:read`: owner or admin, or an API key with `settings:manage`; the demo token keeps its v1 reach. No credential is 401.
 - The answer is `{status, checked_at, checks[]}`, each check `{name, status, summary, details}` with status `ok`, `warn`, `fail` or `off`, and the top status the worst of them (`off` counts as `ok`). Checks, in order:
-  - `clock`: the database clock (`clock_timestamp()`) against the api host's clock, measured at the midpoint of the query. Within 1 s is `ok`, within 5 s `warn`, more `fail`, since leases and retries are timed on the database clock and logs on the host's.
+  - `clock`: the database clock (`clock_timestamp()`) against the api host's clock, measured at the midpoint of the query. The check first takes off half the query's duration, since the database read its clock somewhere inside it (`details.uncertainty_ms`). Within 1 s is `ok`, within 5 s `warn`, more `fail`, since leases and retries are timed on the database clock and logs on the host's.
   - `leases`: jobs leased now, leases expired and not yet reclaimed with the oldest one's age, and live jobs (ready or leased) whose run was reclaimed at least once. An expired lease older than 60 s is `warn`: no worker is reclaiming.
   - `queue`: jobs due now. Due work with no live worker is `fail`.
   - `retention`: `off` without `RELAY_RETENTION` or with no retention set; otherwise the workspace's finished runs past their retention, counted up to 10,000. A backlog over ten purge batches is `warn`.
