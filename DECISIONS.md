@@ -11175,3 +11175,18 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Deferred: Slack button values and simulator node ids keep their 200-character caps. Slack limits a button value to 2,000 characters, so it can't take every id, and the graded OpenAPI document pins `stop_after`'s `maxLength`; matching them means capping node ids at publish, a product decision.
 - **Why:** each schema now refuses at validation what storage or a later step would otherwise turn into a 500, a stuck waitpoint or silently changed data.
 - **Trade-off:** a sample or wait payload more than 64 levels deep that Postgres could store is now refused; the webhook delivery filter keeps its own 100-character `workflow_id` cap for now.
+
+## D-3526 Consistent reads for votes and the builder, storage cache, invites at the member limit, schedule hold-backs and console error budget
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects: two-statement reads under READ COMMITTED could pair data from different commits (gate votes with answers, the builder's layout with its workflow), the org storage cache could miscount across a deadlock retry or a settling scan, a full org refused invites for people it already counted, a failed schedule fire could delay another replica's next occurrence, and the console's error budget ran on its own fixed minute.
+- **Decision:**
+  - `ApprovalPolicyRepository.listVotesAndAnswers` reads votes and answers in one `UNION ALL` statement, so one snapshot; `listAnswers` is gone, `listVotes` stays for the decision path.
+  - The builder's `get` reads `workflow_ui` before the workflow: a commit between them shows as a stale revision whose save is refused, never as the new revision cut to the old nodes.
+  - `planAdmitsStorage` reports an admission on every attempt that finds a plan row, 0 bytes when there is no limit or no growth, so a retry replaces the earlier attempt's bytes.
+  - The org storage cache bumps the org's generation on every write that finds no cached total, not only while a scan is listed in flight, since a scan leaves that list a few ticks before its check keeps the answer.
+  - A workspace invite at the members limit asks `relay_plan_member_counted` for the account with the invite's email, as acceptance does; no migration.
+  - `deferRetry` takes the claimed occurrence and updates only while `next_fire_at` still equals it (at millisecond precision, as the claim read it); an int test drives a throwing fire on Postgres both ways.
+  - The console error budget is a sliding 60 s window of send times instead of a fixed minute.
+  - Not started, for the diff budget: an org invite whose named workspace was archived before acceptance (needs a new migration redefining `relay_accept_org_invite`), subject erasure past a fully held batch (needs an exclude or cursor on `findBySubject`), and the provider key rotation audit (needs prism-lite to return the rotated key's metadata).
+- **Why:** each fix makes a reader see one state, or a writer touch only what it owns, with the smallest change at the layer that had the gap.
+- **Trade-off:** the storage cache now drops a scan's answer more often after a write with no cached total, costing an extra scan at most once per write; a schedule row replaced with the same cron keeps its occurrence, so a hold-back still applies to it.
