@@ -11322,3 +11322,16 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** v2.0.3 is cut again at `a753fc8c`, with the backlog entries moved from [Unreleased] into the v2.0.3 section (`f8c3cf56`). The proof follows D-3462's split on the new commits: gate and `req:coverage --strict` on `a753fc8c`, the test proofs and the ignores-key drill on `f8c3cf56`. The first cut is never tagged.
 - **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
 - **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
+
+## D-3502 Simulation bookings, price order in spend anomalies and seed publishing (#1624)
+- **Date:** 2026-12-17
+- **Context:** a batch of minor ledger and seeding defects: a live sandbox answer with an empty model failed the ledger's check and went unbooked, the anomaly rollup and classifier ordered prices by id rather than effective time, the trial org's pack and showcases committed in two transactions, a fresh seed id was never validated, `newWorkflowId` accepted inputs that made a short or wrapped id, and the worker presence times were a nested Kysely column type.
+- **Decision:**
+  - The simulation booking normalises the returned model with the engine's `boundedName`, falling back to the route, for both the insert and the price lookup, as a run's booking already does.
+  - The rollup takes, per group, the price id whose `ai_prices.effective_from` is latest (id breaking ties); `dailyMetrics` also returns that row's effective time, and the classifier compares effective times within the same top model. No schema change.
+  - `loadSeeds` splits into `prepareSeeds` (parse the definition with its fresh id, then publish validation) and `publishSeeds`; `seedDemoWorkflows` prepares both sets, each with its own validate options, then publishes them in one transaction, still insert-if-absent.
+  - `newWorkflowId` requires an integer time in [0, 2^48) and exactly ten random bytes, else `DomainError('invalid_argument')`.
+  - `worker_presence.started_at`/`seen_at` are `ColumnType<Date, Date | string | undefined, Date | string>`, so inserts may still omit them.
+  - Deferred: counting a simulation's route alias as a fallback needs the gateway's `fallback` flag stored on the ledger (a new column and migration, and a choice for run rows on a gateway route); using each workspace's effective session limits in `relay_expire_org_sessions` (0204) needs the settings precedence, including environment overrides, resolved in SQL or a new function signature.
+- **Why:** each fix brings a path in line with a sibling that already behaved (run bookings, booking's own price order, the single-transaction pack load), with the smallest change.
+- **Trade-off:** the rollup looks up each priced ledger row's `effective_from`, a primary-key read per row on one day's rows; a simulation answered by a model other than its route still counts toward the fallback share until the ledger carries the gateway's flag.
