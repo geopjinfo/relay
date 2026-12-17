@@ -18,8 +18,7 @@ function AiCall(props: { attempt: AiCallAttempt; position: number | null }): JSX
   const { attempt } = props;
   const recorded = attempt.meta?.[RECORDED_META];
   const base = attempt.call === 1 ? 'Call 1' : 'Call 2 (repair)';
-  const title =
-    props.position === null ? base : `${base}, recorded call ${String(props.position)}`;
+  const title = props.position === null ? base : `${base}, recorded call ${String(props.position)}`;
   const id = useId();
   return (
     <section aria-labelledby={id}>
