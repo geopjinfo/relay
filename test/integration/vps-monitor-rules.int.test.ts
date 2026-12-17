@@ -121,10 +121,17 @@ tests:
               description: 'The api is not answering its scrapes; at this rate the month''s budget is gone early. RUNBOOK: SLOs and alerts.'
   - interval: 1m
     input_series:
+      # multi's a holds 90% of its stack's work, but multi claims fast: never judged by trial's p95.
       - series: 'relay_org_jobs_due{job="relay-worker",instance="m",stack="multi",org_id="a"}'
-        values: '50x30'
+        values: '90x30'
       - series: 'relay_org_jobs_due{job="relay-worker",instance="m",stack="multi",org_id="b"}'
-        values: '50x30'
+        values: '10x30'
+      - series: 'relay_queue_wait_seconds_bucket{job="relay-worker",instance="m",stack="multi",le="10"}'
+        values: '0+10x30'
+      - series: 'relay_queue_wait_seconds_bucket{job="relay-worker",instance="m",stack="multi",le="60"}'
+        values: '0+10x30'
+      - series: 'relay_queue_wait_seconds_bucket{job="relay-worker",instance="m",stack="multi",le="+Inf"}'
+        values: '0+10x30'
       - series: 'relay_org_jobs_due{job="relay-worker",instance="t",stack="trial",org_id="c"}'
         values: '30x30'
       - series: 'relay_org_jobs_due{job="relay-worker",instance="t",stack="trial",org_id="d"}'
@@ -141,7 +148,7 @@ tests:
         exp_alerts:
           - exp_labels: { severity: ticket, stack: trial, org_id: c }
             exp_annotations:
-              summary: 'Org c has 30 due jobs, over 50% of all due work or at the 10000 count cap, and queue wait p95 is over 30 s'
+              summary: 'Org c has 30 due jobs, over 50% of its stack''s due work or at the 10000 count cap, and queue wait p95 is over 30 s'
               description: 'Other orgs wait behind its backlog. RUNBOOK: Noisy neighbour.'
 `;
 

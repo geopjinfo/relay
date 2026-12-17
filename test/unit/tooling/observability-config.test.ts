@@ -178,7 +178,7 @@ describe('noisy-neighbour alert and fair-share view (REQ-785)', () => {
 
   it('REQ-785: the alert names the org it fires for and the RUNBOOK section', () => {
     expect(block).toContain(
-      "summary: 'Org {{ $labels.org_id }} has {{ $value }} due jobs, over 50% of all due work",
+      "summary: 'Org {{ $labels.org_id }} has {{ $value }} due jobs, over 50% of its stack''s due work",
     );
     expect(block).toContain('RUNBOOK: Noisy neighbour.');
     expect(read('docs/RUNBOOK.md')).toMatch(/^## Noisy neighbour$/m);
