@@ -122,7 +122,7 @@ export const CAPTURE_POLL_MS = 2_000;
  */
 export function useSampleCapture(
   workflowId: string,
-  opened: Pick<SampleCaptureOpened, 'id'> | null,
+  opened: Pick<SampleCaptureOpened, 'id' | 'expires_at'> | null,
 ): {
   open: (name: string) => Promise<SampleCaptureOpened>;
   status: UseQueryResult<SampleCapture>;
@@ -134,8 +134,13 @@ export function useSampleCapture(
     retry: false,
     refetchOnWindowFocus: false,
     queryFn: ({ signal }) => getSampleCapture(client, workflowId, opened?.id ?? '', signal),
+    // One more ask after the deadline catches a request that came just before it; then it stops.
     refetchInterval: (q) =>
-      q.state.data === undefined || q.state.data.status === 'waiting' ? CAPTURE_POLL_MS : false,
+      (q.state.data === undefined || q.state.data.status === 'waiting') &&
+      opened !== null &&
+      Date.now() < Date.parse(opened.expires_at) + CAPTURE_POLL_MS
+        ? CAPTURE_POLL_MS
+        : false,
   });
   return { open: (name) => openSampleCapture(client, workflowId, { name }), status };
 }
