@@ -230,10 +230,10 @@ describe('definition builder (REQ-503)', () => {
     expect(withMessage({ channel: 'chat', to: '#ops' }, 'hi').params).toMatchObject({
       message: 'hi',
     });
-    // @ts-expect-error heders is not an http_request param
     const typo: HttpRequestParams = {
       method: 'GET',
       url: 'https://api.example.test/x',
+      // @ts-expect-error heders is not an http_request param
       heders: {},
     };
     expect(typo.url).toBe('https://api.example.test/x');
