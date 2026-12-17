@@ -10745,7 +10745,7 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - The SVG mark sanitiser keeps each style declaration's `!important` (with optional space after `!`) until duplicates are resolved; later wins only at equal priority.
   - Inbound email fields replace unpaired surrogates with U+FFFD before the cap, with a `u`-flag regex so valid pairs stay.
   - A worded figure includes a leading minus (`-` or U+2212) unless it follows a letter or digit, and links are checked on the text before workflow names are taken out.
-  - `workflowFacts` looks types up with the engine's `stepSpec`, given discovery's extension catalog.
+  - `workflowFacts` looks types up with the engine's `stepSpec`, given discovery's extension catalog, and skips a `call_operation` with a read method (`READ_METHODS`) as the planner does.
   - Risk scoring takes registry prompt bodies in its context; the service reads them for any hashes the definition names when the prompt registry is on, and an unreadable reference counts as templated.
 - **Why:** each fix sits where the value is decided, reuses the engine's own rule where one exists, and keeps existing results for inputs that were already right.
 - **Trade-off:** a job queued before this release with a literal key starting `sha256:` keeps its old key, so for one drain it groups apart from new runs with the same input. A plus sign before a figure is still read as unsigned. A draft naming a prompt the workspace doesn't have scores as untrusted input rather than as nothing.

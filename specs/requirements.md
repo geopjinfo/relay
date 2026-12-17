@@ -2636,7 +2636,7 @@ Extends REQ-484. Decisions D-1732 and D-1733. Builds on REQ-592's drills and REQ
 ### REQ-621 Workflow discovery (v2 Should, G2)
 - Under `RELAY_PROFILE=production`, `GET /catalog/workflows` lists published workflows newest first, as their serving versions define them: `id`, `name`, `description`, `version`, `trigger` (`type` and `path`: `/hooks/{id}` for a webhook, `/workflows/{id}/trigger` for manual, null for a schedule), `usage` (the REQ-620 block, or null), `needs_approval`, `side_effects` (the side-effect node types, sorted, once each) and `ai_steps`.
 - Drafts never appear. Under `RELAY_LIVE_EDIT`, an unpublished edit to a published workflow doesn't show until it is published.
-- With the extension catalog loaded, `side_effects` also lists the extension's side-effect types, such as `send_email`.
+- With the extension catalog loaded, `side_effects` also lists the extension's side-effect types, such as `send_email`. A `call_operation` whose `method` is GET, HEAD or OPTIONS is a read and is not listed, as an `http_request` GET is not.
 - No row carries the webhook secret or the node list.
 - `limit` (1 to 200, default 50) and `cursor` page it in the workflow list's order; a cursor the api didn't issue is 400 `invalid_request`.
 - It is a platform route taking `workflows:read` (REQ-213). Under `RELAY_PROFILE=graded` it isn't registered (404).

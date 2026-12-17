@@ -1,4 +1,5 @@
 import {
+  READ_METHODS,
   stepSpec,
   type Catalog,
   type ExtensionCatalog,
@@ -27,8 +28,10 @@ export function workflowFacts(
     if (node.type === 'ai') aiSteps += 1;
     // A published definition only holds catalog types, but a row is data: skip what isn't one.
     if (stepSpec(catalog, extension, node.type)?.sideEffect !== true) continue;
-    // The engine treats a GET as a read with no key (plan-next-step), so discovery does too.
+    // The engine runs these reads with no key (plan-next-step), so discovery does not list them.
     if (node.type === 'http_request' && node.params?.['method'] === 'GET') continue;
+    if (node.type === 'call_operation' && READ_METHODS.has(String(node.params?.['method'])))
+      continue;
     sideEffects.add(node.type);
   }
   return { needsApproval, sideEffects: [...sideEffects].sort(), aiSteps };

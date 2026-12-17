@@ -71,6 +71,22 @@ describe('workflow facts (REQ-621)', () => {
     expect(workflowFacts(def('POST'), catalog).sideEffects).toEqual(['http_request']);
   });
 
+  it('REQ-621: a call_operation with a read method is a read, as the engine runs it', () => {
+    const extension = loadExtensionCatalog(EXTENSION_CATALOG_FILE);
+    const def = (method: string) =>
+      ({
+        id: 'wf_x',
+        name: 'x',
+        trigger: { type: 'manual' },
+        entry: 'a',
+        limits: { max_steps: 1 },
+        nodes: [{ id: 'a', type: 'call_operation', params: { method }, next: null }],
+      }) satisfies WorkflowDefinition;
+    for (const method of ['GET', 'HEAD', 'OPTIONS'])
+      expect(workflowFacts(def(method), catalog, extension).sideEffects).toEqual([]);
+    expect(workflowFacts(def('POST'), catalog, extension).sideEffects).toEqual(['call_operation']);
+  });
+
   it('REQ-621: trigger paths are encoded, and a schedule has none', () => {
     expect(triggerPath('wf a/b', 'webhook')).toBe('/hooks/wf%20a%2Fb');
     expect(triggerPath('wf_1', 'manual')).toBe('/workflows/wf_1/trigger');

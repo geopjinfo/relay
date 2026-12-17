@@ -8,14 +8,14 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ### Fixed
 - A concurrency or throttle key that renders as literal text starting `sha256:` is now hashed too, so it can no longer share the limit of a different, longer key whose stored hash it spells (REQ-264, REQ-266, D-3464, #1621).
 - A version diff now lists a key named like an Object member (`constructor`, `toString`) as added rather than changed, and no longer drops a node whose id is `__proto__` (REQ-221, D-3464, #1621).
-- `GET /catalog` now advertises the identifier patterns publish checks for `call_workflow.workflow_id` and `wait_event.event`, so the builder flags a bad id before publish does (REQ-311, D-3464, #1621).
+- `GET /catalog` now advertises the identifier patterns publish checks for `call_workflow.workflow_id` and `wait_event.event`, so the advertised schema matches what publish accepts (REQ-311, D-3464, #1621).
 - Account emails (verify, reset, invite, export) now render when `RELAY_PUBLIC_URL` is `http://[::1]`, which configuration already accepted (REQ-728, D-3464, #1621).
 - Template preview and save no longer fail with a stack overflow on a definition holding a very wide array (REQ-345, D-3464, #1621).
 - A request carrying the session cookie twice now records `session_rejected`, as a malformed cookie does (REQ-216, D-3464, #1621).
 - An uploaded integration mark keeps an `!important` style paint over a later normal declaration, as a browser shows it (REQ-511, D-3464, #1621).
 - An inbound email with an unpaired surrogate in a field now queues its run, the surrogate stored as U+FFFD, instead of failing to store the input (REQ-468, D-3464, #1621).
 - A model-worded AI spend summary is refused when it negates a figure (`-$12.00`) or holds a domain split by a workflow id, and falls back to the template (REQ-599, D-3464, #1621).
-- Workflow discovery lists extension side effects such as `send_email` in `side_effects` (REQ-621, D-3464, #1621).
+- Workflow discovery lists extension side effects such as `send_email` in `side_effects`, and leaves out a `call_operation` with a read method as it does an `http_request` GET (REQ-621, D-3464, #1621).
 - A draft's risk score now reads the text of a registry prompt its AI step names, so the draft scores as its published version will (REQ-601, D-3464, #1621).
 
 ## [v2.0.3] - 2026-12-17
