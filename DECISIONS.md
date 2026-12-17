@@ -10741,7 +10741,7 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - A failed start goes through `exitFailedStart`, which drains, closes, then runs the signal handler's bounded telemetry flush even if cleanup rejected, and exits 1.
   - The audit partition check has its own try and a 5-minute retry after a failure; sealing runs either way.
   - The database-failure release checks for shutdown after each backoff wait; the webhook loop checks for stop after retention and before the delivery pass.
-  - The org due sampler clears its gauge on the third skipped read in a row, counted in passes rather than wall time so one skip still keeps the last values.
+  - The org due sampler clears its gauge on the third skipped read in a row, counted in passes rather than wall time so one skip still keeps the last values; a failed read, which already clears it, restarts the count.
   - `HTTP_TIMEOUT_MS` above the timer limit was already refused at startup (`WORKER_ENV_SCHEMA`), so nothing changed there.
 - **Why:** each refusal or check sits where the value or the state is first known, so a bad setting stops the worker before it claims work and a stop ends work without starting more.
 - **Trade-off:** a worker that loses the due-work read three times in a row shows no values until its next read, though its old ones may still have been right; the other worker's read covers that gap.
