@@ -148,9 +148,9 @@ export function operationForm(paramsSchema: unknown): OperationForm {
     const req = Array.isArray(g['required']) ? g['required'] : [];
     for (const [name, raw] of Object.entries(g['properties'])) {
       const schema = isObject(raw) ? raw : {};
-      const values = Array.isArray(schema['enum'])
-        ? schema['enum'].filter((v): v is string => typeof v === 'string')
-        : [];
+      const listed: unknown[] = Array.isArray(schema['enum']) ? schema['enum'] : [];
+      // A select only carries strings, so a mixed enum falls back to the typed input.
+      const values = listed.every((v): v is string => typeof v === 'string') ? listed : [];
       const description = schema['description'];
       fields.push({
         group,
