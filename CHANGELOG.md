@@ -144,6 +144,14 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - An OpenAPI import counts path items given by reference toward the 2,000-operation cap, refuses a nonlocal `$ref` in any response's reference or schema rather than only the one read as output, even for an operation skipped for its parameters, refuses a `true` or `false` subschema past the 64-level limit, keeps a `contains` with `minContains: 0` and no `maxContains` compilable, and checks the depth of a value YAML aliases repeat without walking it again for every alias (REQ-493, D-3507, #1625).
 - An integration version diff reports `deprecated: true` added beside an unchanged `$ref`, and no longer takes a large `multipleOf` ratio such as 1000000001 to 2 for a whole multiple (REQ-495, D-3507, #1625).
 - Test case `expect.sends` no longer counts a pinned step, which never runs, in `relay test`, previews, saved-case runs and the builder's Save as a test case, and an expected array matches objects inside it by keys and values whatever their key order (REQ-337, D-3507, #1625).
+- In the chaos demo, a kill whose gate never answers returns the api's `gate_failed` error shape to the visitor, and the order reset's last ledger read starts after any read already under way, so the duplicate counters miss no final side effect (REQ-491, REQ-585, D-3510, #1626).
+- `relay export` refuses, writing nothing, when the selection holds more than the 500 workflows `relay import` takes (REQ-380, D-3510, #1626).
+- `relay tail --timeout` no longer sleeps a whole `--interval` past its deadline (REQ-228, D-3510, #1626).
+- `relay discover <id>` describes an input schema whose `additionalProperties` is a schema by what it allows, not as any object (REQ-625, D-3510, #1626).
+- `relay diff` compares a node whose id is `__proto__` or `constructor` like any other node (REQ-502, D-3510, #1626).
+- `relay deploy-changed` and `relay preview` work with `"workflows": "."`, a workflows folder at the repository root (REQ-505, REQ-506, D-3510, #1626).
+- `relay deploy-changed --find-pull-request` reads every page of the commit's pull requests before picking the one that merged it (REQ-506, D-3510, #1626).
+- `relay preview --report` caps a very long workflow id, a preview diff with hundreds of thousands of backtick runs no longer fails to render, and the example comment workflow runs one job at a time per pull request head and posts the newest finished preview of the current head, so an older run can't replace a newer preview and a cancelled waiting job can't lose it (REQ-505, D-3510, #1626).
 
 ## [v2.0.3] - 2026-12-17
 
