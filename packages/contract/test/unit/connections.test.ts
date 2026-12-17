@@ -1,4 +1,4 @@
-import { credentialTransportOk } from '@relay/engine';
+import { credentialTransportOk, RESERVED_HEADER_NAMES as ENGINE_RESERVED } from '@relay/engine';
 import { describe, expect, it } from 'vitest';
 import {
   MCP_TOOLS_MAX,
@@ -8,6 +8,7 @@ import {
   ORG_CONNECTION_TYPES,
   PutConnectionRequest,
   PutOrgConnectionRequest,
+  RESERVED_HEADER_NAMES,
 } from '../../src/connections.js';
 
 describe('connections contract (REQ-460)', () => {
@@ -128,6 +129,10 @@ describe('connections contract (REQ-460)', () => {
         expect(PutConnectionRequest.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
       }
     }
+  });
+
+  it('REQ-465: a connection reserves the same header names the engine refuses to send', () => {
+    expect([...RESERVED_HEADER_NAMES].sort()).toEqual([...ENGINE_RESERVED].sort());
   });
 
   it('REQ-460: a header credential is printable Latin-1 with no outer space, so what is sent is what was stored', () => {

@@ -38,7 +38,8 @@ export type ConnectionStatus = z.infer<typeof ConnectionStatus>;
 export const CONNECTION_ORIGINS_MAX = 20;
 export const CONNECTION_SECRET_MAX = 8_192;
 
-const RESERVED_HEADERS = new Set([
+// A test keeps this equal to @relay/engine's list, which the contract can't import at run time.
+export const RESERVED_HEADER_NAMES: ReadonlySet<string> = new Set([
   'host',
   'content-length',
   'content-type',
@@ -55,7 +56,7 @@ const HeaderName = z
   // A connection must never set what the transport or the idempotency contract owns. The client
   // sets Content-Type for a JSON body, so a credential there would be overwritten (REQ-465).
   // Undici refuses Upgrade, Keep-Alive and Expect outright and consumes Connection.
-  .refine((h) => !RESERVED_HEADERS.has(h.toLowerCase()), 'is reserved');
+  .refine((h) => !RESERVED_HEADER_NAMES.has(h.toLowerCase()), 'is reserved');
 // A lone surrogate can't be UTF-8 encoded, so no call could send the credential as stored.
 const Credential = z
   .string()
