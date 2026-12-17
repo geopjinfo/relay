@@ -48,7 +48,7 @@ export function PublishEstimate(props: {
       ? `The longest path is longer than the step cap of ${NUMBER.format(cap)}, so a run that takes it fails at the cap.`
       : `Up to ${NUMBER.format(e.steps)} (the cap is ${NUMBER.format(cap)}).`;
   // The bound is per attempt: a step the worker retries after a failed repair calls again.
-  const retried = ' A step the worker retries calls again.';
+  const retried = ' A step the worker retries can call the model again.';
   const ai =
     e.aiSteps === 0
       ? 'None.'
@@ -131,7 +131,9 @@ function costLine(
   const amount = formatMicros(e.aiCostMicros.toString());
   const unpriced = e.aiCostUnpriced ? ' Some AI steps have no price, so they add nothing.' : '';
   const basis = "each call at this workflow's average booked call over the last 30 days";
+  // Priced per attempt, like the AI calls line: a worker retry bills its calls again.
+  const retried = 'a step the worker retries costs again';
   return e.loops
-    ? `About ${amount} a pass, ${basis}; a loop repeats it.${unpriced}`
-    : `About ${amount} at most, ${basis}.${unpriced}`;
+    ? `About ${amount} a pass, ${basis}; a loop repeats it, and ${retried}.${unpriced}`
+    : `About ${amount} at most per attempt, ${basis}; ${retried}.${unpriced}`;
 }

@@ -10,7 +10,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The builder's credentials chooser keeps the alternative you picked while only some of its headers are filled, instead of switching to a smaller one that shares a header (REQ-494, D-3482, #1623).
 - A schedule's "Next times" list moves on as its times pass, and a new cron or zone counts from when it is set rather than from when the trigger panel opened (REQ-329, D-3482, #1623).
 - An imported operation step shows "Sent once" from its connection only after the operation's server is read, so a vendor that may repeat the call is never shown as sent once while it loads (REQ-480, REQ-494, D-3482, #1623).
-- The publish estimate counts the longest way through a loop when a step is first reached inside it, and its AI calls line says a step the worker retries calls the model again (REQ-373, D-3482, #1623).
+- The publish estimate counts the longest way through a loop when a step is first reached inside it, and its AI calls and cost lines say a step the worker retries calls the model, and costs, again (REQ-373, D-3482, #1623).
 - A provider connection call that meets a bare 404 from a gateway or proxy without the route now reports the gateway as unavailable instead of "Connection not found"; only the gateway's own `not_found` means the connection or key is missing (REQ-411, D-3463, #1621).
 - Org SSO sign-in sends the browser back to the sign-in page with `sso_unavailable` when the domain lookup fails, instead of answering with a JSON error (REQ-736, D-3463, #1621).
 - The decisions log and its CSV export keep microseconds in the `from` and `to` bounds, so two bounds within one millisecond no longer make an empty range (REQ-371, D-3463, #1621).
