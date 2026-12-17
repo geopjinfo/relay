@@ -43,7 +43,7 @@ import {
   type ProviderConnection,
 } from '../hooks/use-ai-settings.js';
 import { useEvalRuns } from '../hooks/use-evals.js';
-import { LoadOlderRuns } from './ai-evals-parts.js';
+import { LoadOlderRuns, useLoadOlderRuns } from './ai-evals-parts.js';
 import { evalSuitesEnabled, useBootFlagsQuery } from '../hooks/use-profile.js';
 import {
   isForbidden,
@@ -316,6 +316,8 @@ function GateFields(props: {
   };
   const invalid =
     props.problem === null ? {} : { 'aria-invalid': true, 'aria-describedby': ids.problem };
+  // The button goes once the last page lands; focus moves to the pick it was loading for.
+  const loadOlder = useLoadOlderRuns(runs, () => document.getElementById(ids.base));
   return (
     <fieldset aria-labelledby={ids.legend} className="m-0 grid gap-2 border-0 p-0">
       <legend id={ids.legend} className="p-0 text-sm font-semibold">
@@ -400,13 +402,7 @@ function GateFields(props: {
             </select>
           </label>
           {/* The gate takes any eligible run, so one past the first page must be reachable. */}
-          <LoadOlderRuns
-            runs={runs}
-            quiet
-            load={() => {
-              void runs.fetchNextPage();
-            }}
-          />
+          <LoadOlderRuns runs={runs} quiet load={loadOlder} />
         </>
       ) : (
         <label className={SETTINGS_LABEL}>
@@ -749,6 +745,7 @@ function RouteCard(props: {
   gate: AiRouteGate | null;
   name: ConnectionName;
   writable: boolean;
+  saving: boolean;
   onEdit: () => void;
   onRetire: () => void;
 }): JSX.Element {
@@ -778,7 +775,11 @@ function RouteCard(props: {
               {open ? 'Hide history' : 'Show history'}
             </Button>
             {props.writable && (
-              <Button variant="secondary" onClick={props.onEdit}>
+              <Button
+                variant="secondary"
+                aria-disabled={props.saving ? true : undefined}
+                onClick={props.onEdit}
+              >
                 {route.retired ? 'Bring back' : 'Edit'}
               </Button>
             )}
@@ -925,6 +926,7 @@ function RouteList(props: {
               gate={gateOf(route.alias)}
               name={name}
               writable={props.writable}
+              saving={save.isPending}
               onEdit={() => {
                 // A save's result closes the open editor, so another one waits until it lands.
                 if (!save.isPending) startEditing(route);
