@@ -10879,3 +10879,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Search parsing keeps the first of a repeated parameter, as v1's `URLSearchParams.get` did.
 - **Why:** each is the smallest change that restores the documented behaviour without a new dependency or API change.
 - **Trade-off:** a refusal from a query removed by a workspace move is ignored too; the moved page reads again and gets the refusal afresh. Deferred: the previous-window comparison of the overview (an equal-length baseline would change its key on every poll and defeat its ten-minute cache, a product call). Not started here and moved to the 1623-03 branch, to keep this change small: the late logout callback guard, a browser history owned outside render, per-call mutation callbacks across workspace moves, scoped announcer cancellation and held-row provenance.
+
+## D-3477 Console fixes for late answers, page-scoped state and template edges
+- **Date:** 2026-12-17
+- **Context:** a further pass over the console found labels and forms that read state at the wrong moment: a run's AI cost marked as capped before the run reached the cap, failure-handler templates disabled though the deployment runs them, masked query values trimmed, a late logout overriding a newer sign-in, page announcements outliving the page, held run rows reclassified by later polls, and a browser history made inside a render initializer.
+- **Decision:**
+  - `runSpendCapped` compares an unfinished run's capped end with the clock; the request keeps its one-day margin before the api's 31-day limit, so clock skew can't turn an open end into a 400.
+  - `unavailableReason` accepts `on_failure` while failure routing is on; it is an engine trigger, never in the pack catalog, and the flag-off case stays hidden by the template's `requires`.
+  - A masked non-header credential value is sent untrimmed; stored-secret names and header tokens are still trimmed.
+  - Sign-out writes `signed_out` only while the session that started it is still signed in, by the store's generation.
+  - The announcer exposes a per-key cancel, and `useAnnounceChange` cancels its key on unmount or key change.
+  - `useHeldRows` records each new row once, as waiting (first seen on the polled page) or loaded (first seen past it), until reveal or a sort change.
+  - `main.tsx` creates the hash history once and passes it to `App`; mounts without one (tests) keep the router's own.
+- **Why:** each is the smallest change that makes the shown state follow what actually happened, with no new dependency or API change.
+- **Trade-off:** a sign-out whose session already ended by a 401 now leaves the "session ended" notice in place instead of the plain sign-in page. Not reproduced: per-call mutation callbacks surviving a workspace move, because the move re-reads the shell and remounts the switcher, whose observer then has no listener (a test pins it). Deferred: resolving old org and workspace slugs in console links needs a new membership-checked api read of `slug_redirects`, which the api holds no grant on today.

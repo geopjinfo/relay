@@ -1,6 +1,6 @@
 import { CSPProvider } from '@base-ui/react/csp-provider';
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { RouterProvider } from '@tanstack/react-router';
+import { RouterProvider, type RouterHistory } from '@tanstack/react-router';
 import {
   lazy,
   Suspense,
@@ -84,12 +84,17 @@ function TrialPage(props: { demo: ApiServices['demo'] }): JSX.Element {
   );
 }
 
-export function App(props: { services: ApiServices; queryClient: QueryClient }): JSX.Element {
+export function App(props: {
+  services: ApiServices;
+  queryClient: QueryClient;
+  /** main.tsx owns the browser's: a history made here would be made twice under StrictMode. */
+  history?: RouterHistory;
+}): JSX.Element {
   const { services, queryClient } = props;
   const fallback = useMemo(() => createSessionStore(), []);
   const sessions = services.sessions ?? fallback;
-  // One router, and so one hash history, per mount: it starts from the address bar as it is.
-  const [router] = useState(() => createConsoleRouter());
+  // One router per mount; without a history it makes a hash one from the address bar as it is.
+  const [router] = useState(() => createConsoleRouter(props.history));
   // main.tsx already applied them before the first render; this covers other mounts (tests).
   useEffect(() => {
     applyStoredPreferences();

@@ -60,6 +60,8 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The operator limits editor shows "Install default", not "No limit", for an empty request limit (REQ-780, D-3476, #1623).
 - An AI budget or run cap keeps its workflow id exactly as picked, spaces included (REQ-438, D-3476, #1623).
 - Pasting deeply nested input on the Try page shows its problem instead of breaking the page; the overview chart keeps 24 columns when a read crosses an hour; and `#/runs?workflowId=a&workflowId=b` filters to `a`, as before (REQ-251, REQ-248, REQ-243, D-3476, #1623).
+- A run page says its AI cost covers the "first 31 days" only once the run has outlived that window; failure-handler templates show as available while failure routing is on; and a masked query or other non-header value in a saved template is sent exactly as typed, spaces included (REQ-418, REQ-342, REQ-345, D-3477, #1623).
+- A logout that answers after the session ended no longer signs out a newer sign-in; a runs-list announcement still waiting when you leave Runs is dropped; and a run waiting behind "Show N new runs", or one shown by Load more, keeps its place when a later poll changes the first page (REQ-211, REQ-253a, REQ-352, D-3477, #1623).
 
 ## [v2.0.3] - 2026-12-17
 

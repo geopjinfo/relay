@@ -5,7 +5,12 @@ import { onlineManager } from '@tanstack/react-query';
 import type { RunList, RunStatus } from '@relay/contract';
 import { useState, type JSX } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ANNOUNCE_GAP_MS, AnnouncerProvider, useAnnounce } from '../../src/app/announcer.js';
+import {
+  ANNOUNCE_GAP_MS,
+  AnnouncerProvider,
+  useAnnounce,
+  useAnnounceChange,
+} from '../../src/app/announcer.js';
 import { apiError, json } from '../support/fake-api.js';
 import { runOf, summaryOf } from '../support/fixtures.js';
 import { renderConsole, renderSignedIn } from '../support/render.js';
@@ -724,6 +729,28 @@ describe('announcer', () => {
       vi.advanceTimersByTime(ANNOUNCE_GAP_MS);
     });
     expect(announcer()).toHaveTextContent('moved 3');
+  });
+
+  it('REQ-253a: a change waiting out the gap is dropped when its page goes away', () => {
+    vi.useFakeTimers();
+    function Watched(props: { value: number }): JSX.Element {
+      useAnnounceChange('runs', props.value, (v) => `count ${String(v)}`);
+      return <p>page</p>;
+    }
+    function Host(props: { value: number; shown: boolean }): JSX.Element {
+      return (
+        <AnnouncerProvider>{props.shown && <Watched value={props.value} />}</AnnouncerProvider>
+      );
+    }
+    const { rerender } = render(<Host value={1} shown />);
+    rerender(<Host value={2} shown />);
+    expect(announcer()).toHaveTextContent('count 2');
+    rerender(<Host value={3} shown />);
+    rerender(<Host value={3} shown={false} />);
+    act(() => {
+      vi.advanceTimersByTime(ANNOUNCE_GAP_MS);
+    });
+    expect(announcer()).toHaveTextContent('count 2');
   });
 
   it('REQ-253a: outside a signed-in shell announcing does nothing', () => {
