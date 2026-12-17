@@ -50,7 +50,12 @@ const HeaderName = z
       ),
     'is reserved',
   );
-const Credential = z.string().min(1).max(CONNECTION_SECRET_MAX);
+// A lone surrogate can't be UTF-8 encoded, so no call could send the credential as stored.
+const Credential = z
+  .string()
+  .min(1)
+  .max(CONNECTION_SECRET_MAX)
+  .refine((v) => !/\p{Cs}/u.test(v), 'must be well-formed Unicode');
 // Sent as a header value: a control character (a pasted trailing newline, say) or a character
 // past 0xFF would fail every call at send time, and HTTP clients trim outer spaces and tabs, so
 // the credential sent would differ from the one stored. All are refused when the admin can still

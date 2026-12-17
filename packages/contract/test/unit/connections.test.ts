@@ -163,6 +163,14 @@ describe('oauth2 client-credentials connections (REQ-466)', () => {
     expect(parse({ token_url: 'http://localhost:9300/token' }).success).toBe(true);
   });
 
+  it('REQ-466: refuses a client secret with a lone surrogate, which no token call can encode', () => {
+    const put = (client_secret: string) =>
+      PutConnectionRequest.safeParse({ ...base, secrets: { client_secret } }).success;
+    expect(put('s\u00e9\u{1F511}')).toBe(true);
+    expect(put('sec\ud800ret')).toBe(false);
+    expect(put('\udc00')).toBe(false);
+  });
+
   it('REQ-466: refuses a token URL off https, with user info, query or fragment, and bad ids or scopes', () => {
     for (const config of [
       { token_url: 'http://auth.example.com/token' },
