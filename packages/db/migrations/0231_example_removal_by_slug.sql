@@ -1,8 +1,10 @@
 -- Up Migration
 -- REQ-346. In multi mode the server picks a workflow's id (wf_...) and the loader's example_ name
 -- becomes the slug, so the id-prefix check made every loaded example 'not_example' and removal did
--- nothing. The check now reads the slug, which equals the id in single mode. Only that check
--- changes; the rest is the 0114 definition as shipped. CREATE OR REPLACE keeps the grants.
+-- nothing. The check now reads the slug, which equals the id in single mode. A tenant's secret
+-- bindings (0116, which cascade with the workflow) now also count as configuration, since multi
+-- mode is where they exist. The rest is the 0114 definition as shipped. CREATE OR REPLACE keeps
+-- the grants.
 SET LOCAL lock_timeout = '5s';
 
 DO $$
@@ -15,8 +17,8 @@ BEGIN
   -- or builder draft for it (each holds the row's KEY SHARE lock through its foreign key), and for
   -- any edit or publish, so the checks below see what committed. No job, approval or run row is
   -- locked, so the D-067 order is untouched. Settings someone attached (grants, approval and retry
-  -- policies, a Git link, schedules, comments, reviews, webhook endpoints, budgets) keep the
-  -- workflow as configured; layout, samples, captures and presence go with it.
+  -- policies, a Git link, schedules, comments, reviews, webhook endpoints, budgets, secret
+  -- bindings) keep the workflow as configured; layout, samples, captures and presence go with it.
   EXECUTE format($f$
     CREATE OR REPLACE FUNCTION relay_remove_example(p_workflow text)
       RETURNS text
@@ -66,7 +68,8 @@ BEGIN
          OR EXISTS (SELECT 1 FROM workflow_comments x WHERE x.workflow_id = p_workflow AND x.workspace_id = ws)
          OR EXISTS (SELECT 1 FROM workflow_reviews x WHERE x.workflow_id = p_workflow AND x.workspace_id = ws)
          OR EXISTS (SELECT 1 FROM webhook_endpoints x WHERE x.workflow_id = p_workflow AND x.workspace_id = ws)
-         OR EXISTS (SELECT 1 FROM ai_budgets x WHERE x.workflow_id = p_workflow AND x.workspace_id = ws) THEN
+         OR EXISTS (SELECT 1 FROM ai_budgets x WHERE x.workflow_id = p_workflow AND x.workspace_id = ws)
+         OR EXISTS (SELECT 1 FROM workflow_secret_bindings x WHERE x.workflow_id = p_workflow AND x.workspace_id = ws) THEN
         RETURN 'configured';
       END IF;
       DELETE FROM workflows w WHERE w.id = p_workflow AND w.workspace_id = ws;
