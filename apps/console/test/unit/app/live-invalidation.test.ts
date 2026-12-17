@@ -25,7 +25,8 @@ describe('live event invalidation', () => {
 
   it("REQ-285: a called run's event refreshes the run page that lists it", () => {
     const client = new QueryClient();
-    const parent = client.getQueryCache().build(client, { queryKey: queryKeys.run('run_parent') });
+    const queryKey: QueryKey = queryKeys.run('run_parent');
+    const parent = client.getQueryCache().build(client, { queryKey });
     expect(affectedRunQuery(parent, target)).toBe(false);
     parent.setData({
       run_id: 'run_parent',
