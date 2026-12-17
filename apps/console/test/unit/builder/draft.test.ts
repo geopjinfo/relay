@@ -186,4 +186,19 @@ describe('a typing run is judged against where it started (REQ-518, #1306)', () 
     expect(next.present.names).toEqual({ route: '', classify: 'Sort it' });
     expect(undo(next).present.names).toEqual({ route: '', classify: 'Sort it' });
   });
+
+  it('REQ-562: undoing back past the draft brings back the names the editor had then', () => {
+    const before = startHistory<Draft>({
+      definition: triage,
+      pinned: {},
+      notes: [],
+      ...LAYOUT,
+      names: {},
+    });
+    const drafted = withDefinition(before, without(triage, 'notify_support'));
+    const next = withStoredNames(drafted, { classify: 'Sort it' }, before);
+    expect(next.present.names).toEqual({ classify: 'Sort it' });
+    // The state from before the draft had no name for classify, so undo shows it unnamed again.
+    expect(undo(next).present.names).toEqual({});
+  });
 });

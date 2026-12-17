@@ -1290,6 +1290,7 @@ export function BuilderEditor(props: {
               })
               .then((kept) => {
                 if (kept === null) return;
+                const was = beforeDraft.current;
                 beforeDraft.current = null;
                 // The kept review's marks are stored like a handoff's (REQ-328 part three).
                 // From the committed definition, so a step the server normalised isn't left unmarked.
@@ -1298,7 +1299,7 @@ export function BuilderEditor(props: {
                 const labels = Object.entries(described.ui.nodes).flatMap(([id, n]) =>
                   n.label === undefined ? [] : [[id, n.label] as const],
                 );
-                setHistory((h) => withStoredNames(h, Object.fromEntries(labels)));
+                setHistory((h) => withStoredNames(h, Object.fromEntries(labels), was));
                 setPrints((p) => ({
                   ...p,
                   ...Object.fromEntries(keptMarks.map((n) => [n.id, stepPrint(n)])),

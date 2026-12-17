@@ -87,13 +87,20 @@ export function withLayout(
 
 /**
  * Names a committed layout holds for steps the editor never named, put in every state undo can
- * reach, so the next layout save doesn't drop them. A name cleared here (`''`) stays cleared.
+ * reach since the draft arrived, so the next layout save doesn't drop them. States in `before`
+ * (the history as the draft found it) keep their names, so undoing past the draft restores them.
+ * A name cleared here (`''`) stays cleared.
  */
 export function withStoredNames(
   history: History<Draft>,
   labels: Readonly<Record<string, string>>,
+  before: History<Draft> | null = null,
 ): History<Draft> {
+  const earlier = new Set<Draft>(
+    before === null ? [] : [...before.past, before.present, ...before.future],
+  );
   const fill = (d: Draft): Draft => {
+    if (earlier.has(d)) return d;
     const missing = Object.entries(labels).filter(([id]) => !Object.hasOwn(d.names, id));
     return missing.length === 0
       ? d
