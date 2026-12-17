@@ -55,6 +55,8 @@ export function startOrgDueSampler(intervalMs: number, deps: OrgDueSamplerDeps):
       if (due.partial) deps.log.warn('org due work read hit its budget; values are lower bounds');
       deps.publish(due);
     } catch (err) {
+      // The gauge is already clear, so the next run of skips counts from here.
+      skips = 0;
       deps.publish(null);
       deps.log.warn({ err }, 'org due work unavailable for metrics');
     }
