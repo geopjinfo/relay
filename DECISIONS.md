@@ -10822,3 +10822,11 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Not changed: 0039/0040's session-wide `SET lock_timeout` and 0133's validating CHECK swap would need a shipped migration rewritten; the unbounded node id and enum field keys (0111, 0125, 0126) need a key redesign; late step checkpoints into a closed usage day (0137) need a billing correction rule; and refusing a schedule fire for a workspace archived mid-fire (0151) needs one ordering between the archive write and the run insert under the 0157 lock order.
 - **Why:** each fix is the smallest one that closes the hole without editing a shipped file, and the deferred ones each need a design or product decision first.
 - **Trade-off:** the AFTER guard takes the workspace's tree lock after the row write rather than before it, and the new index adds a write to every run event.
+
+## D-3525 The runtime images also move shadow-utils past CVE-2026-150246
+- **Date:** 2026-12-17
+- **Context:** the image scan (REQ-271) now reports CVE-2026-150246 (HIGH) in `login.defs` and `passwd` of the pinned `node:26.15.x-slim` base, fixed in Debian 1:4.17.5-0+deb13u1. Every gate that builds the api and worker images fails until it moves.
+- **Decision:** the existing D-1965 apt step upgrades `login.defs passwd` alongside `libc6 libc-bin`, with the same proxy and CA handling and the same single step; the Dockerfile test pins the package list.
+- **Why:** the same targeted upgrade D-1965 used keeps the base digest pinned and changes only the patched packages.
+- **Trade-off:** the step now has two reasons to exist; its TODO names both versions to wait for before dropping it.
+

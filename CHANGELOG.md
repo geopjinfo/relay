@@ -41,6 +41,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - A check-first recovery whose lookup template has a no-break space after `{{` now runs instead of failing at confirmation with `invalid recovery prefix or destination` after the preview offered it (REQ-481, D-3495, #1624; migration 0227).
 - Confirming TOTP while a newer set-up was started in another tab no longer turns on the older secret; the confirm is refused and the newer set-up stays waiting (REQ-725, D-3495, #1624).
 - The database now refuses one INSERT that names two projects as each other's parent, and a quiet workspace's event stream replay reads only its own events instead of scanning every workspace's (REQ-451, REQ-235, D-3495, #1624; migration 0227, see RUNBOOK "Indexes on a large table" for the prebuild, which now also says not to prebuild 0002's index and why 0026's can't be).
+- The api and worker images upgrade `login.defs` and `passwd` over the pinned Node base, which carries shadow-utils CVE-2026-150246 (fixed in 1:4.17.5-0+deb13u1), so the image scan is clear again (REQ-271, D-3525, no issue).
 
 ## [v2.0.3] - 2026-12-17
 
