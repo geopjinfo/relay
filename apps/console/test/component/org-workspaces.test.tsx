@@ -174,6 +174,59 @@ describe('v3 organization workspaces (REQ-730)', () => {
     expect(sent(view.calls, 'PATCH', '/orgs/acme/workspaces/prod')).toEqual({ name: 'Live' });
   });
 
+  it('REQ-730: Rename starts from the name the latest list read shows', async () => {
+    const user = userEvent.setup();
+    let prod = PROD;
+    open({
+      'GET /orgs/acme/workspaces': () => json(200, { workspaces: [prod, OLD] }),
+      'POST /orgs/acme/workspaces/old/unarchive': () => {
+        prod = { ...PROD, name: 'Live' };
+        return new Response(null, { status: 204 });
+      },
+    });
+    await user.click(await screen.findByRole('button', { name: /Restore\s*Old/ }));
+    await user.click(await screen.findByRole('button', { name: /Rename\s*Live/ }));
+    expect(screen.getByLabelText('New name for Live')).toHaveValue('Live');
+  });
+
+  it('REQ-730: a create that fails after Cancel shows its error on the page', async () => {
+    const user = userEvent.setup();
+    let refuse: (r: Response) => void = () => undefined;
+    open({
+      'GET /slugs/check?kind=workspace&slug=staging-eu&org=acme': () =>
+        json(200, { slug: 'staging-eu', available: true, reason: null }),
+      'POST /orgs/acme/workspaces': () =>
+        new Promise<Response>((resolve) => {
+          refuse = resolve;
+        }),
+    });
+    await user.click(await screen.findByRole('button', { name: 'New workspace' }));
+    const dialog = within(await screen.findByRole('alertdialog', { name: 'New workspace' }));
+    await user.type(dialog.getByLabelText('Name'), 'Staging EU');
+    expect(await dialog.findByText('Available.')).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Create workspace' }));
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    refuse(apiError(409, 'conflict', 'That address was just taken'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('That address was just taken');
+  });
+
+  it('REQ-730: a second open Rename form cannot save while the first is pending', async () => {
+    const user = userEvent.setup();
+    const view = open({
+      'PATCH /orgs/acme/workspaces/prod': () => new Promise<Response>(() => undefined),
+    });
+    await user.click(await screen.findByRole('button', { name: /Rename\s*Old/ }));
+    await user.click(screen.getByRole('button', { name: /Rename\s*Production/ }));
+    const prodField = screen.getByLabelText('New name for Production');
+    await user.clear(prodField);
+    await user.type(prodField, 'Live{Enter}');
+    const oldField = screen.getByLabelText('New name for Old');
+    expect(screen.getByRole('button', { name: 'Save name' })).toBeDisabled();
+    await user.clear(oldField);
+    await user.type(oldField, 'Older{Enter}');
+    expect(view.calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+  });
+
   it('REQ-730: archive asks first; restore does not', async () => {
     const user = userEvent.setup();
     const view = open({
