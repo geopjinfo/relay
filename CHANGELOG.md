@@ -163,6 +163,14 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - With both the org plan's AI spend limit and workspace budgets on, an AI step's hold is the price the plan admitted, never a newer price committed in between (REQ-752, D-3498, #1624).
 - AI spend insights read model prices from the same snapshot as the week's spend, and a week or digest date the calendar lacks, such as February 30, is refused as an invalid argument instead of failing in the database (REQ-599, D-3498, #1624).
 - The security page's audit highlights keep denied events outside sign-in when no area is selected (REQ-600, D-3498, #1624).
+- The console's Fields view keeps a date-time on an impossible day such as 30 February as text, shows years below 100 as dates, and cuts long text and titles without splitting an emoji (REQ-360, D-3484, #1623).
+- The console's JSON diff shows a literal `a.b` key apart from a nested `a.b` path and keeps a `__proto__` key, and avatar and invite card initials keep an emoji or astral letter whole (REQ-245, REQ-241, REQ-732, D-3484, #1623).
+- The re-run confirm's Simple view says a run may already have sent its messages or requests, since the count includes sends that may not have gone out (REQ-482, D-3484, #1623).
+- Enter in the playback position field no longer submits the form around it, and a code pasted before a digit in the code boxes is kept whole (REQ-354, REQ-722, D-3484, #1623).
+- An Undo pressed twice while its toast closes, or after its offer was withdrawn, sends the reverse call once at most (REQ-362, D-3484, #1623).
+- The runs filter sheet no longer restores focus to a control the filter change disabled, and the live indicator no longer reports Relay unreachable because the sidebar health read failed (REQ-246, REQ-253a, D-3484, #1623).
+- The sidebar queue graph drops samples older than its five minutes after live updates were paused, and reads the queue as soon as they resume (REQ-375, D-3484, #1623).
+- Creating a workspace from the switcher writes the new workspace's address to the URL, and cancelling a create under way no longer moves you when it finishes (REQ-731, D-3484, #1623).
 
 ## [v2.0.3] - 2026-12-17
 

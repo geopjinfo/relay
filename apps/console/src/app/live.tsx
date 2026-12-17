@@ -28,6 +28,9 @@ const LiveContext = createContext<Live | null>(null);
 /** Polling hooks mark their queries so a resume refetches those and nothing else. */
 export const POLLED = { polled: true } as const;
 
+/** A read whose failure the page hides; it never says the connection is down. */
+export const OPTIONAL = { optional: true } as const;
+
 const REFRESH_BATCH_MS = 250;
 
 function matchesStatus(statuses: readonly unknown[], target: RunEventTarget): boolean {

@@ -145,6 +145,11 @@ describe('console sign-in', () => {
       screen.getByRole('group', { name: 'Authenticator code' }).querySelectorAll('input'),
     );
     expect(boxes.map((box) => box.value).join('')).toBe('482017');
+    // Pasted before a digit, the code still wins whole rather than shifting the old digit in.
+    await user.click(first);
+    first.setSelectionRange(0, 0);
+    await user.paste('123456');
+    expect(boxes.map((box) => box.value).join('')).toBe('123456');
   });
 
   it('REQ-722, REQ-216: a locked-out or rate-limited code step says so in a callout, not on the boxes', async () => {

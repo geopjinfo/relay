@@ -11200,3 +11200,22 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Not changed: an invite naming a workspace archived before acceptance still joins the other named workspaces and spends the link, as D-2207's trade-off records; refusing it needs a product call on whether such invites die, a new 409 code and a migration of `relay_accept_org_invite`.
 - **Why:** with a batch of one, or a whole batch held, every erasure call picked the same held run and never reached the rest; and a rotation's answer was read after its lock, so a revoke and a second rotation in between made the audit row name the other key.
 - **Trade-off:** an erasure call can now scan up to four batches of candidates; a held run is still retried by the next call, which reports it in `held` with `more` false once nothing else matches. A rotation's answer is the state at its own commit, so a change that lands right after it shows only on the next list.
+
+## D-3484 Console fields, diffs, undo, focus and switcher fixes (#1623)
+- **Date:** 2026-12-17
+- **Context:** a batch of minor console defects: the Fields view accepted a date-time on an impossible day, read years below 100 as 19xx and could split a surrogate pair at its caps; the JSON diff merged a dotted key with a nested path and lost `__proto__`; initials split emoji; the re-run Simple view called possible sends certain; Enter in the playback field submitted its form; a paste before a digit in the code boxes lost the code's first digit; Undo could run twice; the runs sheet restored focus to a disabled box; a failed sidebar health read held the live indicator on "Can't reach Relay"; the queue graph kept samples from before a pause; and creating a workspace left the old address in the URL, or moved the person after Cancel.
+- **Decision:**
+  - Field date-times also pass the calendar check on their date part; `validDate` builds the date with `setUTCFullYear`, which keeps years 0 to 99. Text and title caps count code points, and `cut` is in code points.
+  - `flatten` keeps a null-prototype accumulator and quotes a key that holds `.`, `[`, `]` or is empty as `["…"]`, so every row label names one path.
+  - Initials take `Array.from(word)[0]`; the invite card uses the shared `initials` helper too, with its `R` for a name with no letters.
+  - The Simple view says "may already have sent", one wording for confirmed and possible sends together, as the preview lists them apart below.
+  - The playback field's Enter calls `preventDefault`; the code boxes read a paste in `onPaste`, apart from the box's old digit, and a paste with no digits changes nothing.
+  - An Undo action runs only while its offer is still the open one for its target.
+  - `heldTarget` falls back to the default focus when the held control is disabled.
+  - Queries marked `OPTIONAL` (the sidebar health read) don't count towards the connection state.
+  - Queue samples carry their read time, and those older than ten sample intervals are dropped. Resuming live updates reads the sidebar health at once (unless the read was refused), so the pre-pause samples go then rather than a sample later; the read stays out of `POLLED`, which would retry a refused read on every resume and tab focus.
+  - The switcher numbers each create; Cancel bumps the number, so a late answer doesn't move the person. The move after a create looks the address up in the re-read list.
+  - Not reproduced: Undo after a workspace switch already refuses with a message (`undo-toast.ts`, `stays()`).
+  - Deferred: copy feedback when three unrelated toasts are showing needs a choice between hiding one and dropping or delaying the "Couldn't copy" alert; paging within a dense timeline zoom needs a design for the paging control. Not started: Keep dropping a draft-only node label on the next layout autosave.
+- **Why:** each fix is at the place the bad value or event enters, and keeps the existing behaviour for every other input.
+- **Trade-off:** a diff row for a key with a dot now reads `["a.b"]`, which is less plain than the old label but no longer ambiguous; an Undo pressed after its offer was withdrawn now does nothing rather than trying.
