@@ -57,9 +57,17 @@ export function emailRelay(opts: EmailRelayOptions) {
   let outages = 0;
   // Port 0 picks one on the first listen; every reopen takes that same port again.
   let port = opts.port;
+  // Accepted sends, across every server an outage closed, so a shutdown can wait for their answers.
+  const inFlight = new Set<ServerResponse>();
+  let drained: (() => void) | null = null;
 
   const handle = (req: IncomingMessage, res: ServerResponse): void => {
     res.shouldKeepAlive = false;
+    inFlight.add(res);
+    res.once('close', () => {
+      inFlight.delete(res);
+      if (inFlight.size === 0) drained?.();
+    });
     const path = (req.url ?? '').split('?')[0];
     if (req.method !== 'POST' || path !== '/email/send') {
       req.resume();
@@ -174,10 +182,15 @@ export function emailRelay(opts: EmailRelayOptions) {
     get port(): number {
       return port;
     },
-    stop(): void {
+    /** Closes the port and resolves once every accepted send has had its answer. */
+    stop(): Promise<void> {
       stopped = true;
       if (reopen !== null) clearTimeout(reopen);
       close();
+      if (inFlight.size === 0) return Promise.resolve();
+      return new Promise((resolve) => {
+        drained = resolve;
+      });
     },
   };
 }

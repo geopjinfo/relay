@@ -8,7 +8,7 @@ import { emailRelay, type EmailRelay } from '../../src/email-outage.js';
 const servers: Server[] = [];
 const relays: EmailRelay[] = [];
 afterEach(() => {
-  for (const r of relays.splice(0)) r.stop();
+  for (const r of relays.splice(0)) void r.stop();
   for (const s of servers.splice(0)) {
     s.closeAllConnections();
     s.close();
@@ -185,6 +185,23 @@ describe('REQ-585: the demo email relay', () => {
     await new Promise((r) => setTimeout(r, 50));
     relay.outage();
     expect((await inFlight).status).toBe(200);
+  });
+
+  it('REQ-585: stopping waits for a send already in flight to be answered', async () => {
+    const world = await mockWorld(150);
+    const relay = await relayTo(world.url);
+    const inFlight = post(relay.port);
+    await new Promise((r) => setTimeout(r, 50));
+    let stopped = false;
+    const stopping = relay.stop().then(() => {
+      stopped = true;
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    // The mock world is still holding the answer, so the relay must not count as stopped yet.
+    expect(stopped).toBe(false);
+    expect((await inFlight).status).toBe(200);
+    await stopping;
+    expect(stopped).toBe(true);
   });
 
   it('REQ-585: one outage a minute, across every visitor', async () => {
