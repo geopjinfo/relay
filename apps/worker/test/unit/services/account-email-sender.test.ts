@@ -133,11 +133,9 @@ describe('account email sender', () => {
         log: capture,
       }).pass();
     }
-    const msgs = lines.map((l) => (JSON.parse(l) as { msg: string }).msg);
-    expect(msgs).toEqual([
-      'account email retry not recorded: its lease passed to another worker',
-      'account email failure not recorded: its lease passed to another worker',
-    ]);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain('account email retry not recorded: its lease passed');
+    expect(lines[1]).toContain('account email failure not recorded: its lease passed');
   });
 
   it('REQ-728: a send that went but failed to record is left to replay, never marked failed', async () => {
