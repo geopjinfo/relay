@@ -16,8 +16,10 @@ function setup(
   plan: OrgPlan | null | Error = null,
   /** The workspace setting at each read, when it changes during the pass. */
   readDays?: () => number | null,
+  auditFails = false,
 ) {
   const audits: unknown[] = [];
+  const errors: string[] = [];
   const purgeCalls: [number, number][] = [];
   const pages: (PurgeCursor | null | undefined)[] = [];
   const purged: number[] = [];
@@ -31,6 +33,7 @@ function setup(
     },
     audit: {
       append: (row) => {
+        if (auditFails) return Promise.reject(new Error('audit insert failed'));
         audits.push(row);
         return Promise.resolve();
       },
@@ -64,10 +67,10 @@ function setup(
     workspaceId: 'ws_default',
     batch: 100,
     everyMs: 60_000,
-    log: pino({ level: 'silent' }),
+    log: pino({ level: 'error' }, { write: (line: string) => errors.push(line) }),
     metrics: { runsPurged: (n) => purged.push(n) },
   });
-  return { job, audits, purgeCalls, purged, pages };
+  return { job, audits, purgeCalls, purged, pages, errors };
 }
 
 describe('retention job (REQ-267)', () => {
@@ -247,6 +250,33 @@ describe('retention job (REQ-267)', () => {
     );
     await job.pass();
     expect(calls).toEqual([10]);
+  });
+
+  it('REQ-267: a failed audit row after a committed batch keeps the count, logs it and goes on', async () => {
+    let prism = 0;
+    const { job, errors } = setup(
+      30,
+      [
+        { purged: 100, held: 0, full: true },
+        { purged: 4, held: 1, full: false },
+      ],
+      () => {
+        prism += 1;
+        return Promise.resolve(false);
+      },
+      null,
+      undefined,
+      true,
+    );
+    expect(await job.pass()).toBe(104);
+    expect(prism).toBe(1);
+    expect(errors).toHaveLength(2);
+    expect(JSON.parse(errors[1] ?? '{}')).toMatchObject({
+      workspace_id: 'ws_default',
+      older_than_days: 30,
+      purged: 4,
+      held: 1,
+    });
   });
 
   it('REQ-267: start and stop leave no timer behind', async () => {
