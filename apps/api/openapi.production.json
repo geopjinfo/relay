@@ -5727,7 +5727,7 @@
             "required": true
           }
         ],
-        "security": [{ "bearer": [] }],
+        "security": [],
         "responses": {
           "302": {
             "description": "Default Response",
@@ -5780,7 +5780,7 @@
             "required": true
           }
         ],
-        "security": [{ "bearer": [] }],
+        "security": [],
         "responses": {
           "302": {
             "description": "Default Response",
@@ -6147,7 +6147,7 @@
             }
           }
         },
-        "security": [{ "bearer": [] }],
+        "security": [],
         "responses": {
           "200": {
             "description": "Default Response",
@@ -6211,7 +6211,7 @@
     "/auth/methods": {
       "get": {
         "tags": ["auth"],
-        "security": [{ "bearer": [] }],
+        "security": [],
         "responses": {
           "200": {
             "description": "Default Response",
@@ -6272,7 +6272,7 @@
     "/auth/session": {
       "get": {
         "tags": ["auth"],
-        "security": [{ "bearer": [] }],
+        "security": [{ "session": [] }],
         "responses": {
           "200": {
             "description": "Default Response",
@@ -6331,7 +6331,7 @@
             }
           }
         },
-        "security": [{ "bearer": [] }],
+        "security": [{ "session": [] }],
         "responses": {
           "204": {
             "description": "Default Response",
@@ -7306,7 +7306,7 @@
     "/auth/options": {
       "get": {
         "tags": ["auth"],
-        "security": [{ "bearer": [] }],
+        "security": [],
         "responses": {
           "200": {
             "description": "Default Response",
@@ -7369,7 +7369,7 @@
             }
           }
         },
-        "security": [{ "bearer": [] }],
+        "security": [],
         "responses": {
           "202": {
             "description": "Default Response",
@@ -7454,7 +7454,7 @@
             }
           }
         },
-        "security": [{ "bearer": [] }],
+        "security": [],
         "responses": {
           "204": {
             "description": "Default Response",
@@ -10534,7 +10534,7 @@
             "required": true
           }
         ],
-        "security": [{ "bearer": [] }],
+        "security": [],
         "responses": {
           "302": {
             "description": "Default Response",
@@ -10573,7 +10573,7 @@
     "/auth/sso/callback": {
       "get": {
         "tags": ["auth"],
-        "security": [{ "bearer": [] }],
+        "security": [],
         "responses": {
           "302": {
             "description": "Default Response",
@@ -10613,7 +10613,7 @@
       "post": {
         "tags": ["auth"],
         "description": "An org's SAML IdP posting its Response (HTTP-POST binding): a form with SAMLResponse and RelayState. Answers with a redirect to the console, or to its sign-in page with the reason.",
-        "security": [{ "bearer": [] }],
+        "security": [],
         "responses": {
           "302": {
             "description": "Default Response",
@@ -22237,7 +22237,13 @@
           "200": {
             "description": "JSON Lines (application/x-ndjson) or CSV (text/csv)",
             "content": {
-              "application/json": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string",
+                  "description": "JSON Lines (application/x-ndjson) or CSV (text/csv)"
+                }
+              },
+              "text/csv": {
                 "schema": {
                   "type": "string",
                   "description": "JSON Lines (application/x-ndjson) or CSV (text/csv)"
@@ -22443,9 +22449,7 @@
           "200": {
             "description": "CSV (text/csv)",
             "content": {
-              "application/json": {
-                "schema": { "type": "string", "description": "CSV (text/csv)" }
-              }
+              "text/csv": { "schema": { "type": "string", "description": "CSV (text/csv)" } }
             }
           },
           "400": {
@@ -25118,12 +25122,12 @@
             "application/json": { "schema": { "$ref": "#/components/schemas/Shared_bdee576917d6" } }
           }
         },
-        "security": [{ "bearer": [] }],
+        "security": [{ "session": [] }],
         "responses": {
           "200": {
             "description": "JSON Lines (application/x-ndjson), one SimulationEvent each",
             "content": {
-              "application/json": {
+              "application/x-ndjson": {
                 "schema": {
                   "type": "string",
                   "description": "JSON Lines (application/x-ndjson), one SimulationEvent each"
@@ -25440,7 +25444,7 @@
           "200": {
             "description": "image/svg+xml",
             "content": {
-              "application/json": { "schema": { "type": "string", "description": "image/svg+xml" } }
+              "image/svg+xml": { "schema": { "type": "string", "description": "image/svg+xml" } }
             }
           },
           "400": {
@@ -25512,7 +25516,7 @@
           "200": {
             "description": "JSON Lines (application/x-ndjson), one SimulationEvent each",
             "content": {
-              "application/json": {
+              "application/x-ndjson": {
                 "schema": {
                   "type": "string",
                   "description": "JSON Lines (application/x-ndjson), one SimulationEvent each"
@@ -36116,7 +36120,7 @@
           "200": {
             "description": "image/svg+xml",
             "content": {
-              "application/json": { "schema": { "type": "string", "description": "image/svg+xml" } }
+              "image/svg+xml": { "schema": { "type": "string", "description": "image/svg+xml" } }
             }
           },
           "400": {
@@ -36181,7 +36185,7 @@
           "200": {
             "description": "image/svg+xml",
             "content": {
-              "application/json": { "schema": { "type": "string", "description": "image/svg+xml" } }
+              "image/svg+xml": { "schema": { "type": "string", "description": "image/svg+xml" } }
             }
           },
           "400": {
