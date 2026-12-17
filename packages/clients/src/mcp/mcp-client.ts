@@ -86,6 +86,7 @@ function cappedResponse(
   res: Awaited<ReturnType<typeof undiciFetch>>,
   max: number,
   seen: Seen,
+  trackDrops: boolean,
 ): Response {
   const headers = Object.fromEntries(res.headers.entries());
   const declared = Number(headers['content-length']);
@@ -113,7 +114,7 @@ function cappedResponse(
       } catch (err) {
         // Dropped mid-answer: the same server may answer whole next time. Our own abort (the
         // deadline, a lost lease) is told apart by mcpError from the signals instead.
-        if (!seen.aborted())
+        if (trackDrops && !seen.aborted())
           note(
             seen,
             new UpstreamError(
@@ -203,11 +204,9 @@ async function withClient<T>(
       throw failed;
     }
     if (tracked && (status < 200 || status >= 300)) note(seen, httpFailure(status));
-    return cappedResponse(
-      res,
-      opts.maxResponseBytes,
-      tracked ? seen : { failure: null, aborted: () => signal.aborted },
-    );
+    // A reply to a pending request can come on the GET stream, so its size cap counts; a GET
+    // stream that drops is optional and says nothing about the request.
+    return cappedResponse(res, opts.maxResponseBytes, seen, tracked);
   };
   const transport = new StreamableHTTPClientTransport(new URL(server.url), {
     fetch: fetchVia,
