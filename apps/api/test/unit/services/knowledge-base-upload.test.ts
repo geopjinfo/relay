@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { UpstreamError, type Embedder } from '@relay/engine';
+import type { KnowledgeBase } from '@relay/db';
+import {
+  createKnowledgeBaseService,
+  type KnowledgeBaseRepos,
+} from '../../../src/services/knowledge-base-service.js';
+
+const base: KnowledgeBase = {
+  name: 'kb',
+  embeddingModel: 'm',
+  createdBy: null,
+  createdAt: new Date(),
+};
+
+const source = { actorType: 'api_key', actorId: 'k1' } as const;
+
+function service(bookFails: boolean) {
+  const reported: unknown[] = [];
+  // The upload fails before its write, so only the read it makes first is needed.
+  const repos = {
+    knowledgeBases: { get: () => Promise.resolve(base) },
+    audit: { append: () => Promise.resolve() },
+  } as unknown as KnowledgeBaseRepos;
+  // The first batch is answered and metered, the second fails at the provider.
+  const embedder: Embedder = {
+    model: 'm',
+    embed: (_texts, _signal, onUsage) => {
+      onUsage?.(40);
+      return Promise.reject(new UpstreamError('upstream_http', 'transient', 'provider said 503'));
+    },
+  };
+  const svc = createKnowledgeBaseService({
+    uow: { transaction: (fn) => fn(repos) },
+    embedder,
+    operatorKey: {
+      granted: () => Promise.resolve(true),
+      book: () => (bookFails ? Promise.reject(new Error('ledger down')) : Promise.resolve()),
+    },
+    onEmbedFailure: (err) => reported.push(err),
+  });
+  return { svc, reported };
+}
+
+describe('knowledge-base upload booking (REQ-754)', () => {
+  it('REQ-754: a booking that fails after a failed embedding keeps the embedding failure and reports both', async () => {
+    const { svc, reported } = service(true);
+    const res = await svc.upload('kb', { title: 't', source: null, text: 'Refunds.' }, source);
+    expect(res.ok ? null : res.error.code).toBe('embedding_upstream_failed');
+    const messages = reported.map((e) => (e instanceof Error ? e.message : String(e)));
+    expect(messages).toHaveLength(2);
+    expect(messages.some((m) => m.includes('provider said 503'))).toBe(true);
+    const booking = reported.find((e) => e instanceof Error && e.cause instanceof Error);
+    expect(booking instanceof Error ? (booking.cause as Error).message : null).toBe('ledger down');
+  });
+});

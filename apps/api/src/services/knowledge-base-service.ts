@@ -204,6 +204,17 @@ export function createKnowledgeBaseService(deps: {
       // Embedded outside any transaction: a slow provider never holds a connection or a lock.
       let vectors: number[][];
       let promptTokens = 0;
+      // The batches the provider answered were spent, whether or not the upload goes on.
+      const book = async (): Promise<void> => {
+        if (deps.operatorKey !== undefined && promptTokens > 0)
+          await deps.operatorKey.book({
+            origin: 'embedding',
+            ref: name,
+            model,
+            promptTokens,
+            completionTokens: 0,
+          });
+      };
       try {
         vectors = await deps.embedder.embed(
           chunks,
@@ -213,20 +224,18 @@ export function createKnowledgeBaseService(deps: {
           },
         );
       } catch (err) {
+        // A booking that fails too is reported on its own, so the caller still learns the cause.
+        await book().catch((bookErr: unknown) => {
+          deps.onEmbedFailure?.(
+            new Error('booking the tokens of a failed embedding failed', { cause: bookErr }),
+            name,
+          );
+        });
         if (!(err instanceof UpstreamError) && !isAbort(err)) throw err;
         deps.onEmbedFailure?.(err, name);
         return embedFailed(err);
-      } finally {
-        // Booked whatever happens next: the batches the provider answered were spent.
-        if (deps.operatorKey !== undefined && promptTokens > 0)
-          await deps.operatorKey.book({
-            origin: 'embedding',
-            ref: name,
-            model,
-            promptTokens,
-            completionTokens: 0,
-          });
       }
+      await book();
       // A provider that answered but not with one usable vector per chunk is the provider's fault.
       const usable = vectors.length === chunks.length && vectors.every(isUsableEmbedding);
       if (!usable) {
