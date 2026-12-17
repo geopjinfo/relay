@@ -93,6 +93,7 @@ function TextField(props: {
   rows?: number;
   error: string | undefined;
   value: string;
+  readOnly?: boolean;
   onChange: (value: string) => void;
 }): JSX.Element {
   const { id, error, rows } = props;
@@ -100,6 +101,7 @@ function TextField(props: {
     id,
     value: props.value,
     spellCheck: false,
+    readOnly: props.readOnly === true,
     'aria-label': props.inTable === true ? props.label : undefined,
     'aria-invalid': error !== undefined,
     'aria-describedby': error === undefined ? undefined : `${id}-error`,
@@ -152,6 +154,8 @@ function SuiteEditor(props: {
   const { withdraw } = undo;
   useEffect(() => withdraw, [withdraw]);
 
+  // The save sends a snapshot and closes the editor on success, so the draft holds still meanwhile.
+  const held = save.isPending;
   const result = check({ name, prompt, schema, model, rows }, base);
   const errors: Errors = tried ? new Map([...result.errors, ...server]) : server;
   // Any edit makes the api's last answer stale. Only a failed save is reset: resetting a pending
@@ -224,6 +228,7 @@ function SuiteEditor(props: {
   const submit = () => {
     setTried(true);
     if (result.body === null) return;
+    withdraw();
     const target = base?.name ?? name;
     save.mutate(
       { name: target, body: result.body },
@@ -252,6 +257,7 @@ function SuiteEditor(props: {
       {...(lines === undefined ? {} : { rows: lines })}
       error={errorAt(errors, key)}
       value={value}
+      readOnly={held}
       onChange={edit(set)}
     />
   );
@@ -286,6 +292,7 @@ function SuiteEditor(props: {
                     {...(f === 'id' ? {} : { rows: 2 })}
                     error={errorAt(errors, `cases.${String(i)}.${f}`)}
                     value={r[f]}
+                    readOnly={held}
                     onChange={(v) => {
                       setRow(
                         r.key,
@@ -298,6 +305,7 @@ function SuiteEditor(props: {
               <td role="cell" data-label="Remove" className={CARD_CELL}>
                 <Button
                   variant="ghost"
+                  disabled={held}
                   onClick={() => {
                     remove(i, r);
                   }}
@@ -311,6 +319,7 @@ function SuiteEditor(props: {
         <div>
           <Button
             variant="secondary"
+            disabled={held}
             onClick={() => {
               edit(setRows)([...rows, toRow()]);
             }}
@@ -327,7 +336,7 @@ function SuiteEditor(props: {
           onChange={setPaste}
         />
         <div>
-          <Button variant="secondary" onClick={addPasted}>
+          <Button variant="secondary" disabled={held} onClick={addPasted}>
             Add pasted cases
           </Button>
         </div>
