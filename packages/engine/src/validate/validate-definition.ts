@@ -944,9 +944,12 @@ function checkConnectionRefs(node: NodeDef, base: string, issues: IssueList): vo
   }
 }
 
+// Read as the run reads it: an opener with no closer is literal text, so its checks can't wait.
+const isTemplated = (text: string): boolean => templateReferences(text).length > 0;
+
 const hasTemplate = (value: unknown): boolean =>
   typeof value === 'string'
-    ? value.includes('{{')
+    ? isTemplated(value)
     : Array.isArray(value)
       ? value.some(hasTemplate)
       : typeof value === 'object' && value !== null && Object.values(value).some(hasTemplate);
@@ -1141,14 +1144,14 @@ function checkFirstPartyAuth(
 // (REQ-473, D-1537). Field names never render; templated ids and values are checked when they do.
 function checkAirtableRecord(node: NodeDef, base: string, issues: IssueList): void {
   const id = node.params?.['base_id'];
-  if (typeof id === 'string' && !id.includes('{{') && !AIRTABLE_BASE_ID.test(id.trim()))
+  if (typeof id === 'string' && !isTemplated(id) && !AIRTABLE_BASE_ID.test(id.trim()))
     issues.error(
       'invalid_param_type',
       `${base}.params.base_id`,
       'base_id is not an Airtable base id (app and 14 letters or digits)',
     );
   const table = node.params?.['table'];
-  if (typeof table === 'string' && !table.includes('{{') && badTableName(table))
+  if (typeof table === 'string' && !isTemplated(table) && badTableName(table))
     issues.error(
       'invalid_param_type',
       `${base}.params.table`,
@@ -1212,7 +1215,7 @@ function checkAirtableMatch(node: NodeDef, base: string, issues: IssueList): voi
 
 function checkAirtableRecordId(node: NodeDef, base: string, issues: IssueList): void {
   const id = node.params?.['record_id'];
-  if (typeof id === 'string' && !id.includes('{{') && !AIRTABLE_RECORD_ID.test(id.trim()))
+  if (typeof id === 'string' && !isTemplated(id) && !AIRTABLE_RECORD_ID.test(id.trim()))
     issues.error(
       'invalid_param_type',
       `${base}.params.record_id`,
@@ -1224,7 +1227,7 @@ function checkAirtableRecordId(node: NodeDef, base: string, issues: IssueList): 
 // inside may be templates, checked again when they render.
 function checkNotionPage(node: NodeDef, base: string, issues: IssueList): void {
   const id = node.params?.['data_source_id'];
-  if (typeof id === 'string' && !id.includes('{{') && !NOTION_ID.test(id.trim()))
+  if (typeof id === 'string' && !isTemplated(id) && !NOTION_ID.test(id.trim()))
     issues.error(
       'invalid_param_type',
       `${base}.params.data_source_id`,
@@ -1241,7 +1244,7 @@ function checkNotionPage(node: NodeDef, base: string, issues: IssueList): void {
 function checkNotionQueryUpdate(node: NodeDef, base: string, issues: IssueList): void {
   const key = node.type === 'notion_query_pages' ? 'data_source_id' : 'page_id';
   const id = node.params?.[key];
-  if (typeof id === 'string' && !id.includes('{{') && !NOTION_ID.test(id.trim()))
+  if (typeof id === 'string' && !isTemplated(id) && !NOTION_ID.test(id.trim()))
     issues.error('invalid_param_type', `${base}.params.${key}`, `${key} is not a Notion id`);
   if (node.type === 'notion_update_page') {
     const properties = node.params?.['properties'];
@@ -1271,7 +1274,7 @@ function checkNotionQueryUpdate(node: NodeDef, base: string, issues: IssueList):
 // (REQ-473 part five, D-1661); values and a templated row are checked again when they render.
 function checkSheetsFindUpdate(node: NodeDef, base: string, issues: IssueList): void {
   const row = node.params?.['row'];
-  if (typeof row === 'string' && !row.includes('{{') && rowNumber(row, null) === null)
+  if (typeof row === 'string' && !isTemplated(row) && rowNumber(row, null) === null)
     issues.error(
       'invalid_param_type',
       `${base}.params.row`,
@@ -1329,14 +1332,14 @@ function checkSheetsFindUpdate(node: NodeDef, base: string, issues: IssueList): 
 function checkSheetsColumns(node: NodeDef, base: string, issues: IssueList): void {
   // Literal ids and tab names are checked now, so a typo fails publish rather than every run.
   const id = node.params?.['spreadsheet_id'];
-  if (typeof id === 'string' && !id.includes('{{') && !SPREADSHEET_ID.test(id.trim()))
+  if (typeof id === 'string' && !isTemplated(id) && !SPREADSHEET_ID.test(id.trim()))
     issues.error(
       'invalid_param_type',
       `${base}.params.spreadsheet_id`,
       'spreadsheet_id is not a Google spreadsheet id',
     );
   const sheet = node.params?.['sheet'];
-  if (typeof sheet === 'string' && !sheet.includes('{{') && badTabName(sheet))
+  if (typeof sheet === 'string' && !isTemplated(sheet) && badTabName(sheet))
     issues.error(
       'invalid_param_type',
       `${base}.params.sheet`,

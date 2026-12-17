@@ -465,6 +465,10 @@ describe('airtable find and update publish checks', () => {
     expect(paths(find({ A: 1 }, { base_id: 'x' }), 'airtable_find_records')).toEqual([
       'nodes.0.params.base_id',
     ]);
+    // An unclosed opener is no template: it reaches the API as written.
+    expect(paths(find({ A: 1 }, { base_id: 'app{{x' }), 'airtable_find_records')).toEqual([
+      'nodes.0.params.base_id',
+    ]);
     expect(errors(update({ A: 1 }), 'airtable_update_record')).toEqual([]);
     expect(paths(update({ A: 1 }, { record_id: 'rec1' }), 'airtable_update_record')).toEqual([
       'nodes.0.params.record_id',
