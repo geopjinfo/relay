@@ -11490,3 +11490,14 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Not reproduced: `PRISM_SWEEP_MS` and `PRISM_ATTEMPT_TIMEOUT_MS` are already bounded to 2147483647 (`MAX_TIMER_MS`).
 - **Why:** each fix keeps the existing failover, replay and grant shapes and changes only the value or step that was wrong.
 - **Trade-off:** a provider that ends a stream with `data: [DONE]` and no blank line now fails the stream; existing semantic cache rows stop matching once and refill under the new model name; a step key over 200 characters loses replay instead of being refused.
+
+## D-3561 Implicit TLS for inherited smtps alert mail, account log labels, demo key note
+- **Date:** 2026-12-17
+- **Context:** the VPS monitoring dropped the `smtps` scheme of an inherited `RELAY_SMTP_URL`, so Alertmanager spoke plaintext to a TLS-only sender on any port but 465; the demo account overlay logged without Docker's compose labels, so the monitoring's Alloy discarded its services' lines; and the Compose note on `PRISM_DEMO_KEY` claimed unsetting it makes every call a 401.
+- **Decision:**
+  - `monitor.sh` sets `ALERT_SMTP_IMPLICIT_TLS=true` only for an inherited `smtps://` sender; `alertmanager-start.sh` keeps the template's `smtp_force_implicit_tls: true` line only then and deletes it otherwise, so port 465 keeps Alertmanager's own default and `smtp://` stays on STARTTLS.
+  - The account overlay's `x-app` logging names `com.docker.compose.project,com.docker.compose.service` as `compose.vps.yaml` does, and `account-mock-world` shares it; Alloy's restrictive filter is unchanged.
+  - The Compose comment and the runbook say unsetting `PRISM_DEMO_KEY` only skips seeding, and show how to rotate (rerun with a new value) or disable (`enabled = false` on the `demo` key) it.
+  - Not started in this pass: Alloy project scoping under `-p`, Helm name suffix space, gateway rollout connection headroom, the hosted-trial operator credential, intake-held runs in the worker drain checks, the console ESLint scopes, TrustDesk subject/body provenance, eval corpus coverage and page-write rollback, and the two `prism:verify` accounting checks.
+- **Why:** each fix follows a convention the repo already has (the base overlay's log labels, the start script's sed deletion for optional lines) and touches only the files the defect lives in.
+- **Trade-off:** an operator who sets `ALERT_SMTP_SMARTHOST` directly still gets implicit TLS only on port 465; accounts already running need their containers recreated before the new log labels apply.
