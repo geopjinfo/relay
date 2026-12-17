@@ -11660,3 +11660,20 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - The refund example's description says the customer hears back only after an approved refund succeeds.
 - **Why:** the alerts must name and judge the stack that is actually failing, and the hand-run tools should fail loudly or finish correctly rather than silently drop a report or leave a run waiting for approval.
 - **Trade-off:** the coverage guard now accepts half a window of history with gaps, so a burn computed over a sparse window can page; deadlines on each HTTP call and body read in the triage eval are deferred (it needs a shared request budget design across ledger, reset, webhook and cleanup calls). The `--out` checks are spawned, and the triage eval's gate reject and its cancel after a failed final read run against a stubbed fetch (test/unit/examples/triage-eval-cleanup.test.ts). The cold-cache race, the eval scripts' exit paths and the TrustDesk eval's cancel after a failed read have no automated test: the race needs two processes, the exit paths need a live stack and model, and the TrustDesk flow needs a desk bridge stub well past this fix's size; its cancel uses the same condition as the triage eval's. TrustDesk's cleanup still finds approvals in the capped pending list, but the cancel that follows closes any pending approval, so none is left approvable.
+
+## D-3560 Console fixes for settings inheritance, serving version, project flags and the simulator
+- **Date:** 2026-12-17
+- **Context:** several console paths showed or sent the wrong thing after a partial failure or a race: runtime settings could not hand a value back to the next level, the workflow page trusted cached versions and the draft trigger, a failed flags read read as "projects off", and the Simulation panel let sample reads, unpins and capture deadlines go stale.
+- **Decision:**
+  - Runtime settings show **Clear workspace value** while `workspace_value` is set, sending `{ version, value: null }`; Save still only sends numbers (D-3256).
+  - The serving version beside the status hides while the versions read is in error, even with cached pages.
+  - With `draft_changed` true, the Trigger panel reads the published version's definition (`GET /workflows/{id}/versions/{n}`) and shows loading or an error with retry until it has it.
+  - A failed `/ops/flags` read with no cached flags keeps a project-addressed list disabled and shows the error with retry; the unaddressed list is unchanged.
+  - Picked and captured samples share one load counter taken before the read; typing in the body bumps it, so only the newest load fills the body, and an overtaken load that fails raises no error.
+  - After each good read of saved pins, a pending unpin not in flight is dropped, with its page edit, when the pin is absent; a present pin is still deleted, and a failed read proves nothing.
+  - A capture address is retired at `expires_at` by a timer; polling continues one interval past it to catch a late capture, and a failed last read says capture couldn't be confirmed.
+  - The dev server proxies `/capture` like the other contract routes.
+  - Not started for the diff budget: keeping a pin edit until a refreshed list contains that exact value, and separating capture success from the captured body's load with a retry.
+  - Left as is: while the versions read is pending or failed, the Trigger panel still falls back to the draft's trigger (a loading or unknown state would close it), and the spec has new bullets only for REQ-450, not for the REQ-302, REQ-451, REQ-336 and REQ-335 changes above.
+- **Why:** each fix keeps a failure or an out-of-order reply from being shown as a fact, with the smallest change at the component that owns the state.
+- **Trade-off:** the Trigger panel costs one extra cached read when the draft differs, and briefly shows loading; the capture timer trusts the browser clock against the server's `expires_at`.

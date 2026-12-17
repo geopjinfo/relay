@@ -411,6 +411,26 @@ describe('REQ-451: the workflows list by project', () => {
     expect(calls.some((c) => c.path === '/workflows?limit=50')).toBe(false);
   });
 
+  it('REQ-451: a failed flags read keeps a project address waiting with a retry, not the whole list', async () => {
+    const user = userEvent.setup();
+    let flagsUp = false;
+    const { calls } = renderSignedIn({
+      hash: '#/workflows?project=prj_a',
+      routes: {
+        ...routes,
+        'GET /ops/flags': () =>
+          flagsUp ? flags('production', true) : apiError(400, 'bad_request', 'Flags unavailable'),
+      },
+    });
+    const alert = within(await screen.findByRole('alert'));
+    expect(alert.getByText('bad_request')).toBeInTheDocument();
+    expect(calls.some((c) => c.path === '/workflows?limit=50')).toBe(false);
+    flagsUp = true;
+    await user.click(alert.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('wf_expense_approval')).toBeInTheDocument();
+    expect(calls.some((c) => c.path === '/workflows?limit=50')).toBe(false);
+  });
+
   it('REQ-451: a project that is not in the workspace says so and links back', async () => {
     const { calls } = renderSignedIn({ hash: '#/workflows?project=prj_gone', routes });
     expect(await screen.findByText(/isn’t in this workspace/)).toBeInTheDocument();

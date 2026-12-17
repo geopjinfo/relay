@@ -140,6 +140,18 @@ function SettingEditor({
         <Button type="submit" variant="secondary" disabled={!canSave}>
           Save
         </Button>
+        {/* A number would pin the inherited value here; null hands the setting back to the next level. */}
+        {setting.workspace_value !== null && (
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => {
+              save({ version: setting.version, value: null });
+            }}
+          >
+            Clear workspace value
+          </Button>
+        )}
         {/* The page's status line announces it; the mark only shows which setting. */}
         <SavedMark show={saved} />
       </div>

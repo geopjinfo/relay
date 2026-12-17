@@ -346,6 +346,21 @@ export function TestPanel(props: {
   const { dataUpdatedAt } = stored.query;
   useEffect(() => {
     if (pinStore === null) return;
+    // A delete whose reply was lost may have landed: a good read without the pin settles it.
+    if (stored.query.isSuccess) {
+      for (const [node, data] of unsynced.current) {
+        if (data === null && !writing.current.has(node) && !Object.hasOwn(storedPins ?? {}, node)) {
+          unsynced.current.delete(node);
+          // The unpin is done, so its page copy goes too: otherwise it would hide the pin if saved again.
+          setEdits((e) => {
+            if (e[node] !== null) return e;
+            const rest = { ...e };
+            Reflect.deleteProperty(rest, node);
+            return rest;
+          });
+        }
+      }
+    }
     for (const node of unsynced.current.keys()) void writePin(pinStore, node);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new read retries
   }, [dataUpdatedAt]);
@@ -355,12 +370,29 @@ export function TestPanel(props: {
     unsynced.current.set(node, data);
     if (pinStore !== null) void writePin(pinStore, node);
   };
+  // Sample reads can finish out of order: only the newest load, not overtaken by typing, fills the body.
+  const bodyLoad = useRef(0);
+  const fillFromSample = async (
+    id: string,
+    store: string,
+    first?: () => Promise<unknown>,
+  ): Promise<void> => {
+    const mine = ++bodyLoad.current;
+    let sample;
+    try {
+      await first?.();
+      sample = await calls.getSample(store, id, life.current?.signal);
+    } catch (error) {
+      // A load already overtaken has nothing left to report.
+      if (bodyLoad.current !== mine) return;
+      throw error;
+    }
+    if (bodyLoad.current !== mine) return;
+    setSettings((s) => ({ ...s, triggerText: JSON.stringify(sample.data, null, 2) }));
+  };
   const loadSample = (id: string): void => {
     if (storeId === null || id === '') return;
-    void attempt(async () => {
-      const sample = await calls.getSample(storeId, id, life.current?.signal);
-      setSettings((s) => ({ ...s, triggerText: JSON.stringify(sample.data, null, 2) }));
-    });
+    void attempt(() => fillFromSample(id, storeId));
   };
   const saveSample = (): void => {
     if (storeId === null || saving) return;
@@ -490,6 +522,7 @@ export function TestPanel(props: {
           rows={4}
           value={settings.triggerText}
           onChange={(e) => {
+            bodyLoad.current += 1;
             setSettings((s) => ({ ...s, triggerText: e.target.value }));
             setSavedCount(0);
           }}
@@ -558,9 +591,7 @@ export function TestPanel(props: {
           }}
           onCaptured={(id) => {
             void attempt(async () => {
-              await stored.refresh(life.current?.signal);
-              const sample = await calls.getSample(storeId, id, life.current?.signal);
-              setSettings((s) => ({ ...s, triggerText: JSON.stringify(sample.data, null, 2) }));
+              await fillFromSample(id, storeId, () => stored.refresh(life.current?.signal));
             });
           }}
         />
