@@ -59,11 +59,7 @@ import { takePendingInvite } from './pending-invite.js';
 import { moveCacheToWorkspace } from './query-client.js';
 import { barCrumbsFor, sectionOf, titleFor } from './page-title.js';
 import { useCachedWorkflowName } from '../hooks/use-workflows.js';
-import {
-  confirmLeavingDuringKeyCreation,
-  confirmLeavingDuringWebhookIssuance,
-  setDefaultView,
-} from './settings.js';
+import { confirmSigningOut, setDefaultView } from './settings.js';
 
 // Base UI's menu and its positioning code only matter once someone is signed in, so they load
 // after the first paint instead of with every page (REQ-244 budget).
@@ -368,13 +364,7 @@ export function Shell(): JSX.Element {
           detail={userDetail}
           signingOut={signingOut}
           onSignOut={() => {
-            if (
-              route.name === 'settings' &&
-              ((route.page === 'api-keys' && !confirmLeavingDuringKeyCreation(queryClient)) ||
-                (route.page === 'outbound-webhooks' &&
-                  !confirmLeavingDuringWebhookIssuance(queryClient)))
-            )
-              return;
+            if (!confirmSigningOut(queryClient)) return;
             const methods = session.methods;
             setSigningOut(true);
             setSignOutFailed(false);
