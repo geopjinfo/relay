@@ -119,9 +119,9 @@ describe('retry policy repository', () => {
     const wf = await insertWorkflow(db.pool, { status: 'published' });
     const edit = openPut(wf);
     await edit.started;
-    let created = false;
+    const insert = { created: false };
     const run = insertQueuedRun(db.pool, { workflowId: wf }).then((id) => {
-      created = true;
+      insert.created = true;
       return id;
     });
     for (let i = 0; ; i += 1) {
@@ -129,10 +129,10 @@ describe('retry policy repository', () => {
         `SELECT count(*)::int AS n FROM pg_stat_activity
           WHERE datname = current_database() AND wait_event_type = 'Lock'`,
       );
-      if ((rows[0]?.n ?? 0) > 0 || created || i > 200) break;
+      if ((rows[0]?.n ?? 0) > 0 || insert.created || i > 200) break;
       await new Promise((r) => setTimeout(r, 25));
     }
-    expect(created).toBe(false);
+    expect(insert.created).toBe(false);
     edit.release();
     await edit.done;
     const runId = await run;
