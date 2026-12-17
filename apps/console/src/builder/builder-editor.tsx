@@ -441,7 +441,8 @@ export function BuilderEditor(props: {
   // The code editor's "Run with sample" asks the Simulation panel to run up to its step (REQ-498).
   const [simAsk, setSimAsk] = useState<{ node: string; n: number } | null>(null);
   const [simBusy, setSimBusy] = useState(false);
-  const [simAskFailed, setSimAskFailed] = useState(false);
+  // The code step whose own sample run failed, so another step never reports it.
+  const [simAskFailed, setSimAskFailed] = useState<string | null>(null);
   const view = useView();
   const panes = useRef<HTMLDivElement>(null);
   usePageTop(panes);
@@ -1567,10 +1568,10 @@ export function BuilderEditor(props: {
                           last: lastStepEvent(simulation, only.id),
                           stale: simulation !== null && simulation.definition !== definition,
                           ran: simulation !== null,
-                          failed: simAskFailed,
+                          failed: simAskFailed === only.id,
                           busy: simBusy,
                           onRun: () => {
-                            setSimAskFailed(false);
+                            setSimAskFailed(null);
                             setSimAsk((a) => ({ node: only.id, n: (a?.n ?? 0) + 1 }));
                           },
                         },
@@ -1833,13 +1834,14 @@ export function BuilderEditor(props: {
           result={simulation}
           onResult={(next) => {
             setSimulation(next);
-            // A newer result from any button replaces the code editor's failed run.
-            if (next !== null) setSimAskFailed(false);
+            // A newer run from any button replaces the failed one; playback only moves through
+            // the same events.
+            if (next !== null && next.events !== simulation?.events) setSimAskFailed(null);
           }}
           ask={simAsk}
           onBusyChange={setSimBusy}
-          onAskSettled={(ok) => {
-            setSimAskFailed(!ok);
+          onAskSettled={(ok, node) => {
+            setSimAskFailed(ok ? null : node);
           }}
         />
       </div>
