@@ -216,16 +216,18 @@ function checkValue(name: string, value: string): string {
 }
 
 /** A `style` attribute's declarations, kept only where they are presentation attributes. */
-function fromStyle(style: string): Array<[string, string]> {
-  const kept: Array<[string, string]> = [];
+function fromStyle(style: string): Array<[string, string, boolean]> {
+  const kept: Array<[string, string, boolean]> = [];
   for (const declaration of style.split(';')) {
     if (declaration.trim() === '') continue;
     const colon = declaration.indexOf(':');
     if (colon < 0) refuse('a style declaration without a colon');
     const prop = declaration.slice(0, colon).trim().toLowerCase();
-    const value = declaration.slice(colon + 1).replace(/!important\s*$/i, '');
+    const raw = declaration.slice(colon + 1);
+    const important = /!\s*important\s*$/i.test(raw);
+    const value = raw.replace(/!\s*important\s*$/i, '');
     if (/[@{}]/.test(value) || /[@{}]/.test(prop)) refuse('a style rule');
-    if (PRESENTATION.has(prop)) kept.push([prop, checkValue(prop, value)]);
+    if (PRESENTATION.has(prop)) kept.push([prop, checkValue(prop, value), important]);
   }
   return kept;
 }
@@ -234,6 +236,7 @@ function attributesOf(raw: string, element: string): Array<readonly [string, str
   const out = new Map<string, string>();
   // A style declaration beats a presentation attribute in the browser, wherever it is written.
   const styled = new Map<string, string>();
+  const important = new Set<string>();
   let i = 0;
   while (i < raw.length) {
     while (i < raw.length && /\s/.test(raw[i] ?? '')) i += 1;
@@ -258,7 +261,12 @@ function attributesOf(raw: string, element: string): Array<readonly [string, str
       continue;
     }
     if (name === 'style') {
-      for (const [prop, v] of fromStyle(value)) styled.set(prop, v);
+      for (const [prop, v, isImportant] of fromStyle(value)) {
+        // Later wins only at equal priority: a normal declaration never overrides an !important one.
+        if (important.has(prop) && !isImportant) continue;
+        if (isImportant) important.add(prop);
+        styled.set(prop, v);
+      }
       continue;
     }
     // Namespaced attributes (xmlns:*, inkscape:*, sodipodi:*, xml:space) are editor data.

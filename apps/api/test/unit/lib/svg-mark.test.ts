@@ -155,6 +155,16 @@ describe('REQ-511: integration mark sanitiser', () => {
     expect(ok(wrap('<path d="M0" style="fill:blue" fill="red"/>'))).toBe(expected);
   });
 
+  it('REQ-511: an !important style declaration beats a later normal one, as it does in a browser', () => {
+    const painted = (fill: string): string =>
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0" fill="${fill}"/></svg>`;
+    expect(ok(wrap('<path d="M0" style="fill:red!important;fill:blue"/>'))).toBe(painted('red'));
+    expect(ok(wrap('<path d="M0" style="fill:red;fill:blue"/>'))).toBe(painted('blue'));
+    expect(ok(wrap('<path d="M0" style="fill:red !important;fill:blue ! important"/>'))).toBe(
+      painted('blue'),
+    );
+  });
+
   it('REQ-511: keeps long paths, whitespace references, emoji ids, colours and transforms', () => {
     const long = 'M0 0 '.repeat(2000);
     expect(ok(wrap(`<path d="${long}"/>`))).toContain(long.trim());
