@@ -6,7 +6,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { PLAY_INTERVAL_MS } from '../../src/components/playback-bar.js';
-import { json, type Recorded, type Responder } from '../support/fake-api.js';
+import { apiError, json, type Recorded, type Responder } from '../support/fake-api.js';
 import { workflowFor } from '../support/fixtures.js';
 import { renderSignedIn } from '../support/render.js';
 
@@ -231,6 +231,35 @@ describe('builder test playback, pins and samples', () => {
       expect(sent).toHaveLength(1);
     });
     expect(sent[0]).toMatchObject({ pins: { classify: { category: 'question' } } });
+  });
+
+  it('REQ-335: a pin replaced between the list and its read is read again from a fresh list', async () => {
+    let lists = 0;
+    const { panel, sent, user } = await openBuilder({
+      routes: {
+        [`GET /workflows/${WF}/samples`]: () => {
+          lists += 1;
+          const id = lists === 1 ? 'smp_old' : 'smp_new';
+          return json(200, {
+            samples: [summary({ id, kind: 'pin', node_id: 'classify', name: 'classify' })],
+          });
+        },
+        [`GET /workflows/${WF}/samples/smp_old`]: () =>
+          apiError(404, 'not_found', 'Sample smp_old not found'),
+        [`GET /workflows/${WF}/samples/smp_new`]: () =>
+          json(200, {
+            ...summary({ id: 'smp_new', kind: 'pin', node_id: 'classify' }),
+            data: { category: 'question' },
+          }),
+      },
+    });
+    await within(panel).findByRole('region', { name: 'Pinned outputs' });
+    await user.click(within(panel).getByRole('button', { name: 'Run with sample' }));
+    await waitFor(() => {
+      expect(sent).toHaveLength(1);
+    });
+    expect(sent[0]).toMatchObject({ pins: { classify: { category: 'question' } } });
+    expect(lists).toBe(2);
   });
 
   it('REQ-335: on the graded profile pins stay on the page and no store route is called', async () => {

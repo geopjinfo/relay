@@ -181,6 +181,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The setup wizard offers invitations when SAML is on or the install is multi-tenant; the code step's Back stays off while a sign-in is checked; SAML sign-in marks the tab like OIDC, so the org picker and two-step guide follow it (REQ-431, REQ-722, REQ-731, REQ-737, D-3492, #1623).
 - A retrying or slow runs link whose profile read failed shows the error with Try again instead of the whole list (REQ-369, D-3492, #1623).
 - Runtime settings: history offers a rollback for every version but the one in place and is read again after a save conflict, and an environment or default value no longer shows the workspace author (REQ-444, REQ-434, D-3492, #1623).
+- "Test this step" in the builder's Simulation panel no longer replays an output from a step the last run reached after the chosen one, a step with the id `__proto__` keeps its Reject, AI answer and pin, and a run with the real model ignores the hidden AI answers and says AI steps can be billed (REQ-335, D-3494, #1623).
+- A simulation that stopped at its budget can no longer be saved as a test case, and a save confirmation stays with the result it saved (REQ-337, D-3494, #1623).
+- The Simulation panel reads saved pins again when one is unpinned or replaced between the list and its read, instead of losing all saved samples and pins (REQ-335, D-3494, #1623).
 
 ## [v2.0.3] - 2026-12-17
 
