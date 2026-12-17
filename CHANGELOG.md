@@ -101,6 +101,14 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - With both the org plan's AI spend limit and workspace budgets on, an AI step's hold is the price the plan admitted, never a newer price committed in between (REQ-752, D-3498, #1624).
 - AI spend insights read model prices from the same snapshot as the week's spend, and a week or digest date the calendar lacks, such as February 30, is refused as an invalid argument instead of failing in the database (REQ-599, D-3498, #1624).
 - The security page's audit highlights keep denied events outside sign-in when no area is selected (REQ-600, D-3498, #1624).
+- In the chaos demo, a kill whose gate never answers returns the api's `gate_failed` error shape to the visitor, and the order reset's last ledger read starts after any read already under way, so the duplicate counters miss no final side effect (REQ-491, REQ-585, D-3510, #1626).
+- `relay export` refuses, writing nothing, when the selection holds more than the 500 workflows `relay import` takes (REQ-380, D-3510, #1626).
+- `relay tail --timeout` no longer sleeps a whole `--interval` past its deadline (REQ-228, D-3510, #1626).
+- `relay discover <id>` describes an input schema whose `additionalProperties` is a schema by what it allows, not as any object (REQ-625, D-3510, #1626).
+- `relay diff` compares a node whose id is `__proto__` or `constructor` like any other node (REQ-502, D-3510, #1626).
+- `relay deploy-changed` and `relay preview` work with `"workflows": "."`, a workflows folder at the repository root (REQ-505, REQ-506, D-3510, #1626).
+- `relay deploy-changed --find-pull-request` reads every page of the commit's pull requests before picking the one that merged it (REQ-506, D-3510, #1626).
+- `relay preview --report` caps a very long workflow id, a preview diff with hundreds of thousands of backtick runs no longer fails to render, and the example comment workflow runs one job at a time per pull request head so an older run can't replace a newer preview (REQ-505, D-3510, #1626).
 
 ## [v2.0.3] - 2026-12-17
 

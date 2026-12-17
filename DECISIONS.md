@@ -11322,3 +11322,22 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** v2.0.3 is cut again at `a753fc8c`, with the backlog entries moved from [Unreleased] into the v2.0.3 section (`f8c3cf56`). The proof follows D-3462's split on the new commits: gate and `req:coverage --strict` on `a753fc8c`, the test proofs and the ignores-key drill on `f8c3cf56`. The first cut is never tagged.
 - **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
 - **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
+
+## D-3510 Chaos visitor kills, ledger refresh, and CLI export, tail, discover, diff and Git-folder fixes
+- **Date:** 2026-12-17
+- **Context:** a batch of minor defects in the chaos demo and the `relay` CLI: a gate that never answered gave visitors a bare error, the order reset's ledger refresh could reuse a read already under way, export could write a bundle import refuses, tail slept past its timeout, discover called a typed map "any object", diff keyed nodes on a plain object, a workflows folder at the repository root gave git an empty pathspec, the merged pull request lookup read one page, a long workflow id broke the preview report, a huge diff overflowed the fence-length spread, and the example comment workflow let two runs for one pull request interleave.
+- **Decision:**
+  - The visitor kill route catches a rejected gate call and answers 502 `gate_failed` in the api's error shape, as for a gate that answers with a failure.
+  - `refresh()` waits out an in-flight ledger read and then starts its own, so the reset's final count is read after the last side effect.
+  - `relay export` refuses past 500 workflows (the bundle schema's own limit, now one constant) with exit 1 and no file, rather than splitting the bundle.
+  - `relay tail` sleeps at most until its deadline, then polls once more before timing out.
+  - `relay discover` prints a schema-valued `additionalProperties` as its type ("every field is string"), or "must match a schema" when it has no type; an empty schema stays "any object".
+  - The diff keys nodes with `Object.fromEntries` and reads only own properties, so `__proto__` and `constructor` ids are ordinary nodes.
+  - `pathspecOf` gives git `.` for the root and `directlyIn` treats a slash-free path as top level there; deploy-changed and preview share both.
+  - The merged pull request lookup reads pages of 100 until a short one, at most 10 pages; a longer list is a lookup failure, which deploys without a link.
+  - The preview report caps the workflow id at the same 2,000 characters as a diff line; it is shown nowhere in the comment.
+  - The longest backtick run is found in a loop instead of a `Math.max` spread.
+  - `relay-preview-comment.yml` gets a concurrency group on the head repository and branch with `cancel-in-progress: false`; the head check already inside the job then decides.
+  - Deferred: keeping the lease valid until the gate acts. The gate has no database access by design (REQ-491), so binding a kill to the lease needs a new gate contract.
+- **Why:** each fix keeps the existing contract and changes only the edge that broke it; the export limit and the pagination cap fail loudly rather than write or link something wrong.
+- **Trade-off:** a workspace over 500 workflows exports in named sets; a commit with more than 1,000 associated pull requests deploys without a link; a visitor's kill can still hit a worker that finished the run a moment before.
