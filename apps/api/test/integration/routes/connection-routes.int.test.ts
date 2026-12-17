@@ -788,6 +788,20 @@ describe('connection checks and usage (REQ-460 part three)', () => {
     }
   });
 
+  it('REQ-763: after a shred, a check of an unknown or disabled connection is still a 404 or a refusal', async () => {
+    const h = await startApi({ env: ENV, connectionProbe: reachable });
+    try {
+      await put(h, 'SHUT', bearer({ allowed_origins: [base] }));
+      await h.app.inject({ method: 'POST', url: '/connections/SHUT/disable', headers: AUTH });
+      await h.tdb.pool.query(`UPDATE workspace_keys SET wrapped_key = '', shredded_at = now()`);
+      expect((await check(h, 'NOPE', `${base}/x`)).statusCode).toBe(404);
+      const shut = await check(h, 'SHUT', `${base}/x`);
+      expect(errorOf(shut.body).code).toBe('connection_check_refused');
+    } finally {
+      await h.close();
+    }
+  });
+
   it('REQ-269: a check refuses a stored plain-http public origin before the credential is sent', async () => {
     const probed: string[] = [];
     const h = await startApi({
