@@ -91,8 +91,11 @@ export function transportError(
   err: unknown,
   timeout: AbortSignal,
   signal: AbortSignal,
+  status?: number,
 ): UpstreamError {
   if (err instanceof UpstreamError) return err;
+  // A failure reading an answer's body keeps the answer's status: a 2xx was already charged.
+  const answered = status === undefined ? {} : { status };
   // Nothing was sent, and the same URL resolves the same way next time, so retrying can't help.
   const blocked = blockedBy(err);
   if (blocked !== undefined) {
@@ -112,12 +115,14 @@ export function transportError(
   if (timeout.aborted || TIMEOUT_CODES.has(codeOf(err) ?? '')) {
     return new UpstreamError('upstream_timeout', 'transient', 'upstream call timed out', {
       cause: err,
+      ...answered,
     });
   }
   if (signal.aborted) {
     // Lease loss or shutdown: the worker drops this result, so the class only has to be honest.
     return new UpstreamError('upstream_timeout', 'transient', 'upstream call aborted', {
       cause: err,
+      ...answered,
     });
   }
   const detail = err instanceof Error ? err.message : String(err);
@@ -127,6 +132,7 @@ export function transportError(
     `upstream connection failed: ${detail}`,
     {
       cause: err,
+      ...answered,
       ...(neverConnected(err) ? { notSent: true } : {}),
     },
   );
@@ -204,7 +210,9 @@ export async function exchange(
     accept: req.binary === true ? '*/*' : 'application/json',
   };
   for (const [k, v] of Object.entries(req.headers)) headers[k.toLowerCase()] = v;
-  if (req.json !== undefined || req.rawJson !== undefined) {
+  // A JSON body keeps a JSON media type the definition named (merge-patch+json, say); any other
+  // type is replaced, since the body is JSON whatever the header says.
+  if ((req.json !== undefined || req.rawJson !== undefined) && !isJson(headers['content-type'])) {
     headers['content-type'] = 'application/json';
   }
   if (req.form !== undefined) headers['content-type'] = 'application/x-www-form-urlencoded';
@@ -212,6 +220,7 @@ export async function exchange(
     req.form !== undefined
       ? new URLSearchParams(Object.entries(req.form)).toString()
       : (req.rawJson ?? (req.json === undefined ? undefined : JSON.stringify(req.json)));
+  let answeredStatus: number | undefined;
   try {
     const res = await request(req.url, {
       method: req.method,
@@ -221,11 +230,17 @@ export async function exchange(
       ...(opts.dispatcher === undefined ? {} : { dispatcher: opts.dispatcher }),
     });
     const status = res.statusCode;
+    answeredStatus = status;
     const resHeaders = flatHeaders(res.headers);
     const declared = Number(resHeaders['content-length']);
     let bytes: Buffer | undefined;
-    // A HEAD's content-length is the size of a GET's body; none of it comes back.
-    if (req.method !== 'HEAD' && Number.isFinite(declared) && declared > opts.maxResponseBytes) {
+    // A HEAD's or a 304's content-length is the size of a 200's body; none of it comes back.
+    if (
+      req.method !== 'HEAD' &&
+      status !== 304 &&
+      Number.isFinite(declared) &&
+      declared > opts.maxResponseBytes
+    ) {
       discard(res.body);
     } else {
       bytes = await readCapped(res.body, opts.maxResponseBytes);
@@ -267,7 +282,7 @@ export async function exchange(
       return { status, headers: resHeaders, body: text, unparsedJson: true, tooLarge: false };
     }
   } catch (err) {
-    throw transportError(err, timeout, opts.signal);
+    throw transportError(err, timeout, opts.signal, answeredStatus);
   }
 }
 

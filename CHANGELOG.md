@@ -29,6 +29,14 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Console calls that wait on the api's slower work no longer give up before the api does: a route test in AI setup, an own-key compile with both repair rounds, and an OpenAPI import from a URL, which also rereads the integration after a timeout in case it was saved (REQ-426, REQ-653, REQ-493, D-3475, #1623).
 - The operator's grant history pages past the newest 50 grants with Load older grants (REQ-781, D-3475, #1623).
 - An add-on provider key entered in a tab that refuses to store it is the key the add-ons use, not an older stored one (REQ-653, D-3475, #1623).
+- An api replica whose Redis accepts the connection but never acknowledges the feed subscription no longer hangs its shutdown or holds more memory each tick; each tick gives up after the command timeout, and stopping cancels the wait (REQ-587a, D-3503, #1625).
+- OpenAI-compatible embeddings: a base URL ending in a bare `?` or `#` is refused at start, a reply with two vectors for one text is refused instead of keeping the last, and a 2xx whose body breaks off mid-read is still counted toward usage (REQ-475, REQ-754, D-3503, #1625).
+- A structured-output schema with `anyOf` at its root now goes out with `strict: false` (REQ-428, D-3503, #1625).
+- Reopening a recordings file for append keeps a whole last answer that lacks its newline instead of dropping it from the next replay (REQ-551, D-3503, #1625).
+- The billing interval preview's credit for unused time no longer includes a credit already pending on the customer (REQ-771, D-3503, #1625).
+- An SMTP reply after DATA that has no reply code is now a transient failure with an attempt record, not a refusal before sending, so the run no longer reads as if nothing was sent (REQ-627, D-3503, #1625).
+- HTTP steps keep a JSON media type they name, such as `application/merge-patch+json`, and accept a 304 whose `Content-Length` is over the response cap; an org provider's 205 answer no longer fails the sign-in fetch (REQ-010, REQ-076, REQ-736, D-3503, #1625).
+- An MCP server's reply past the size cap on its GET stream now fails as permanent `response_too_large` instead of a transient timeout, and the cap there applies to each message, so many small notifications no longer add up to a failure (REQ-470, D-3503, #1625).
 
 ## [v2.0.3] - 2026-12-17
 

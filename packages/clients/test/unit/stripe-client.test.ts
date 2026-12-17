@@ -263,6 +263,10 @@ describe('Stripe client (REQ-771)', () => {
     unit_amount: 20000,
     recurring: { interval: 'year' },
   };
+  const prorated = (amount: number) => ({
+    amount,
+    parent: { subscription_item_details: { proration: true } },
+  });
   const CHANGE = {
     customerId: 'cus_1',
     subscriptionId: 'sub_1',
@@ -307,11 +311,30 @@ describe('Stripe client (REQ-771)', () => {
     });
   });
 
+  it('REQ-771: only proration lines count as credit for unused time, not a pending credit item', async () => {
+    reply('/v1/invoices/create_preview', 200, {
+      amount_due: 18000,
+      currency: 'usd',
+      lines: {
+        data: [
+          prorated(-1500),
+          { amount: -500, parent: { invoice_item_details: { invoice_item: 'ii_1' } } },
+          prorated(20000),
+        ],
+      },
+    });
+    expect(await stripe().previewPriceChange(CHANGE)).toEqual({
+      amountDue: 18000,
+      currency: 'usd',
+      credit: -1500,
+    });
+  });
+
   it('REQ-771: the preview and the change send the same item, price and proration time', async () => {
     reply('/v1/invoices/create_preview', 200, {
       amount_due: 18500,
       currency: 'usd',
-      lines: { data: [{ amount: -1500 }, { amount: 20000 }] },
+      lines: { data: [prorated(-1500), prorated(20000)] },
     });
     reply('/v1/subscriptions/sub_1', 200, { id: 'sub_1', pending_update: null });
     reply('/v1/subscriptions/sub_1', 200, { id: 'sub_1', pending_update: { expires_at: 1 } });

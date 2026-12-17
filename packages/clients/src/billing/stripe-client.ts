@@ -66,7 +66,19 @@ const updated = z.object({ id: z.string(), pending_update: z.unknown().nullable(
 const preview = z.object({
   amount_due: z.number().int(),
   currency: z.string(),
-  lines: z.object({ data: z.array(z.object({ amount: z.number().int() })) }),
+  lines: z.object({
+    data: z.array(
+      z.object({
+        amount: z.number().int(),
+        // Set on subscription lines; an invoice item pending on the customer has none.
+        parent: z
+          .object({
+            subscription_item_details: z.object({ proration: z.boolean() }).nullish(),
+          })
+          .nullish(),
+      }),
+    ),
+  }),
 });
 
 /** A recurring price as Stripe holds it: amounts in the currency's smallest unit. */
@@ -355,7 +367,14 @@ export function createStripeClient(config: StripeClientConfig): StripeClient {
       return {
         amountDue: body.amount_due,
         currency: body.currency,
-        credit: body.lines.data.reduce((sum, l) => (l.amount < 0 ? sum + l.amount : sum), 0),
+        // Only the switch's prorations are unused time; a pending credit item is not.
+        credit: body.lines.data.reduce(
+          (sum, l) =>
+            l.amount < 0 && l.parent?.subscription_item_details?.proration === true
+              ? sum + l.amount
+              : sum,
+          0,
+        ),
       };
     },
     async changePrice(change, idempotencyKey) {
