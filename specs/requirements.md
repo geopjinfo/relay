@@ -5098,7 +5098,7 @@ Part three, prompt capture on the gateway (D-813):
 - With capture off, the gateway stores no prompt or answer text. With it on, each call from an authenticated key stores its messages and, for a 200, the answer text in `prism.request_bodies`, against its log row and after it. A call with no valid key stores nothing, nor does one that ends in an internal error (500). A lost write is logged by its error code only, never with the text, and doesn't change the reply. NUL and unpaired surrogates, which jsonb can't hold, are stored as U+FFFD.
 - Every `{"$secret": "<name>"}` reference in the stored text is masked to `{"$secret":"[Redacted]"}`, also when it sits JSON-escaped inside a string (`{\"$secret\":...}`). An `ai` node's params never resolve a reference (only `http_request` headers and body do, REQ-223), so a reference reaches a prompt only as data a template copied.
 - The toggle is read at most once every 5 seconds; a failed read counts as off.
-- The gateway's sweeper deletes bodies older than the retention read at purge time, oldest first in batches, and any body whose log row request retention (REQ-596) already deleted; the orphan pass looks only at bodies no newer than the oldest live log row plus an hour.
+- The gateway's sweeper deletes bodies older than the retention read at purge time, oldest first in batches, and any body whose log row request retention (REQ-596) already deleted; the orphan pass walks each workspace with capture settings and looks only at its bodies no newer than its workspace's oldest live log row plus an hour, so one workspace's old rows never hold back another's purge.
 
 Part four, the api route (D-814):
 

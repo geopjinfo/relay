@@ -11325,7 +11325,7 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 
 ## D-3513 Prism breaker trials, eval rounding, token bounds, stream limit and capture purge
 - **Date:** 2026-12-17
-- **Context:** a batch of minor Prism defects: a late answer from a given-up breaker trial settled the newer trial; the cache eval printed a given threshold rounded and the routing eval picked the baseline threshold on rounded accuracy; the embedder split a literal `[MASK]`; a token count past `integer` failed the request log write; buffered events and `[DONE]` outlasted a stream's total limit; the orphan body purge used one bound for every workspace; request pages sorted on the formatted `created_at` text; BYOK took the first allowlist entry for a provider; key-error writes could hold an answer past the attempt; a semantic hit kept a score from a vector its row no longer held; a route test refused `usage: null`.
+- **Context:** a batch of minor Prism defects: a late answer from a given-up breaker trial settled the newer trial; the cache eval printed a given threshold rounded and the routing eval picked the baseline threshold on rounded accuracy; the embedder split a literal `[MASK]`; a token count past `integer` failed the request log write; buffered events and `[DONE]` outlasted a stream's total limit; the orphan body purge used one bound for every workspace; request pages sorted on the formatted `created_at` text and the semantic cache vector read broke ties on its text id; BYOK took the first allowlist entry for a provider; key-error writes could hold an answer past the attempt; a semantic hit kept a score from a vector its row no longer held; a route test refused `usage: null`.
 - **Decision:**
   - The breaker hands each trial a number (`admit`); `record` clears or reopens only for the number it still holds out. `allow` stays as the admission alone.
   - Given thresholds print unrounded; the baseline compares correct counts and rounds only the reported accuracy.
@@ -11334,11 +11334,12 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - The stream reader checks the timed-out flag before taking any event, so the total limit wins over a buffered `[DONE]`.
   - The orphan purge walks `capture_settings` and bounds each workspace's bodies by that workspace's oldest live log row, through 0016's index; no migration.
   - Request search orders by `prism.requests.created_at DESC, prism.requests.id DESC`.
+  - The semantic cache vector read orders by `created_at DESC, semantic_cache.id DESC`, so ties break on the bigint id and the scan stays on `semantic_cache_scope`.
   - BYOK matches provider and model together.
   - Key-error writes run together and are waited for only for what is left of the attempt; a write still running finishes on its own and logs its own failure.
   - A semantic hit is scored again on the entry's own vector and must still clear the threshold.
   - The route test answer schema takes `usage` as nullish.
   - Not reproduced: the route test `cut` already counts UTF-16 units and never splits a pair (`route-test.ts:41`).
-  - Not started for the change size: allowing `@` in an external key's model segment, which needs the contract regex, the service check and a prism-lite migration redefining the route check in 0022's mint function.
+  - Allowing `@` in an external key's model segment is left to D-3512 (branch fix/backlog-1626-04), whose prism-lite migration 0030 redefines the route check in 0022's mint function.
 - **Why:** each fix follows a path that already behaved correctly (the stream's own read timeout, per-workspace retention, the chat path's handling of missing usage), keeping the change small.
 - **Trade-off:** a provider's real count above two billion tokens is billed by estimate; a slow key-error write may land after the answer returns; a prompt that holds `[SEP]` as text now embeds as that special token, as the model itself would read it.
