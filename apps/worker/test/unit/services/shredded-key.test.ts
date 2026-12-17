@@ -9,6 +9,7 @@ import type {
   UnitOfWork,
 } from '@relay/db';
 import {
+  AGENT_TOOL_STEP,
   loadCatalog,
   WorkspaceKeyShreddedError,
   type NodeDef,
@@ -134,6 +135,30 @@ describe('a crypto-shredded key fails the step permanently (REQ-763)', () => {
         ok: false,
         result: { class: 'permanent', error: { code: 'secret_unavailable' } },
       });
+  });
+
+  it('REQ-763: an agent MCP call in a shredded workspace fails permanently', async () => {
+    const connectionReads: ConnectionReader = { version: () => Promise.resolve(null) };
+    const uow: UnitOfWork<{
+      readonly secretReads: SecretReader;
+      readonly connectionReads: ConnectionReader;
+    }> = { transaction: (fn) => fn({ secretReads, connectionReads }) };
+    const node = call({});
+    const planned: PlannedStep = {
+      ...plannedOf(node),
+      nodeType: AGENT_TOOL_STEP,
+      input: { mcp: { connection: 'docs', tool: 'search' } },
+    };
+    expect(
+      await createConnectionResolver({ uow, cipher }).materialize(
+        runOf(node, { connectionPins: { docs: 1 } }),
+        planned,
+        new AbortController().signal,
+      ),
+    ).toMatchObject({
+      ok: false,
+      result: { class: 'permanent', error: { code: 'secret_unavailable' } },
+    });
   });
 
   it('REQ-763: a routed run key in a shredded workspace is a permanent ai_run_key_missing', async () => {
