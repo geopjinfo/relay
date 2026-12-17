@@ -39,7 +39,7 @@ const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[
  * both in jsonb and turns a surrogate in text into U+FFFD, so the next equal save would no longer
  * look equal.
  */
-function holdsUnstorable(value: unknown): boolean {
+export function holdsUnstorable(value: unknown): boolean {
   const bad = (s: string): boolean => s.includes('\u0000') || LONE_SURROGATE.test(s);
   const stack: unknown[] = [value];
   for (let next = stack.pop(); next !== undefined; next = stack.pop()) {

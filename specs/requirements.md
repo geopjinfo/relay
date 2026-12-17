@@ -3445,7 +3445,7 @@ Moves are edits (D-1759):
 - `PUT /workflows/{id}/pins/{nodeId}` sets a step's one pinned output, replacing any earlier one, and `DELETE` removes it. Nothing that runs reads pins.
 - Each sample lives 30 days after its last save; expired ones are left out of every read, can't be replaced or deleted, and are deleted on the workflow's next sample or pin write of any kind.
 - "Use input from a past run": the editor reads the run through `GET /runs/{id}` (`runs:read`) and posts its input with `source_run_id`, which must name a run of the same workflow (400 `invalid_request` otherwise); such a sample is always marked as personal data.
-- A workflow holds at most 50 live samples and pins (409 `sample_limit_reached`); a name is 1 to 120 characters; data is a JSON object of at most 256 KiB (400), and the route refuses a body over 320 KiB (413).
+- A workflow holds at most 50 live samples and pins (409 `sample_limit_reached`); a name is 1 to 120 characters; data is a JSON object of at most 256 KiB with no NUL character or unpaired surrogate in any string or key (400, on create, replace, pin and capture alike), and the route refuses a body over 320 KiB (413).
 - An unknown workflow is 404, and the graded profile has none of these routes.
 
 ### REQ-333 Simulator (v2 Must, G7b)

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { JsonObject } from './common.js';
+import { holdsUnstorable } from './eval-suite-rules.js';
 
 /** One sample's or pin's data as compact JSON; a whole trigger body fits, a database dump doesn't. */
 export const SAMPLE_DATA_MAX_BYTES = 256 * 1_024;
@@ -8,7 +9,9 @@ const utf8 = new TextEncoder();
 const SampleData = JsonObject.refine(
   (d) => utf8.encode(JSON.stringify(d)).length <= SAMPLE_DATA_MAX_BYTES,
   { error: 'the sample is over 256 KiB as JSON' },
-);
+).refine((d) => !holdsUnstorable(d), {
+  error: 'the sample holds a NUL character or an unpaired surrogate, which can not be stored',
+});
 const SampleName = z.string().trim().min(1).max(120);
 
 export const SampleSummary = z.strictObject({
