@@ -63,7 +63,9 @@ export function buildApp(deps: AppDeps) {
     loggerInstance: deps.logger,
     bodyLimit: BODY_LIMIT_BYTES,
     // A malformed URL is refused before routing and skips setErrorHandler; keep the one shape.
-    frameworkErrors: sendError,
+    frameworkErrors: (err, req, reply) => {
+      void sendError(err, req, reply);
+    },
   }).withTypeProvider<ZodTypeProvider>();
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
