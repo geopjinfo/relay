@@ -11190,3 +11190,13 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Not started, for the diff budget: an org invite whose named workspace was archived before acceptance (needs a new migration redefining `relay_accept_org_invite`), subject erasure past a fully held batch (needs an exclude or cursor on `findBySubject`), and the provider key rotation audit (needs prism-lite to return the rotated key's metadata).
 - **Why:** each fix makes a reader see one state, or a writer touch only what it owns, with the smallest change at the layer that had the gap.
 - **Trade-off:** the storage cache now drops a scan's answer more often after a write with no cached total, costing an extra scan at most once per write; a schedule row replaced with the same cron keeps its occurrence, so a hold-back still applies to it.
+
+## D-3527 Subject erasure past held runs and the rotated key in the audit row
+- **Date:** 2026-12-17
+- **Context:** two defects in erasure and key rotation, plus one invite edge case checked against the record (#1621).
+- **Decision:**
+  - `POST /data/erasure` scans again past the runs it could not lock, at most four scans a call, still erasing at most `RELAY_PURGE_BATCH` runs; `findBySubject` takes the ids to skip, and `more` keeps its meaning.
+  - The gateway's rotation reads the key list inside its transaction, before the connection lock is released, and answers with that list instead of a second read afterwards, so the api's `ai_connection_key_rotated` row names the key this rotation added.
+  - Not changed: an invite naming a workspace archived before acceptance still joins the other named workspaces and spends the link, as D-2207's trade-off records; refusing it needs a product call on whether such invites die, a new 409 code and a migration of `relay_accept_org_invite`.
+- **Why:** with a batch of one, or a whole batch held, every erasure call picked the same held run and never reached the rest; and a rotation's answer was read after its lock, so a revoke and a second rotation in between made the audit row name the other key.
+- **Trade-off:** an erasure call can now scan up to four batches of candidates; a held run is still retried by the next call, which reports it in `held` with `more` false once nothing else matches. A rotation's answer is the state at its own commit, so a change that lands right after it shows only on the next list.
