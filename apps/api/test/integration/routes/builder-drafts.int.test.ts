@@ -114,6 +114,18 @@ describe('builder drafts and autosave', () => {
     expect((await fire(prod, 'wf_d_pin')).statusCode).toBe(202);
   });
 
+  it('REQ-314: a draft with a node that has no id yet keeps the layout of the nodes that have one', async () => {
+    expect(
+      (await call(prod, 'POST', '/workflows', { payload: def('wf_d_noid', 'one') })).statusCode,
+    ).toBe(201);
+    const half = { id: 'wf_d_noid', nodes: [{ id: 'say' }, {}, { id: 7 }] };
+    const saved = await saveDraft(prod, 'wf_d_noid', half, '0');
+    expect(saved.statusCode).toBe(200);
+    const layout = ui().nodes;
+    expect(BuilderDraftResponse.parse(JSON.parse(saved.body)).draft?.ui.nodes).toEqual(layout);
+    expect((await readDraft(prod, 'wf_d_noid')).draft?.ui.nodes).toEqual(layout);
+  });
+
   it('REQ-314: a stale revision is 409 revision_conflict, and of two saves of one revision one lands', async () => {
     expect(
       (await call(prod, 'POST', '/workflows', { payload: def('wf_d_rev', 'one') })).statusCode,

@@ -103,12 +103,19 @@ const DraftDefinition = z.record(z.string(), z.unknown());
  */
 export const DRAFT_DEFINITION_MAX_BYTES = 1_048_576;
 const utf8 = new TextEncoder();
-const DraftNodes = z.object({ nodes: z.array(z.object({ id: z.string() })) });
+const DraftNodes = z.object({ nodes: z.array(z.unknown()) });
+const DraftNode = z.object({ id: z.string() });
 
 /** Node ids a half-built draft already names; its layout is filtered to them. */
 function draftNodeIds(definition: unknown): ReadonlySet<string> {
   const parsed = DraftNodes.safeParse(definition);
-  return new Set(parsed.success ? parsed.data.nodes.map((n) => n.id) : []);
+  if (!parsed.success) return new Set();
+  // Node by node, so one node still being typed doesn't hide every other node's layout.
+  const ids = parsed.data.nodes.flatMap((n) => {
+    const node = DraftNode.safeParse(n);
+    return node.success ? [node.data.id] : [];
+  });
+  return new Set(ids);
 }
 
 const definitionSha = (definition: unknown): string =>
