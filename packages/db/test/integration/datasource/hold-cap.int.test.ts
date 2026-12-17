@@ -135,7 +135,8 @@ describe('unit of work hold cap', () => {
       });
       // The rival gives up after the cap, which would let the waiting COMMIT through.
       rivalDone = new Promise((r) => setTimeout(r, 1_000)).then(() => blocker.query('ROLLBACK'));
-      await expect(done).rejects.toThrow();
+      await expect(done).rejects.toBeInstanceOf(HoldCapExceededError);
+      await expect(done).rejects.toMatchObject({ code: 'hold_cap_exceeded' });
       const rows = await db.pool.query(`SELECT 1 FROM hold_cap_deferred`);
       expect(rows.rowCount).toBe(0);
     } finally {
