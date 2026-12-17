@@ -12,6 +12,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - The two-step guide ends on Done when two-step was turned on in another tab, instead of repeating the refusal (REQ-799, D-3493, #1623).
 - A webhook edit that keeps its event types leaves them out of the request, so a description-only edit works after a subscribed event's flag is turned off (REQ-467, D-3493, #1623).
 - The workflow overview's Trigger panel says failure routing starts an `on_failure` workflow and names a signed webhook's signature, with no example request the api would refuse (REQ-250, D-3493, #1623).
+- On the landing and demo pages, the Reduce motion setting now also stops the demo clip frames, the button press scale and the integrations strip's one-row layout and Pause button; the cursor stops blinking within five seconds, gallery cards fit a 320px screen, and forced colours show only the real run-clock value (REQ-399, REQ-394, D-3515, #1626).
+- TrustDesk answers a malformed URL such as `/tickets/%ZZ` with a 400 in its `error.code` envelope instead of Fastify's plain error (REQ-540, D-3515, #1626).
+- The TrustDesk draft check counts a figure stated only in a cited chunk's heading as grounded, and a fenced example before a knowledge-base document's first section no longer sets its title or version or loses its `#` and `Version:` lines (REQ-543, REQ-542, D-3515, #1626).
 - At the org's member limit, an admin can still invite someone who is already in another of the org's workspaces; only an invite that would add a seat is refused (REQ-752, D-3526, #1621).
 - Console error reports are held to 10 in any 60 seconds rather than per fixed minute, so they can't take nearly twice their share of the api's error reporting budget (REQ-474, D-3526, #1621).
 - `GET /approvals/{approvalId}/votes` no longer returns an approver's form answer without the vote it was committed with (REQ-287, D-3526, #1621).

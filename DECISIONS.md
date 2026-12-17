@@ -11603,3 +11603,17 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Not changed: the privacy notice still lists export and account deletion as planned, since REQ-784 pins that wording and moving them needs a new notice version and an operator decision on the hosted trial. The two `prism:verify` accounting items (a burst across a database minute, and a repeat run inside the 30 s pad) were not started in this change.
 - **Why:** each fix uses the path the code already had (the DNT skip rule, `withSiteChrome`'s callbacks, the "never reported" branch), so behaviour elsewhere is unchanged.
 - **Trade-off:** the counters read the preference every frame while counting (420 ms at most), and the hero host gains a `watchMotion` member that test hosts must supply.
+
+## D-3515 Landing motion gates, TrustDesk URL errors, heading grounding and fenced KB examples
+- **Date:** 2026-12-17
+- **Context:** the landing page's Reduce setting missed the demo clip frames, the CTA press scale and the integrations strip's layout; the cursor blinked for 5.5 s; gallery cards overflowed a 320px screen; the forced-colours rule lost to the motion-ready clock rule. TrustDesk answered a malformed URL in Fastify's shape, grounded draft figures only in chunk bodies, and read fenced examples as KB metadata.
+- **Decision:**
+  - Clip frames and the `.btn-link:active` scale sit behind `:root:not([data-motion='reduce'])` inside the no-preference query; the press keeps a background change.
+  - The marquee's one-row layout, duplicate row and Pause button move into the same gate as its animation, so the list wraps again when motion stops.
+  - The forced-colours rule adds a `:root.motion-ready` selector of equal weight, later in the file.
+  - TrustDesk passes its error handler as `frameworkErrors` too, so a bad URL is a 400 `invalid_request` with the fixed shell message.
+  - `chunkTexts` returns heading and text, matching REQ-542's chunk; grounding stays limited to cited, retrieved chunks.
+  - One `fencedLines` helper marks fenced lines for both the KB header parser and the chunker.
+  - Not changed: the `RELAY_SEED_DEMO` comment cited for showcase seeding already says `showcase` (`apps/worker/src/config.ts`, `migrate-and-seed.ts`); a same-source reseed that moves an order to another customer while keeping an omitted ticket is deferred (refuse or prune is a product choice); the guard's subject/body boundary during cleaning is not started.
+- **Why:** each fix applies an existing rule (both motion switches, the one error shape, REQ-542's chunk definition) to the path that missed it.
+- **Trade-off:** a figure in a heading now grounds any cited draft, which is what retrieval already ranked it for.
