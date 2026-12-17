@@ -66,6 +66,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Taking every workspace from someone who had only a workspace role, on Organization members, now keeps them in the org as a member, instead of removing them with no Undo and answering 404 (REQ-733, D-3496, #1624; migration 0229).
 - A 168-hour support grant no longer fails when its week crosses the start of daylight saving time in the database's time zone (REQ-781, D-3496, #1624; migration 0229).
 - A verify or reset link requested while the account is being deleted is no longer issued and emailed after the deletion succeeds (REQ-726, D-3496, #1624).
+- The api and worker images upgrade `login.defs` and `passwd` over the pinned Node base, which carries shadow-utils CVE-2026-150246 (fixed in 1:4.17.5-0+deb13u1), so the image scan is clear again (REQ-271, D-3525, no issue).
 
 ## [v2.0.3] - 2026-12-17
 

@@ -10907,3 +10907,11 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Not changed: 0176's in-transaction VALIDATE has already run on every install and scans an empty table on a new one, so a later migration can't change it; the org usage split's per-workspace subqueries (0192, 0225) stay, as regrouping them means redefining the whole usage function for a small saving.
 - **Why:** each fix reads what the plan schema and the api already allow, and the shipped migrations stay untouched.
 - **Trade-off:** the support grant constraint is re-checked under `support_grants`' exclusive lock in the same migration, acceptable for a table of one row per grant; an org with an off-shape AI limit now takes the hold lock before being answered unreadable.
+
+## D-3525 The runtime images also move shadow-utils past CVE-2026-150246
+- **Date:** 2026-12-17
+- **Context:** the image scan (REQ-271) now reports CVE-2026-150246 (HIGH) in `login.defs` and `passwd` of the pinned `node:26.15.x-slim` base, fixed in Debian 1:4.17.5-0+deb13u1. Every gate that builds the api and worker images fails until it moves.
+- **Decision:** the existing D-1965 apt step upgrades `login.defs passwd` alongside `libc6 libc-bin`, with the same proxy and CA handling and the same single step; the Dockerfile test pins the package list.
+- **Why:** the same targeted upgrade D-1965 used keeps the base digest pinned and changes only the patched packages.
+- **Trade-off:** the step now has two reasons to exist; its TODO names both versions to wait for before dropping it.
+

@@ -416,7 +416,10 @@ describe('MCP client (REQ-470)', () => {
       stream?.end(`event: message\ndata: ${message}\n\n`);
       return true;
     };
-    const tools = await listMcpTools({ url }, opts({ timeoutMs: 1_500, maxResponseBytes: 8 * 1024 }));
+    const tools = await listMcpTools(
+      { url },
+      opts({ timeoutMs: 1_500, maxResponseBytes: 8 * 1024 }),
+    );
     expect(seen.map((s) => s.method)).toContain('GET');
     expect(tools.map((t) => t.name)).toEqual(['one']);
   });
