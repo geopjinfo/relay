@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-17 -->
+<!-- doc: vetted 2026-12-18 -->
 # Decisions
 
 Short entries, newest last. Larger choices get an ADR in `docs/adr/` and a one-line entry here. An entry is never edited after it's accepted. Supersede it with a new one.
@@ -11490,3 +11490,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Not reproduced: `PRISM_SWEEP_MS` and `PRISM_ATTEMPT_TIMEOUT_MS` are already bounded to 2147483647 (`MAX_TIMER_MS`).
 - **Why:** each fix keeps the existing failover, replay and grant shapes and changes only the value or step that was wrong.
 - **Trade-off:** a provider that ends a stream with `data: [DONE]` and no blank line now fails the stream; existing semantic cache rows stop matching once and refill under the new model name; a step key over 200 characters loses replay instead of being refused.
+
+## D-3600 Docs catch up with what shipped before v2.0.4
+- **Date:** 2026-12-17
+- **Context:** the runbook's multi-mode section still listed org export and import, the operator, the console switcher, plan enforcement and the worker's restrictive policies as planned or in review, though each REQ is done. CAPACITY.md, the threat model and the ASVS report's multi-mode findings said the same, and the runbook had no section on the sign-up Turnstile check that the hosted install now runs.
+- **Decision:** rewrite those runbook passages to describe what is on `main`, add a "Sign-up bot check" runbook section, add E-035 to E-037 to CAPACITY.md's per-tenant table, and move each threat-model row whose REQs are all done from Planned (or Partial) to Built, naming its tests. The ASVS report keeps its verdicts at `afb2fa84e` and gains a note naming the REQs that have since shipped for V2.3.2, V6.3.2 and V7.4.5.
+- **Why:** an assessment records what was checked at one commit, so re-grading it from the docs would claim a check nobody ran; the threat model's own rule moves a row to Built when its REQ merges, which had been skipped.
+- **Trade-off:** the three ASVS rows read as open until the next assessment re-checks them.
