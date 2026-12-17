@@ -664,6 +664,13 @@ describe('v2 workflow detail (signed in)', () => {
       expect(screen.queryByRole('alertdialog')).toBeNull();
     });
     expect(paths(calls).some((p) => p.startsWith('POST'))).toBe(false);
+    // The status line says why nothing happened, and focus lands on the section, not the body.
+    expect(
+      await screen.findByText("Nothing was sent: the version history couldn't be read again."),
+    ).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Versions' })).toHaveFocus();
+    });
   });
 
   it('REQ-250: the signed-in detail has no axe violations', async () => {

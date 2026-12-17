@@ -11049,7 +11049,7 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Date:** 2026-12-17
 - **Context:** a batch of minor console defects: a version confirm could still act on a stale history, rollback text claimed the old number served, a run's comparison link fell back to a default pair past the first history page, template fields stayed editable while a preview loaded, run error copy over-claimed what was spent, sent or cancelled and counted the workflow cap as steps run, a poll during Play could speak 100 ms before the next tick, and Keep's layout save dropped draft-only step names.
 - **Decision:**
-  - The version confirm closes without sending when the history is stale at the moment of confirming.
+  - The version confirm closes without sending when the history is stale at the moment of confirming, says so in the Versions status line and puts focus on the Versions heading, since its opener is disabled by then.
   - Rollback and its undo say the version's definition is published again; the rollback reply carries no version number to name the new one.
   - A linked comparison's versions join the pickers even when not on a loaded history page; one that doesn't exist shows the diff route's error rather than a silent default.
   - Template id and name are read-only while the preview request is out.

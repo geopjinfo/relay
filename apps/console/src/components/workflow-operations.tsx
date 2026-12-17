@@ -281,6 +281,7 @@ export function WorkflowOperations(props: {
   const [pending, setPending] = useState<Pending | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const focusHeading = useRef(false);
 
   const first = versions.data?.pages[0];
   // A history whose last read failed may show a draft that's already published, so Publish and
@@ -331,7 +332,10 @@ export function WorkflowOperations(props: {
     if (pending === null) return;
     // The history went stale while the confirm was open: it may no longer describe what serves.
     if (stale) {
+      // Its opener is disabled now, so focus goes to the section whose status line says why.
+      focusHeading.current = true;
       setPending(null);
+      setOutcome("Nothing was sent: the version history couldn't be read again.");
       return;
     }
     const sent = pending.action;
@@ -476,6 +480,11 @@ export function WorkflowOperations(props: {
           setPending(null);
         }}
         onConfirm={confirm}
+        focusAfter={() => {
+          const toHeading = focusHeading.current;
+          focusHeading.current = false;
+          return toHeading ? heading.current : null;
+        }}
       />
     </>
   );

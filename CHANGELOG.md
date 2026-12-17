@@ -6,7 +6,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ## [Unreleased]
 
 ### Fixed
-- The workflow page no longer publishes or rolls back from a confirm left open while the version history failed to read again, and a rollback now says the old version's definition is published again rather than that its number serves (REQ-250, D-3485, #1623).
+- The workflow page no longer publishes or rolls back from a confirm left open while the version history failed to read again, and says so in its status line, and a rollback now says the old version's definition is published again rather than that its number serves (REQ-250, D-3485, #1623).
 - A run's link comparing its version with the serving one opens that comparison even when the older version is beyond the first page of history, instead of showing an unrelated default pair (REQ-374, D-3485, #1623).
 - Save as template keeps the template id and name fixed while the preview loads, so the save sends what was previewed instead of being refused as stale (REQ-345, D-3485, #1623).
 - The run error hero counts the steps a run executed and says when the workers' ceiling, not the workflow's cap, stopped it, without advising a higher workflow cap; budget, plan, model allowlist, blocked destination, email transport, secret and connection refusals speak only for the failed attempt; a timed-out child call no longer says the child was cancelled; and an error code such as `constructor` shows the unknown-code explanation (REQ-308, D-3485, #1623).
