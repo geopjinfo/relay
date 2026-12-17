@@ -11175,3 +11175,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Deferred: Slack button values and simulator node ids keep their 200-character caps. Slack limits a button value to 2,000 characters, so it can't take every id, and the graded OpenAPI document pins `stop_after`'s `maxLength`; matching them means capping node ids at publish, a product decision.
 - **Why:** each schema now refuses at validation what storage or a later step would otherwise turn into a 500, a stuck waitpoint or silently changed data.
 - **Trade-off:** a sample or wait payload more than 64 levels deep that Postgres could store is now refused; the webhook delivery filter keeps its own 100-character `workflow_id` cap for now.
+
+## D-3550 v2.0.3 is cut after the backlog fixes and the base image patch
+- **Date:** 2026-12-17
+- **Context:** after the first v2.0.3 cut (`4fd3f55e`, D-3462), the review backlog fixes and the shadow-utils upgrade for CVE-2026-150246 landed on main. The nightly image scan of the first cut failed on that CVE.
+- **Decision:** v2.0.3 is cut again at `a753fc8c`, with the backlog entries moved from [Unreleased] into the v2.0.3 section (`f8c3cf56`). The proof follows D-3462's split on the new commits: gate and `req:coverage --strict` on `a753fc8c`, the test proofs and the ignores-key drill on `f8c3cf56`. The first cut is never tagged.
+- **Why:** the tagged images then pass `scan:images` and carry the fixes already reviewed and merged, rather than shipping a known HIGH finding in the release.
+- **Trade-off:** the v2.0.3 section is larger than the reviewed set D-3462 started from; each entry still names its own issue and decision.
