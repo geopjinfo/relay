@@ -1,8 +1,8 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 // REQ-803, D-3622: a release is tagged only after the whole suite and the graded gate pass on the
@@ -47,7 +47,8 @@ describe('cut-release workflow (REQ-803)', () => {
   });
 
   it('REQ-803: only the tag job can write, and it tags the tested commit and publishes the notes', () => {
-    for (const name of ['verify', 'gate']) expect(job(name)['permissions']).toBeUndefined();
+    for (const name of ['verify', 'suite', 'gate'])
+      expect(job(name)['permissions']).toBeUndefined();
     expect(job('tag')['permissions']).toEqual({ contents: 'write' });
     const tag = steps('tag').map(run).join('\n');
     expect(tag).toContain('git tag -a "${VERSION}" -m "Relay ${VERSION}" "${GITHUB_SHA}"');
@@ -56,7 +57,8 @@ describe('cut-release workflow (REQ-803)', () => {
       'gh release create "${VERSION}" --verify-tag --title "${VERSION}" --notes-file notes.md',
     );
     // The version reaches scripts through env, never pasted into them.
-    expect(text('.github/workflows/cut-release.yml')).not.toMatch(/run:[^\n]*\$\{\{ inputs\./);
+    for (const name of Object.keys(jobs))
+      for (const s of steps(name)) expect(run(s)).not.toContain('${{');
   });
 
   it('REQ-803: the images come from release.yml for that tag, with only the rights it signs with', () => {
@@ -75,6 +77,9 @@ describe('cut-release workflow (REQ-803)', () => {
 
   describe('verify step', () => {
     const dir = mkdtempSync(join(tmpdir(), 'relay-cut-release-'));
+    afterAll(() => {
+      rmSync(dir, { recursive: true, force: true });
+    });
     const git = (...args: string[]) =>
       execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
         cwd: dir,
@@ -111,7 +116,73 @@ describe('cut-release workflow (REQ-803)', () => {
     it('REQ-803: a dot in the version is not a wildcard', () => {
       writeFileSync(join(dir, 'CHANGELOG.md'), '## [v2x1x0] - 2026-12-18\n');
       expect(verify('v2.1.0').status).toBe(1);
-      rmSync(dir, { recursive: true, force: true });
+    });
+  });
+
+  describe('tag step', () => {
+    const tagScript = run(steps('tag').find((s) => run(s).includes('git tag -a')));
+    const root = mkdtempSync(join(tmpdir(), 'relay-cut-tag-'));
+    afterAll(() => {
+      rmSync(root, { recursive: true, force: true });
+    });
+    const sh = (cwd: string, ...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+        cwd,
+        encoding: 'utf8',
+      }).trim();
+    execFileSync('git', ['init', '-q', '--bare', join(root, 'remote.git')]);
+    const work = join(root, 'work');
+    execFileSync('git', ['clone', '-q', join(root, 'remote.git'), work], { stdio: 'ignore' });
+    sh(work, 'commit', '-q', '--allow-empty', '-m', 'one');
+    const first = sh(work, 'rev-parse', 'HEAD');
+    sh(work, 'commit', '-q', '--allow-empty', '-m', 'two');
+    const second = sh(work, 'rev-parse', 'HEAD');
+    sh(work, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
+    // gh stub: logs each call; `release view` succeeds once a release was "created".
+    const bin = join(root, 'bin');
+    mkdirSync(bin);
+    const log = join(root, 'gh.log');
+    writeFileSync(
+      join(bin, 'gh'),
+      `#!/usr/bin/env bash\necho "gh $*" >> "${log}"\n[[ "$1 $2" == "release view" ]] && { grep -q "release create $3 " "${log}"; exit; }\nexit 0\n`,
+    );
+    chmodSync(join(bin, 'gh'), 0o755);
+    const tag = (version: string, sha: string) =>
+      spawnSync('bash', ['-e', '-c', tagScript], {
+        cwd: work,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          VERSION: version,
+          GITHUB_SHA: sha,
+          PATH: `${bin}:${process.env['PATH'] ?? ''}`,
+        },
+      });
+    const remoteTag = (version: string) =>
+      sh(work, 'ls-remote', 'origin', `refs/tags/${version}^{}`).split('\t')[0];
+    const calls = () => readFileSync(log, 'utf8');
+
+    it('REQ-803: tags the tested commit, publishes the release, and a re-run keeps both', () => {
+      writeFileSync(log, '');
+      expect(tag('v3.0.0', second).status).toBe(0);
+      expect(remoteTag('v3.0.0')).toBe(second);
+      expect(calls()).toContain(
+        'gh release create v3.0.0 --verify-tag --title v3.0.0 --notes-file notes.md\n',
+      );
+      expect(tag('v3.0.0', second).status).toBe(0);
+      expect(calls().match(/release create/g)).toHaveLength(1);
+    });
+
+    it('REQ-803: a pre-release version is published as a pre-release', () => {
+      writeFileSync(log, '');
+      expect(tag('v3.1.0-rc.1', second).status).toBe(0);
+      expect(calls()).toContain('--notes-file notes.md --prerelease');
+    });
+
+    it('REQ-803: refuses when the tag already points at another commit', () => {
+      const r = tag('v3.0.0', first);
+      expect(r.status).toBe(1);
+      expect(r.stdout + r.stderr).toContain(`v3.0.0 already points at ${second}`);
     });
   });
 });

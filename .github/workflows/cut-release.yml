@@ -15,7 +15,8 @@ on:
 permissions:
   contents: read
 
-# One release at a time, and never cancelled half-way through tagging.
+# One release at a time, never cancelled half-way through tagging. GitHub keeps one waiting run
+# per group, so a third start drops the second while it is still queued.
 concurrency:
   group: cut-release
   cancel-in-progress: false
@@ -92,13 +93,23 @@ jobs:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: release-notes
+      # Safe to re-run with "Re-run failed jobs": a tag already at this commit and a release already
+      # published are kept. A tag at any other commit fails the job.
       - name: Tag the tested commit and publish the release
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "${VERSION}" -m "Relay ${VERSION}" "${GITHUB_SHA}"
-          git push origin "refs/tags/${VERSION}"
-          gh release create "${VERSION}" --verify-tag --title "${VERSION}" --notes-file notes.md
+          remote=$(git ls-remote origin "refs/tags/${VERSION}^{}" | cut -f1)
+          if [[ -z "$remote" ]]; then
+            git tag -a "${VERSION}" -m "Relay ${VERSION}" "${GITHUB_SHA}"
+            git push origin "refs/tags/${VERSION}"
+          elif [[ "$remote" != "${GITHUB_SHA}" ]]; then
+            echo "::error::${VERSION} already points at ${remote}"; exit 1
+          fi
+          pre=()
+          [[ "${VERSION}" == *-* ]] && pre=(--prerelease)
+          gh release view "${VERSION}" >/dev/null 2>&1 \
+            || gh release create "${VERSION}" --verify-tag --title "${VERSION}" --notes-file notes.md "${pre[@]}"
 
   images:
     needs: tag

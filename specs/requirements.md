@@ -6915,4 +6915,4 @@ Decision D-3621. A pull request waits only for the tests its change can reach; t
 Decision D-3622. A tag means the whole suite and the graded gate passed on that commit, and nobody has to remember the steps.
 - `cut-release.yml` starts only by hand on main with a version. It refuses a version that isn't `vMAJOR.MINOR.PATCH[-pre]`, is already tagged, or has no `## [version]` heading in `CHANGELOG.md`.
 - It runs the whole of `ci.yml` and `pnpm gate:graded` with its live drills on that commit. Only when both pass does it create the annotated tag at that commit, publish the GitHub release with that version's CHANGELOG section and the gate's drill lines (`scripts/release-notes.mjs --version`), and call `release.yml` to push the signed images for the tag.
-- Only the tag job can write to the repository; the version reaches scripts through env. Runs never cancel each other.
+- A version with a pre-release part is published as a pre-release. Only the tag job can write to the repository; the version reaches scripts through env. A running release is never cancelled, and re-running its failed jobs keeps a tag and release already made at that commit.
