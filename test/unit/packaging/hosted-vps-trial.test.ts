@@ -788,30 +788,74 @@ describe('REQ-486: the trial-images workflow (D-1845)', () => {
   const workflow = read('.github/workflows/trial-images.yml');
   const script = read('deploy/hosted-trial/vps/deploy.sh');
 
+  // Since REQ-804 the build follows ci.yml's main-push run, so "every path" means ci.yml's push
+  // filter lets each image path through.
   it('REQ-486: rebuilds on main for every path deploy.sh treats as part of the images', () => {
-    const paths = [...workflow.matchAll(/^ {6}- "([^"]+)"$/gm)].map((m) =>
-      (m[1] ?? '').replace(/\/\*\*$/, ''),
-    );
     const listed = /IMAGE_PATHS=\(([^)]*)\)/.exec(script)?.[1] ?? '';
     const ours = listed
       .split(/\s+/)
       .filter(Boolean)
       .map((p) => p.replace(/^'|'$/g, ''));
-    expect(paths.sort()).toEqual(ours.sort());
-    expect(workflow).toMatch(/^ {4}branches: \[main\]$/m);
+    expect(ours).toContain('THIRD_PARTY_NOTICES.md');
+    const ci = read('.github/workflows/ci.yml');
+    const push = /\n {2}push:\n {4}branches: \[main\]\n {4}paths:\n((?: {6}- "[^"]+"\n)+)/.exec(ci);
+    const filter = [...(push?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1] ?? '');
+    // GitHub applies the patterns in order; the last one that matches decides.
+    const glob = (g: string) =>
+      new RegExp(
+        `^${g
+          .replace(/\./g, '\\.')
+          .replace(/\*\*\//g, '(.*/)?')
+          .replace(/\*\*/g, '.*')
+          .replace(/(?<!\.)\*/g, '[^/]*')}$`,
+      );
+    const runs = (file: string) =>
+      filter.reduce<boolean>(
+        (hit, p) =>
+          p.startsWith('!')
+            ? glob(p.slice(1)).test(file)
+              ? false
+              : hit
+            : glob(p).test(file) || hit,
+        false,
+      );
+    for (const p of ours) {
+      const file = p.includes('.') && !p.includes('*') ? p : `${p.replace('*', 'x')}/x.ts`;
+      expect(runs(file), p).toBe(true);
+    }
+    expect(runs('docs/RUNBOOK.md')).toBe(false);
+    expect(workflow).toMatch(
+      /workflow_run:\n {4}workflows: \[ci\]\n {4}types: \[completed\]\n {4}branches: \[main\]/,
+    );
     expect(workflow).toMatch(/^ {2}workflow_dispatch:$/m);
+  });
+
+  it('REQ-804: builds only a main push whose full ci.yml run passed in this repository, at the commit it tested', () => {
+    expect(workflow).toContain("github.event.workflow_run.conclusion == 'success'");
+    expect(workflow).toContain("github.event.workflow_run.event == 'push'");
+    expect(workflow).toContain(
+      'github.event.workflow_run.head_repository.full_name == github.repository',
+    );
+    expect(workflow).toContain('SHA: ${{ github.event.workflow_run.head_sha || github.sha }}');
+    expect(workflow).toContain('ref: ${{ env.SHA }}');
+    expect(workflow).not.toMatch(/sha-\$\{\{ github\.sha \}\}|revision=\$\{\{ github\.sha/);
+    // A manual run builds sha- tags only; `trial` moves for a tested main commit alone.
+    expect(workflow).toMatch(/trial-tag:[\s\S]*if: github\.event_name == 'workflow_run'/);
+    expect(workflow).toMatch(
+      /trial-tag:[\s\S]*SHA: \$\{\{ github\.event\.workflow_run\.head_sha \}\}/,
+    );
   });
 
   it('REQ-486: pushes amd64 images by commit, pins every action, and moves trial only after all are pushed', () => {
     for (const m of workflow.matchAll(/uses: (\S+)/g)) expect(m[1], m[1]).toMatch(/@[0-9a-f]{40}$/);
     expect(workflow).toContain('platforms: linux/amd64');
-    expect(workflow).toContain('tags: ${{ env.IMAGE }}:sha-${{ github.sha }}');
+    expect(workflow).toContain('tags: ${{ env.IMAGE }}:sha-${{ env.SHA }}');
     // Prism-lite since the add-ons (REQ-653, D-1974).
     expect(workflow).toMatch(/app: \[api, worker, chaos, site, prism-lite\]/);
     expect(workflow).toMatch(/trial-tag:\n {4}needs: images/);
     // One run per ref at a time; only main moves trial, and the api, which deploy.sh reads, last.
     expect(workflow).toContain('group: trial-images-${{ github.ref }}\n  cancel-in-progress: true');
-    expect(workflow).toMatch(/trial-tag:[\s\S]*if: github\.ref == 'refs\/heads\/main'/);
+    expect(workflow).toMatch(/trial-tag:[\s\S]*if: github\.event_name == 'workflow_run'/);
     expect(workflow).toContain('apps="${apps} api"');
     expect(workflow).toMatch(/^permissions:\n {2}contents: read$/m);
     // Only the GITHUB_TOKEN: no stored secret reaches this workflow.

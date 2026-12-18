@@ -389,7 +389,14 @@ describe('test tiers (REQ-802, D-3621)', () => {
       'workflow_dispatch',
     ]);
     expect(record(on['push'])['branches']).toEqual(['main']);
-    expect(record(on['push'])['paths-ignore']).toEqual(record(on['pull_request'])['paths-ignore']);
+    expect(record(on['pull_request'])['paths-ignore']).toEqual(['**/*.md', 'docs/**']);
+    // Main pushes skip the same docs, but a notices change still rebuilds trial images (REQ-804).
+    expect(record(on['push'])['paths']).toEqual([
+      '**',
+      '!**/*.md',
+      '!docs/**',
+      'THIRD_PARTY_NOTICES.md',
+    ]);
   });
 
   it('REQ-802: only a pull request asks ci-scope.mjs; every other event runs the whole suite', () => {

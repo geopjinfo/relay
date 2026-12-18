@@ -19,8 +19,8 @@
 set -euo pipefail
 
 PROJECT=relay-trial
-# What the images hold, as the trial-images workflow's paths list; a change here since the
-# images' commit means they are stale for this checkout.
+# What the images hold; a main push to any of them runs ci.yml and then the trial-images build. A
+# change here since the images' commit means they are stale for this checkout.
 IMAGE_PATHS=(apps packages templates pack package.json pnpm-lock.yaml pnpm-workspace.yaml
   'tsconfig*.json' LICENSE NOTICE THIRD_PARTY_NOTICES.md .npmrc .dockerignore compose.yaml
   compose.demo.yaml deploy/hosted-trial .github/workflows/trial-images.yml)
