@@ -1,7 +1,7 @@
 // Which tests a pull request's CI run needs (D-3621). Prints GitHub step outputs:
-//   full=true|false     the whole suite with the coverage floor, as main, nightly and releases run
-//   projects=<args>     for a fast run: every unit project plus int and e2e of the changed
-//                       workspaces and the workspaces that depend on them
+//   full=true|false     the whole suite with the coverage floor, as main pushes and nightly run
+//   projects=<args>     for a fast run: every unit project, the root int, e2e and adversarial
+//                       projects, and int and e2e of the changed workspaces and their dependents
 //   browser=true|false  whether the console's browser tests run
 //   reason=<text>       why the run is full, for the log
 // Usage: node scripts/ci-scope.mjs <base-ref>   (changed files are base...HEAD)
@@ -13,9 +13,10 @@ import { pathToFileURL } from 'node:url';
 export const FULL_PATHS = [
   /^packages\/(engine|db)\//,
   /^apps\/worker\//,
-  /approval|idempot|webhook|secret|lease|migration/i,
+  /approval|idempot|webhook|secret|\blease|migration/i,
   /^test\/(harness|integration|e2e|adversarial|drills)\//,
-  /^pack\//,
+  /^(pack|deploy|ops|examples)\//,
+  /^compose[^/]*\.yaml$/,
   /^\.github\/workflows\//,
   /^scripts\/(ci-|gate-)/,
   /^(vitest\.config\.ts|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.node-version)$/,
@@ -71,8 +72,13 @@ export function scope(files, workspaces) {
   }
   const dirs = affected(files, workspaces);
   const byDir = new Map(workspaces.map((w) => [w.dir, w.project]));
+  // The root int, e2e and adversarial tests cross apps (SSRF guard, refund approval, chat
+  // gateway), so no workspace list can say which of them a change reaches. They're small.
   const projects = [
     '*:unit',
+    'root:int',
+    'root:e2e',
+    'root:adversarial',
     ...dirs.flatMap((d) => [`${byDir.get(d)}:int`, `${byDir.get(d)}:e2e`]),
   ];
   const browser =
@@ -88,7 +94,7 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
     console.error('usage: node scripts/ci-scope.mjs <base-ref>');
     process.exit(2);
   }
-  const files = execFileSync('git', ['diff', '--name-only', `${base}...HEAD`], {
+  const files = execFileSync('git', ['diff', '--name-only', '--no-renames', `${base}...HEAD`], {
     encoding: 'utf8',
   })
     .split('\n')

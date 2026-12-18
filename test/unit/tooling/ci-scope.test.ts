@@ -1,7 +1,15 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { affected, readWorkspaces, scope } from '../../../scripts/ci-scope.mjs';
 
 // REQ-802, D-3621: a pull request runs the tests its change can reach; the core gets everything.
+
+const ROOT = ['root:int', 'root:e2e', 'root:adversarial'];
+const repo = fileURLToPath(new URL('../../../', import.meta.url));
 
 const ws = [
   { dir: 'packages/contract', name: '@relay/contract', project: 'contract', deps: [] },
@@ -20,7 +28,7 @@ describe('ci-scope', () => {
   it('REQ-802: a console-only change runs every unit project, the console int and e2e projects, and the browser tests', () => {
     expect(scope(['apps/console/src/routes/runs.tsx'], ws)).toEqual({
       full: false,
-      projects: ['*:unit', 'console:int', 'console:e2e'],
+      projects: ['*:unit', ...ROOT, 'console:int', 'console:e2e'],
       browser: true,
       reason: '',
     });
@@ -45,10 +53,10 @@ describe('ci-scope', () => {
     expect(scope(['packages/clients/src/http.ts'], ws).browser).toBe(true);
   });
 
-  it('REQ-802: a docs or root unit-test change runs only the unit projects', () => {
+  it('REQ-802: a docs or root unit-test change runs only the unit projects and the small cross-app root projects', () => {
     expect(scope(['docs/RUNBOOK.md', 'test/unit/tooling/x.test.ts'], ws)).toEqual({
       full: false,
-      projects: ['*:unit'],
+      projects: ['*:unit', ...ROOT],
       browser: false,
       reason: '',
     });
@@ -66,6 +74,11 @@ describe('ci-scope', () => {
     'test/e2e/kill.e2e.test.ts',
     'test/adversarial/injection.test.ts',
     'pack/docs/API_CONTRACT.md',
+    'deploy/hosted-trial/vps/deploy.sh',
+    'ops/prometheus/rules.yml',
+    'examples/support-triage/workflow.json',
+    'compose.multi.yaml',
+    'packages/db/src/repositories/lease-repository.ts',
     '.github/workflows/ci.yml',
     'scripts/ci-scope.mjs',
     'scripts/gate-drills.mjs',
@@ -79,10 +92,61 @@ describe('ci-scope', () => {
     expect(s.reason).toBe(`${file} changed`);
   });
 
-  it('REQ-802: every workspace in the repo maps to the Vitest project its directory names', () => {
-    const real = readWorkspaces();
-    expect(real.length).toBeGreaterThan(5);
-    for (const w of real) expect(w.project).toBe(w.dir.split('/')[1]);
-    expect(real.map((w) => w.dir)).toEqual(expect.arrayContaining(['apps/api', 'packages/engine']));
+  it('REQ-802: a release file is not mistaken for a lease change', () => {
+    expect(scope(['scripts/release-notes.mjs'], ws).full).toBe(false);
+  });
+
+  it('REQ-802: every project a fast run names is one vitest.config.ts builds', async () => {
+    const { default: config } = await import('../../../vitest.config.js');
+    const names = new Set(
+      (config({ mode: 'test', command: 'serve' }).test?.projects ?? []).flatMap((p) =>
+        typeof p === 'object' && 'test' in p && p.test.name !== undefined ? [p.test.name] : [],
+      ),
+    );
+    const real = readWorkspaces(repo);
+    const files = real
+      .map((w) => `${w.dir}/src/index.ts`)
+      .filter((f) => !/engine|db|worker/.test(f));
+    const { projects } = scope(files, real);
+    expect(projects.length).toBeGreaterThan(10);
+    for (const p of projects.filter((x) => x !== '*:unit')) expect(names, p).toContain(p);
+  });
+
+  it('REQ-802: the CLI sees the old path of a renamed file, so moving code out of the engine runs everything', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'relay-ci-scope-'));
+    try {
+      const git = (...args: string[]) =>
+        execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+          cwd: dir,
+          encoding: 'utf8',
+        });
+      git('init', '-q', '-b', 'main');
+      mkdirSync(join(dir, 'packages/engine/src'), { recursive: true });
+      mkdirSync(join(dir, 'packages/platform'), { recursive: true });
+      writeFileSync(join(dir, 'packages/engine/src/x.ts'), 'export const x = 1;\n'.repeat(20));
+      git('add', '.');
+      git('commit', '-q', '-m', 'base');
+      git('checkout', '-q', '-b', 'pr');
+      git('mv', 'packages/engine/src/x.ts', 'packages/platform/x.ts');
+      git('commit', '-q', '-m', 'move');
+      const out = execFileSync(process.execPath, [join(repo, 'scripts/ci-scope.mjs'), 'main'], {
+        cwd: dir,
+        encoding: 'utf8',
+      });
+      expect(out).toContain('full=true');
+      expect(out).toContain('reason=packages/engine/src/x.ts changed');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('REQ-802: pnpm ci:local still runs the whole suite under the coverage floor, unscoped', () => {
+    const local = readFileSync(join(repo, 'scripts/ci-local.sh'), 'utf8');
+    expect(local).toMatch(/^for s in .*\btest:coverage\b.*; do/m);
+    expect(local).not.toContain('ci-scope');
+    expect(local).not.toMatch(/--project|--shard/);
+    expect(readFileSync(join(repo, 'package.json'), 'utf8')).toContain(
+      '"test:coverage": "vitest run --coverage.enabled"',
+    );
   });
 });

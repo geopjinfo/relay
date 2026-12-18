@@ -14,7 +14,7 @@ function ciYmlScripts(): string[] {
   return (
     [...read('.github/workflows/ci.yml').matchAll(/^\s*(?:- )?run: pnpm (?:run )?([\w:]+)/gm)]
       .map((m) => m[1] ?? '')
-      // `pnpm exec vitest` is the fast pull-request tier (REQ-802), not a package script.
+      // `pnpm exec` runs a tool (vitest for the fast tier, REQ-802, and playwright), not a script.
       .filter((s) => s !== 'install' && s !== 'exec')
   );
 }
@@ -394,6 +394,7 @@ describe('test tiers (REQ-802, D-3621)', () => {
 
   it('REQ-802: only a pull request asks ci-scope.mjs; every other event runs the whole suite', () => {
     const scope = run(steps('scope').find((s) => s['id'] === 'scope'));
+    expect(scope).toMatch(/^set -o pipefail\n/);
     expect(scope).toContain('if [[ "$EVENT" == pull_request ]]; then');
     expect(scope).toContain('node scripts/ci-scope.mjs "origin/$PR_BASE"');
     expect(scope).toMatch(/else\n\s+printf 'full=true\\nprojects=\\nbrowser=true/);

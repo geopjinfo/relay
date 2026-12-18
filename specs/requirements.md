@@ -6906,7 +6906,7 @@ Decision D-3335. The console's settings landing bridges to REQ-800's admin area 
 
 ### REQ-802 CI test tiers: fast pull requests, full runs where it matters (v2 Should, G5)
 Decision D-3621. A pull request waits only for the tests its change can reach; the durable core and everything that ships still get the whole suite.
-- A pull request runs lint, typecheck, the build, the repo checks, every unit project, and the int and e2e projects of the workspaces it changed plus every workspace that depends on one of them (`scripts/ci-scope.mjs`). The browser tests run only when the console, the site, the api or the browser tests changed.
-- A pull request that touches `packages/engine`, `packages/db`, `apps/worker`, a path naming approvals, idempotency, webhooks, secrets, leases or migrations, the shared test harness, the int, e2e, adversarial or drill tests, the pack, a workflow, the CI scripts, or root config runs the whole suite under the coverage floor, as before.
+- A pull request runs lint, typecheck, the build, the repo checks, every unit project, the root int, e2e and adversarial projects, and the int and e2e projects of the workspaces it changed plus every workspace that depends on one of them (`scripts/ci-scope.mjs`). The browser tests run only when the console, the site, the api or the browser tests changed.
+- A pull request that touches `packages/engine`, `packages/db`, `apps/worker`, a path naming approvals, idempotency, webhooks, secrets, leases or migrations, the shared test harness, the root int, e2e, adversarial or drill tests, the pack, deploy, ops, examples or compose files, a workflow, the CI scripts, or root config runs the whole suite under the coverage floor, as before.
 - A push to main, a manual run, and the nightly drill workflow run the whole suite with the coverage floor and the browser tests; the nightly run also keeps `pnpm gate:graded` with its live drills.
 - `pnpm ci:local` stays the whole suite.

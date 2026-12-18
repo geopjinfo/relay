@@ -2,7 +2,7 @@ name: ci
 
 # Not for docs-only changes; docs still pass the hygiene and vetted-header checks in pnpm ci:local
 # and pre-commit (D-223). A pull request runs the tests its change can reach; a push to main, a
-# manual run and a caller (nightly-drills, cut-release) run the whole suite (D-3621).
+# manual run and a caller (nightly-drills) run the whole suite (D-3621).
 on:
   pull_request:
     paths-ignore:
@@ -47,7 +47,9 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.base_ref }}
+        # pipefail: a crash in the script must fail this job, not pass it with empty outputs.
         run: |
+          set -o pipefail
           if [[ "$EVENT" == pull_request ]]; then
             node scripts/ci-scope.mjs "origin/$PR_BASE" | tee -a "$GITHUB_OUTPUT"
           else
