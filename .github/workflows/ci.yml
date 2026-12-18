@@ -108,12 +108,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Some tests read built output, as they did when the suite ran after the build.
       - run: pnpm build
-      # Floors are checked once on the merged coverage, not per shard.
-      - run: >-
-          pnpm exec vitest run --coverage.enabled --coverage.thresholds.lines=0
-          --coverage.thresholds.statements=0 --coverage.thresholds.functions=0
-          --coverage.thresholds.branches=0 --shard=${{ matrix.shard }}/4
-          --reporter=blob --reporter=default
+      # Same script as ci-local.sh; floors are checked once on the merged coverage, not per shard.
+      - run: pnpm test:coverage --shard=${{ matrix.shard }}/4 --reporter=blob --reporter=default $FLOORS_OFF
+        env:
+          FLOORS_OFF: >-
+            --coverage.thresholds.lines=0 --coverage.thresholds.statements=0
+            --coverage.thresholds.functions=0 --coverage.thresholds.branches=0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -140,7 +140,7 @@ jobs:
           pattern: vitest-blob-*
           path: .vitest/blob
           merge-multiple: true
-      - run: pnpm exec vitest run --merge-reports=.vitest/blob --coverage.enabled
+      - run: pnpm test:coverage --merge-reports=.vitest/blob
 
   # The console in Chromium under its CSP (REQ-203b, D-281), beside the other jobs rather than
   # after them: in one job the suite, the browser install and the browser tests ran past the
