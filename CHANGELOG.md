@@ -13,6 +13,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Pull requests run every unit test plus the integration and end-to-end tests of the packages they change and the packages that depend on them. Changes to the engine, database, worker, approvals, idempotency, webhooks, secrets, leases, migrations, shared test setup, the pack, deploy files, CI or root config still run the whole suite, and so do pushes to main, manual runs and the nightly run (REQ-802, D-3621).
 - Releases are cut by the `cut-release` workflow: started on main with a version, it runs the whole suite and the graded gate with its live drills on that exact commit, and only then tags it, publishes the release notes from that version's CHANGELOG section and pushes the signed images. `scripts/release-notes.mjs` takes `--version` for this (REQ-803, D-3622).
 
+### Fixed
+- Admin > Support access drops a grant from the list when it ends even if the browser's timer fires a moment early; before, the grant could stay listed until the page was reloaded (REQ-781, no issue).
+
 ## [v2.0.4] - 2026-12-18
 
 ### Changed
