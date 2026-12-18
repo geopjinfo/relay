@@ -10,6 +10,7 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ### Changed
 - CI runs the test suite on four runners at once and checks the coverage floor on the merged result, so a PR's checks take about 15 minutes instead of 35 to 45 and no longer hit the 45-minute job limit (D-3620).
+- Pull requests run every unit test plus the integration and end-to-end tests of the packages they change and the packages that depend on them. Changes to the engine, database, worker, approvals, idempotency, webhooks, secrets, shared test setup or CI still run the whole suite, and so do pushes to main, manual runs and the nightly run (REQ-802, D-3621).
 
 ## [v2.0.4] - 2026-12-18
 
