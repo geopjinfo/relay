@@ -5,6 +5,8 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+## [v2.0.4] - 2026-12-18
+
 ### Changed
 - Docs match what ships: the runbook's multi-mode section describes the operator, support access, plan enforcement, the console switcher and the worker's restrictive policies as built, and a new "Sign-up bot check" section covers Turnstile; CAPACITY.md adds the fair-claim and worker-policy numbers (E-035 to E-037); threat-model rows whose REQs are done read Built; the ASVS report notes what shipped after its multi-mode run; the README's hosted-trial and reviewer notes say how to get an account (D-3600).
 - Dependency updates: eslint 10.16.0, globals 17.15.0, playwright 1.65.2, prettier 3.10.2, vite 8.4.1, @fastify/static 11.0.0, OpenTelemetry (auto-instrumentations 0.84.1, core and sdk-trace 3.1.2, sdk-node and OTLP exporter 0.302.0), jose 6.3.0, @dagrejs/dagre 3.1.4, lucide-react 1.88.0, motion 15.0.1, @testing-library/user-event 14.6.14, @vitejs/plugin-react 6.3.1, node-pg-migrate 9.0.1, nodemailer 10.6.3, undici 8.14.1. @xyflow/react stays on 12.12.1: 13 removes `useStore`, `useStoreApi` and `applyNodeChanges`, which the builder canvas uses. CI actions move to checkout 7.0.1, setup-node 7.2.0, pnpm/action-setup 6.1.1, cache 6.1.0, upload-artifact 7.0.2 and gitleaks-action 3.0.0, still pinned by commit.
