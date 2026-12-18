@@ -14,6 +14,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 - Releases are cut by the `cut-release` workflow: started on main with a version, it runs the whole suite and the graded gate with its live drills on that exact commit, and only then tags it, publishes the release notes from that version's CHANGELOG section and pushes the signed images. `scripts/release-notes.mjs` takes `--version` for this (REQ-803, D-3622).
 - Hosted trial images are built only after a main push's full CI run passed, from the commit it tested, and only those builds move the `trial` tag the VPS deploys (REQ-804, D-3623).
 
+### Fixed
+- Admin > Support access drops a grant from the list when it ends even if the browser's timer fires a moment early; before, the grant could stay listed until the page was reloaded (REQ-781, no issue).
+
 ## [v2.0.4] - 2026-12-18
 
 ### Changed
