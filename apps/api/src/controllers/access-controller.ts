@@ -1,7 +1,7 @@
 import type { ErrorBody, SignInOptions, SignupAccepted } from '@relay/contract';
 import type { AccountEmailService } from '../services/account-email-service.js';
 import type { AuthTrail } from '../services/auth-audit.js';
-import { passCaptcha, type CaptchaGate } from '../services/bot-check.js';
+import { passCaptcha, type CaptchaGate } from '../lib/bot-check.js';
 import type { SignupRequest, SignupService } from '../services/signup-service.js';
 import { botCheckRefusal } from './bot-check-refusal.js';
 import { SUCCESS_STATUS, toErrorResult, type HttpResult } from './http-result.js';

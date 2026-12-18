@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createAccessController } from '../../../src/controllers/access-controller.js';
 import { createAuthController } from '../../../src/controllers/auth-controller.js';
 import type { AccountEmailService } from '../../../src/services/account-email-service.js';
-import type { BotCheckVerdict, CaptchaGate } from '../../../src/services/bot-check.js';
+import type { BotCheckVerdict, CaptchaGate } from '../../../src/lib/bot-check.js';
 import type { LoginService } from '../../../src/services/login-service.js';
 
 const request = { ip: '198.51.100.7', userAgent: null, log: pino({ level: 'silent' }) };

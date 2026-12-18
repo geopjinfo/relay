@@ -5,7 +5,7 @@ import {
   createLoginGuard,
   passCaptcha,
   type CaptchaGate,
-} from '../../../src/services/bot-check.js';
+} from '../../../src/lib/bot-check.js';
 
 function fakeBuckets() {
   const counts = new Map<string, number>();

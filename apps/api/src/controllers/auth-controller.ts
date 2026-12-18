@@ -14,7 +14,7 @@ import {
 import type { Logger } from '../observability/logger.js';
 import type { SecurityEventSink } from '../observability/security-events.js';
 import type { AuthTrail } from '../services/auth-audit.js';
-import type { LoginGuard } from '../services/bot-check.js';
+import type { LoginGuard } from '../lib/bot-check.js';
 import { botCheckRefusal } from './bot-check-refusal.js';
 import type { LoginService, SessionDetails } from '../services/login-service.js';
 import { addressBucket } from '../lib/rate-limiter.js';

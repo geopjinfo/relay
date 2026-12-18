@@ -1,6 +1,6 @@
 import type { CaptchaAction } from '@relay/contract';
 import type { RateLimitBuckets } from '@relay/platform';
-import { addressBucket } from '../lib/rate-limiter.js';
+import { addressBucket } from './rate-limiter.js';
 
 /** One form's Turnstile check: a verifier pinned to that form's action (REQ-724, D-3590). */
 export interface CaptchaGate {

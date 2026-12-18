@@ -26,7 +26,7 @@ import {
 } from '@relay/db';
 import type { EventBus } from '@relay/platform';
 import { flagOn } from '@relay/contract';
-import { captchaVerifiers } from './services/bot-check.js';
+import { captchaVerifiers } from './lib/bot-check.js';
 import { intakeHoldRefusal } from './lib/intake-hold-check.js';
 import { githubClient, googleClient } from './adapters/sign-in-clients.js';
 import { loadCatalogs } from '@relay/engine';

@@ -1,5 +1,5 @@
 import type { ErrorBody } from '@relay/contract';
-import type { BotCheckRefusal } from '../services/bot-check.js';
+import type { BotCheckRefusal } from '../lib/bot-check.js';
 import { toErrorResult, type HttpResult } from './http-result.js';
 
 /** The api's answer to a refused bot check, shared by sign-in, reset and resend (D-3591). */

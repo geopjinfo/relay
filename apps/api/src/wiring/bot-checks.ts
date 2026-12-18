@@ -4,7 +4,7 @@ import {
   DEFAULT_LOGIN_CAPTCHA_AFTER,
   type CaptchaGate,
   type LoginGuard,
-} from '../services/bot-check.js';
+} from '../lib/bot-check.js';
 
 export interface BotChecks {
   /** Sign-in's per-address checks (REQ-724, D-3591); absent, the defaults with no cap. */
