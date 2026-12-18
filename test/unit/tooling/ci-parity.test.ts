@@ -389,7 +389,19 @@ describe('test tiers (REQ-802, D-3621)', () => {
       'workflow_dispatch',
     ]);
     expect(record(on['push'])['branches']).toEqual(['main']);
-    expect(record(on['push'])['paths-ignore']).toEqual(record(on['pull_request'])['paths-ignore']);
+    expect(record(on['pull_request'])['paths-ignore']).toEqual(['**/*.md', 'docs/**']);
+    // Main pushes skip the same docs, except Markdown the trial images hold (REQ-804).
+    expect(record(on['push'])['paths']).toEqual([
+      '**',
+      '!**/*.md',
+      '!docs/**',
+      'apps/**',
+      'packages/**',
+      'templates/**',
+      'pack/**',
+      'deploy/hosted-trial/**',
+      'THIRD_PARTY_NOTICES.md',
+    ]);
   });
 
   it('REQ-802: only a pull request asks ci-scope.mjs; every other event runs the whole suite', () => {

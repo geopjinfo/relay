@@ -6916,3 +6916,9 @@ Decision D-3622. A tag means the whole suite and the graded gate passed on that 
 - `cut-release.yml` starts only by hand on main with a version. It refuses a version that isn't `vMAJOR.MINOR.PATCH[-pre]`, is already tagged, or has no `## [version]` heading in `CHANGELOG.md`.
 - It runs the whole of `ci.yml` and `pnpm gate:graded` with its live drills on that commit. Only when both pass does it create the annotated tag at that commit, publish the GitHub release with that version's CHANGELOG section and the gate's drill lines (`scripts/release-notes.mjs --version`), and call `release.yml` to push the signed images for the tag.
 - A version with a pre-release part is published as a pre-release. Only the tag job can write to the repository; the version reaches scripts through env. A running release is never cancelled, and re-running its failed jobs keeps a tag and release already made at that commit.
+
+### REQ-804 The hosted trial runs only images of fully tested commits (v2 Should, G5)
+Decision D-3623. With pull requests on the fast tier (REQ-802), an image built straight from a main push could hold a combination of changes the whole suite never ran on.
+- `trial-images.yml` builds after `ci.yml`'s run on main completes, only when that run passed, was a push or a manual run (never a pull request), and ran in this repository, and it builds the commit that run tested, not main's newer head.
+- Only a tested commit moves the `trial` tag that `deploy.sh up` reads. A build started by hand on main counts as tested when a passing `ci` push or manual run exists for its commit; any other build by hand pushes `sha-` tags only. A `ci` run that can't build never cancels one that can.
+- `ci.yml` runs on a main push to any path `deploy.sh` counts as part of the images, Markdown inside them and the third-party notices included.
