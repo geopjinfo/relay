@@ -6903,3 +6903,10 @@ Decision D-3335. The console's settings landing bridges to REQ-800's admin area 
 - Under System health, an owner or admin in production sees an Ops tools panel linking to the Relay overview and VPS dashboards, logs, traces, alert rules, Alertmanager, both read-only table browsers and the API reference, each opening in a new tab.
 - The panel shows only where the console's origin serves the ops sign-in: it asks `/authelia/api/health` once per visit and shows for a JSON `{"status":"OK"}` only. A 404, any other page, another status or no answer leaves it out. Graded deployments and members who can't see System health don't ask.
 - The console adds no setting or api route for it and links by path from its own origin; the tools keep their own sign-in.
+
+### REQ-802 CI test tiers: fast pull requests, full runs where it matters (v2 Should, G5)
+Decision D-3621. A pull request waits only for the tests its change can reach; the durable core and everything that ships still get the whole suite.
+- A pull request runs lint, typecheck, the build, the repo checks, every unit project, the root int, e2e and adversarial projects, and the int and e2e projects of the workspaces it changed plus every workspace that depends on one of them (`scripts/ci-scope.mjs`). The browser tests run only when the console, the site, the api or the browser tests changed.
+- A pull request that touches `packages/engine`, `packages/db`, `apps/worker`, a path naming approvals, idempotency, webhooks, secrets, leases or migrations, the shared test harness, the root int, e2e, adversarial or drill tests, the pack, deploy, ops, examples or compose files, a workflow, the CI scripts, or root config runs the whole suite under the coverage floor, as before.
+- A push to main, a manual run, and the nightly drill workflow run the whole suite with the coverage floor and the browser tests; the nightly run also keeps `pnpm gate:graded` with its live drills.
+- `pnpm ci:local` stays the whole suite.

@@ -16,7 +16,9 @@ describe.each(workflows)('.github/workflows/$name', ({ text }) => {
   it('REQ-089: every action is pinned to a full commit SHA', () => {
     const uses = [...text.matchAll(/uses:\s*(\S+)/g)].map((m) => m[1] ?? '');
     expect(uses.length).toBeGreaterThan(0);
-    for (const u of uses) expect(u).toMatch(/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/);
+    // A workflow in this repository is called by path at the caller's own commit (REQ-802).
+    for (const u of uses)
+      expect(u).toMatch(/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$|^\.\/\.github\/workflows\/[\w-]+\.yml$/);
   });
 
   it('REQ-089: every job has timeout-minutes', () => {
@@ -28,7 +30,10 @@ describe.each(workflows)('.github/workflows/$name', ({ text }) => {
         .map((j) => text.indexOf(`\n  ${j}:\n`))
         .filter((i) => i > start)
         .sort((a, b) => a - b)[0];
-      expect(text.slice(start, next), id).toMatch(/\n {4}timeout-minutes: \d+\n/);
+      const body = text.slice(start, next);
+      // A reusable-workflow call can't take one; the called jobs carry their own (REQ-802).
+      if (/\n {4}uses: \.\/\.github\/workflows\//.test(body)) continue;
+      expect(body, id).toMatch(/\n {4}timeout-minutes: \d+\n/);
     }
   });
 
