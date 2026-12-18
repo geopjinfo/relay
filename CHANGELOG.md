@@ -8,6 +8,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ### Added
 - Sign-in counts tries per client address as well as per account: with `RELAY_RATE_LIMITS` on (the production default), past 50 in 15 minutes it answers 429, and with Turnstile configured it asks for the check after 3 tries from one address. Password reset and verify-email resend now ask for the Turnstile check every time. New variables `RELAY_LOGIN_ADDRESS_MAX_ATTEMPTS` and `RELAY_LOGIN_CAPTCHA_AFTER`; new error codes `captcha_required` (400) and `captcha_unavailable` (503); migration 0232 (REQ-724, D-3591).
 
+### Fixed
+- Admin > Support access drops a grant from the list when it ends even if the browser's timer fires a moment early; before, the grant could stay listed until the page was reloaded (REQ-781, no issue).
+
 ## [v2.0.4] - 2026-12-18
 
 ### Changed
