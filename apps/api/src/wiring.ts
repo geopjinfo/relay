@@ -269,11 +269,7 @@ import { createOrgInviteService } from './services/org-invite-service.js';
 import { DEFAULT_TERMS_VERSION } from './services/terms-service.js';
 import { createSignupService } from './services/signup-service.js';
 import { createSignupGuard, type SignupGuardDeps } from './services/signup-guard.js';
-import {
-  createLoginGuard,
-  DEFAULT_LOGIN_CAPTCHA_AFTER,
-  type CaptchaGate,
-} from './services/bot-check.js';
+import { accessCaptcha, gateOf, loginGuardOf, type BotChecks } from './wiring/bot-checks.js';
 import { loadDisposableDomains } from './lib/disposable-domains.js';
 import { createAccountController } from './controllers/account-controller.js';
 import { createAccountService } from './services/account-service.js';
@@ -587,7 +583,7 @@ export const READY_PING_TIMEOUT_MS = 1_000;
 /** The worker's env defaults for HTTP_MAX_RETRIES, RETRY_BASE_MS and RETRY_CAP_MS (D-012). */
 const WORKER_RETRY_DEFAULTS = { httpMaxRetries: 5, retryBaseMs: 2_000, retryCapMs: 30_000 };
 
-export interface Wiring extends PersonalOrgSeedWiring {
+export interface Wiring extends PersonalOrgSeedWiring, BotChecks {
   readonly db: Kysely<Database>;
   readonly catalog: Catalog;
   /** Loaded with RELAY_EXT_CATALOG; publish accepts its node types (REQ-207, REQ-497). */
@@ -741,15 +737,6 @@ export interface Wiring extends PersonalOrgSeedWiring {
       readonly verify: SignupCaptcha['verify'];
       readonly failOpen: boolean;
     } | null;
-  };
-  /** Sign-in's per-address checks (REQ-724, D-3591); absent, the defaults with no cap. */
-  readonly loginAddress?: { readonly maxAttempts: number | null; readonly captchaAfter: number };
-  /** The Turnstile verifiers for sign-in, reset and verify resend, each pinned to its action. */
-  readonly botCheck?: {
-    readonly failOpen: boolean;
-    readonly login: CaptchaGate['verify'];
-    readonly passwordReset: CaptchaGate['verify'];
-    readonly resendVerification: CaptchaGate['verify'];
   };
   readonly oidcPolicy?: {
     /** The install's own issuer, kept off the account page's list of links (REQ-726). */
@@ -1942,14 +1929,7 @@ export function wireApi(w: Wiring): WiredApi {
                 ...eventsDep,
                 log: w.logger,
                 roleOf: (userId) => signInRole(sessions, access, userId),
-                loginGuard: createLoginGuard({
-                  buckets: rateLimitBucketsFor(w),
-                  maxAttempts: w.loginAddress?.maxAttempts ?? null,
-                  captchaAfter: w.loginAddress?.captchaAfter ?? DEFAULT_LOGIN_CAPTCHA_AFTER,
-                  ...(w.botCheck === undefined
-                    ? {}
-                    : { captcha: { verify: w.botCheck.login, failOpen: w.botCheck.failOpen } }),
-                }),
+                loginGuard: loginGuardOf(w, rateLimitBucketsFor(w)),
               },
             ),
             {
@@ -2160,9 +2140,7 @@ export function wireApi(w: Wiring): WiredApi {
           guard: createSignupGuard({
             buckets: rateLimitBucketsFor(w),
             disposableDomains: loadDisposableDomains(),
-            ...(signupCaptcha === null
-              ? {}
-              : { captcha: { verify: signupCaptcha.verify, failOpen: signupCaptcha.failOpen } }),
+            ...gateOf(signupCaptcha),
           }),
           termsVersion: w.termsVersion ?? DEFAULT_TERMS_VERSION,
           publicUrl: w.publicUrl,
@@ -2187,26 +2165,12 @@ export function wireApi(w: Wiring): WiredApi {
                 (signupService !== undefined || providerSignIn !== undefined) &&
                 signupMode === 'open',
               password_reset: accountEmail !== null && localOn,
-              // Sign-in, reset and resend ask too, so the key goes out whenever the pair is set.
               captcha_site_key: signupCaptcha?.siteKey ?? null,
               terms_version: w.termsVersion ?? DEFAULT_TERMS_VERSION,
             },
             email: accountEmail,
             passwordReset: localOn,
-            ...(w.botCheck === undefined
-              ? {}
-              : {
-                  captcha: {
-                    passwordReset: {
-                      verify: w.botCheck.passwordReset,
-                      failOpen: w.botCheck.failOpen,
-                    },
-                    resendVerification: {
-                      verify: w.botCheck.resendVerification,
-                      failOpen: w.botCheck.failOpen,
-                    },
-                  },
-                }),
+            ...accessCaptcha(w),
             ...(signupService === undefined
               ? {}
               : { signup: { service: signupService, inviteOnly: signupMode === 'invite_only' } }),

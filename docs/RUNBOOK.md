@@ -564,8 +564,8 @@ Production can sign people in to the console with email, password and a TOTP cod
 **Accounts and sessions (REQ-276).** Run these as the owner (`docker compose exec postgres psql -U relay relay`):
 
 - **Proofing.** Create a person only once you know who they are through a channel you already trust, such as your company directory or in person. Hand over the enrolment link the same way, never by email to the address being created.
-- **Forgotten password or lost authenticator.** Single mode has no self-service reset yet (planned, REQ-435); in multi mode with local login on and `RELAY_PUBLIC_URL` set, **Forgot it?** on the sign-in page emails a password reset link. For a lost authenticator, or otherwise, prove who the person is as at creation, disable the old account (`UPDATE users SET disabled_at = now() WHERE id = '<usr_…>'`), and create a new one with a new password and TOTP enrolment. Emails are unique, disabled accounts included, so use another address, such as a plus address. Don't delete the old account: its approvals and triggered runs would lose who did them, and the delete fails if it created an API key.
-- **Several sessions.** A person may hold any number of sessions, one per browser; signing in again in the same browser ends that browser's previous one. To end them all, run `DELETE FROM sessions WHERE user_id = '<usr_…>'`. Listing and ending their own sessions in the console is planned (REQ-436).
+- **Forgotten password or lost authenticator.** Single mode has no self-service reset; in multi mode with local login on and `RELAY_PUBLIC_URL` set, **Forgot it?** on the sign-in page emails a password reset link. For a lost authenticator, or otherwise, prove who the person is as at creation, disable the old account (`UPDATE users SET disabled_at = now() WHERE id = '<usr_…>'`), and create a new one with a new password and TOTP enrolment. Emails are unique, disabled accounts included, so use another address, such as a plus address. Don't delete the old account: its approvals and triggered runs would lose who did them, and the delete fails if it created an API key.
+- **Several sessions.** A person may hold any number of sessions, one per browser; signing in again in the same browser ends that browser's previous one. To end them all, run `DELETE FROM sessions WHERE user_id = '<usr_…>'`. The console has no list of a person's own sessions.
 - **Leaving.** Disabling someone at the OIDC provider stops new sign-ins, not the sessions they already hold, which last up to the effective absolute lifetime. Also run `UPDATE users SET disabled_at = now() WHERE id = '<usr_…>'`, which ends every session at its next request, or delete their sessions as above.
 - **Lockout as an attack.** Anyone who knows an email can keep that account locked by failing 5 times every 15 minutes. That denies sign-in, never grants it. While it lasts, raise `RELAY_LOGIN_MAX_FAILURES`, lift the lock (below), and find the source in the `login_failed` log lines by `account_ref`; the per-address limit below already slows one source, and a limit at the reverse proxy stops it.
 
@@ -1366,6 +1366,17 @@ Sign-up verification, password reset and invitations (REQ-728, D-2052) go throug
 - **Sent but not in the inbox.** `sent` with a `provider_message_id` means the provider took it: look the id up in the provider's logs, then check spam and the domain checks above.
 - **Bodies aren't kept.** A sent or failed row has no subject or body, because the body carried a live link. Settled rows are deleted after 7 days.
 - **Duplicate over SMTP.** A worker killed between the server accepting the email and the row settling sends it again on the retry. Both carry the outbox id in the Message-ID. A duplicate link is harmless: only the newest verify or reset link for a person works.
+
+## Sign-up bot check
+
+Public sign-up (`RELAY_SIGNUP=open`, multi mode) can put a Cloudflare Turnstile check in front of `POST /signup` (REQ-724, D-2054, D-3434). The address and network limits and the disposable-domain list run first, so a limited or throwaway attempt never spends a check.
+
+- **Turn it on.** Create a Turnstile widget in the Cloudflare dashboard with `RELAY_PUBLIC_URL`'s host in its hostname list, then set `RELAY_TURNSTILE_SITE_KEY` and `RELAY_TURNSTILE_SECRET` (or `RELAY_TURNSTILE_SECRET_FILE`) on the api only, and recreate the api. The console reads the site key from `GET /auth/options` (`captcha_site_key`) at runtime and its CSP adds `https://challenges.cloudflare.com` only while a key is set, so the console image doesn't change.
+- **Set both or neither, and never blank.** The api refuses to start with one of the pair, or with either set to an empty string. In a compose file pass them as `${RELAY_TURNSTILE_SITE_KEY:?}`, not `${RELAY_TURNSTILE_SITE_KEY:-}`, which turns an unset value into a blank one.
+- **What gets refused.** A token Cloudflare rejects, one already used, one solved on a host other than `RELAY_PUBLIC_URL`'s, or one for an action other than `signup` gets 400 `signup_refused` and the form asks for a fresh check. A Cloudflare outage, a 5xx or an unreadable answer gets 503 `signup_unavailable` and nothing is created; set `RELAY_TURNSTILE_FAIL_OPEN=true` only if you'd rather let sign-ups through unchecked while Cloudflare is down.
+- **Check.** `GET /auth/options` shows the site key; a `POST /signup` without `captcha_token` answers 400 `signup_refused`; a real sign-up in a browser shows the widget and reaches "Check your inbox". A Google or GitHub sign-up runs the address, network and disposable-domain checks without the widget, which only the email form shows.
+- **Other forms (D-3591).** The same pair also guards password reset and verify resend every time, and sign-in after `RELAY_LOGIN_CAPTCHA_AFTER` tries from one address; see "Sign-in per address and the bot check" under Local login.
+- **Turn it off.** Remove both variables and recreate the api. Sign-up keeps its address, network and disposable-domain checks.
 
 ## Data exports
 
@@ -2432,14 +2443,7 @@ Running an install with `RELAY_TENANCY=multi` (REQ-701). "Multi mode" above star
 
 **What multi mode does on `main` today.** It serves every org and workspace in the database: an API key acts in its own workspace, a signed-in person names one per request, webhooks find their workflow's workspace, the api's background jobs and the worker act per workspace, and RLS holds both. People sign up into a personal org or join from an invite; org owners and admins add workspaces, invite and manage members, and can bring their own SSO; plan limits apply per org; a platform operator listed in `RELAY_OPERATOR_USER_IDS` can override an org's limits, suspend it, and read it under a support grant. Don't create orgs in SQL on a live install: an org needs memberships, a default project and workspace keys that the routes create together.
 
-**In progress.** Each item lands with its requirement; until then it isn't on `main`, whatever the console or the plan describes.
-
-| Item | REQ | State |
-|---|---|---|
-| Org export and import | REQ-769 | Planned |
-| Restore one org from its export into a running install | REQ-782 part two | Planned |
-| Turn a personal org into a team | REQ-734 | Planned |
-| The workspace in the console's address, and a prompt before a link switches workspace | REQ-731 part three | Planned |
+Org export and import, a one-org restore into a running install, turning a personal org into a team, and the workspace in the console's address all ship (REQ-769, REQ-782, REQ-734, REQ-731); each has its own section below or in the console.
 
 ### Settings and startup checks
 
@@ -2494,15 +2498,22 @@ A process that refuses to start logs which variable and why, and exits 1:
 
 ### Roles and logins
 
-- **Database.** The api and the worker each connect as a LOGIN member of their group role, from Database roles above. The compose override reaches the group roles with `options=-c role=…` on the owner's URL; PgBouncer drops startup parameters, so behind it only a real login works. Keep the owner login for migrate, backups and the command-line tools. The api login sees only the workspace its transaction names. The worker login sets the job's workspace on every lease and checkpoint, so what it writes lands in the job's workspace, but its policies still let it read every workspace until a later change narrows them (REQ-714 part two).
+- **Database.** The api and the worker each connect as a LOGIN member of their group role, from Database roles above. The compose override reaches the group roles with `options=-c role=…` on the owner's URL; PgBouncer drops startup parameters, so behind it only a real login works. Keep the owner login for migrate, backups and the command-line tools. The api login sees only the workspace its transaction names. The worker login sets the job's workspace on every lease and checkpoint, so what it writes lands in the job's workspace, and a restrictive policy holds it to that workspace: with no workspace set it sees no rows, and only claims, queue gauges, the webhook sender, the eval queue and the audit sealer act across workspaces, under `*` (REQ-714, migration 0178).
 - **People.** An org role (`owner`, `admin`, `member`) and a workspace role (`viewer`, `approver`, `editor`, `admin`, `owner`, as in Roles and grants) per workspace. `user:create` and `user:access` act on `org_default` and `ws_default` only. Workspace owners and admins manage their own workspace's members through the members routes, as in single mode.
-- **Signed-in requests.** Every request with a session cookie names its workspace in `X-Relay-Workspace`; without it the api answers 400 `invalid_request`, and for a workspace the person isn't a member of, 404. The console sends the header only once its org switcher has a pick, and the switcher needs `GET /me/orgs` (its api part is planned, REQ-731), so on `main` a signed-in console gets 400 on workspace pages in multi mode. Use API keys, or a client that sends the header, until then.
+- **Signed-in requests.** Every request with a session cookie names its workspace in `X-Relay-Workspace`; without it the api answers 400 `invalid_request`, and for a workspace the person isn't a member of, 404. The console's org and workspace switcher reads `GET /me/orgs` and sends the header for the workspace the tab picked, and keeps it in the address as `in=<org>/<workspace>` (REQ-731). Other clients send the header themselves.
 - **TOTP.** A local account signs in on its password alone until it shares an org with someone; then every workspace request is 403 `totp_enrolment_required` until the person turns TOTP on from the account page (`POST /account/totp`, REQ-725). In single mode local login always asks for TOTP.
 - **API keys** act in the workspace they were made in, and their rate limit is read there.
 
 ### The operator
 
-There is no platform operator role on `main`: listing orgs, overriding limits, suspending an org and support access come with two changes now in review (REQ-780, REQ-781). Until then the operator is whoever holds the owner login and the command-line tools, which can read every tenant's rows. Keep that login for migrations, backups and the tools, and record any read of a tenant's data made with it, with the reason.
+Platform operators are the users listed in `RELAY_OPERATOR_USER_IDS` on the api (up to 20 `usr_…` ids, multi mode only; REQ-780). They need no org membership, and an org role never makes anyone an operator. A listed person signs in as usual and opens **Operator** (`#/operator/orgs`), or calls the `/operator` routes with their session and no workspace header; any other session or API key gets 404 there.
+
+- **See orgs.** `GET /operator/orgs` and `GET /operator/orgs/{orgId}` show each org's plan, limits, override, suspension, workspace and member counts and this month's runs, steps and AI spend. No workflow, run, secret or member identity.
+- **Override limits.** `PUT /operator/orgs/{orgId}/limits` replaces the org's override; `{"limits": null}` clears it. A billing plan change keeps the override.
+- **Suspend.** `POST /operator/orgs/{orgId}/suspend` with a reason, and `…/unsuspend`. While suspended, the org's triggers, webhooks, schedule fires, re-runs and recovery confirms get 403 and no worker claims its jobs; leases already held finish (see Troubleshooting below).
+- **Support access (REQ-781).** An org owner or admin grants read-only access for 1 to 168 hours under Admin > Access > Support access. While a grant is active the operator can list the org's workflows and runs and open a run's steps from the org's page; every read writes a `support_read` audit row in that workspace. A revoke stops the next read.
+
+The owner's database login and the command-line tools still read every tenant's rows. Keep that login for migrations, backups and the tools, and record any read of a tenant's data made with it, with the reason.
 
 To cut one person off at once, do what Local login says for leaving: `UPDATE users SET disabled_at = now() WHERE id = '<usr_…>'` as the owner ends every session at its next request, and revoke their API keys.
 
@@ -2563,7 +2574,7 @@ DATABASE_URL="$OWNER_DATABASE_URL" pnpm --filter @relay/api org:import -- --in /
 | Run retention | Workspace, capped by the org plan's `retention_days` | Run retention (REQ-753) |
 | AI budgets, runtime settings | Workspace | AI budgets, Admin API |
 
-Every org has a plan in `org_plans` (REQ-750): `org_default` gets `unlimited`, Stripe billing sets `free` or `team` (Stripe billing), and daily usage per org is counted with `RELAY_USAGE_METERING` on (Usage metering). Only retention reads a plan's limits on `main`; enforcing the rest is in review (REQ-752). To see an org's plan, as the owner: `SELECT plan_key, limits FROM org_plans WHERE org_id = '<org_…>';`.
+Every org has a plan in `org_plans` (REQ-750): `org_default` gets `unlimited`, Stripe billing sets `free` or `team` (Stripe billing), and daily usage per org is counted with `RELAY_USAGE_METERING` on (Usage metering). In multi mode the plan is enforced (REQ-752): runs a month, workflows, workspaces, members, AI spend and storage, with 409 `plan_limit_reached` at the limit and a `Relay-Plan-Warning` header from 80%; queued runs per org answer 429 `org_queue_full` (REQ-743); request limits per org come from the plan (REQ-756). An operator's override wins over the plan. To see an org's plan, as the owner: `SELECT plan_key, limits FROM org_plans WHERE org_id = '<org_…>';`.
 
 ### Troubleshooting
 
@@ -2591,7 +2602,7 @@ Every org has a plan in `org_plans` (REQ-750): `org_default` gets `unlimited`, S
 
 **Requests get 503 `database_busy`.** The hold cap cut a request transaction that held its connection too long, usually one tenant's slow requests. Find them as Database roles, Hold cap says.
 
-**A tenant reports seeing another tenant's data.** Treat it as a security incident ([PLAYBOOK section 15](PLAYBOOK.md#15-incidents-and-postmortems)). Keep the reporter's request ids, times and what they saw, then check the reported id's workspace as the owner (`SELECT id, workspace_id FROM runs WHERE id = '<run_…>'`, and the same for the table the id belongs to), that the api login is still held by RLS (the query under Settings and startup checks), and that no `relay_api` policy was loosened (`SELECT tablename, policyname, qual FROM pg_policies WHERE 'relay_api' = ANY (roles) ORDER BY 1;`). The worker's `USING (true)` policies are expected until a later change narrows them (REQ-714 part two). If you can't name the path, stop the api until you can. Add the route to the leak matrix (`apps/api/test/leak/leak-matrix.ts`) before the fix merges, and record the incident in DECISIONS.md.
+**A tenant reports seeing another tenant's data.** Treat it as a security incident ([PLAYBOOK section 15](PLAYBOOK.md#15-incidents-and-postmortems)). Keep the reporter's request ids, times and what they saw, then check the reported id's workspace as the owner (`SELECT id, workspace_id FROM runs WHERE id = '<run_…>'`, and the same for the table the id belongs to), that the api login is still held by RLS (the query under Settings and startup checks), and that no `relay_api` policy was loosened (`SELECT tablename, policyname, qual FROM pg_policies WHERE 'relay_api' = ANY (roles) ORDER BY 1;`). The `relay_worker` policies should be restrictive and name `relay.workspace_id` (migration 0178): `SELECT tablename, policyname, permissive, qual FROM pg_policies WHERE 'relay_worker' = ANY (roles) ORDER BY 1;`. If you can't name the path, stop the api until you can. Add the route to the leak matrix (`apps/api/test/leak/leak-matrix.ts`) before the fix merges, and record the incident in DECISIONS.md.
 
 ### Upgrading to the v3 schema
 
@@ -2600,7 +2611,7 @@ These notes apply to every install, single or multi, taking a release with the v
 1. **Single mode is unchanged.** `RELAY_TENANCY` defaults to `single`, `graded` refuses `multi`, and a single install keeps client workflow ids, the demo token and its one org. Nothing needs setting.
 2. **Read three migrations before deploying on a large database.** 0140 adds `workflows.slug` and fills it from the id in one statement; workflows are few, so it is quick. 0142 sets a 5 s `statement_timeout` on the group roles, which a login only gets when it is set on the login itself (Database roles; undoing it is under Undoing 0036, 0037 or 0142). 0143 and 0144 add and fill `jobs.org_id`: prebuild 0144's index (Indexes on a large table) and plan the fill (Backfills on a large table).
 3. **New settings, all off or unchanged by default.** `RELAY_SSRF_DENY` works in both modes: put the host's public address in it. `DATABASE_HOLD_CAP_MS` (0, off), `RELAY_USAGE_METERING` and `RELAY_BILLING` are off. `RELAY_RATE_SESSION` only applies in multi mode.
-4. **Moving a single install with data to multi mode** follows "Switch a single install to multi mode" under Multi mode, which comes with the upgrade drill (REQ-783, in review). Until that section is on `main`, take a backup before any switch and keep the install to its one org, so it can still go back to single.
+4. **Moving a single install with data to multi mode** follows "Switch a single install to multi mode" under Multi mode, and its upgrade drill (REQ-783). Take a backup before the switch.
 
 ## Chaos controls (demo deployment only)
 

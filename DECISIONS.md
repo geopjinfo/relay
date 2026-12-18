@@ -1,4 +1,4 @@
-<!-- doc: vetted 2026-12-17 -->
+<!-- doc: vetted 2026-12-18 -->
 # Decisions
 
 Short entries, newest last. Larger choices get an ADR in `docs/adr/` and a one-line entry here. An entry is never edited after it's accepted. Supersede it with a new one.
@@ -11707,6 +11707,13 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
   - Not reproduced: the retry policy save already locks the workflow row `FOR UPDATE` in the save's transaction before appending a version (`retry-policy-repository.ts:104-111`), the same lock the approval policy save takes.
 - **Why:** `consent_state_mismatch` is a marker the console already shows ("start again"), so no console change is needed, and the redirect matches the callback's promise that every outcome returns to the console. Validating 0220's check would fail the migration on any install holding such a row, and only a person can choose the policy's new fallback.
 - **Trade-off:** a removed member sees the generic "start again" message rather than a membership-specific one. Policies listed by the query stay in force until someone re-saves them, and runs pinned to the old version keep it.
+
+## D-3600 Docs catch up with what shipped before v2.0.4
+- **Date:** 2026-12-17
+- **Context:** the runbook's multi-mode section still listed org export and import, the operator, the console switcher, plan enforcement and the worker's restrictive policies as planned or in review, though each REQ is done. CAPACITY.md, the threat model and the ASVS report's multi-mode findings said the same, and the runbook had no section on the sign-up Turnstile check that the hosted install now runs.
+- **Decision:** rewrite those runbook passages to describe what is on `main`, add a "Sign-up bot check" runbook section, add E-035 to E-037 to CAPACITY.md's per-tenant table, and move each threat-model row whose REQs are all done from Planned (or Partial) to Built, naming its tests. The ASVS report keeps its verdicts at `afb2fa84e` and gains a note naming the REQs that have since shipped for V2.3.2, V6.3.2 and V7.4.5.
+- **Why:** an assessment records what was checked at one commit, so re-grading it from the docs would claim a check nobody ran; the threat model's own rule moves a row to Built when its REQ merges, which had been skipped.
+- **Trade-off:** the three ASVS rows read as open until the next assessment re-checks them.
 
 ## D-3591 Sign-in counts per address and asks for Turnstile after a few tries; reset and resend always ask
 - **Date:** 2026-12-17

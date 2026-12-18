@@ -124,11 +124,11 @@ Sign-in, the bot checks, roles, the audit log, the secrets store and the SSRF gu
 **Open source and free to self-host, plus a free hosted trial**
 
 - **Self-host, free.** Apache-2.0: use it, change it and run it yourself. Runs with Docker Compose on your own servers, on Postgres alone. No licence key and no seat count. [Set it up](#setup).
-- **Hosted trial, free.** Runs the showcase workflows against stand-in services, with nothing to install. Shows an email outage and Recover; the kill drill stays on your own machine. The trial console is at [relay.georgepj.me/console](https://relay.georgepj.me/console/); sign-in is shared on request.
+- **Hosted trial, free.** Runs the showcase workflows against stand-in services, with nothing to install. Shows an email outage and Recover; the kill drill stays on your own machine. The trial console is at [relay.georgepj.me/console](https://relay.georgepj.me/console/): sign up with an email address, behind a Cloudflare Turnstile check, or with Google or GitHub, and you get your own org.
 
 ## For reviewers
 
-Every graded section is below, unchanged in substance: [Setup](#setup), [API documentation](#api-documentation), [Architecture](#architecture), [Design decisions](#design-decisions), [Run state machine](#run-state-machine), [Exactly-once recovery approach](#exactly-once-recovery-approach) and [Known limitations](#known-limitations). The [verification report](docs/verification-report.md) has the smoke output and the duplication count after a live kill-and-resume, and [docs/DEMO.md](docs/DEMO.md) is the scripted demo the video follows. `pnpm gate:graded` reruns the whole graded gate in one command. The hosted demo console is at [relay.georgepj.me/console](https://relay.georgepj.me/console/); its sign-in is provided with the submission.
+Every graded section is below, unchanged in substance: [Setup](#setup), [API documentation](#api-documentation), [Architecture](#architecture), [Design decisions](#design-decisions), [Run state machine](#run-state-machine), [Exactly-once recovery approach](#exactly-once-recovery-approach) and [Known limitations](#known-limitations). The [verification report](docs/verification-report.md) has the smoke output and the duplication count after a live kill-and-resume, and [docs/DEMO.md](docs/DEMO.md) is the scripted demo the video follows. `pnpm gate:graded` reruns the whole graded gate in one command. The hosted demo console is at [relay.georgepj.me/console](https://relay.georgepj.me/console/): create an account on its sign-up page, or use the sign-in given with the submission.
 
 It's a pnpm TypeScript monorepo on Postgres 16. The graded core is `apps/api` (Fastify), `apps/worker`, `apps/console` (React), `packages/engine`, `packages/db`, `packages/contract` and `packages/clients`; the CLI, the SDK, the add-ons and the other packages sit beside it under `apps/` and `packages/`. The provided pack (contract, seeds, mock world, mock LLM, smoke test) is in [pack/](pack/), unedited.
 
@@ -501,7 +501,7 @@ What it proved on core compose ([verification report section 2](docs/verificatio
 
 ## Verification
 
-[docs/verification-report.md](docs/verification-report.md) has the smoke test output, the kill drills, the failure drills, injection testing, the key-scheme answer and the measured quality targets. Its section 12 is the final run of every graded check on current main from a fresh clone, real-model scenes included. Requirements and the test that proves each are in [specs/requirements.md](specs/requirements.md) and [docs/traceability.md](docs/traceability.md); test names cite their REQ id.
+[docs/verification-report.md](docs/verification-report.md) has the smoke test output, the kill drills, the failure drills, injection testing, the key-scheme answer and the measured quality targets. Section 11 is re-recorded on the release commit at every tag; section 12 is the final run of every graded check from a fresh clone on 2026-12-09, real-model scenes included. Requirements and the test that proves each are in [specs/requirements.md](specs/requirements.md) and [docs/traceability.md](docs/traceability.md); test names cite their REQ id.
 
 ## Published proof
 

@@ -12,7 +12,6 @@ import {
   type Environment,
   type RelayProfile,
   type ResolvedFlag,
-  type CaptchaAction,
 } from '@relay/contract';
 import type { DatabasePoolConfig, LoginThrottlePolicy } from '@relay/db';
 import type { OidcSettings } from './lib/oidc-client.js';
@@ -58,6 +57,7 @@ import {
   type GatewayAdminSettings,
 } from './adapters/gateway-admin-client.js';
 import { hasQueryOrFragment, secretList, usableSecretList } from './lib/config-values.js';
+import * as LoginAddress from './lib/login-address.js';
 
 /** `10.0.0.5`, `10.0.0.0/8`, `::1` or `fd00::/8`. */
 function isAddressOrRange(entry: string): boolean {
@@ -167,10 +167,7 @@ export const API_ENV_SCHEMA = z
     RELAY_LOGIN_MAX_ATTEMPTS: int(1, 1_000).default(10),
     RELAY_LOGIN_MAX_FAILURES: int(1, 100).default(5),
     RELAY_LOGIN_LOCK_MINUTES: int(1, 1_440).default(15),
-    // Sign-in tries per client address in 15 minutes (REQ-724, D-3591), with RELAY_RATE_LIMITS on,
-    // and how many come before sign-in asks for the Turnstile check (0 asks every time).
-    RELAY_LOGIN_ADDRESS_MAX_ATTEMPTS: int(1, 100_000).default(50),
-    RELAY_LOGIN_CAPTCHA_AFTER: int(0, 1_000).default(3),
+    ...LoginAddress.LOGIN_ADDRESS_ENV_SHAPE,
     // Request limits per fixed window (REQ-260, D-302); read only with RELAY_RATE_LIMITS on.
     RELAY_RATE_WINDOW_SECONDS: int(1, 3_600).default(60),
     [RUNTIME_SETTINGS.hook_ip.env]: z.coerce
@@ -556,14 +553,7 @@ export const API_ENV_SCHEMA = z
         message: 'must be at least RETRY_BASE_MS',
       });
     }
-    if (env.RELAY_LOGIN_CAPTCHA_AFTER >= env.RELAY_LOGIN_ADDRESS_MAX_ATTEMPTS) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['RELAY_LOGIN_CAPTCHA_AFTER'],
-        message:
-          'must be below RELAY_LOGIN_ADDRESS_MAX_ATTEMPTS, or sign-in never asks for the check',
-      });
-    }
+    LoginAddress.loginAddressIssues(env, ctx);
     if (env.RELAY_LOGIN_MAX_FAILURES > env.RELAY_LOGIN_MAX_ATTEMPTS) {
       ctx.addIssue({
         code: 'custom',
@@ -625,8 +615,7 @@ export interface ApiConfig {
     readonly sessionIdleSeconds: number;
     readonly sessionAbsoluteSeconds: number;
     readonly loginThrottle: LoginThrottlePolicy;
-    /** Sign-in's per-address checks (D-3591); the cap is null with RELAY_RATE_LIMITS off. */
-    readonly loginAddress: { readonly maxAttempts: number | null; readonly captchaAfter: number };
+    readonly loginAddress: LoginAddress.LoginAddressPolicy;
   };
   /** Request limits (REQ-260); null with RELAY_RATE_LIMITS off, always under graded. */
   readonly rateLimits: RateLimitPolicy | null;
@@ -801,19 +790,7 @@ export interface DemoSettings {
   readonly purgeDatabase: DatabasePoolConfig | null;
 }
 
-/** The purge login's pool when retention or the trial's sweep needs one; null otherwise. */
-export function purgeDatabaseOf(
-  config: Pick<ApiConfig, 'retention' | 'demo'>,
-): DatabasePoolConfig | null {
-  return config.retention?.purgeDatabase ?? config.demo?.purgeDatabase ?? null;
-}
-
-/** Why the trial's sweep can't run, for an error at start (REQ-486); null when it can or the trial is off. */
-export function demoSweepProblem(config: Pick<ApiConfig, 'demo'>): string | null {
-  return config.demo !== null && config.demo.purgeDatabase === null
-    ? 'the hosted trial is on but DATABASE_PURGE_URL is not set: expired visitors and their runs will not be cleared (RUNBOOK, Hosted trial)'
-    : null;
-}
+export { demoSweepProblem, purgeDatabaseOf } from './lib/purge-config.js';
 
 export class ConfigError extends Error {
   override readonly name = 'ConfigError';
@@ -860,19 +837,7 @@ export const API_SECRET_FILES = [
   'RELAY_REDIS_URL',
 ] as const;
 
-/**
- * What siteverify must report back for a form's token (REQ-724, D-3590): that form's action
- * always, and RELAY_PUBLIC_URL's host whenever it is set.
- */
-export function captchaChecks(
-  turnstile: NonNullable<ApiConfig['signup']['turnstile']>,
-  action: CaptchaAction,
-): { readonly action: CaptchaAction; readonly hostname?: string } {
-  return {
-    action,
-    ...(turnstile.hostname === null ? {} : { hostname: turnstile.hostname }),
-  };
-}
+export { captchaChecks } from './lib/captcha-checks.js';
 
 /** Parses the api's env once at startup; a bad value throws naming the variable (REQ-070). */
 export function loadApiConfig(
@@ -1298,12 +1263,7 @@ export function loadApiConfig(
         maxFailures: e.RELAY_LOGIN_MAX_FAILURES,
         lockSeconds: e.RELAY_LOGIN_LOCK_MINUTES * 60,
       },
-      loginAddress: {
-        maxAttempts: flagOn(profile.flags, 'RELAY_RATE_LIMITS')
-          ? e.RELAY_LOGIN_ADDRESS_MAX_ATTEMPTS
-          : null,
-        captchaAfter: e.RELAY_LOGIN_CAPTCHA_AFTER,
-      },
+      loginAddress: LoginAddress.loginAddressPolicy(e, flagOn(profile.flags, 'RELAY_RATE_LIMITS')),
     },
     settingsEnv: {
       profileFromEnv: Boolean(env['RELAY_PROFILE']),
