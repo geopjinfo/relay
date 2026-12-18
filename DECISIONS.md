@@ -11715,6 +11715,13 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Why:** an assessment records what was checked at one commit, so re-grading it from the docs would claim a check nobody ran; the threat model's own rule moves a row to Built when its REQ merges, which had been skipped.
 - **Trade-off:** the three ASVS rows read as open until the next assessment re-checks them.
 
+## D-3610 The v2.0.4 published proof follows D-3432
+- **Date:** 2026-12-18
+- **Context:** cutting `[v2.0.4] - 2026-12-18` makes every 2026-12-17 proof stale under REQ-594.
+- **Decision:** D-3432's split again: the graded gate and `req:coverage --strict` on `84f69867`, the v2.0.4 code one commit before the cut; the 20 test proofs and the ignores-key drill on the cut commit `5b796f10`, the drill against the loopback stand-in. The gate started 2026-12-17 23:31 UTC and finished 00:06 UTC, so its record carries the finish date, 2026-12-18.
+- **Why:** the recorded commits stay the code that passed, and dating a run by when it finished keeps it within the release it proves.
+- **Trade-off:** as in D-3432, the gate record names a commit one before the tag, and the Stripe row keeps its 2026-12-09 run.
+
 ## D-3591 Sign-in counts per address and asks for Turnstile after a few tries; reset and resend always ask
 - **Date:** 2026-12-17
 - **Context:** sign-in was throttled per account only (REQ-216). A script that tries one common password against many accounts never trips any account's lock, and password reset and verify resend send mail to any address typed in, limited per address but not checked for a bot. Turnstile was already set up for sign-up.
