@@ -11,6 +11,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 ### Changed
 - CI runs the test suite on four runners at once and checks the coverage floor on the merged result, so a PR's checks take about 15 minutes instead of 35 to 45 and no longer hit the 45-minute job limit (D-3620).
 
+### Fixed
+- Admin > Support access drops a grant from the list when it ends even if the browser's timer fires a moment early; before, the grant could stay listed until the page was reloaded (REQ-781, no issue).
+
 ## [v2.0.4] - 2026-12-18
 
 ### Changed
