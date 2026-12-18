@@ -5,6 +5,9 @@ All notable changes are listed here. Format: [Keep a Changelog](https://keepacha
 
 ## [Unreleased]
 
+### Changed
+- CI runs the test suite on four runners at once and checks the coverage floor on the merged result, so a PR's checks take about 15 minutes instead of 35 to 45 and no longer hit the 45-minute job limit (D-3620).
+
 ## [v2.0.4] - 2026-12-18
 
 ### Changed

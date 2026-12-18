@@ -11721,3 +11721,10 @@ Admin > AI budgets lists every budget as a row of one Budgets panel, with spend 
 - **Decision:** D-3432's split again: the graded gate and `req:coverage --strict` on `84f69867`, the v2.0.4 code one commit before the cut; the 20 test proofs and the ignores-key drill on the cut commit `5b796f10`, the drill against the loopback stand-in. The gate started 2026-12-17 23:31 UTC and finished 00:06 UTC, so its record carries the finish date, 2026-12-18.
 - **Why:** the recorded commits stay the code that passed, and dating a run by when it finished keeps it within the release it proves.
 - **Trade-off:** as in D-3432, the gate record names a commit one before the tag, and the Stripe row keeps its 2026-12-09 run.
+
+## D-3620 CI splits the suite across four test shards
+- **Date:** 2026-12-18
+- **Context:** the `check` job ran lint, typecheck, the build and then the whole suite with coverage in one go, 35 to 45 minutes on the hosted runner. A PR run on 2026-12-18 was cut off by the 45-minute limit while the last drill was finishing, with every test passed.
+- **Decision:** `check` keeps lint, typecheck, build, the REQ and engine coverage checks, hygiene, the pack check, commit checks and the secret scan. A `test` matrix runs `vitest --shard=N/4` with coverage and a blob report on four runners, each with the Postgres service and the full history. A `coverage` job merges the four blobs with `--merge-reports`, which reports every test and applies the overall coverage floor (D-264) once. The shards turn their own floors off, since a quarter of the files can't meet a whole-suite floor.
+- **Why:** sharding by file is Vitest's own way to split a suite, and merged blob reports keep one pass/fail and one coverage number, so nothing the old job checked is dropped.
+- **Trade-off:** four runners each install, build and start Postgres, so a run uses more total minutes (free on the public repo) for a shorter wait. `scripts/ci-local.sh` still runs the suite in one process.
