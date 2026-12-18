@@ -390,11 +390,16 @@ describe('test tiers (REQ-802, D-3621)', () => {
     ]);
     expect(record(on['push'])['branches']).toEqual(['main']);
     expect(record(on['pull_request'])['paths-ignore']).toEqual(['**/*.md', 'docs/**']);
-    // Main pushes skip the same docs, but a notices change still rebuilds trial images (REQ-804).
+    // Main pushes skip the same docs, except Markdown the trial images hold (REQ-804).
     expect(record(on['push'])['paths']).toEqual([
       '**',
       '!**/*.md',
       '!docs/**',
+      'apps/**',
+      'packages/**',
+      'templates/**',
+      'pack/**',
+      'deploy/hosted-trial/**',
       'THIRD_PARTY_NOTICES.md',
     ]);
   });

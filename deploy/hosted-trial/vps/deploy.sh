@@ -347,7 +347,7 @@ check_fresh() {
   git cat-file -e "$rev^{commit}" 2>/dev/null && git merge-base --is-ancestor "$rev" HEAD ||
     die "the images are from $rev, which this checkout doesn't have; git pull first (a shallow clone needs git fetch --unshallow)"
   git diff --quiet "$rev" HEAD -- "${IMAGE_PATHS[@]}" ||
-    die "this checkout changed the images since $rev; wait for the trial-images run on GitHub, pass --tag, or deploy with --build"
+    die "this checkout changed the images since $rev; wait for its ci and trial-images runs on GitHub, pass --tag, or deploy with --build"
   if [ -n "$(git status --porcelain -- "${IMAGE_PATHS[@]}")" ]; then
     echo "deploy.sh: uncommitted changes under the image paths aren't in the pulled images" >&2
   fi

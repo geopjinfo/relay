@@ -8,13 +8,19 @@ on:
     paths-ignore:
       - "**/*.md"
       - "docs/**"
-  # The same filter, except that a notices change still builds trial images (REQ-804).
+  # The same filter, except that any change to what the trial images hold, Markdown included,
+  # still runs it, since trial-images builds only after it (REQ-804). Later patterns win.
   push:
     branches: [main]
     paths:
       - "**"
       - "!**/*.md"
       - "!docs/**"
+      - "apps/**"
+      - "packages/**"
+      - "templates/**"
+      - "pack/**"
+      - "deploy/hosted-trial/**"
       - "THIRD_PARTY_NOTICES.md"
   workflow_dispatch:
   workflow_call:

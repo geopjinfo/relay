@@ -6919,6 +6919,6 @@ Decision D-3622. A tag means the whole suite and the graded gate passed on that 
 
 ### REQ-804 The hosted trial runs only images of fully tested commits (v2 Should, G5)
 Decision D-3623. With pull requests on the fast tier (REQ-802), an image built straight from a main push could hold a combination of changes the whole suite never ran on.
-- `trial-images.yml` builds only when `ci.yml`'s run for a push to main in this repository completes with success, and builds the commit that run tested, not main's newer head.
-- Only those builds move the `trial` tag that `deploy.sh up` reads. A build started by hand pushes `sha-` tags only.
-- `ci.yml` runs on a main push to any path `deploy.sh` counts as part of the images, the third-party notices included.
+- `trial-images.yml` builds after `ci.yml`'s run on main completes, only when that run passed, was a push or a manual run (never a pull request), and ran in this repository, and it builds the commit that run tested, not main's newer head.
+- Only a tested commit moves the `trial` tag that `deploy.sh up` reads. A build started by hand on main counts as tested when a passing `ci` push or manual run exists for its commit; any other build by hand pushes `sha-` tags only. A `ci` run that can't build never cancels one that can.
+- `ci.yml` runs on a main push to any path `deploy.sh` counts as part of the images, Markdown inside them and the third-party notices included.
