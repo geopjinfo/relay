@@ -6910,3 +6910,9 @@ Decision D-3621. A pull request waits only for the tests its change can reach; t
 - A pull request that touches `packages/engine`, `packages/db`, `apps/worker`, a path naming approvals, idempotency, webhooks, secrets, leases or migrations, the shared test harness, the root int, e2e, adversarial or drill tests, the pack, deploy, ops, examples or compose files, a workflow, the CI scripts, or root config runs the whole suite under the coverage floor, as before.
 - A push to main, a manual run, and the nightly drill workflow run the whole suite with the coverage floor and the browser tests; the nightly run also keeps `pnpm gate:graded` with its live drills.
 - `pnpm ci:local` stays the whole suite.
+
+### REQ-803 Releases are cut by a workflow that tests the exact commit first (v2 Should, G5)
+Decision D-3622. A tag means the whole suite and the graded gate passed on that commit, and nobody has to remember the steps.
+- `cut-release.yml` starts only by hand on main with a version. It refuses a version that isn't `vMAJOR.MINOR.PATCH[-pre]`, is already tagged, or has no `## [version]` heading in `CHANGELOG.md`.
+- It runs the whole of `ci.yml` and `pnpm gate:graded` with its live drills on that commit. Only when both pass does it create the annotated tag at that commit, publish the GitHub release with that version's CHANGELOG section and the gate's drill lines (`scripts/release-notes.mjs --version`), and call `release.yml` to push the signed images for the tag.
+- A version with a pre-release part is published as a pre-release. Only the tag job can write to the repository; the version reaches scripts through env. A running release is never cancelled, and re-running its failed jobs keeps a tag and release already made at that commit.

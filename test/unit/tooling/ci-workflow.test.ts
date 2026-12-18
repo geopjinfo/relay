@@ -12,7 +12,7 @@ function jobs(text: string): string[] {
   return [...body.matchAll(/^ {2}([\w-]+):\s*$/gm)].map((m) => m[1] ?? '');
 }
 
-describe.each(workflows)('.github/workflows/$name', ({ text }) => {
+describe.each(workflows)('.github/workflows/$name', ({ name, text }) => {
   it('REQ-089: every action is pinned to a full commit SHA', () => {
     const uses = [...text.matchAll(/uses:\s*(\S+)/g)].map((m) => m[1] ?? '');
     expect(uses.length).toBeGreaterThan(0);
@@ -38,7 +38,11 @@ describe.each(workflows)('.github/workflows/$name', ({ text }) => {
   });
 
   it('REQ-089: a concurrency group cancels superseded runs', () => {
-    expect(text).toMatch(/\nconcurrency:\n\s+group: .+\n\s+cancel-in-progress: true\n/);
+    // A release half-way through tagging must finish instead (REQ-803).
+    const cancel = name === 'cut-release.yml' ? 'false' : 'true';
+    expect(text).toMatch(
+      new RegExp(`\\nconcurrency:\\n\\s+group: .+\\n\\s+cancel-in-progress: ${cancel}\\n`),
+    );
   });
 
   it('REQ-089: every service image is pinned by digest', () => {
