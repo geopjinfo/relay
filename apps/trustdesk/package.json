@@ -13,8 +13,8 @@
     "dev": "tsx watch --conditions=@relay/source src/main.ts"
   },
   "dependencies": {
-    "@fastify/swagger": "9.9.5",
-    "fastify": "5.12.8",
+    "@fastify/swagger": "9.10.0",
+    "fastify": "5.12.10",
     "fastify-type-provider-zod": "7.0.0",
     "node-pg-migrate": "9.0.1",
     "pg": "8.23.1",
